@@ -1,0 +1,240 @@
+%% 增量架构：代码生成双模式 + 仓库注册/记忆/关联
+%% 来源：07-增量架构设计-代码生成与仓库管理.md（v10.0 增量）
+%% 说明：本文件汇集「需求/故事↔仓库关联」「仓库记忆三层」「档案+RAG 双层检索」「代码生成双模式」「跨仓库协调」时序图
+
+%% ============================================================
+%% 图 1：仓库记忆三层架构（全量索引 → 知识库持久化 → 增量更新）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant U as 平台管理员
+    participant API as RepoController
+    participant IDX as RepoIndexService
+    participant CLONE as Git 克隆(临时区)
+    participant AI as AI 网关(摘要/嵌入)
+    participant DB as GoldenDB
+    participant OBS as 华为OBS
+    participant WH as GitLab Webhook
+
+    Note over U,API: 【第1层】首次接入：全量索引（一次性/低频）
+    U->>API: POST /repos/{id}/index/full
+    API->>IDX: fullIndex(repoId)
+    IDX->>CLONE: 克隆 defaultBranch(临时工作区)
+    CLONE-->>IDX: 源码树
+    IDX->>IDX: 解析模块/包/类 → 生成「仓库地图」(模块清单+职责)
+    IDX->>AI: 生成关键类摘要 + (有embedding则)向量化
+    AI-->>IDX: summaries[] + vectors[]
+    IDX->>DB: 写 RepoMemoryIndex(status=INDEXED) + RepoMemoryChunk(module_path/summary/keywords/vector_ref)
+    IDX->>OBS: putObject(repo-memory/{repoKey}/{commit}/index.bin 含向量/大文件)
+    IDX->>DB: repo.status=ACTIVE
+    API-->>U: 索引完成(模块数/文件数/片段数)
+
+    Note over WH,DB: 【第3层】增量更新（webhook / 定时 diff，只处理变化文件）
+    WH->>API: POST /repos/{id}/webhook/push (toCommit, changedFiles)
+    API->>IDX: incrementalIndex(repoId, fromCommit, toCommit, changedFiles)
+    IDX->>CLONE: 仅拉取变化文件 diff
+    IDX->>AI: 仅对 modified 文件重摘要/重嵌入
+    IDX->>DB: upsert RepoMemoryChunk(变化文件) + 写 RepoMemoryChangeLog
+    IDX->>DB: RepoMemoryIndex(status=INCREMENTAL, lastIncrementalAt=now, commitSha=toCommit)
+    API-->>WH: 200 OK
+
+%% ============================================================
+%% 图 2：档案生成（AI 草拟 → 人工确认固化）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant U as 平台管理员
+    participant API as RepoProfileController
+    participant PG as RepoProfileGenerator
+    participant AI as AI 网关
+    participant DB as GoldenDB
+
+    U->>API: POST /repos/{id}/profile/draft  (AI 草拟档案)
+    API->>PG: generateDraft(repoId)
+    PG->>DB: 读 Repo + RepoModule + RepoMemoryIndex(仓库地图/关键类摘要)
+    PG->>AI: 按提示词生成档案草稿(职责/技术栈/模块职责)
+    AI-->>PG: draftJson
+    PG->>DB: 写 RepoProfileDraft(status=PENDING, aiModelName)
+    API-->>U: 展示草稿(与现有档案 diff)
+
+    Note over U,DB: 【关键】必须人工确认一次，固化权威基线
+    U->>API: POST /repos/{id}/profile/confirm {draftId, 编辑后内容}
+    API->>PG: confirm(draftId)  (权限点 repo:profile-confirm)
+    PG->>DB: 写/更新 RepoProfile(humanConfirmed=true, confirmedBy, version+1)
+    PG->>DB: RepoProfileDraft.status=CONFIRMED
+    API-->>U: 档案已固化(作为推理基线)
+
+%% ============================================================
+%% 图 3：档案 + RAG 双层检索（档案锁定 → RAG 取细节 → 拼 prompt）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant ORCH as 代码生成编排(模式A/B)
+    participant SCOPE as RepoScopeResolver
+    participant PDB as GoldenDB(RepoProfile)
+    participant RET as RepoContextRetriever(可插拔)
+    participant EMB as embedding接口(可选)
+    participant MDB as GoldenDB(RepoMemoryChunk)
+    participant OBS as 华为OBS(向量文件)
+    participant GW as AI 网关
+
+    ORCH->>SCOPE: resolve(requirementId, storyIds, 需规+故事文本)
+    Note over SCOPE: ① 先读【档案】锁定"哪个仓库+哪个模块"
+    SCOPE->>PDB: 读已确认 RepoProfile(humanConfirmed=true) + moduleSummary
+    SCOPE->>GW: AI 推理: 需规+故事 → 对照模块职责 → 命中模块
+    GW-->>SCOPE: 命中 [{repoId, modulePath, reason, confidence}]
+    SCOPE->>MDB: 落 ReqRepoLink/StoryRepoLink(source=AI, reason, aiSuggestedRepoJson)
+    SCOPE-->>ORCH: 范围(仓库+模块)
+
+    Note over RET,OBS: ② 再用【RAG】在锁定范围内取细节(可插拔)
+    ORCH->>RET: retrieve(repoId, modulePath, keywords)
+    alt embedding 可用(VECTOR)
+        RET->>EMB: 文本 → 向量
+        EMB-->>RET: queryVector
+        RET->>MDB: 查同模块 Chunk(vector_ref)
+        RET->>OBS: 载入向量文件 → 相似度计算
+    else embedding 不可用(KEYWORD 降级)
+        RET->>MDB: 关键词匹配(keywords) + 文件路径命中(module_path/file_path)
+    end
+    RET-->>ORCH: 命中片段[](接口签名/相似实现/关键类摘要)
+    ORCH->>ORCH: 档案(应然) + RAG片段(实然) 拼接进生成 Prompt
+
+%% ============================================================
+%% 图 4：模式A 平台自动生成（生成→推分支→建 MR→进⑥）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant U as 用户(开发人员)
+    participant API as CodeGenController
+    participant RES as CodeGenModeResolver
+    participant PGC as PlatformGenCoordinator
+    participant CONC as CodeGenConcurrencyService
+    participant CTX as RepoContextRetriever
+    participant EXEC as 容器内代码生成(沙箱)
+    participant GS as GitLabSyncService
+    participant GIT as GitLab(客户内网)
+    participant SM as StateMachineService
+
+    U->>API: POST /code-gen/tasks {requirementId, mode:PLATFORM}
+    API->>RES: resolve(mode=PLATFORM)
+    RES->>CONC: acquireLock(reqCode) + 并发度校验(≤max-concurrency)
+    CONC-->>RES: 获得锁 + 工作区 {planCode}/{reqCode}
+    RES->>PGC: run(requirementId, repos[], workspace)
+    PGC->>CTX: 组装上下文(档案锁定仓库/模块 → RAG 取片段)
+    CTX-->>PGC: 命中片段(接口签名/相似实现/模块职责)
+    PGC->>EXEC: 容器内 AI 生成代码(多文件)
+    EXEC-->>PGC: 产物 file[]
+    PGC->>CONC: 冲突预检(与在途分支改同文件/新增同名类) → conflictReportJson
+    PGC->>GS: createBranch(repoId, feature/REQ-{planCode}-{seq})
+    GS->>GIT: 建分支
+    PGC->>GS: commitFiles(产物)
+    GS->>GIT: 提交
+    PGC->>GS: createMergeRequest(~ 描述含冲突预检 + 跨仓库关联)
+    GS->>GIT: 建 MR
+    GS-->>PGC: {mrIid, mrUrl, commitSha}
+    PGC->>SM: transition(⑤ → REVIEWING) 写 CodeGenTask + SkillExecutionLog
+    RES->>CONC: releaseLock(reqCode)
+    SM-->>U: 自动进入⑥ 代码评审
+
+%% ============================================================
+%% 图 5：模式B 本地 Agent 生成（阻断→登记→手动确认→回查→放行）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant U as 用户(开发人员/本地Agent使用者)
+    participant FE as RequirementDetail(前端⑤阶段)
+    participant API as CodeGenController
+    participant RES as CodeGenModeResolver
+    participant LGC as LocalAgentGenCoordinator
+    participant CONFIRM as StageConfirmService
+    participant GS as GitLabSyncService
+    participant GIT as GitLab(客户内网)
+    participant SM as StateMachineService
+    participant DB as GoldenDB
+
+    U->>API: POST /code-gen/tasks {requirementId, mode:LOCAL}
+    API->>RES: resolve(mode=LOCAL)
+    RES->>LGC: run(requirementId, repos[])
+    LGC->>SM: transition(⑤ → CODE_GEN_LOCAL_BLOCKED)
+    LGC->>CONFIRM: 创建卡点 LOCAL_CODE_GEN_CONFIRM(状态=WAIT_REGISTER)
+    LGC-->>FE: 阻断：请登记分支名
+    U->>FE: 填写分支名(默认 feature/REQ-{planCode}-{seq})，本地 Agent push 后
+    U->>API: POST /code-gen/tasks/{id}/register-branch {branchName}
+    API->>LGC: registerBranch(branchName) → status=WAIT_MANUAL_CONFIRM
+    U->>API: POST /code-gen/tasks/{id}/confirm-local {branchName}  (仅声明"已push")
+    API->>SM: status → VERIFYING
+    Note over LGC,GIT: 平台不相信"我传好了"，必须回查 GitLab
+    API->>GS: verifyBranchAndCommit(repoId, branchName)
+    GS->>GIT: 查分支 + 查 HEAD commit + diff 摘要
+    alt 分支与 commit 真实存在(通过)
+        GS-->>LGC: {branchExists:true, commitExists:true, diff 非空}
+        LGC->>DB: 写 CodeGenVerifyRecord(passed=true) + CodeGenTask.gitlabVerified=true
+        LGC->>CONFIRM: confirm(LOCAL_CODE_GEN_CONFIRM)  (RBAC 权限点 + StageRolePolicy 双校验)
+        CONFIRM->>SM: transition(VERIFIED → ⑤ REVIEWING) + 写 StageApproval(action=APPROVE)
+        SM-->>FE: 放行成功，进入⑥ 代码评审
+    else 分支/commit 不存在(失败)
+        GS-->>LGC: {passed:false, reason}
+        LGC->>DB: 写 CodeGenVerifyRecord(passed=false)
+        LGC->>SM: status → BLOCKED_VERIFY_FAILED(退回 WAIT_REGISTER)
+        LGC-->>FE: 核实失败原因：分支不存在 / 无新提交，请修正后重试
+    end
+
+%% ============================================================
+%% 图 6：并发控制（Redis 分布式锁 + 并发度 + 冲突预检）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant API as CodeGenController
+    participant CONC as CodeGenConcurrencyService
+    participant REDIS as Redis(分布式锁/计数)
+    participant PGC as PlatformGenCoordinator
+    participant GIT as GitLab
+
+    API->>CONC: acquire(reqCode)
+    CONC->>REDIS: INCR codegen:active-count
+    alt active-count > max-concurrency
+        CONC->>REDIS: DECR (回滚)
+        CONC-->>API: 429 超出最大并发数(排队/稍后重试)
+    else 并发度允许
+        CONC->>REDIS: SET lock:codegen:{reqCode} NX EX=1800 (看门狗续期)
+        alt 锁已被占用(同需求重入)
+            CONC-->>API: 409 该需求代码生成进行中
+        else 获得锁
+            CONC-->>API: OK(锁 + workspacePath)
+            API->>PGC: run(...)
+            PGC->>PGC: 生成完成后 → 冲突预检
+            PGC->>GIT: 提交前/建 MR 前读在途分支改同文件情况
+            PGC->>PGC: conflictReportJson → 注入 MR 描述
+            PGC-->>API: 完成
+            API->>CONC: release(reqCode)(DEL lock + DECR count)
+        end
+    end
+
+%% ============================================================
+%% 图 7：跨仓库变更协调（统一提交 + MR 互带）
+%% ============================================================
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant X as CrossRepoCoordinator
+    participant DB as GoldenDB
+    participant PGC as Platform/LocalGenCoordinator
+    participant GS as GitLabSyncService
+    participant GIT as GitLab
+
+    U->>X: 确认本需求涉及仓库(order-backend/frontend/batch) → 发起代码生成
+    X->>DB: 读 ReqRepoLink/StoryRepoLink + RepoChangeDependency
+    X->>X: 生成 xrepoGroupId(统一提交组)
+    loop 每个仓库
+        X->>PGC: 生成该仓库代码 → 建分支 → 提交
+        PGC->>GS: createBranch + commitFiles
+        GS->>GIT: 落 GitLab
+        PGC->>GS: createMergeRequest(描述含:本需求涉及仓库清单+关联MR占位)
+        GS->>GIT: 建 MR
+        GS-->>X: 记录 MR 编号
+    end
+    Note over X,GIT: MR 描述互带：本需求涉及 XX 仓库，关联 MR: [A,B,C]
+    X->>GS: 回填各 MR 的关联 MR 列表(第二次更新描述)
+    GS->>GIT: 更新 MR 描述
+    X->>DB: RepoChangeDependency.status=SYNCED
+    X-->>U: 跨仓库一组提交完成，可进入⑥

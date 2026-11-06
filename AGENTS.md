@@ -61,10 +61,13 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar
 
 | 文件 | 内容 |
 |---|---|
-| `README.md` | 项目介绍、技术栈、部署方式 |
+| `README.md` | 项目介绍、技术栈、部署方式、数据库切换 |
 | `docs/PROGRESS.md` | **当前进度、近期修复、待决策事项、压测结论** |
-| `docs/system_design.md` | 系统设计 |
+| `docs/product/` | **产品全貌**：PRD、架构设计、交互原型（HTML 可直接打开）、四轮设计校验、8 份开发验证报告。先读其中的 `README.md` 索引 |
+| `docs/system_design.md` | 系统设计（比 `docs/product/02-架构设计.md` 更贴近当前代码） |
 | `docs/session-logs/` | 历史协作记录快照（含更新与脱敏三步法） |
+
+> **接手顺序建议**：`AGENTS.md`（本页）→ `docs/PROGRESS.md`（现在到哪了）→ `docs/product/README.md`（这套产品是怎么设计出来的）→ 代码。
 
 ## 不要做的事
 

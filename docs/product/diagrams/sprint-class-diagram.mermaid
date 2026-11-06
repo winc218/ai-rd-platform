@@ -1,0 +1,166 @@
+classDiagram
+    %% v6.0 迭代 + 验收条件 + 追溯 + 外部阶段 类图
+    class Sprint {
+        +Long id
+        +String code
+        +String name
+        +LocalDate startDate
+        +LocalDate endDate
+        +SprintStatus status
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class UserStory {
+        +Long id
+        +String code
+        +Long requirementId
+        +Long featureId
+        +Long sprintId
+        +Integer storyPoint
+        +String storyPointSource
+        +Integer taskTemplateId
+        +String generatedCode
+        +String title
+        +String description
+        +String acceptanceCriteria
+        +Integer priority
+        +SourceEnum source
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class StorySprintHistory {
+        +Long id
+        +Long userStoryId
+        +Long fromSprintId
+        +Long toSprintId
+        +Long operatorId
+        +String operatorName
+        +Instant operateTime
+        +String reason
+    }
+
+    class AcceptanceCriteria {
+        +Long id
+        +Long userStoryId
+        +String code
+        +String content
+        +AcStatus status
+        +Long clarifiedBy
+        +Instant clarifiedAt
+        +Long verifiedBy
+        +Instant verifiedAt
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class SprintMeeting {
+        +Long id
+        +Long sprintId
+        +MeetingType meetingType
+        +Instant meetingTime
+        +Long operatorId
+        +String operatorName
+        +String acSummaryJson
+        +Instant createdAt
+    }
+
+    class ExternalPhase {
+        +Long id
+        +Long requirementId
+        +ExternalPhaseType phaseType
+        +ExternalPhaseStatus status
+        +LocalDate startDate
+        +LocalDate endDate
+        +String operator
+        +String remark
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class ArtifactStoryLink {
+        +Long id
+        +Long userStoryId
+        +Long artifactId
+        +ArtifactType artifactType
+        +String artifactRef
+        +Instant createdAt
+    }
+
+    class ReleaseItem {
+        +Long id
+        +Long releasePlanId
+        +ItemTypeEnum itemType
+        +Long itemId
+        +String itemName
+        +Long parentId
+        +Instant createdAt
+    }
+
+    class SprintService {
+        +createSprint(dto) Sprint
+        +assignStory(usId, toSprintId, operator, reason) void
+        +listStories(sprintId) List~StoryCardVO~
+        +listInvolvedSprints(scopeType, scopeId) List~Sprint~
+        +summaryStoryPoint(sprintId) BigDecimal
+    }
+
+    class AcService {
+        +generate(userStoryId) List~AcceptanceCriteria~
+        +clarify(acId, operator) void
+        +verify(acId, operator) void
+        +listByStory(userStoryId) List~AcceptanceCriteria~
+    }
+
+    class SprintMeetingService {
+        +plan(sprintId, req) void
+        +demo(sprintId, req) void
+    }
+
+    class ExcelExportService {
+        +exportBySprint(sprintId) byte[]
+        +exportByRequirement(requirementId) byte[]
+        +buildRows(scope) List~ExcelRowVO~
+    }
+
+    class TraceabilityService {
+        +linkArtifacts(userStoryId, artifacts) void
+        +forwardByStory(userStoryId) List~ArtifactVO~
+        +reverseByArtifact(artifactId) List~UserStory~
+    }
+
+    class ExternalPhaseService {
+        +upsert(requirementId, dto) ExternalPhase
+        +list(requirementId) List~ExternalPhase~
+    }
+
+    class PhaseGateService {
+        +assertAllPassed(userStoryId) void
+        +isAllPassed(requirementId) boolean
+    }
+
+    class ReleaseService {
+        +addItem(planId, itemType, itemId) void
+        +removeItem(itemId) void
+        +buildTree(planId) ReleasePlanVO
+    }
+
+    Sprint "1" --> "*" UserStory : 挂载(同一时间一个故事仅属一个迭代)
+    UserStory "1" --> "*" StorySprintHistory : 迁移留痕(只追加)
+    Sprint "1" --> "*" StorySprintHistory : from/to
+    UserStory "1" --> "*" AcceptanceCriteria : 拥有AC(结构化条目)
+    Sprint "1" --> "*" SprintMeeting : 计划会/演示会
+    Requirement "1" --> "*" ExternalPhase : 外部阶段
+    UserStory "1" --> "*" ArtifactStoryLink : 成果物追溯
+    UserStory "1" --> "*" ReleaseItem : 加入投产(11阶段全过)
+    SprintService --> Sprint
+    SprintService --> StorySprintHistory
+    AcService --> AcceptanceCriteria
+    SprintMeetingService --> SprintMeeting
+    ExcelExportService --> UserStory
+    TraceabilityService --> ArtifactStoryLink
+    ExternalPhaseService --> ExternalPhase
+    PhaseGateService --> UserStory
+    ReleaseService --> PhaseGateService
+    ReleaseService --> ReleaseItem

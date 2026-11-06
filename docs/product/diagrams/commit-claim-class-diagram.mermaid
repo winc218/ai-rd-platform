@@ -1,0 +1,175 @@
+%% =====================================================================
+%% 第二轮增量（v1.1）—— 提交身份与「认领」机制 类图
+%% 对应文档：07-增量架构设计-代码生成与仓库管理.md §15.1
+%% 标注：v1.1【新增】= 本轮新实体；v1.1【修改】= 本轮扩展字段
+%% =====================================================================
+classDiagram
+    %% ===== 现有实体（v1.1【修改】扩展字段）=====
+    class User {
+        +Long id
+        +String username
+        +String name
+        +String email
+        %% v1.1【新增字段】
+        +String gitName
+        +String gitEmail
+        +boolean gitEmailVerified
+        +String gitAccountRef
+    }
+    class Requirement {
+        +Long id
+        +String code
+        +Long planId
+    }
+    class UserStory {
+        +Long id
+        +String code
+        +Long requirementId
+        +Long leader
+    }
+    class Repo {
+        +Long id
+        +String repoKey
+        +Long ownerId
+    }
+    class CodeGenTask {
+        +Long id
+        +Long requirementId
+        +Long repoId
+        +String mrIid
+        +String branchName
+        +String commitSha
+        +String xrepoGroupId
+        %% v1.1【新增字段】
+        +Long leaderId
+        +ClaimStatus claimStatus
+        +boolean claimed
+        +Long claimedBy
+        +Instant approvedAt
+        +Instant approveWaitingSince
+        +Long identitySnapshotId
+    }
+    class CodeGenVerifyRecord {
+        +Long id
+        +Long codeGenTaskId
+        +String branchName
+        +boolean passed
+        %% v1.1【新增字段】
+        +String authorName
+        +String authorEmail
+        +String committerName
+        +String committerEmail
+        +boolean identityMatched
+        +String identityMismatchReason
+    }
+    class StageApproval {
+        +Long id
+        +Long requirementId
+        +String stage
+        +String action
+        +Long operatorId
+        +Instant operateTime
+    }
+
+    %% ===== v1.1【新增实体】=====
+    class RepoLeader {
+        +Long id
+        +Long repoId
+        +Long requirementId
+        +Long userStoryId
+        +Long leaderId
+        +LeaderSource source
+        +boolean manualOverride
+        +BigDecimal matchScore
+        +Long createdBy
+        +Instant createdAt
+        +Instant updatedAt
+    }
+    class CommitIdentitySnapshot {
+        +Long id
+        +Long codeGenTaskId
+        +Long requirementId
+        +Long repoId
+        +CodeGenMode mode
+        +String authorName
+        +String authorEmail
+        +String committerName
+        +String committerEmail
+        +String emailDomain
+        +String commitMessageMetaJson
+        +String commitSha
+        +boolean injectedByPlatform
+        +Long resolvedLeaderId
+        +LeaderSource leaderSource
+        +IdentityCheckResult checkResult
+        +Instant createdAt
+    }
+    class CodeClaimRecord {
+        +Long id
+        +Long codeGenTaskId
+        +Long requirementId
+        +Long repoId
+        +String mrIid
+        +String mrUrl
+        +ClaimStatus claimStatus
+        +String approveStateRaw
+        +Long approverUserId
+        +String approverGitAccount
+        +Instant approvedAt
+        +Long claimedBy
+        +Instant claimedAt
+        +String exceptionReason
+        +int remindRound
+        +Instant lastRemindAt
+        +Instant createdAt
+        +Instant updatedAt
+    }
+    class MrApprovalRecord {
+        +Long id
+        +Long codeGenTaskId
+        +Long claimRecordId
+        +String mrIid
+        +String approveStateRaw
+        +String approversJson
+        +Long matchedApproverUserId
+        +boolean approvalMatched
+        +String detectSource
+        +Instant detectedAt
+        +Instant createdAt
+    }
+    class ClaimRemindRecord {
+        +Long id
+        +Long codeGenTaskId
+        +int remindRound
+        +String channel
+        +Long targetUserId
+        +boolean success
+        +String dedupKey
+        +Instant sentAt
+    }
+
+    %% ===== 关系 =====
+    User "1" --> "0..*" RepoLeader : 担任牵头人
+    Repo "1" --> "0..*" RepoLeader : 仓库级牵头人
+    Requirement "1" --> "0..*" RepoLeader : 需求级牵头人
+    UserStory "1" --> "0..*" RepoLeader : 故事级牵头人
+    CodeGenTask "1" --> "0..1" CommitIdentitySnapshot : 提交身份快照
+    CodeGenTask "1" --> "0..*" CodeGenVerifyRecord : 回查(含author校验)
+    CodeGenTask "1" --> "1" CodeClaimRecord : 认领记录(每仓库一条)
+    CodeClaimRecord "1" --> "0..*" MrApprovalRecord : approve回查
+    CodeClaimRecord "1" --> "0..*" ClaimRemindRecord : 催办
+    User "0..1" --> "0..*" CodeGenTask : 牵头人(leaderId)
+    User "0..1" --> "0..*" CodeClaimRecord : 认领人(claimedBy)
+    CodeGenTask "1" --> "0..1" StageApproval : 认领放行(CODE_REVIEW_APPROVE)
+    Requirement "1" --> "0..*" CodeGenTask : 代码生成任务(复用v1.0)
+    Repo "1" --> "0..*" CodeGenTask : 目标仓库(复用v1.0)
+
+%% =====================================================================
+%% 枚举清单（v1.1）
+%% ---------------------------------------------------------------------
+%% LeaderSource        : STORY | REPO | REQ
+%% ClaimStatus         : WAIT_APPROVE | CLAIMED | CLAIM_EXCEPTION | TERMINATED
+%% IdentityCheckResult : OK | MISMATCH | NOT_MAINTAINED
+%% CodeGenStatus(+v1.1) : ... | WAIT_APPROVE | CLAIMED | CLAIM_EXCEPTION
+%% 卡点类型(+v1.1)      : ... | CODE_REVIEW_APPROVE
+%% =====================================================================

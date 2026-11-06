@@ -1,0 +1,97 @@
+sequenceDiagram
+    autonumber
+    participant U as 需求管理员/需求牵头人
+    participant FE as 前端(迭代管理/需求详情)
+    participant API as REST API
+    participant SP as SprintService
+    participant AC as AcService
+    participant SPH as StorySprintHistory
+    participant MT as SprintMeetingService
+    participant EX as ExcelExportService(POI SXSSF)
+    participant TR as TraceabilityService
+    participant EP as ExternalPhaseService
+    participant REL as ReleaseService
+    participant DB as GoldenDB
+    participant OSS as 华为OBS
+
+    Note over U,DB: 【迭代挂载 + 迁移留痕】迭代挂在用户故事层
+    U->>FE: 新建迭代 SPR-2026-05(起止日期/状态)
+    FE->>API: POST /sprints {code,name,startDate,endDate}
+    API->>SP: createSprint()
+    SP->>DB: insert sprint(status=NOT_STARTED)
+    U->>FE: 将用户故事挂到迭代
+    FE->>API: PUT /user-stories/{id}/sprint {toSprintId,reason}
+    API->>SP: assignStory(usId,toSprintId,operator,reason)
+    SP->>DB: update user_story.sprint_id = toSprintId
+    SP->>SPH: record(userStoryId,fromSprintId,toSprintId,operatorId,operatorName,operateTime,reason)
+    SPH->>DB: insert story_sprint_history(迁移留痕,只追加)
+    SP-->>API: ok
+    Note over API,DB: 一条需求/特性可跨多迭代 —— 聚合查询
+    U->>FE: 查「需求/特性所涉迭代」
+    FE->>API: GET /requirements/{id}/sprints 或 /features/{id}/sprints
+    API->>SP: listInvolvedSprints(scopeId)
+    SP->>DB: select distinct sprint from user_story where requirement_id=?
+    DB-->>SP: [Sprint...]
+    SP-->>API: 所涉迭代集合
+
+    Note over U,DB: 【迭代计划会】AC 澄清确认 + 故事点修改 + 任务模板ID修正
+    U->>FE: 打开迭代计划会(第1天上午)
+    FE->>API: GET /sprints/{id}/stories (故事清单: 所属需求/特性/当前11阶段/故事点/AC状态)
+    API-->>FE: StoryCardVO[]
+    U->>FE: 逐条澄清 AC、修改故事点、修正任务模板ID
+    FE->>API: POST /sprints/{id}/meetings/PLANNING {acSummary:[{acId,status:CLARIFIED}],storyPoints,taskTemplates}
+    API->>AC: clarify(acId, operator)
+    AC->>DB: update acceptance_criteria set status=CLARIFIED, clarified_by, clarified_at
+    API->>SP: updateStoryPoint / updateTaskTemplate
+    SP->>DB: update user_story.story_point / task_template_id
+    API->>MT: recordMeeting(PLANNING, acSummaryJson 快照)
+    MT->>DB: insert sprint_meeting(meeting_type=PLANNING, ac_summary_json)  %% 不留纪要正文
+
+    Note over U,OSS: 【Excel 清单导出】计划会确认后，按 CICD 规则 8 列
+    U->>FE: 点击「导出 Excel 清单」
+    FE->>API: GET /sprints/{id}/export-excel (或 /requirements/{id}/export-excel)
+    API->>EX: export(scopeId)
+    EX->>DB: 查故事 + 所属迭代 + AC(合并) + 故事点 + 任务模板ID
+    EX->>DB: 查 SpecDocument(需规结构化: 功能描述/用户范围及权限/功能界面描述)
+    DB-->>EX: 结构化数据
+    EX->>EX: SXSSFWorkbook 流式写 8 列(功能界面描述=图片占位符)
+    EX->>DB: 写 export_record(版本+1, 操作人, 触发时机=计划会确认后)
+    EX-->>API: .xlsx 字节流
+    API-->>U: 下载 xlsx → 交 CICD 平台导入执行(不实时同步)
+
+    Note over U,DB: 【迭代演示会】AC 逐条打钩验收
+    U->>FE: 打开迭代演示会(最后1天上午)，逐条打钩
+    FE->>API: POST /sprints/{id}/meetings/DEMO {acSummary:[{acId,status:VERIFIED}]}
+    API->>AC: verify(acId, operator)
+    AC->>DB: update acceptance_criteria set status=VERIFIED, verified_by, verified_at
+    API->>MT: recordMeeting(DEMO, acSummaryJson 快照)
+    MT->>DB: insert sprint_meeting(meeting_type=DEMO)
+
+    Note over U,DB: 【需求追溯矩阵】正向/反向
+    Note right of EX: 代码生成/接口案例生成 Skill 产出时写 ArtifactStoryLink
+    U->>FE: 故事卡片查看关联成果物(正向)
+    FE->>API: GET /user-stories/{id}/artifacts
+    API->>TR: forward(usId)
+    TR->>DB: select artifact_story_link where user_story_id=?
+    TR-->>API: [代码文件/接口测试案例/单元测试]
+    FE->>API: 代码生成/接口案例节点按故事分组(反向)
+    API->>TR: reverse(artifactId)
+    TR->>DB: select artifact_story_link where artifact_id=?
+    TR-->>API: [UserStory...]
+
+    Note over U,DB: 【外部阶段】11 阶段之后的提测→UAT→业务验收→投产
+    U->>FE: 登记外部阶段状态与时间节点
+    FE->>API: POST /requirements/{id}/external-phases {phaseType,status,startDate,endDate}
+    API->>EP: upsert(requirementId, phaseType)
+    EP->>DB: insert/update external_phase
+
+    Note over U,DB: 【投产规则】加入前提=11阶段全部通过；逐项删除
+    U->>FE: 加入投产项(需求/特性/故事)
+    FE->>API: POST /release-plans/{id}/items {itemType,itemId}
+    API->>REL: addItem()
+    REL->>REL: PhaseGateService.assertAllPassed(userStoryId)  %% 11 阶段全过
+    REL->>DB: insert release_item(自动带全下级)
+    U->>FE: 单独删除某特性/故事(与批量加入解耦)
+    FE->>API: DELETE /release-plans/{id}/items/{itemId}
+    API->>REL: removeItem(itemId)
+    REL->>DB: delete release_item(逐项删除)

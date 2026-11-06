@@ -1,0 +1,252 @@
+%% 增量架构：代码生成与仓库管理 — 类图
+%% 来源：07-增量架构设计-代码生成与仓库管理.md（v10.0 增量）
+%% 说明：仅含本次增量新增实体 + 与现有实体的关系（现有实体见 docs/class-diagram.mermaid）
+
+classDiagram
+    %% ===== 现有实体（仅列出关联所需）=====
+    class Requirement {
+        +Long id
+        +String code
+        +Long planId
+    }
+    class UserStory {
+        +Long id
+        +String code
+        +Long requirementId
+        +Long featureId
+    }
+    class User {
+        +Long id
+        +String name
+    }
+    class SkillExecutionLog {
+        +Long id
+        +Long requirementId
+        +String stage
+        +String execResultJson
+    }
+
+    %% ===== 仓库注册中心 =====
+    class Repo {
+        +Long id
+        +String name
+        +String repoKey
+        +String gitlabUrl
+        +String projectId
+        +String defaultBranch
+        +String responsibility
+        +String techStack
+        +RepoType type
+        +RepoStatus status
+        +String authMode
+        +String credentialRef
+        +Long ownerId
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class RepoModule {
+        +Long id
+        +Long repoId
+        +String modulePath
+        +String moduleName
+        +String responsibility
+        +String keyClassesJson
+        +String packagePrefix
+        +int sort
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    %% ===== 档案（结构化，权威"应然"）=====
+    class RepoProfile {
+        +Long id
+        +Long repoId
+        +String responsibility
+        +String techStack
+        +String moduleSummaryJson
+        +String architectureNotes
+        +ProfileSource source
+        +boolean humanConfirmed
+        +Long confirmedBy
+        +Instant confirmedAt
+        +int version
+        +String contentSha256
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class RepoProfileDraft {
+        +Long id
+        +Long repoId
+        +String draftJson
+        +Long basedOnProfileId
+        +DraftStatus status
+        +Long generatedByAi
+        +String aiModelName
+        +Long reviewedBy
+        +Instant reviewedAt
+        +Instant createdAt
+    }
+
+    %% ===== 仓库记忆（非结构化索引，"实然"）=====
+    class RepoMemoryIndex {
+        +Long id
+        +Long repoId
+        +String branch
+        +String commitSha
+        +IndexLevel level
+        +IndexStatus status
+        +int fileCount
+        +int moduleCount
+        +int vectorCount
+        +String indexObjectKey
+        +String metaJson
+        +EmbeddingMode embeddingMode
+        +String embeddingModel
+        +Instant lastFullIndexAt
+        +Instant lastIncrementalAt
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class RepoMemoryChunk {
+        +Long id
+        +Long indexId
+        +Long repoId
+        +String modulePath
+        +String filePath
+        +String chunkType
+        +String symbolName
+        +String summary
+        +String vectorRef
+        +String keywords
+        +String contentHash
+        +Instant updatedAt
+    }
+
+    class RepoMemoryChangeLog {
+        +Long id
+        +Long repoId
+        +String fromCommit
+        +String toCommit
+        +String source
+        +String changedFilesJson
+        +int addedCount
+        +int modifiedCount
+        +int deletedCount
+        +IndexStatus status
+        +Instant createdAt
+    }
+
+    %% ===== 关联（需求/故事 ↔ 仓库）=====
+    class ReqRepoLink {
+        +Long id
+        +Long requirementId
+        +Long repoId
+        +LinkSource source
+        +String reason
+        +BigDecimal confidence
+        +String matchedModulesJson
+        +boolean humanOverridden
+        +String aiSuggestedRepoJson
+        +Long createdBy
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class StoryRepoLink {
+        +Long id
+        +Long userStoryId
+        +Long repoId
+        +String modulePath
+        +LinkSource source
+        +String reason
+        +BigDecimal confidence
+        +boolean humanOverridden
+        +String aiSuggestedRepoJson
+        +Long createdBy
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    %% ===== 跨仓库变更依赖 =====
+    class RepoChangeDependency {
+        +Long id
+        +Long requirementId
+        +Long fromRepoId
+        +Long toRepoId
+        +DependencyType type
+        +String description
+        +String contractRef
+        +DepStatus status
+        +Long operatorId
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    %% ===== 代码生成任务（双模式）=====
+    class CodeGenTask {
+        +Long id
+        +Long requirementId
+        +Long planId
+        +CodeGenMode mode
+        +CodeGenStatus status
+        +String branchName
+        +Long repoId
+        +String workspacePath
+        +String lockKey
+        +String conflictReportJson
+        +String registeredBy
+        +Instant registeredAt
+        +boolean gitlabVerified
+        +Instant lastVerifyAt
+        +String verifyDetailJson
+        +String mrIid
+        +String mrUrl
+        +String commitSha
+        +String xrepoGroupId
+        +int retryRound
+        +Instant createdAt
+        +Instant updatedAt
+    }
+
+    class CodeGenVerifyRecord {
+        +Long id
+        +Long codeGenTaskId
+        +Long repoId
+        +String branchName
+        +boolean branchExists
+        +String headCommit
+        +boolean commitExists
+        +String diffSummary
+        +boolean passed
+        +String operator
+        +Instant verifyTime
+    }
+
+    %% ===== 关系 =====
+    Repo "1" --> "*" RepoModule : 含模块清单
+    Repo "1" --> "0..1" RepoProfile : 权威档案(人工确认)
+    Repo "1" --> "*" RepoProfileDraft : AI草拟待确认
+    Repo "1" --> "*" RepoMemoryIndex : 记忆索引
+    RepoMemoryIndex "1" --> "*" RepoMemoryChunk : 代码片段
+    Repo "1" --> "*" RepoMemoryChangeLog : 增量变更
+    Requirement "1" --> "*" ReqRepoLink : 需求涉及仓库(粗定)
+    UserStory "1" --> "*" StoryRepoLink : 故事涉及仓库(精调)
+    Repo "1" --> "*" ReqRepoLink : 被需求引用
+    Repo "1" --> "*" StoryRepoLink : 被故事引用
+    Requirement "1" --> "*" RepoChangeDependency : 跨仓库依赖
+    Repo "1" --> "*" RepoChangeDependency : from/to
+    Requirement "1" --> "*" CodeGenTask : 代码生成任务
+    Repo "1" --> "*" CodeGenTask : 目标仓库
+    CodeGenTask "1" --> "*" CodeGenVerifyRecord : 回查记录
+    User "0..1" --> "*" Repo : 负责人
+    User "0..1" --> "*" RepoProfile : 确认人
+    UserStory "1" --> "*" CodeGenTask : 关联故事(可选)
+
+    %% ===== 与现有服务/机制的衔接（注释说明，不展开）=====
+    %% CodeGenTask.status 承载 ⑤ 代码生成阶段双模式子态
+    %% 模式B 卡点 LOCAL_CODE_GEN_CONFIRM 复用 StageConfirmService + StageApproval
+    %% 检索: RepoContextRetriever(可插拔) → VectorRetrievalStrategy / KeywordRetrievalStrategy
+    %% 范围: RepoScopeResolver 先读 RepoProfile(档案) 锁定仓库/模块, 再经 RAG 取细节

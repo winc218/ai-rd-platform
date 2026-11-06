@@ -1,0 +1,409 @@
+erDiagram
+    %% ===== v9.1 说明：8 阶段 4 处人工确认卡点（①需求评审 ③需规评审 ④特性故事 ⑧测试报告）=====
+    %% 确认/打回留痕复用 STAGE_APPROVAL（action=APPROVE/REJECT），不新增实体；
+    %% 需求 WAITING_CONFIRM 卡点子状态由 REQUIREMENT.status + 阶段节点承载（不新增列）；
+    %% 确认权限点 req:confirm/spec:confirm/feature:confirm/report:confirm 复用 MENU(BUTTON)+ROLE_MENU。
+    %% ===== 需求计划域（v4.0 由「批次」重构而来） =====
+    REQUIREMENT_PLAN ||--o{ REQUIREMENT : "聚合(一对多/增量填充)"
+    REQUIREMENT ||--o{ FEATURE : "拆解特性"
+    REQUIREMENT ||--o{ USER_STORY : "拆解用户故事"
+    FEATURE |o--o{ USER_STORY : "归属(feature_id 可空/弱关联)"
+    REQUIREMENT ||--o{ REVIEW_RECORD : "评审记录"
+    REQUIREMENT ||--o{ SPEC_DOCUMENT : "需规文档(HTML+MD+版本)"
+    REQUIREMENT ||--o{ SKILL_EXECUTION_LOG : "技能执行"
+    REQUIREMENT ||--o{ AUDIT_LOG : "操作留痕"
+    TEMPLATE ||--o{ SPEC_DOCUMENT : "套用(v5.0)"
+
+    %% ===== 迭代/AC/追溯/外部阶段域（v6.0） =====
+    SPRINT ||--o{ USER_STORY : "挂载(迭代在用户故事层)"
+    USER_STORY ||--o{ STORY_SPRINT_HISTORY : "迁移留痕(只追加)"
+    SPRINT |o--o{ STORY_SPRINT_HISTORY : "from/to 迭代"
+    USER_STORY ||--o{ ACCEPTANCE_CRITERIA : "拥有AC(结构化条目)"
+    SPRINT ||--o{ SPRINT_MEETING : "计划会/演示会(仅AC清单)"
+    REQUIREMENT ||--o{ EXTERNAL_PHASE : "外部阶段(提测/UAT/业务验收/投产)"
+    USER_STORY ||--o{ ARTIFACT_STORY_LINK : "成果物追溯(代码/接口案例/单测)"
+    USER_STORY ||--o{ RELEASE_ITEM : "加入投产(11阶段全过)"
+
+    %% ===== v7.0 特性级 12/13 阶段域 =====
+    FEATURE ||--|| FEATURE_PHASE_RECORD : "特性级阶段(提测/UAT完成·审计留痕)"
+    REQUIREMENT ||--o{ FEATURE_PHASE_RECORD : "所属需求(冗余便于汇总)"
+
+    %% ===== v9.0 RBAC 权限模型（菜单 + 按钮级） =====
+    USER ||--o{ USER_ROLE : "拥有(多对多·权限点取并集)"
+    ROLE ||--o{ USER_ROLE : "被授予用户"
+    ROLE ||--o{ ROLE_MENU : "授权(多对多)"
+    MENU ||--o{ ROLE_MENU : "被角色授权"
+    MENU |o--o{ MENU : "树形(parent_id 自关联)"
+
+    %% ===== 投产计划域（v4.0 新增；v5.0 状态机） =====
+    RELEASE_PLAN ||--o{ RELEASE_ITEM : "含投产项"
+    RELEASE_ITEM |o--o{ RELEASE_ITEM : "层级(parent_id 自关联)"
+
+    %% ===== Skill 体系域（v3.0） =====
+    SKILL ||--o{ SKILL_VERSION : "拥有多版本"
+    SKILL ||--o{ SKILL_BINDING : "被阶段绑定"
+    SKILL_VERSION ||--o{ SKILL_EXECUTION_LOG : "产生执行记录"
+    STAGE ||--o{ SKILL_BINDING : "绑定技能"
+
+    REQUIREMENT_PLAN {
+        bigint id PK "雪花ID"
+        varchar plan_code UK "需求计划编号(行内业务编号/唯一)"
+        varchar name "计划名称"
+        int year "年度"
+        varchar description "描述"
+        bigint owner_id FK "负责人"
+        enum status "进行中|已完成"
+        datetime created_at
+        datetime updated_at
+    }
+
+    REQUIREMENT {
+        bigint id PK "雪花ID"
+        varchar code UK "需求编号"
+        varchar title "标题"
+        text content_text "正文"
+        varchar source_filename
+        varchar source_url
+        bigint plan_id FK "所属需求计划(分片键优先)"
+        enum status "流程状态(v9.0: 8阶段需求级 + 特性级12/13)"
+        decimal total_score "评审总分"
+        int p0_unclosed
+        int p1_unclosed
+        enum decision "开发就绪|需澄清|暂不建议"
+        date plan_dev_date "计划开发日期"
+        date plan_test_date "计划提测日期"
+        date plan_release_date "计划投产日期"
+        bigint submitter_id FK
+        bigint current_owner_id FK
+        datetime created_at
+        datetime updated_at
+    }
+
+    FEATURE {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK "所属需求(分片键优先)"
+        varchar name "特性名称"
+        text description "描述"
+        enum source "AI_GENERATED|MANUAL_EDITED"
+        datetime created_at
+        datetime updated_at "v5.0新增(在线增删改刷新)"
+    }
+
+    USER_STORY {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK "所属需求(分片键优先)"
+        bigint feature_id FK "归属特性(可空/弱关联)"
+        bigint sprint_id FK "v6.0: 所属迭代(可空; 迭代挂在用户故事层)"
+        int story_point "v6.0: 故事点(AI预估→计划会修改)"
+        enum story_point_source "v6.0: AI_ESTIMATED|MANUAL_ADJUSTED"
+        int task_template_id "v6.0: 任务模板ID 0|2997240|3008364|3008363"
+        varchar generated_code "v6.0: 代码生成关联标识(分支/commit等,可空)"
+        varchar code UK "v5.1: 故事编号 US-{requirementCode}-{seq}"
+        varchar title "标题"
+        text description "as a...I want...so that"
+        text acceptance_criteria "验收标准(UI概览;结构化真源=ACCEPTANCE_CRITERIA)"
+        int priority "优先级"
+        enum source "AI_GENERATED|MANUAL_EDITED"
+        datetime created_at
+        datetime updated_at "v5.0新增(在线增删改刷新)"
+    }
+
+    TEMPLATE {
+        bigint id PK "雪花ID"
+        enum type "REQUIREMENT|SPEC|REVIEW"
+        varchar name "模板名称"
+        varchar file_path "docx(OBS键)"
+        text placeholder_schema_json "v5.0新增: 模板占位符变量字典(JSON)"
+        boolean default_flag "是否默认"
+        boolean active "是否启用"
+        bigint uploaded_by FK
+        datetime created_at
+    }
+
+    RELEASE_PLAN {
+        bigint id PK "雪花ID"
+        varchar release_code UK "投产计划编号"
+        varchar name "投产计划名称"
+        date release_date "投产日期"
+        enum status "v5.0状态机: DRAFT|PENDING_CONFIRM|CONFIRMED|RELEASED|ARCHIVED|CANCELLED"
+        bigint created_by FK
+        datetime created_at
+        datetime updated_at
+    }
+
+    RELEASE_ITEM {
+        bigint id PK "雪花ID"
+        bigint release_plan_id FK "所属投产计划"
+        enum item_type "USER_STORY|FEATURE|REQUIREMENT"
+        bigint item_id "对象ID"
+        varchar item_name "对象名称(冗余展示)"
+        bigint parent_id "父投产项(层级展示)"
+        datetime created_at
+    }
+
+    REVIEW_RECORD {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK
+        bigint skill_run_id
+        decimal score
+        int p0_open_count
+        int p1_open_count
+        enum decision
+        text review_opinion "AI评审意见"
+        text modification_suggestions_json
+        text clarification_questions_json
+        longtext rich_content "v5.0新增: 人工在线评审内容(HTML)"
+        bigint reviewer_id FK
+        datetime created_at
+        datetime updated_at "v5.0新增"
+    }
+
+    SPEC_DOCUMENT {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK "所属需求(分片键优先)"
+        bigint template_id FK "套用的需规模板(可空)"
+        longtext content_html "v5.0: 富文本需规(HTML,在线编辑源)"
+        longtext content_markdown "需规Markdown(无模板导出/预览)"
+        int version "版本号(生成/导出+1)"
+        varchar docx_object_key "最近导出docx的OBS键(可空)"
+        enum status "DRAFT|EDITING|GENERATED|EXPORTED|ARCHIVED"
+        bigint last_edited_by FK
+        datetime created_at
+        datetime updated_at
+    }
+
+    REQUIREMENT_DOC {
+        bigint id PK "雪花ID(兼容旧字段/v5.0由SPEC_DOCUMENT替代)"
+        bigint requirement_id FK
+        bigint template_id FK
+        text content_md "需规Markdown"
+        varchar content_docx_url
+        int version
+        enum status
+        datetime created_at
+    }
+
+    SKILL {
+        bigint id PK "雪花ID"
+        varchar skill_code UK "技能编码"
+        varchar name "技能名"
+        varchar description "说明"
+        enum stage "所属阶段(SkillStageEnum·11阶段·v3.0不合并)"
+        varchar default_version "默认版本号"
+        varchar obs_bucket "OBS桶"
+        varchar obs_prefix "OBS路径前缀 skills/{code}/"
+        varchar latest_version "最新版本号"
+        boolean enabled "是否启用"
+        boolean is_default "v3.0: 该阶段默认启用(同阶段唯一)"
+        int sort "v3.0: 同阶段内排序(拖拽)"
+        boolean builtin "是否内置"
+        varchar owner "维护人"
+        bigint created_by "创建人"
+        datetime created_at
+        datetime updated_at
+    }
+
+    SKILL_VERSION {
+        bigint id PK "雪花ID"
+        bigint skill_id FK "关联技能"
+        varchar version "语义化版本 1.2.0"
+        enum status "DRAFT|ENABLED|DISABLED|ROLLED_BACK"
+        varchar obs_object_key "SKILL.md 的 OBS 对象键"
+        varchar package_object_key "整包 zip 的 OBS 对象键(可空)"
+        varchar front_matter_json "front-matter 原文(JSON)"
+        text prompt_template "Markdown 正文(Prompt)"
+        text input_schema_json "输入Schema快照"
+        text output_schema_json "输出Schema快照"
+        varchar model_params_json "模型参数快照"
+        boolean requires_execution "是否需执行器"
+        boolean human_gate "是否人工卡点"
+        varchar content_sha256 "包内容校验和"
+        varchar change_note "变更说明"
+        bigint created_by
+        datetime created_at
+    }
+
+    SKILL_BINDING {
+        bigint id PK "雪花ID"
+        enum stage "阶段枚举(SkillStageEnum·11阶段)"
+        varchar skill_code FK "绑定的技能编码"
+        varchar pinned_version "固定版本(可空=用默认)"
+        int order_no "同阶段多技能执行顺序"
+        boolean mandatory "是否必经"
+        boolean active "是否生效"
+        datetime updated_at
+    }
+
+    SKILL_EXECUTION_LOG {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK "需求单(分片键优先)"
+        varchar stage "阶段"
+        bigint skill_version_id FK "技能版本"
+        varchar skill_code
+        varchar model_name "实际调用模型"
+        varchar input_vars_json "注入变量快照"
+        text rendered_prompt "渲染后Prompt"
+        text raw_output "模型原始输出"
+        varchar structured_output_json "结构化结果"
+        enum exec_status "PENDING|RUNNING|SUCCESS|FAILED|DEGRADED|VALIDATION_FAILED"
+        varchar exec_result_json "执行器结果(覆盖率/通过率)"
+        int latency_ms
+        varchar token_usage_json
+        varchar error_msg
+        bigint operator_id "触发人(人工可空)"
+        datetime started_at
+        datetime finished_at
+    }
+
+    AUDIT_LOG {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK
+        bigint actor_id FK
+        varchar action
+        varchar stage_from
+        varchar stage_to
+        text detail_json
+        datetime created_at
+    }
+
+    %% ===== v6.0 迭代 / AC / 追溯 / 外部阶段 =====
+    SPRINT {
+        bigint id PK "雪花ID"
+        varchar code UK "迭代编号 SPR-2026-05"
+        varchar name "迭代名称"
+        date start_date "开始日期"
+        date end_date "结束日期"
+        enum status "NOT_STARTED|IN_PROGRESS|CLOSED"
+        datetime created_at
+        datetime updated_at
+    }
+
+    STORY_SPRINT_HISTORY {
+        bigint id PK "雪花ID"
+        bigint user_story_id FK "故事(分片键优先)"
+        bigint from_sprint_id FK "来源迭代(可空=首次挂载)"
+        bigint to_sprint_id FK "目标迭代"
+        bigint operator_id FK "操作人"
+        varchar operator_name "操作人姓名"
+        datetime operate_time "操作时间"
+        varchar reason "迁移原因"
+    }
+
+    ACCEPTANCE_CRITERIA {
+        bigint id PK "雪花ID"
+        bigint user_story_id FK "所属故事(分片键优先)"
+        varchar code UK "AC编号 AC-{storyCode}-01"
+        text content "AC内容"
+        enum status "AI_GENERATED|CLARIFIED|VERIFIED"
+        bigint clarified_by FK "计划会澄清确认人"
+        datetime clarified_at "澄清确认时间"
+        bigint verified_by FK "演示会验收打钩人"
+        datetime verified_at "验收达标时间"
+        datetime created_at
+        datetime updated_at
+    }
+
+    SPRINT_MEETING {
+        bigint id PK "雪花ID"
+        bigint sprint_id FK "所属迭代"
+        enum meeting_type "PLANNING|DEMO"
+        datetime meeting_time "会议时间"
+        bigint operator_id FK "操作人"
+        varchar operator_name "操作人姓名"
+        text ac_summary_json "本次确认/验收的AC清单快照(不留纪要)"
+        datetime created_at
+    }
+
+    EXTERNAL_PHASE {
+        bigint id PK "雪花ID"
+        bigint requirement_id FK "所属需求(分片键优先)"
+        enum phase_type "SUBMIT_TEST|UAT|BUSINESS_ACCEPT|RELEASE"
+        enum status "外部阶段状态"
+        date start_date "开始节点"
+        date end_date "结束节点"
+        varchar operator "登记人"
+        varchar remark "备注"
+        datetime created_at
+        datetime updated_at
+    }
+
+    ARTIFACT_STORY_LINK {
+        bigint id PK "雪花ID"
+        bigint user_story_id FK "关联故事(分片键优先)"
+        bigint artifact_id "成果物ID"
+        enum artifact_type "CODE_FILE|API_TEST_CASE|UNIT_TEST"
+        varchar artifact_ref "文件名/案例编号"
+        datetime created_at
+    }
+
+    EXPORT_RECORD {
+        bigint id PK "雪花ID"
+        enum scope_type "SPRINT|REQUIREMENT"
+        bigint scope_id "导出范围ID"
+        int version "版本号(同scope自增)"
+        bigint operator_id FK
+        datetime trigger_at "导出时间"
+        varchar trigger_phase "触发时机(如PLANNING_CONFIRMED)"
+        int row_count "导出故事行数"
+        varchar obs_key "归档OBS键(可空)"
+    }
+
+    %% ===== v7.0 特性级 12/13 阶段 =====
+    FEATURE_PHASE_RECORD {
+        bigint id PK "雪花ID"
+        bigint feature_id FK "所属特性(唯一索引)"
+        bigint requirement_id FK "所属需求(冗余/分片键优先)"
+        enum submit_test_status "NOT_SUBMITTED|SUBMITTED (提测状态)"
+        datetime submit_test_time "提测时间"
+        bigint submit_test_operator_id FK "提测操作人"
+        varchar submit_test_operator_name "提测操作人姓名"
+        enum uat_status "NOT_DONE|DONE (UAT状态)"
+        datetime uat_complete_time "UAT完成时间"
+        bigint uat_operator_id FK "UAT操作人"
+        varchar uat_operator_name "UAT操作人姓名"
+        datetime created_at
+        datetime updated_at
+    }
+
+    %% ===== v9.0 RBAC 权限模型（菜单 + 按钮级） =====
+    ROLE {
+        bigint id PK "雪花ID"
+        varchar code UK "角色编码 PLATFORM_ADMIN|REQ_MANAGER|DEVELOPER|QA|BUSINESS_OWNER|自定义"
+        varchar name "角色名"
+        enum type "BUILTIN|CUSTOM"
+        varchar description "描述"
+        boolean builtin "是否内置(内置不可删)"
+        boolean active "是否启用"
+        int sort "排序"
+        datetime created_at
+        datetime updated_at
+    }
+
+    MENU {
+        bigint id PK "雪花ID"
+        bigint parent_id FK "父节点(树形自关联,根为null)"
+        varchar name "菜单/按钮名"
+        enum type "MENU(菜单)|BUTTON(按钮权限点)"
+        varchar permission_code UK "权限点编码 如 skill:delete"
+        varchar path "仅MENU用:前端路由"
+        varchar icon "仅MENU用:图标"
+        int sort "同级排序"
+        boolean visible "是否可见"
+        datetime created_at
+        datetime updated_at
+    }
+
+    ROLE_MENU {
+        bigint id PK "雪花ID"
+        bigint role_id FK "角色"
+        bigint menu_id FK "权限点"
+        datetime created_at
+    }
+
+    USER_ROLE {
+        bigint id PK "雪花ID"
+        bigint user_id FK "用户"
+        bigint role_id FK "角色"
+        datetime created_at
+    }
+```

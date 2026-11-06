@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待确认问题 · 一键确认台</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --line:#e3e8ef; --txt:#1a2233; --sub:#64748b;
+    --pri:#2563eb; --pri-bg:#eff4ff; --ok:#16a34a; --ok-bg:#eefbf2; --warn:#d97706; --warn-bg:#fff8ea;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--txt); font-size:14px; line-height:1.6;
+    padding-bottom:96px;
+  }
+  /* ---------- header ---------- */
+  header{
+    position:sticky; top:0; z-index:20; background:rgba(255,255,255,.92);
+    backdrop-filter:blur(10px); border-bottom:1px solid var(--line);
+  }
+  .hd-in{max-width:1080px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px}
+  .hd-t{font-size:16px; font-weight:700; white-space:nowrap}
+  .hd-t small{display:block; font-size:12px; font-weight:400; color:var(--sub); margin-top:2px}
+  .bar-wrap{flex:1; min-width:120px}
+  .bar-bg{height:8px; background:#e8edf5; border-radius:99px; overflow:hidden}
+  .bar{height:100%; width:0; border-radius:99px; background:linear-gradient(90deg,#3b82f6,#22c55e); transition:width .25s}
+  .bar-txt{font-size:12px; color:var(--sub); margin-top:4px; text-align:right; font-variant-numeric:tabular-nums}
+  /* ---------- layout ---------- */
+  main{max-width:1080px; margin:0 auto; padding:22px 24px 0}
+  .sec{margin-bottom:26px}
+  .sec-h{display:flex; align-items:center; gap:10px; margin-bottom:6px; cursor:pointer; user-select:none}
+  .sec-h h2{font-size:15px; font-weight:700}
+  .tag{font-size:11px; padding:2px 8px; border-radius:99px; font-weight:600; white-space:nowrap}
+  .tag.blue{background:var(--pri-bg); color:var(--pri)}
+  .tag.green{background:var(--ok-bg); color:var(--ok)}
+  .tag.orange{background:var(--warn-bg); color:var(--warn)}
+  .sec-d{font-size:12.5px; color:var(--sub); margin-bottom:12px}
+  .sec-h .chev{margin-left:auto; color:var(--sub); font-size:12px; transition:transform .2s}
+  .sec.collapsed .chev{transform:rotate(-90deg)}
+  .sec.collapsed .sec-body{display:none}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+  /* ---------- 区1 rows ---------- */
+  .row{display:flex; gap:12px; padding:11px 14px; border-bottom:1px solid #f0f3f8; align-items:flex-start}
+  .row:last-child{border-bottom:none}
+  .row:hover{background:#fafbfe}
+  .row.off{background:#fbfcfd}
+  .row.off .r-q,.row.off .r-v{opacity:.42; text-decoration:line-through}
+  .cb{
+    appearance:none; width:18px; height:18px; min-width:18px; margin-top:2px; border:1.5px solid #cbd5e1;
+    border-radius:5px; cursor:pointer; position:relative; transition:.15s; background:#fff;
+  }
+  .cb:checked{background:var(--ok); border-color:var(--ok)}
+  .cb:checked::after{
+    content:""; position:absolute; left:5.5px; top:2px; width:4px; height:8px;
+    border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg);
+  }
+  .r-main{flex:1; min-width:0}
+  .r-q{font-weight:600; font-size:13.5px}
+  .r-q code{font-family:var(--mono); font-size:12px; background:#f1f5f9; padding:1px 5px; border-radius:4px; font-weight:400}
+  .r-id{display:inline-block; font-family:var(--mono); font-size:11.5px; color:var(--pri); background:var(--pri-bg);
+    padding:1px 7px; border-radius:5px; margin-right:7px; font-weight:700}
+  .r-v{font-size:12.5px; color:var(--sub); margin-top:3px; padding-left:2px}
+  .r-v b{color:var(--ok); font-weight:600}
+  .edit-btn{
+    font-size:12px; color:var(--sub); background:#f1f5f9; border:1px solid transparent;
+    padding:3px 10px; border-radius:6px; cursor:pointer; white-space:nowrap; transition:.15s;
+  }
+  .edit-btn:hover{background:#e2e8f0; color:var(--txt)}
+  .edit-btn.on{background:var(--warn-bg); color:var(--warn); border-color:#fde68a}
+  .ov{display:none; margin-top:8px}
+  .ov.show{display:block}
+  .ov input{
+    width:100%; font-family:inherit; font-size:12.5px; padding:7px 10px; border:1px solid #cbd5e1;
+    border-radius:7px; outline:none; background:#fffdf7;
+  }
+  .ov input:focus{border-color:var(--warn); box-shadow:0 0 0 3px rgba(217,119,6,.1)}
+  .grp{background:#f8fafc; padding:7px 14px; font-size:12px; font-weight:700; color:var(--sub);
+    letter-spacing:.03em; border-bottom:1px solid var(--line)}
+  /* ---------- 区2 cards ---------- */
+  .c2{padding:13px 15px; border-bottom:1px solid #f0f3f8}
+  .c2:last-child{border-bottom:none}
+  .c2-h{font-weight:600; font-size:13.5px; margin-bottom:9px}
+  .opts{display:flex; flex-direction:column; gap:6px}
+  .opt{
+    display:flex; gap:9px; padding:8px 11px; border:1px solid var(--line); border-radius:8px;
+    cursor:pointer; transition:.15s; align-items:flex-start; background:#fff;
+  }
+  .opt:hover{border-color:#b9cdf5; background:#fafbff}
+  .opt.sel{border-color:var(--pri); background:var(--pri-bg); box-shadow:0 0 0 1px var(--pri) inset}
+  .opt-k{
+    font-family:var(--mono); font-size:11.5px; font-weight:700; color:var(--pri); background:#fff;
+    border:1px solid #c7d9f8; width:19px; height:19px; min-width:19px; border-radius:5px;
+    display:flex; align-items:center; justify-content:center; margin-top:1px;
+  }
+  .opt.sel .opt-k{background:var(--pri); color:#fff; border-color:var(--pri)}
+  .opt-t{font-size:12.5px; color:#334155; flex:1}
+  .star{color:var(--warn); font-size:11px; font-weight:700; background:var(--warn-bg); padding:1px 6px; border-radius:4px; white-space:nowrap}
+  /* ---------- 区3 ---------- */
+  .t3{padding:13px 15px; border-bottom:1px solid #f0f3f8}
+  .t3:last-child{border-bottom:none}
+  .t3-h{font-weight:600; font-size:13.5px; margin-bottom:8px; display:flex; align-items:center; gap:8px}
+  .snippet{
+    font-size:12.5px; color:#475569; background:#f8fafc; border-left:3px solid #cbd5e1;
+    padding:9px 12px; border-radius:0 7px 7px 0; margin-bottom:9px; white-space:pre-wrap;
+  }
+  .itm{display:flex; gap:9px; align-items:flex-start; padding:6px 0; font-size:12.5px}
+  .itm .cb{margin-top:1px}
+  .itm.done{color:var(--sub)}
+  .itm.done .itm-t{text-decoration:line-through; opacity:.6}
+  /* ---------- footer ---------- */
+  footer{
+    position:fixed; left:0; right:0; bottom:0; z-index:30; background:rgba(255,255,255,.95);
+    backdrop-filter:blur(10px); border-top:1px solid var(--line);
+  }
+  .ft-in{max-width:1080px; margin:0 auto; padding:12px 24px; display:flex; align-items:center; gap:14px}
+  .ft-s{font-size:12.5px; color:var(--sub); flex:1}
+  .ft-s b{color:var(--txt); font-variant-numeric:tabular-nums}
+  button.go{
+    background:var(--pri); color:#fff; border:none; padding:10px 22px; border-radius:9px;
+    font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  button.go:hover{background:#1d4ed8}
+  button.go:disabled{background:#cbd5e1; cursor:not-allowed}
+  button.ghost{
+    background:#fff; color:var(--sub); border:1px solid var(--line); padding:9px 16px;
+    border-radius:9px; font-size:13px; cursor:pointer; font-family:inherit;
+  }
+  button.ghost:hover{background:#f1f5f9; color:var(--txt)}
+  /* ---------- modal ---------- */
+  #modal{
+    display:none; position:fixed; inset:0; z-index:50; background:rgba(15,23,42,.45);
+    align-items:center; justify-content:center; padding:24px;
+  }
+  #modal.show{display:flex}
+  .mo{background:#fff; border-radius:14px; width:100%; max-width:680px; max-height:82vh; display:flex; flex-direction:column; overflow:hidden}
+  .mo-h{padding:16px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center}
+  .mo-h h3{font-size:15px; font-weight:700}
+  .mo-h span{margin-left:auto; font-size:12px; color:var(--sub)}
+  .mo-b{padding:18px 20px; overflow:auto}
+  .mo-b pre{
+    font-family:var(--mono); font-size:12.5px; line-height:1.75; white-space:pre-wrap; word-break:break-word;
+    background:#f8fafc; border:1px solid var(--line); border-radius:9px; padding:14px 16px; color:#1e293b;
+  }
+  .mo-f{padding:13px 20px; border-top:1px solid var(--line); display:flex; gap:10px; justify-content:flex-end}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd-in">
+    <div class="hd-t">待确认问题 · 一键确认台<small>66 项待确认 · 点选后一键生成结论</small></div>
+    <div class="bar-wrap">
+      <div class="bar-bg"><div class="bar" id="bar"></div></div>
+      <div class="bar-txt" id="barTxt">0 / 66</div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 区1 -->
+  <section class="sec" id="sec1">
+    <div class="sec-h" onclick="tog('sec1')">
+      <h2>区 1 · 默认采纳</h2>
+      <span class="tag green" id="t1">48 项</span>
+      <span class="chev">▼</span>
+    </div>
+    <div class="sec-d">推荐值已定，<b>默认全部勾选 = 同意</b>。取消勾选表示"我不同意"，也可点「改」填写你的取值。</div>
+    <div class="sec-body"><div class="card" id="list1"></div></div>
+  </section>
+
+  <!-- 区2 -->
+  <section class="sec" id="sec2">
+    <div class="sec-h" onclick="tog('sec2')">
+      <h2>区 2 · 需你拍板</h2>
+      <span class="tag orange" id="t2">10 项</span>
+      <span class="chev">▼</span>
+    </div>
+    <div class="sec-d">这 10 项有实质取舍，取决于你的业务偏好。<b>默认已预选推荐项（⭐）</b>，如同意无需改动。</div>
+    <div class="sec-body"><div class="card" id="list2"></div></div>
+  </section>
+
+  <!-- 区3 -->
+  <section class="sec" id="sec3">
+    <div class="sec-h" onclick="tog('sec3')">
+      <h2>区 3 · 需外部团队确认</h2>
+      <span class="tag blue" id="t3">8 项</span>
+      <span class="chev">▼</span>
+    </div>
+    <div class="sec-d">你答不了的部分——已写成<b>可直接转发</b>的文案，转给对方后勾选"已转发"。</div>
+    <div class="sec-body"><div class="card" id="list3"></div></div>
+  </section>
+</main>
+
+<footer>
+  <div class="ft-in">
+    <div class="ft-s" id="ftS"></div>
+    <button class="ghost" onclick="fillRec()">一键采纳全部推荐</button>
+    <button class="go" id="btnGo" onclick="gen()">生成确认结论</button>
+  </div>
+</footer>
+
+<div id="modal" onclick="if(event.target===this)closeM()">
+  <div class="mo">
+    <div class="mo-h"><h3>确认结论</h3><span>复制后发回对话即可</span></div>
+    <div class="mo-b"><pre id="out"></pre></div>
+    <div class="mo-f">
+      <button class="ghost" onclick="closeM()">关闭</button>
+      <button class="go" id="btnCopy" onclick="cp()">复制结论</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========== 区1 数据 ========== */
+var S1 = [
+  {g:"A. 代码生成与仓库管理（16 项）", items:[
+    {id:"41", q:"模式A 容器镜像由谁提供", v:"复用现有轻量执行器镜像（JDK17 + Maven + 工具链）"},
+    {id:"46", q:"「涉及仓库」确认时机", v:"进入⑤前强制确认（ReqRepoLink 非空才放行）"},
+    {id:"主PRD#1", q:"代码生成 Skill 范围", v:"存量项目辅助修改（前期已定，非从零建工程）"},
+    {id:"2", q:"与客户 CICD 的边界", v:"完全独立，平台执行器结果不与 CICD 互通"},
+    {id:"35", q:"模式B 回查校验强度", v:"分支存在 + commit 存在 + diff 变更数大于 0（防空提交）"},
+    {id:"37", q:"仓库规模上限", v:"单仓库不超过 5 万文件，超限分批索引"},
+    {id:"39", q:"AI 档案草拟触发时机", v:"人工触发；确认权限授平台管理员 / 架构师"},
+    {id:"40", q:"推测置信度阈值", v:"0.5；低于 0.5 仅建议、不落库"},
+    {id:"42", q:"最大并发数与排队策略", v:"min(CPU/2, 4)；默认有界排队"},
+    {id:"43", q:"webhook 安全", v:"校验 secret token；不可达则定时 diff 兜底（可达性见区 3）"},
+    {id:"44", q:"仓库档案变更是否重索引", v:"默认不重扫，可手动触发"},
+    {id:"45", q:"模式B 分支名是否限规范", v:"允许自定义（仅提示建议名），回查不依赖命名"},
+    {id:"47", q:"仓库关联确认卡点权限点", v:"纳入按钮权限点，命名 repo:link-confirm"},
+    {id:"48", q:"仓库删除保护「被引用」口径", v:"优先停用；删除需二次确认"},
+    {id:"49", q:"模式B 多仓库登记方式", v:"各自登记（每仓库一分支）"},
+    {id:"50", q:"跨仓库依赖登记方式", v:"AI 自动识别 + 人工可补"}
+  ]},
+  {g:"B. 提交身份与认领（7 项）", items:[
+    {id:"51", q:"邮箱域白名单", v:"可配、支持多域、个人邮箱硬拦截"},
+    {id:"52", q:"Git 身份维护责任人", v:"管理员维护为主 + 批量导入"},
+    {id:"53", q:"AD/LDAP 一致性校验强度", v:"先做邮箱域校验；AD/GitLab 对接列 P2"},
+    {id:"54", q:"多仓库牵头人取值", v:"故事级优先；支持仓库级人工指定覆盖"},
+    {id:"55", q:"commit 元数据是否强校验", v:"模式A 强注入；模式B 以 MR 描述 + 平台回填承载"},
+    {id:"56", q:"approve 感知机制", v:"webhook 优先；轮询兜底（默认 10 分钟，可配）"},
+    {id:"58", q:"催办阈值 / 频率 / 渠道", v:"N=2 天、每 24h、站内 + 邮件、抄送管理员"}
+  ]},
+  {g:"C. 可选优化（P2，25 项）", items:[
+    {id:"4", q:"覆盖率统计口径与采集方式", v:"平台内置执行器（mvn test + JaCoCo）"},
+    {id:"6", q:"Skill 包参数 Schema / 附件限制", v:"按 04-Skill体系设计.md 规范"},
+    {id:"9", q:"需求计划编号由谁生成", v:"平台生成"},
+    {id:"10", q:"特性 / 故事清单关联与导出", v:"弱关联；Excel 导出"},
+    {id:"11", q:"里程碑预警口径", v:"自然日；站内 + 邮件"},
+    {id:"12", q:"投产计划是否跨计划聚合", v:"跨计划聚合；暂不对接客户投产流程"},
+    {id:"13", q:"HTML 导出样式模板", v:"支持可配置样式与 Logo / 抬头"},
+    {id:"14", q:"迭代与故事加载口径", v:"计划会前挂迭代"},
+    {id:"15", q:"AC 结构限制 / 任务模板扩展", v:"支持平台侧配置扩展"},
+    {id:"16", q:"Excel 导出列顺序 / 格式", v:"按 8 列规范"},
+    {id:"19", q:"更新说明书后已有产物处理", v:"提示重新生成"},
+    {id:"20", q:"新增故事是否使已提测特性退回", v:"不自动退回，仅提示影响面"},
+    {id:"21", q:"产品 Backlog 范围", v:"仅含已确认未挂迭代的故事"},
+    {id:"23", q:"未澄清 AC 是否允许验收", v:"不允许，须澄清后验收"},
+    {id:"24", q:"迭代故事清单展开交互", v:"支持多展开 + 批量操作"},
+    {id:"25", q:"Skill 阶段唯一默认", v:"可启用但不参与默认；改绑需二次确认"},
+    {id:"26", q:"Skill 删除保护「被引用」口径", v:"优先停用替代删除"},
+    {id:"27", q:"权限模型", v:"多角色取并集；暂无数据级隔离"},
+    {id:"28", q:"下拉框统一样式", v:"全覆盖；出 Design Token"},
+    {id:"29", q:"菜单权限矩阵边界", v:"仅看本人需求；QA 投产只读"},
+    {id:"30", q:"牵头人指定规则", v:"允许为空；可修改；限平台用户"},
+    {id:"31", q:"Excel「指派人」列取值", v:"未指定留空；姓名格式"},
+    {id:"32", q:"投产 HTML 双版本", v:"自动判定；可重下历史快照"},
+    {id:"P2-1", q:"仓库档案多仓库是否同屏对比", v:"当前单仓库下拉切换；如需要可改"},
+    {id:"P2-2", q:"批量导入 Git 身份是否需要", v:"需要（与 #52 联动）"}
+  ]}
+];
+
+/* ========== 区2 数据 ========== */
+var S2 = [
+  {id:"34", q:"多仓库提交策略", rec:"C", opts:[
+    {k:"A", t:"严格模式：所有涉及仓库都就绪，才统一放行进⑥（一致性最强，但被最慢仓库拖住）"},
+    {k:"B", t:"独立模式：各仓库独立进⑥、独立认领（最快，但会出现部分完成 / 部分等待）"},
+    {k:"C", t:"可配：默认严格（A），按需求可切独立（B）"}
+  ]},
+  {id:"8", q:"打回策略（回退节点）", rec:"C", opts:[
+    {k:"A", t:"一律回到代码生成（局部返工，成本低）"},
+    {k:"B", t:"一律回退到需规（彻底，但返工成本高）"},
+    {k:"C", t:"按缺陷类型自动判定（代码问题→回代码；需求问题→回需规），且回退节点可配"}
+  ]},
+  {id:"3", q:"需规评审是否强制双人复核", rec:"C", opts:[
+    {k:"A", t:"单人评审（快，适合效率优先）"},
+    {k:"B", t:"强制双人（稳，适合合规要求高的场景）"},
+    {k:"C", t:"按需求重要度分级（P0 双人 / 其余单人）"}
+  ]},
+  {id:"57", q:"approve 归属校验强度", rec:"A", opts:[
+    {k:"A", t:"强校验 approve 人 = 牵头人本人；不支持多人 approve"},
+    {k:"B", t:"允许管理员代操作（需留痕）"},
+    {k:"C", t:"支持多人 approve"}
+  ]},
+  {id:"59", q:"同步阻塞策略（建议与 #34 一致）", rec:"A", opts:[
+    {k:"A", t:"严格：全仓库认领后才统一放行"},
+    {k:"B", t:"部分仓库可先行准备⑦"}
+  ]},
+  {id:"17", q:"特性级提测与 UAT 流转", rec:"A", opts:[
+    {k:"A", t:"仅平台内人工登记（简单，无集成成本）"},
+    {k:"B", t:"对接客户测试中心系统"},
+    {k:"C", t:"对接业务部门系统"}
+  ]},
+  {id:"18", q:"需求追溯粒度", rec:"A", opts:[
+    {k:"A", t:"AI 自动关联 + 人工可调，支持多对多"},
+    {k:"B", t:"纯人工标注（准，但工作量大）"}
+  ]},
+  {id:"22", q:"自闭环阻断重试上限", rec:"C", opts:[
+    {k:"A", t:"固定 3 次"},
+    {k:"B", t:"固定 5 次"},
+    {k:"C", t:"按阶段可配（默认 3 次）；人工放行必须填原因"}
+  ]},
+  {id:"7", q:"数据隔离与审计", rec:"A", opts:[
+    {k:"A", t:"不做数据隔离（沿用前期答复）+ 保留操作审计日志"},
+    {k:"B", t:"按项目 / 部门做数据隔离 + 审计"}
+  ]},
+  {id:"38", q:"代码片段存储与加密", rec:"A", opts:[
+    {k:"A", t:"OBS 桶隔离 + 可选 SSE 加密"},
+    {k:"B", t:"强制加密（更安全，性能略降）"},
+    {k:"C", t:"不落盘代码片段（仅存向量，检索精度略降）"}
+  ]}
+];
+
+/* ========== 区3 数据 ========== */
+var S3 = [
+  {team:"① 转给：GitLab 团队", snip:
+"背景：我们要做一个 AI 研发交付平台，需以「开发牵头人」身份自动提交代码并建 MR。行内 GitLab 版本已知为 14.10.5 CE。以下 4 点请协助确认：\n" +
+"1. 认证方式：平台调用 GitLab API 应使用 Access Token 还是 SSH？是否支持 Webhook 回调到内网平台（平台地址：______）？\n" +
+"2. 分支保护：feature/* 通配分支是否被设为保护分支？（需逐仓库确认）\n" +
+"3. 服务账号权限：集成服务账号能否获得目标仓库的推送权限（Developer / Maintainer）？\n" +
+"4. CI 规范：行内是否有统一 CI 规范，可插入一个「MR 审批校验」job？",
+   items:[
+    {id:"架构Q1 / 33", t:"认证方式 + Webhook 可达性（#33 与架构Q1 为同一问题，已合并）"},
+    {id:"60-1", t:"feature/* 是否保护分支"},
+    {id:"60-2", t:"服务账号推送权限"},
+    {id:"60-4", t:"统一 CI 规范可否插入审批校验"}
+  ]},
+  {team:"② 转给：安全团队", snip:
+"背景：CE 版无 Push Rules 限制，技术上前端可实现「push 认证账号为服务账号、但 commit 的 author/committer 为牵头人本人」。请确认：\n" +
+"1. 行内安全是否允许服务账号 push「author 非本人」的提交？是否需要书面授权留痕？",
+   items:[
+    {id:"60-3", t:"是否允许 author 非本人 push"}
+  ]},
+  {team:"③ 转给：内网 AI 平台团队", snip:
+"背景：平台需调用内网大模型完成需求评审、需规生成、代码生成等。请确认：\n" +
+"1. 是否提供 embedding（向量化）接口？模型与维度是多少？\n" +
+"2. 模型是否支持 Function Calling / 结构化 JSON 输出？（决定评审结果能否稳定解析）",
+   items:[
+    {id:"36", t:"embedding 接口是否提供"},
+    {id:"5", t:"模型是否支持结构化 JSON / Function Calling"}
+  ]},
+  {team:"④ 转给：基础架构 / 运维", snip:
+"背景：平台需接收 GitLab Webhook 以实时感知 MR approve 状态。请确认：\n" +
+"1. 平台能否暴露 Webhook 接收端点？从 GitLab 到平台的网络是否可达？\n" +
+"2. 若不可达，是否允许平台主动轮询 GitLab API（是否有限流）？",
+   items:[
+    {id:"43（可达性）", t:"Webhook 端口可达性 / 轮询限流"}
+  ]}
+];
+
+/* ========== 状态 ========== */
+var st = {s1:{}, s2:{}, s3:{}};
+var KEY = "confirm-v1";
+try { var raw = localStorage.getItem(KEY); if(raw) st = JSON.parse(raw); } catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+
+/* ========== 渲染 ========== */
+/* FLAT1 / FLAT3：扁平化项列表，__k 为安全的 DOM key（业务 id 可能含空格等字符） */
+var FLAT1 = [], FLAT3 = [];
+S1.forEach(function(g){ g.items.forEach(function(it){ it.__k = FLAT1.length; FLAT1.push(it); }); });
+S3.forEach(function(g){ g.items.forEach(function(it){ it.__k = FLAT3.length; FLAT3.push(it); }); });
+
+var count1 = FLAT1.length, count3 = FLAT3.length;
+S1.forEach(function(g){ g.items.forEach(function(it){ if(st.s1[it.id]===undefined) st.s1[it.id]={ck:true, ov:""}; }); });
+S3.forEach(function(g){ g.items.forEach(function(it){ if(st.s3[it.id]===undefined) st.s3[it.id]={ck:false}; }); });
+S2.forEach(function(it){ if(st.s2[it.id]===undefined) st.s2[it.id]=it.rec; });
+
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function draw(){
+  var h1 = "";
+  S1.forEach(function(g){
+    h1 += '<div class="grp">' + esc(g.g) + '</div>';
+    g.items.forEach(function(it){
+      var k = it.__k, s = st.s1[it.id], off = s.ck ? "" : " off";
+      h1 += '<div class="row' + off + '" id="r1_' + k + '">' +
+        '<input type="checkbox" class="cb" ' + (s.ck?"checked":"") + ' onchange="t1(' + k + ',this.checked)">' +
+        '<div class="r-main">' +
+          '<div class="r-q"><span class="r-id">' + esc(it.id) + '</span>' + esc(it.q) + '</div>' +
+          '<div class="r-v"><b>采纳：</b>' + esc(it.v) + '</div>' +
+          '<div class="ov' + (s.ov?" show":"") + '" id="ov_' + k + '">' +
+            '<input type="text" placeholder="填写你的取值…" value="' + esc(s.ov) + '" oninput="t1o(' + k + ',this.value)">' +
+          '</div>' +
+        '</div>' +
+        '<button class="edit-btn' + (s.ov?" on":"") + '" id="eb_' + k + '" onclick="togOv(' + k + ')">改</button>' +
+      '</div>';
+    });
+  });
+  document.getElementById("list1").innerHTML = h1;
+
+  var h2 = "";
+  S2.forEach(function(it){
+    h2 += '<div class="c2"><div class="c2-h"><span class="r-id">' + it.id + '</span>' + esc(it.q) + '</div><div class="opts">';
+    it.opts.forEach(function(o){
+      var sel = st.s2[it.id] === o.k;
+      h2 += '<div class="opt' + (sel?" sel":"") + '" onclick="pick(\'' + it.id + '\',\'' + o.k + '\')">' +
+        '<div class="opt-k">' + o.k + '</div><div class="opt-t">' + esc(o.t) + '</div>' +
+        (it.rec===o.k ? '<div class="star">⭐推荐</div>' : '') +
+      '</div>';
+    });
+    h2 += '</div></div>';
+  });
+  document.getElementById("list2").innerHTML = h2;
+
+  var h3 = "";
+  S3.forEach(function(g){
+    h3 += '<div class="t3"><div class="t3-h">' + esc(g.team) + '</div>' +
+      '<div class="snippet">' + esc(g.snip) + '</div>';
+    g.items.forEach(function(it){
+      var k = it.__k, s = st.s3[it.id];
+      h3 += '<div class="itm' + (s.ck?" done":"") + '" id="r3_' + k + '">' +
+        '<input type="checkbox" class="cb" ' + (s.ck?"checked":"") + ' onchange="t3(' + k + ',this.checked)">' +
+        '<div class="itm-t"><span class="r-id">' + esc(it.id) + '</span>' + esc(it.t) + '</div>' +
+      '</div>';
+    });
+    h3 += '</div>';
+  });
+  document.getElementById("list3").innerHTML = h3;
+
+  document.getElementById("t1").textContent = count1 + " 项";
+  document.getElementById("t2").textContent = S2.length + " 项";
+  document.getElementById("t3").textContent = count3 + " 项";
+  up();
+}
+
+function up(){
+  var d1 = 0;
+  S1.forEach(function(g){ g.items.forEach(function(it){ var s = st.s1[it.id]; if(s.ck || s.ov) d1++; }); });
+  var d2 = 0;
+  S2.forEach(function(it){ if(st.s2[it.id]) d2++; });
+  var d3 = 0;
+  S3.forEach(function(g){ g.items.forEach(function(it){ if(st.s3[it.id].ck) d3++; }); });
+  var tot = count1 + S2.length + count3, done = d1 + d2 + d3;
+  document.getElementById("bar").style.width = (tot? (done/tot*100) : 0) + "%";
+  document.getElementById("barTxt").textContent = done + " / " + tot;
+  document.getElementById("ftS").innerHTML =
+    "区 1 <b>" + d1 + "/" + count1 + "</b>　·　区 2 <b>" + d2 + "/" + S2.length +
+    "　·　区 3 <b>" + d3 + "/" + count3 + "</b>　·　合计 <b>" + done + "/" + tot + "</b>";
+}
+
+/* ========== 交互 ========== */
+function t1(k, v){
+  var id = FLAT1[k].id; st.s1[id].ck = v;
+  var r = document.getElementById("r1_"+k);
+  if(v) r.classList.remove("off"); else r.classList.add("off");
+  save(); up();
+}
+function t1o(k, v){
+  var id = FLAT1[k].id; st.s1[id].ov = v;
+  var b = document.getElementById("eb_"+k);
+  if(v) b.classList.add("on"); else b.classList.remove("on");
+  save(); up();
+}
+function togOv(k){
+  var o = document.getElementById("ov_"+k); o.classList.toggle("show");
+  if(o.classList.contains("show")) o.querySelector("input").focus();
+}
+function pick(id, k){ st.s2[id] = k; save(); draw(); }
+function t3(k, v){
+  var id = FLAT3[k].id; st.s3[id].ck = v;
+  var r = document.getElementById("r3_"+k);
+  if(v) r.classList.add("done"); else r.classList.remove("done");
+  save(); up();
+}
+function tog(id){ document.getElementById(id).classList.toggle("collapsed"); }
+
+function fillRec(){
+  S2.forEach(function(it){ st.s2[it.id] = it.rec; });
+  S1.forEach(function(g){ g.items.forEach(function(it){ st.s1[it.id] = {ck:true, ov:""}; }); });
+  save(); draw();
+  document.getElementById("btnGo").textContent = "生成确认结论";
+}
+
+/* ========== 生成结论 ========== */
+/* tag：纯数字编号加 # 前缀；"主PRD#1""架构Q1 / 33" 等已含来源的编号保持原样 */
+function tag(id){ return /^\d/.test(id) ? "#" + id : id; }
+
+function gen(){
+  var L = [];
+  var no = [], ov = [];
+  S1.forEach(function(g){ g.items.forEach(function(it){
+    var s = st.s1[it.id];
+    if(!s.ck) no.push(tag(it.id));
+    if(s.ov) ov.push(tag(it.id) + " 改为「" + s.ov + "」");
+  }); });
+  if(no.length === 0 && ov.length === 0){
+    L.push("【区 1】全部同意（" + count1 + " 项按推荐值采纳）。");
+  } else {
+    var t1s = [];
+    if(no.length) t1s.push("【区 1】以下项不同意（其余同意）：" + no.join("、"));
+    if(ov.length) t1s.push("【区 1】以下项改为：" + ov.join("；"));
+    L.push(t1s.join("\n"));
+  }
+
+  var p2 = [];
+  S2.forEach(function(it){ p2.push("#" + it.id + "=" + st.s2[it.id]); });
+  L.push("【区 2】" + p2.join("；"));
+
+  var done3 = [], todo3 = [];
+  S3.forEach(function(g){ g.items.forEach(function(it){ if(st.s3[it.id].ck) done3.push(it.id); else todo3.push(it.id); }); });
+  var t3s = "【区 3】";
+  if(done3.length) t3s += "已转发（" + done3.join("、") + "）";
+  if(todo3.length) t3s += (done3.length ? "；" : "") + "尚未转发：" + todo3.join("、");
+  if(!done3.length && !todo3.length) t3s += "—";
+  L.push(t3s);
+
+  document.getElementById("out").textContent = L.join("\n\n");
+  document.getElementById("modal").classList.add("show");
+}
+
+function closeM(){ document.getElementById("modal").classList.remove("show"); }
+
+function cp(){
+  var t = document.getElementById("out").textContent;
+  var b = document.getElementById("btnCopy");
+  var done = function(){ b.textContent = "已复制 ✓"; setTimeout(function(){ b.textContent = "复制结论"; }, 1600); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done, function(){ fb(t, done); });
+  } else fb(t, done);
+}
+function fb(t, cb){
+  var ta = document.createElement("textarea");
+  ta.value = t; ta.style.position = "fixed"; ta.style.left = "-9999px";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); cb(); }catch(e){ alert("请手动复制"); }
+  document.body.removeChild(ta);
+}
+
+draw();
+</script>
+</body>
+</html>

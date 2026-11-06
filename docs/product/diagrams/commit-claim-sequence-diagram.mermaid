@@ -1,0 +1,132 @@
+%% =====================================================================
+%% 第二轮增量（v1.1）—— 提交身份与「认领」机制 时序图集
+%% 对应文档：07-增量架构设计-代码生成与仓库管理.md §16~§20
+%% =====================================================================
+
+%% ---------- 图1：模式A · 路径A —— 解析身份 → 取本人凭据 → Commits API 指定 author → 提交 → 快照（§16.3.3 / §16.5）----------
+sequenceDiagram
+    autonumber
+    participant PGC as PlatformGenCoordinator
+    participant IDR as GitIdentityResolver
+    participant RLD as RepoLeaderService
+    participant DB as GoldenDB
+    participant META as CommitMessageMetaBuilder
+    participant GS as GitLabSyncService
+    participant GIT as GitLab(客户内网)
+
+    PGC->>IDR: resolveIdentity(codeGenTaskId, repoId)
+    Note over IDR,RLD: 3级取值：故事级 > 仓库级 > 需求级
+    IDR->>RLD: findLeader(repoId, requirementId)
+    RLD->>DB: 查 RepoLeader(source=STORY) → 再 REPO → 再 REQ
+    RLD-->>IDR: leaderId + source（皆空→抛 IdentityUnresolvedException）
+    IDR->>DB: 读 User.gitName/gitEmail/gitEmailVerified
+    alt 未维护 Git 身份 或 域校验未通过
+        IDR-->>PGC: NOT_MAINTAINED → 阻断（请先维护 Git 身份）
+    else 校验通过
+        IDR->>IDR: 组装提交身份(name,email)（author=committer=牵头人）
+        IDR-->>PGC: CommitIdentity(leader) + 凭据（路径A=本人凭据）
+    end
+    PGC->>META: build(task, identity) → commit message + Trailer 段
+    META-->>PGC: commitMessage
+    PGC->>GS: commitFiles(repoId, branch, files, commitMessage, CommitIdentity, credential)
+    GS->>GIT: 路径A：本人 PAT 调 Commits API（author 入参；committer=调用者=本人） / 路径B：服务账号 JGit 本地构造后 push
+    GIT-->>GS: commitSha
+    GS-->>PGC: {commitSha}
+    PGC->>DB: 写 CommitIdentitySnapshot(injectedByPlatform=false[路径A/C]/true[路径B])
+    PGC-->>PGC: 进入建 MR → ⑥（认领卡点）
+
+%% ---------- 图2：approve 感知（webhook 优先 + 轮询兜底）（§18.4）----------
+sequenceDiagram
+    autonumber
+    participant GIT as GitLab
+    participant WH as GitLabWebhookService
+    participant POLL as MrApprovalPoller(定时)
+    participant CLM as CodeGenClaimService
+    participant GS as GitLabSyncService
+    participant CONFIRM as StageConfirmService
+    participant SM as StateMachineService
+    participant DB as GoldenDB
+    participant REDIS as Redis(游标/限流)
+
+    Note over GIT,DB: 【路径1·优先】Webhook 事件驱动
+    GIT->>WH: POST /webhooks/gitlab/mr-approval {mr_iid, approver, state=approved}
+    WH->>WH: 校验 secret token 签名
+    WH->>CLM: onMrApprovalEvent(mr_iid, approver, state)
+    CLM->>GS: verifyMrApproval(repoId, mr_iid)
+    GS->>GIT: GET /projects/:id/merge_requests/:iid/approvals
+    GIT-->>GS: {approved:true, approved_by:[{...}]}
+    GS-->>CLM: MrApprovalResult
+    CLM->>CLM: 归属核对（approve 人 == 牵头人?）
+    alt 归属匹配
+        CLM->>DB: 写 MrApprovalRecord(approvalMatched=true, detectSource=WEBHOOK)
+        CLM->>CONFIRM: confirm(CODE_REVIEW_APPROVE)
+        CONFIRM->>SM: transition(WAIT_APPROVE → CLAIMED) + 写 StageApproval(action=APPROVE)
+        CLM->>DB: 更新 CodeClaimRecord(CLAIMED) + CodeGenTask.claimed=true
+        CLM->>GS: 回填 commit message Reviewed-by
+        CLM-->>CLM: ClaimGate 放行 → ⑦
+    else 归属不匹配 / 异常
+        CLM->>DB: 写 MrApprovalRecord(approvalMatched=false) + CodeClaimRecord(CLAIM_EXCEPTION)
+    end
+
+    Note over POLL,DB: 【路径2·兜底】定时轮询
+    POLL->>DB: 查 claim_status=WAIT_APPROVE 的任务（分页）
+    POLL->>REDIS: 限流令牌（每轮最大 N 次 API 调用）
+    loop 每个待认领 MR
+        POLL->>GS: verifyMrApproval(repoId, mr_iid)
+        GS->>GIT: GET .../approvals
+        GIT-->>GS: 状态
+        GS-->>POLL: 结果（同上处理逻辑）
+    end
+
+%% ---------- 图3：催办（§19.4）----------
+sequenceDiagram
+    autonumber
+    participant SCH as ClaimReminderScheduler(定时)
+    participant CLM as CodeGenClaimService
+    participant DB as GoldenDB
+    participant REDIS as Redis(幂等锁)
+    participant NOTI as 通知服务(站内/邮件/IM)
+
+    SCH->>DB: 查 claimStatus=WAIT_APPROVE 且 等待天数≥N
+    loop 每个超阈值任务
+        SCH->>CLM: remind(taskId, round=current+1)
+        CLM->>REDIS: SET claim:remind:{dedupKey} NX EX
+        alt 首次（未去重）
+            CLM->>NOTI: 发送站内+邮件（主：牵头人；抄送：管理员）
+            NOTI-->>CLM: 发送结果
+            CLM->>DB: 写 ClaimRemindRecord + 更新 remindRound/lastRemindAt
+        else 已发过（去重命中）
+            CLM-->>SCH: 跳过（幂等）
+        end
+    end
+
+%% ---------- 图4：模式B 回查（分支/commit/diff + author 一致性 → 认领卡点）（§20.4）----------
+sequenceDiagram
+    autonumber
+    participant U as 用户(本地Agent使用者=登记牵头人)
+    participant API as CodeGenController
+    participant LGC as LocalAgentGenCoordinator
+    participant GS as GitLabSyncService
+    participant GIT as GitLab(客户内网)
+    participant IDR as GitIdentityResolver
+    participant DB as GoldenDB
+    participant CLM as CodeGenClaimService
+
+    U->>API: POST /code-gen/tasks/{id}/confirm-local {branchName}
+    API->>LGC: 触发回查
+    LGC->>GS: verifyBranchAndCommit(repoId, branchName)
+    GS->>GIT: 查分支 + HEAD commit + diff
+    GS->>GIT: 查 commit author/committer（name/email）
+    GIT-->>GS: {branchExists, headCommit, diff, author, committer}
+    LGC->>IDR: resolveIdentity(codeGenTaskId, repoId) → 登记牵头人
+    IDR-->>LGC: leader(gitName,gitEmail)
+    LGC->>LGC: 一致性校验（author.name==gitName 且 author.email==gitEmail?）
+    alt 校验通过（identityMatched=true）
+        LGC->>DB: 写 CodeGenVerifyRecord(passed=true, identityMatched=true) + gitlabVerified=true
+        LGC->>CLM: 建/关联 MR → 进入⑥认领卡点
+        CLM->>DB: 写 CodeClaimRecord(WAIT_APPROVE, approveWaitingSince=now)
+        CLM-->>API: 进入⑥，等待牵头人在 GitLab approve 认领
+    else 校验失败
+        LGC->>DB: 写 CodeGenVerifyRecord(passed=false, identityMatched=false, reason)
+        LGC-->>API: 回查失败：{原因}，退回登记环节（BLOCKED_VERIFY_FAILED）
+    end

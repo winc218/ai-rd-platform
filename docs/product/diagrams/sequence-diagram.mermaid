@@ -1,0 +1,199 @@
+sequenceDiagram
+    autonumber
+    participant U as 用户(评审人)
+    participant FE as 需求详情页(前端 · TinyMCE)
+    participant API as REST API
+    participant SM as 状态机引擎(流程8阶段·MergedStageEnum)
+    participant ORCH as SkillOrchestrator
+    participant BIND as SkillBinding查询
+    participant CACHE as SkillCache
+    participant OSS as 华为OBS
+    participant RENDER as PromptRenderer
+    participant GW as AI网关
+    participant LLM as 内网模型服务
+    participant EXEC as 轻量执行器
+    participant DOCX as POI HTML→docx/模板填充
+    participant GATE as 门禁引擎
+    participant DB as GoldenDB
+
+    Note over U,DB: 【阶段节点跳转】打开需求详情，紧凑横向步骤条可点击(反馈3/6)
+    U->>FE: 打开需求详情「评审与产物」页
+    FE->>API: GET /requirements/{id}/stages (流程8阶段节点+状态+产物URL)
+    API->>DB: 查状态机当前态 + 各阶段产物
+    DB-->>API: 节点集合
+    API-->>FE: [{stage(8阶段),status,humanGate,artifactUrl,anchorId}]
+    FE-->>U: 渲染【紧凑横向步骤条】(状态色) → 点击节点跳转对应产物/评审内容
+
+    Note over U,DB: 【阶段推进 + 门禁校验】点「推进到下一节点」
+    U->>FE: 点击「推进到下一节点」
+    FE->>API: POST /requirements/{id}/advance {stage}
+    API->>GATE: 前置校验(门禁 + humanGate 真实人工身份)
+    GATE->>SM: 校验通过后 transition(当前 → 下一阶段)
+    SM->>ORCH: 触发 stage 对应 Skill
+    Note right of ORCH: v9.0: 合并阶段(8)按 MergedStageSkillMapping<br/>映射为 Skill 配置侧 11 阶段(生成+评审)依次调用
+    ORCH->>BIND: 查阶段绑定 skillCode(SkillStageEnum 11阶段, active + is_default, order_no)
+    BIND->>DB: skill_binding + skill(is_default=true 唯一) + skill.default_version
+    DB-->>ORCH: skillCode + version
+    ORCH->>CACHE: 加载 SkillDefinition(code, version)
+    CACHE->>OSS: (未命中) 拉取 SKILL.md
+    OSS-->>CACHE: SKILL.md
+    CACHE-->>ORCH: SkillDefinition(prompt, schemas, modelParams)
+    ORCH->>ORCH: 变量注入(需求正文/上游产物/人工意见/执行结果)
+    ORCH->>RENDER: 渲染 Prompt 模板({{var}} → 实值)
+    RENDER-->>ORCH: renderedPrompt
+    ORCH->>GW: chatCompletion(renderedPrompt, outputSchema, modelParams)
+    GW->>LLM: OpenAI兼容请求
+    LLM-->>GW: 原始文本/JSON
+    GW->>GW: 结构化校验(JSON Schema + 修复重试)
+    GW-->>ORCH: structuredOutput
+
+    Note over ORCH,DB: 阶段4 特性与用户故事生成(feature_story_generation)
+    ORCH->>DB: 落产物 feature[]/user_story[](source=AI_GENERATED)
+    ORCH->>GATE: 门禁判定(humanGate=true)
+
+    alt requiresExecution = true
+        ORCH->>EXEC: run(mvnTest+JaCoCo) 沙箱执行
+        EXEC->>EXEC: 解析 jacoco.xml → 行/分支覆盖率、通过率
+        EXEC-->>GATE: execResult
+    end
+    ORCH->>DB: 写 skill_execution_log + 阶段产物
+    alt humanGate = true (含需求评审/需规评审/特性与用户故事确认)
+        GATE-->>SM: 置「待人工评审/待确认」状态
+        SM-->>API: 返回待评审(等待人工放行/打回)
+        U->>API: 放行 或 打回(附意见)
+        API->>SM: 人工决策流转(打回→重生成, reason 注入 {{reviewComment}})
+    else humanGate = false 且门禁通过
+        GATE-->>SM: 自动进入下一阶段
+    else 门禁不通过
+        GATE-->>SM: 阻断(停留当前阶段) + 生成不通过结论与原因
+    end
+
+    Note over U,DOCX: 【在线编辑】反馈6/7/8/9 —— 富文本内容保存(HTML)
+    U->>FE: TinyMCE 编辑(需规内容/评审内容)，或增删改特性/用户故事
+    FE->>API: PUT /requirements/{id}/spec-doc {contentHtml} (或 PUT /review-records/{id}/content)
+    API->>DB: 保存 content_html / rich_content (HTML, 经XSS白名单清洗)
+
+    Note over U,DOCX: 【导出 Word/Markdown】反馈7/8 —— POI HTML→docx 或模板占位符填充
+    U->>FE: 点击「导出需规Word」或「导出评审Word」
+    FE->>API: POST /requirements/{id}/spec-doc/export-docx {templateId?}
+    API->>DB: 查需求/需规/特性/用户故事/评审数据
+    API->>OSS: getObject(templates/spec/{templateId}.docx)  (有模板时)
+    OSS-->>API: 模板字节流
+    API->>DOCX: 有模板→占位符填充(先合并被拆分run再替换,保留模板样式); 无模板→默认样式生成Markdown
+    DOCX-->>API: docx 字节流 (或 .md 文件流)
+    API->>OSS: putObject(spec-exports/{reqId}/{uuid}.docx)
+    API-->>U: 同步返回文件流(下载 Word/Markdown)
+
+    Note over U,OSS: 【投产清单 HTML 导出 + 投产状态机】反馈1/2/8
+    U->>API: POST /release-plans/{id}/submit (状态: 草稿→待确认→已确认→已投产→已归档)
+    API->>DB: 校验并流转 ReleasePlan.status (写 audit_log)
+    U->>API: POST /release-plans/{id}/export-html
+    API->>DB: 查投产项层级(需求→特性→用户故事, parentId 树)
+    DB-->>API: 层级数据
+    API->>API: Freemarker(release_plan.ftl) 渲染 HTML(文本转义)
+    API->>OSS: putObject(release-exports/{releaseCode}/{uuid}.html)
+    OSS-->>API: obsKey
+    API-->>U: {previewUrl(在线预览优先), downloadUrl(下载)}
+
+    Note over U,OSS: 【v6.0 迭代/AC/Excel导出/追溯/外部阶段/投产规则】详见 sprint-sequence-diagram.mermaid
+
+    Note over U,DB: 【v7.0 特性级 12/13 阶段：提测 / UAT完成】(提测管理页，与需求级流程 8 阶段解耦)
+    U->>API: 打开「提测管理」页 GET /api/v1/submit-tests?status=SUBMITTED
+    API->>DB: feature LEFT JOIN feature_phase_record LEFT JOIN user_story(聚合流程8阶段完成情况)
+    DB-->>API: 特性列表(所属需求/8阶段完成/提测状态/UAT状态)
+    API-->>U: SubmitTestItemVO[] + canSubmitTest/canUatComplete(按角色)
+    U->>API: POST /api/v1/features/{id}/submit-test (提测)
+    API->>GATE: PhaseGateService.assertFeatureReadyForSubmitTest(featureId)
+    Note right of GATE: 前置: 该特性下所有用户故事均完成前 8 阶段
+    alt 前置通过
+        GATE->>DB: update feature_phase_record(submit_test_status=SUBMITTED + 时间 + 操作人) + 写 audit_log
+        API-->>U: 提测成功
+    else 前置不满足
+        GATE-->>API: 拒绝 + 原因(该特性下仍有故事未完成 8 阶段)
+        API-->>U: 400 + 原因(前端按钮置灰提示)
+    end
+    U->>API: POST /api/v1/features/{id}/uat-complete (标记 UAT 完成)
+    API->>GATE: PhaseGateService.assertFeatureReadyForUatComplete(featureId)
+    Note right of GATE: 前置: 该特性已提测(submit_test_status=SUBMITTED)
+    GATE->>DB: update feature_phase_record(uat_status=DONE + 时间 + 操作人) + 写 audit_log
+    API-->>U: 最新特性级状态
+
+    Note over U,DB: 【v7.0 需求详情=瞬时状态视图 + 更新说明书覆盖】
+    U->>API: GET /api/v1/requirements/{id}/detail
+    Note right of API: 返回: 需求基本信息+流程8阶段当前状态+特性清单+用户故事清单+AC+需求级汇总(提测进度X/Y)
+    Note right of API: 移除: 迭代卡点/外部阶段/清单迭代与状态流转信息/故事关联成果物
+    API-->>U: 瞬时状态视图
+    U->>API: POST /api/v1/requirements/{id}/document (更新说明书, multipart)
+    API->>OSS: 覆盖 OBS 文件(固定 objectKey, 不保留版本历史)
+    API->>DB: 重新解析 → 更新 requirement(source_filename/source_url/content_text) + 状态重入「需求待评审」
+    API-->>U: 已覆盖并重新进入需求评审
+
+    Note over U,DB: 【v7.0 产品 Backlog + 迭代新建/拉入 + 故事跳转】
+    U->>API: GET /api/v1/backlog (所有 sprint_id IS NULL 的用户故事)
+    API-->>U: BacklogStoryVO[](storyId/所属需求/特性/故事点/AC状态)
+    U->>API: POST /api/v1/sprints (新建迭代)
+    U->>API: POST /api/v1/sprints/{id}/user-stories {storyIds[]} (从 Backlog 批量拉入)
+    API->>DB: update user_story.sprint_id + 逐条写 story_sprint_history(留痕)
+    U->>API: GET /api/v1/sprints/{id}/stories (含 storyId 供跳转)
+    API-->>U: StoryCardVO[](storyId+currentStage+requirementId)
+    Note over U,API: 前端点击故事 → /requirements/{requirementId}?focusStage=&storyId= 定位「当前最新节点」
+
+    Note over U,DB: 【v9.0 RBAC 权限模型：登录/权限点下发/菜单与按钮渲染】
+    U->>API: POST /api/v1/auth/login {username,password}
+    API->>DB: 校验凭证(BCrypt) + 查 user_role JOIN role
+    DB-->>API: 用户 + 角色集合(平台管理员/需求管理员/开发人员/QA/业务需求提出人)
+    API-->>U: JWT(含 userId/roles) + 登录成功
+    U->>API: GET /api/v1/auth/permissions (请求头带 JWT)
+    Note right of API: Spring Security 解 JWT → 按 user_role→role_menu→menu<br/>聚合当前用户全部 permissionCode(菜单+按钮)
+    API->>DB: user_role → role_menu → menu(树形: type=MENU/BUTTON, permissionCode)
+    DB-->>API: 权限点集合(含菜单 path/icon + 按钮 permissionCode)
+    API-->>U: { menus:[菜单树], permissions:["skill:list","user:create",...] }
+    Note over U,FE: 前端按权限点渲染菜单(无权限不显示)与按钮(隐藏/置灰)
+    Note over API,DB: 后端方法级 @PreAuthorize("hasAuthority('permissionCode')") 二次校验(双重控制)
+
+    Note over U,DB: 【v9.0 菜单权限：仅平台管理员可见 Skill管理/模板管理/系统管理】
+    U->>API: GET /api/v1/menus/tree (菜单/按钮权限点树)
+    API->>DB: menu(parent_id 树形 + type=MENU/BUTTON + permission_code)
+    DB-->>API: 权限点树
+    API-->>U: MenuTreeVO[] (仅平台管理员可进「系统管理」)
+    U->>API: POST /api/v1/roles/{id}/menus {menuIds[]} (平台管理员配置角色权限)
+    API->>DB: 全量覆盖 role_menu(role_id) + 写 audit_log
+    API-->>U: 保存成功(该角色下次登录权限点即变)
+
+    Note over U,DB: 【v9.1 人工确认卡点（8 阶段 4 处：①需求评审 ③需规评审 ④特性故事 ⑧测试报告）】
+    Note over SM: AI 产物就绪 → 置 WAITING_CONFIRM（阻塞在当阶段，禁止 transition 推进）
+    U->>API: POST /api/v1/requirements/{id}/stages/{stage}/confirm {comment?}
+    Note right of API: {stage}=REQ_REVIEW|SPEC_REVIEW|FEATURE_STORY|TEST_REPORT
+    API->>API: 校验 RBAC 权限点(req/spec/feature/report:confirm) + StageRolePolicy 角色
+    alt 权限/角色不符
+        API-->>U: 403 FORBIDDEN(不进入状态机)
+    else 通过
+        API->>SM: transition(当前卡点 → 下一阶段)
+        SM->>DB: 写 stage_approval(action=APPROVE,operatorId/Role/Time) + audit_log(stageFrom→stageTo)
+        API-->>U: 确认成功(需求进入下一阶段)
+    end
+    U->>API: POST /api/v1/requirements/{id}/stages/{stage}/reject {reason} (打回重生成)
+    API->>SM: transition(卡点 → 回退重生成)
+    Note over U,DB: 【⑧确认完成 → 需求 status=已完成(终态) + 解锁特性提测(12阶段)】
+
+    Note over U,DB: 【v9.0 Skill 管理：11 阶段分组 + 增删改 + 阶段拖拽 + 唯一默认】
+    U->>API: GET /api/v1/skills/grouped (按 SkillStageEnum 11 阶段分组)
+    API->>DB: skill GROUP BY stage (is_default/sort 排序)
+    DB-->>API: 11 组 Skill 列表(每组唯一默认高亮)
+    API-->>U: SkillGroupedVO[] (stageType=GENERATE/REVIEW/GENERAL + mergedStage 归属)
+    U->>API: PUT /api/v1/skills/{id}/stage {stage,sort} (拖拽调整绑定阶段)
+    API->>DB: 事务+分布式锁 → 校验目标阶段唯一默认(唯一虚拟列 default_stage_key)
+    API-->>U: 200 + 最新分组(卡片落位)
+    U->>API: PUT /api/v1/skills/{id}/default (设为该阶段默认启用)
+    API->>DB: 事务: 清同阶段其他默认 + 本Skill isDefault=true
+    API-->>U: 唯一默认已切换
+    U->>API: DELETE /api/v1/skills/{id} (删除 Skill)
+    API->>DB: 校验引用(默认/SkillBinding/SkillExecutionLog)
+    alt 被引用
+        API-->>U: 409 + 引用清单(建议改为停用)
+    else 未被引用
+        API->>DB: 逻辑删除(deleted=true) / OBS 对象保留
+        API-->>U: 删除成功
+    end
+
+
