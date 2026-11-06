@@ -1,0 +1,74 @@
+# AGENTS.md — 协作者必读（人或 AI，任何平台）
+
+> 本文件是接入本项目的**第一入口**。无论你在哪个平台、用什么工具接手，先读完这一页。
+> 详细进度、待决策事项、性能结论见 [`docs/PROGRESS.md`](docs/PROGRESS.md)。
+
+## 项目一句话
+
+面向银行研发部门的「需求端到端 AI 研发交付平台」：八阶段流水线（需求分析 → 需规 → 特性故事 → 交付设定 → 代码 → 单测 → 测试报告 → 确认）+ RBAC + AI 生成 + 提测/投产 + 仓库代码记忆。
+Java 17 / Spring Boot 3.2.5 / JPA / Flyway / H2，前端 React 18 + Vite + TS + AntD 5，**单 Jar 一体化部署**。
+
+---
+
+## 铁律（违反过一次，代价都很实在）
+
+### 1. 每次代码更新后必须同步到 GitHub
+
+**这是本项目最优先的约定。** 无论在哪台机器、哪个平台开发，只要改了代码，就要同步：
+
+```bash
+./sync.sh "说明这次改了什么"      # 提交 + 推送 + 校验，一条命令
+```
+
+推送前脚本会检查远程是否领先，避免分叉。远程是 `git@github.com:winc218/ai-rd-platform.git`（private，`main`）。
+**不要**攒着一堆改动最后一次性推——换平台时丢的是全部进度。
+
+### 2. 构建必须走 `./build-all.sh`，不要只 `mvn package`
+
+前者才会把前端 `dist` 打进 jar 的 `BOOT-INF/classes/static` 并做自检。只改源码不重新打包，用户访问到的还是旧界面——这个坑踩过，用户看到的是两天前的页面。
+
+### 3. 测试计数必须用 `mvn clean test`
+
+`backend/target/` 里残留的 surefire 报告会让总数虚高（曾报「266 全绿」实为 264）。看到数字先怀疑是不是没 clean。
+
+### 4. 界面缺陷必须在**真实入口**用浏览器验证
+
+单元测试抓不到「数字闪一下」这类瞬时问题。必要手段：Playwright 驱动 Chromium，以 25ms 间隔采样 DOM，对比「出现过哪些状态」而非只看某一帧截图。
+
+### 5. 门禁类校验必须放在 `stateMachine.transition` 之前
+
+放之后会导致状态先推进再报错，用户看到「被拒了但状态变了」。
+
+### 6. 阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定
+
+只改数据库授权**不生效**，必须同步改枚举。
+
+---
+
+## 快速上手
+
+```bash
+./check-env.sh          # 环境自检（JDK/Maven/Node/端口）
+./build-all.sh          # 一体化构建 + 自检
+java -jar backend/target/ai-rd-platform-1.0.0.jar
+# 打开 http://localhost:8080
+```
+
+演示账号：`admin` / `reqm` / `dev` / `qa` / `biz`，密码均为 `123456`。
+阶段确认权：① 需求负责人 ③④ 需求负责人 ⑤⑥⑦ 开发 ⑧ **QA**。
+
+## 文档索引
+
+| 文件 | 内容 |
+|---|---|
+| `README.md` | 项目介绍、技术栈、部署方式 |
+| `docs/PROGRESS.md` | **当前进度、近期修复、待决策事项、压测结论** |
+| `docs/system_design.md` | 系统设计 |
+| `docs/session-logs/` | 历史协作记录快照（含更新与脱敏三步法） |
+
+## 不要做的事
+
+- **不要**删除 `.codebuddy/` 目录（项目数据，非缓存）
+- **不要**把 `node_modules`、`target`、`data/`、`_delivery/` 提交进仓库（`.gitignore` 已排除）
+- **不要**把真实 token / 密钥写进任何提交。历史会话记录入库前必须脱敏并**回读自检残留为 0**
+- **不要**在生产库上执行「系统管理 → 数据维护」的清除，除非确认要开始真实使用

@@ -100,6 +100,7 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
+6. **每次代码更新后必须同步到 GitHub**（见本文件第七节末尾）。无论在哪台机器、哪个平台开发，改完就推，不要攒。同步命令：`./sync.sh "说明"`。
 
 ## 七、代码仓库与协作方式
 
@@ -110,6 +111,18 @@ git clone git@github.com:winc218/ai-rd-platform.git   # private
 - **远程**：`git@github.com:winc218/ai-rd-platform.git`，单分支 `main`，单人协作无 PR 流程。
 - **认证**：SSH（ed25519）。`git remote -v` 中不含任何凭证；历史上用过的 PAT 已全部吊销，仓库地址已从 https 切为 SSH。
 - **未入库内容**：`node_modules`、`backend/target`、`data/`、`_delivery/` 均由 `.gitignore` 排除。构建产物不随仓库分发，克隆后需自行执行 `./build-all.sh`。
+
+### 同步约定（硬性）
+
+**每次代码更新后必须同步到 GitHub**，无论在哪台机器、哪个平台开发。这是跨平台续接开发的前提——进度只存在于本地，换平台即丢失。
+
+```bash
+./sync.sh "说明这次改了什么"      # 提交 + 推送 + 一致性校验
+```
+
+`sync.sh` 的行为：无改动时仅推送已有提交 → 有改动且未给说明则拒绝 → 推送前检查远程是否领先（避免分叉）→ 推送后比对本地与远程 SHA。
+
+新接入的协作者（人或 AI）请先读仓库根目录的 [`AGENTS.md`](../AGENTS.md)。
 
 ### 沟通记录快照（`docs/session-logs/`）
 
