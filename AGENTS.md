@@ -75,3 +75,13 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar
 - **不要**把 `node_modules`、`target`、`data/`、`_delivery/` 提交进仓库（`.gitignore` 已排除）
 - **不要**把真实 token / 密钥写进任何提交。历史会话记录入库前必须脱敏并**回读自检残留为 0**
 - **不要**在生产库上执行「系统管理 → 数据维护」的清除，除非确认要开始真实使用
+
+## 环境建议（一次性，省很多眼力）
+
+`docs/product/` 下有大量**中文文件名**。Git 默认会把它转义成八进制（`docs/product/03-\344\272\244\344\272\222...`），在任何终端或 IDE 里都很难读。先执行一次：
+
+```bash
+git config --global core.quotepath false
+```
+
+另外，若用 Windows 且看到 `build-all.bat` 报「此时不应有 xxx」，是换行符被转成了 LF —— 执行 `git add --renormalize .` 后重新检出即可（`.gitattributes` 已声明 `*.bat eol=crlf`）。
