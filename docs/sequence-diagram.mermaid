@@ -1,0 +1,212 @@
+%% =====================================================================
+%% 打回流程改造 · 关键时序图（3 张）
+%% 对应 docs/system_design.md §四
+%% =====================================================================
+
+%% ---------------------------------------------------------------------
+%% 场景 1：③ 需规评审打回 → 原地重生成（reason 注入 + 生成中可观测 + 完成版本提示）
+%% ---------------------------------------------------------------------
+sequenceDiagram
+    autonumber
+    actor U as 开发人员(DEVELOPER)
+    participant UI as ConfirmBar / GenerationStatusBanner
+    participant C as RequirementController
+    participant SR as StageRejectService
+    participant RP as StageRolePolicy
+    participant SA as StageApprovalRepo
+    participant GT as GenerationTaskRepo
+    participant SM as StateMachineService
+    participant D as GenerationDispatcher
+    participant O as GenerationOrchestrator
+    participant SD as SpecDocService
+    participant MA as MockAiService
+    participant T as TodoService
+
+    U->>UI: 点击「打回」→ 弹窗选「按意见重新生成」+ 填写原因
+    UI->>C: POST /api/v1/requirements/42/stages/SPEC_REVIEW/reject
+    Note right of UI: {reason:"需规缺少异常分支处理…", rejectTarget:"REGENERATE"}
+    C->>SR: reject(42, "SPEC_REVIEW", operator, reason, REGENERATE, null, null)
+    SR->>RP: canConfirm(SPEC_REVIEW, roleCodes)
+    RP-->>SR: true
+    SR->>SR: 校验 requirement.status == SPEC_PENDING_REVIEW（否则 409）
+    SR->>SR: assertTargetAllowed(SPEC_REVIEW, REGENERATE)
+    SR->>SA: findByRequirementIdAndStageOrderByOperateTimeAsc(42, SPEC_REVIEW)
+    SA-->>SR: [APPROVE(v1), REJECT(seq=1)]
+    SR->>SR: consecutiveRejects = 1 → 本次 rejectSeq = 2
+    alt rejectSeq > app.stage-reject.max-rounds(3)
+        SR-->>C: 409「已连续打回 3 次，请改用『转人工编辑』或『退回上一节点』」
+        C-->>UI: 409 + 前端提示并置灰「重新生成」
+    else 未超阈值（rejectSeq=2 → escalationLevel=WARN）
+        SR->>SA: save(RejectRecord{action=REJECT, reject_target=REGENERATE, reject_seq=2, escalation_level=WARN})
+        SA-->>SR: approvalId=987654321
+        SR->>GT: save(Task{stage=SPEC_REVIEW, state=PENDING, reason_text, version_from=2, reject_record_id})
+        GT-->>SR: taskId=555000111
+        SR->>SA: save(approval.generation_task_id = 555000111)
+        SR->>SM: transition(SPEC_PENDING_REVIEW → SPEC_GENERATING, action=STAGE_REJECT)
+        Note over SM,T: 状态离开 WAITING_CONFIRM<br/>→ 打回人身上的「待确认」待办自动消失（P0-2 假象修复）
+        SR->>D: dispatch(555000111, GenerationContext{reason, rejectSeq=2, versionFrom=2})
+        SR-->>C: {rejectRecordId, rejectSeq:2, generationTaskId, generationState:"PENDING"}
+        C-->>UI: 200
+        UI->>UI: 弹窗关闭，页面停留，立即显示生成中 banner
+        UI->>UI: message.info("已生成重做待办给 [需求管理员]，生成完成后本页自动刷新")
+
+        alt dispatchMode == ASYNC（dev / prod）
+            D->>D: TransactionSynchronization.afterCommit → aiExecutor.submit
+        else dispatchMode == SYNC（test profile）
+            D->>O: run(taskId, ctx) 同步内联
+        end
+
+        O->>GT: markRunning(startedAt=now)
+        O->>SD: generate(requirement, ctx)
+        SD->>MA: generateSpecMarkdown(requirement, ctx)
+        MA-->>SD: markdown（正文 + 「〇、本次修订说明（响应打回意见：需规缺少异常分支处理…）」）
+        SD->>SD: version = 2 + 1 = 3；generation_task_id = 555000111
+        SD-->>O: SpecDocument v3
+        O->>GT: markSuccess(versionTo=3, revisionNote="响应打回意见（第2次）：…")
+        O->>SM: transition(SPEC_GENERATING → SPEC_PENDING_REVIEW, action=SPEC_REGENERATED)
+        O->>SA: update(responded_at = now)
+        O->>GT: （可选）写 audit log GENERATION_SUCCESS
+
+        loop 每 1500ms 轮询（页面可见时）
+            UI->>C: GET /api/v1/requirements/42/generation-status?stage=SPEC_REVIEW
+            C-->>UI: {running:true, progressText:"正在按打回意见重写需规 v3（已运行 4s）"}
+        end
+        UI->>C: GET .../generation-status
+        C-->>UI: {running:false, task.state:"SUCCESS", versionTo:3, revisionNote:"响应打回意见（第2次）：…"}
+        UI->>C: GET .../stage-approvals?stage=SPEC_REVIEW&limit=50
+        C-->>UI: 时间线（REJECT 第2次 by 张开发 / SUCCESS v3 / 响应时间）
+        UI->>UI: reload() + message.success("需规已生成 v3，本次响应：需规缺少异常分支处理…")
+    end
+
+    Note over UI,UI: 生成失败分支：task=FAILED + errorMessage，需求停在 SPEC_GENERATING，
+    Note over UI,UI: UI 显示失败原因与「重试」按钮 → POST .../generation-status/retry 建新 task。
+
+%% ---------------------------------------------------------------------
+%% 场景 2：④ 特性故事打回 → 版本化重生成（旧版保留 + 人工成果迁移）
+%% ---------------------------------------------------------------------
+sequenceDiagram
+    autonumber
+    actor U as 需求管理员(REQ_MANAGER)
+    participant UI as FeatureStoryPanel（含版本切换器）
+    participant C as RequirementController
+    participant SR as StageRejectService
+    participant GT as GenerationTaskRepo
+    participant SM as StateMachineService
+    participant O as GenerationOrchestrator
+    participant FV as FeatureVersionService
+    participant FR as FeatureRepo
+    participant UR as UserStoryRepo
+    participant AC as AcceptanceCriteriaRepo
+    participant RL as StoryRepoLinkRepo
+    participant MA as MockAiService
+
+    U->>UI: 打回 →「按意见重新生成」+ 原因
+    UI->>C: POST /stages/FEATURE_STORY/reject {reason:"审核处理需拆成三个故事", rejectTarget:"REGENERATE"}
+    C->>SR: reject(...)
+    SR->>SR: 校验 + rejectSeq=1（< 3）+ 写 StageApproval(REJECT)
+    SR->>GT: save(Task{stage=FEATURE_STORY, state=PENDING, version_from=1, reason_text})
+    SR->>SM: transition(FEATURE_STORY_PENDING_CONFIRM → FEATURE_STORY_GENERATING)
+    SR->>SR: dispatch
+    SR-->>UI: {generationTaskId, generationState:"PENDING"}
+
+    O->>GT: markRunning
+    O->>FV: regenerate(requirement, ctx)
+    FV->>FR: findByRequirementId(42)（active=true）→ v1 的 3 个特性
+    FV->>UR: findByRequirementId(42) → v1 的 7 个故事（含 leader / MANUAL_ADJUSTED 故事点）
+    FV->>MA: generateFeaturesAndStories(requirement)
+    MA-->>FV: drafts（Mock：与 v1 同结构同标题，内容不因 reason 变化）
+
+    loop 每个 FeatureDraft / StoryDraft
+        FV->>FV: key = carryKey(draft.title)
+        alt 命中旧故事（key 相同）
+            FV->>UR: save(Story{version=2, active=true, carry_key=key, 继承 leader/taskTemplateId})
+            FV->>UR: 若旧 storyPointSource==MANUAL_ADJUSTED → 继承 story_storyPoint + source
+            FV->>AC: 按 AC 序号（-01/-02/-03）把旧版 CLARIFIED 打到新 AC
+            FV->>RL: 把 story_repo_link.userStoryId 改指到新 storyId（保留 source=MANUAL / humanOverridden）
+        else 未命中
+            FV->>UR: save(Story{version=2, active=true, carry_key=新算})
+        end
+    end
+
+    FV->>FR: 旧版 feature/story：active=false, superseded_at=now（不删除，AC / link 全部保留）
+    Note over FV,FR: 严禁 delete()。旧版仍可通过 findByRequirementIdAndVersion(42, 1) 查到，
+    Note over FV,FR: 也可通过 rollback 一键切回「当前版」。
+    FV->>GT: markSuccess(versionTo=2, revisionNote="第2版：响应打回意见（审核处理拆分）；Mock：故事内容同 v1")
+    O->>SM: transition(FEATURE_STORY_GENERATING → FEATURE_STORY_PENDING_CONFIRM)
+    O->>SM: （ArtifactResultService.groupByStory 已按 active 过滤，⑤⑥⑦ 面板不显示历史故事）
+
+    UI->>C: 轮询 generation-status → SUCCESS
+    UI->>C: GET /features?version=latest  → v2（可编辑）
+    UI->>C: GET /feature-versions        → [{v2, active:true}, {v1, active:false, supersededAt}]
+    UI->>UI: 版本切换器出现；切到 v1 → 全部编辑/删除/澄清按钮只读置灰
+    U->>UI: 点击「对比 v1 ↔ v2」
+    UI->>C: GET /features?version=1 & GET /features?version=2（客户端按 carry_key 对齐）
+    UI->>UI: 弹窗展示 新增/删除/字段变更/AC 澄清数变化
+    U->>UI: 可选：回滚
+    UI->>C: POST /feature-versions/1/rollback {reason:"v2 漏了监管报送故事"}
+    C-->>UI: {activeVersion:1}（写 StageApproval(action=ROLLBACK) 留痕）
+
+%% ---------------------------------------------------------------------
+%% 场景 3：⑧ 测试报告打回 → 退回⑤重跑 → 重新出报告（P1-1：不再重写文档）
+%% ---------------------------------------------------------------------
+sequenceDiagram
+    autonumber
+    actor Q as 开发人员/QA
+    participant UI as ReportPanel（ConfirmBar 打回弹窗）
+    participant C as RequirementController
+    participant SR as StageRejectService
+    participant SA as StageApprovalRepo
+    participant GT as GenerationTaskRepo
+    participant SM as StateMachineService
+    participant O as GenerationOrchestrator
+    participant PL as PipelineService
+    participant AL as AutoLoopOrchestrator
+    participant AR as ArtifactResultService
+    participant MA as MockAiService
+    participant TR as TestReportRepo
+
+    Q->>UI: 打回 →「指定不合格故事返工」+ 选中 US-REQ-…-003 + 原因
+    UI->>C: POST /stages/TEST_REPORT/reject {reason:"接口用例 403 场景未通过", rejectTarget:"RETEST_STORY", retestStoryIds:[1003]}
+    C->>SR: reject(...)
+    SR->>SR: assertTargetAllowed(TEST_REPORT, RETEST_STORY)
+    SR->>SR: 校验 retestStoryIds 非空且都属于该需求（否则 400）
+    SR->>SR: assertRollbackAllowed（需求未被已投产计划引用，否则 409）
+    SR->>GT: save(Task{stage=TEST_REPORT, trigger=REJECT_RETEST, state=PENDING, payload_json:{retestStoryIds:[1003]}, reason_text})
+    SR->>SA: save(REJECT{reject_target=RETEST_STORY, reject_seq=1, responded_at=null})
+    SR->>SM: transition(REPORT_PENDING_CONFIRM → CODE_GEN_REVIEWING)  ← 新增转移
+    Note over SR,SM: ⑧ 不再「重写报告」。改为退回测试执行阶段重跑，
+    Note over SR,SM: 复用既有 runAutoLoopChain + BLOCKED→RETRY 链路。
+    SR-->>UI: {generationTaskId, status:"CODE_GEN_REVIEWING"}
+
+    O->>GT: markRunning
+    O->>PL: runAutoLoopChain(requirement, blockedStoryIds=null, onlyStoryIds=[1003], reason)
+    loop ⑤ 代码生成+评审 → ⑥ 单测 → ⑦ 接口测试
+        PL->>AL: run(requirement, stage, null, onlyStoryIds=[1003])
+        AL->>AR: （仅 1003）upsertAll(requirementId, stage, 1003, fileResults, round)
+        AL->>MA: generateFileResults(story=1003, stage, round)
+        alt 全部文件 passed
+            AL-->>PL: LoopResult(PASS, rounds)
+            PL->>SM: transition(next in-progress / REPORT_GENERATING)
+        else 达 maxRetry 仍不通过
+            AL-->>PL: LoopResult(BLOCK, lastReason)
+            PL->>SM: transition(BLOCKED, AUTOLOOP_BLOCKED)
+            PL-->>O: 抛出阻断
+            O->>GT: markFailed("⑤ 第 4 轮仍未通过：US-…-003/ApiCases 未达标")
+            Note over O,GT: 需求停在 BLOCKED，走既有「放行/重试/终止」处置；
+            Note over O,GT: 处置后 RETRY 会再触发 runAutoLoopChain
+        end
+    end
+
+    PL->>MA: generateTestReport(requirement, stories, totalCases, …)（重跑后的新汇总）
+    PL->>TR: save(TestReport{version = 上一版+1, generation_task_id})
+    PL->>SM: transition(REPORT_GENERATING → REPORT_PENDING_CONFIRM)
+    O->>GT: markSuccess(versionTo=报告 v2, revisionNote="已退回⑤重跑；返工故事：US-…-003；轮次 2")
+    O->>SA: update(responded_at=now)
+
+    UI->>C: 轮询 generation-status → {running:true, progressText:"已退回⑤重跑（返工故事 1 条）"}
+    UI->>C: 轮询 generation-status → {running:false, SUCCESS, versionTo:2}
+    UI->>C: GET /requirements/42/test-report
+    C-->>UI: 报告 v2（Markdown）
+    UI->>UI: message.success("测试报告已重出 v2（退回⑤重跑，返工故事 1 条），请复核")
+    Note over UI,UI: Mock 诚实性：报告正文门禁数值为固定值，重跑后数值不变；
+    Note over UI,UI: 可见差异 = version+1 / artifact_result.retry_round / revision_note / 时间线。

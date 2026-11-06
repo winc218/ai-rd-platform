@@ -1,0 +1,124 @@
+package com.bank.aird.entity;
+
+import com.bank.aird.enums.ClaimStatus;
+import com.bank.aird.enums.CodeGenMode;
+import com.bank.aird.enums.CodeGenStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Data;
+
+import java.time.Instant;
+
+/**
+ * 代码生成任务（双模式核心，对齐 07 §2.2.7 + §15.2.7 扩展）。
+ *
+ * <p>一任务一仓库；多仓库 = 多任务，{@code xrepoGroupId} 聚合。含 ⑥ 认领子态扩展字段。</p>
+ */
+@Data
+@Entity
+@Table(name = "code_gen_task")
+public class CodeGenTask {
+    @Id
+    private Long id;
+
+    @Column(nullable = false)
+    private Long requirementId;
+
+    private Long planId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private CodeGenMode mode = CodeGenMode.PLATFORM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private CodeGenStatus status = CodeGenStatus.PENDING;
+
+    /** 目标仓库（一任务一仓库）。 */
+    private Long repoId;
+
+    /** 分支名（feature/REQ-{planCode}-{seq}；模式B 为用户登记/回填）。 */
+    @Column(length = 128)
+    private String branchName;
+
+    /** 容器内工作区路径 {planCode}/{reqCode}（模式A）。 */
+    @Column(length = 512)
+    private String workspacePath;
+
+    /** 分布式锁 key（需求级 reqCode）。 */
+    @Column(length = 128)
+    private String lockKey;
+
+    /** 冲突预检结果（写入 MR 描述，JSON）。 */
+    @Column(columnDefinition = "TEXT")
+    private String conflictReportJson;
+
+    /** 模式B：登记人。 */
+    @Column(length = 128)
+    private String registeredBy;
+
+    /** 模式B：登记时间。 */
+    private Instant registeredAt;
+
+    /** 模式B：回查 GitLab 是否核实通过（放行依据）。 */
+    @Column(nullable = false)
+    private Boolean gitlabVerified = false;
+
+    private Instant lastVerifyAt;
+
+    /** 回查明细（分支/commit/diff 摘要，JSON）。 */
+    @Column(columnDefinition = "TEXT")
+    private String verifyDetailJson;
+
+    @Column(length = 64)
+    private String mrIid;
+
+    @Column(length = 512)
+    private String mrUrl;
+
+    @Column(length = 64)
+    private String commitSha;
+
+    /** 跨仓库统一提交组 ID。 */
+    @Column(length = 64)
+    private String xrepoGroupId;
+
+    /** 自闭环轮次（模式A）。 */
+    @Column(nullable = false)
+    private Integer retryRound = 0;
+
+    // ---------- v1.1 扩展（对齐 §15.2.7：⑥ 认领子态） ----------
+
+    /** 该仓库解析出的牵头人（=提交责任人=认领人）。 */
+    private Long leaderId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private ClaimStatus claimStatus;
+
+    /** 是否已认领（PRD §8.1 验收字段）。 */
+    @Column(nullable = false)
+    private Boolean claimed = false;
+
+    /** 认领人（=牵头人）。 */
+    private Long claimedBy;
+
+    /** approve 时间。 */
+    private Instant approvedAt;
+
+    /** 进入 WAIT_APPROVE 的起始时间（用于等待天数/催办计算）。 */
+    private Instant approveWaitingSince;
+
+    /** 关联 CommitIdentitySnapshot。 */
+    private Long identitySnapshotId;
+
+    @Column(nullable = false)
+    private Instant createdAt = Instant.now();
+
+    @Column(nullable = false)
+    private Instant updatedAt = Instant.now();
+}

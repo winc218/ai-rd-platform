@@ -1,0 +1,388 @@
+package com.bank.aird.service.codegen;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.common.IdGenerator;
+import com.bank.aird.common.JsonUtil;
+import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CommitIdentitySnapshot;
+import com.bank.aird.entity.ReqRepoLink;
+import com.bank.aird.entity.Repo;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.enums.CodeGenMode;
+import com.bank.aird.enums.CodeGenStatus;
+import com.bank.aird.enums.IdentityCheckResult;
+import com.bank.aird.infra.CommitPublisher;
+import com.bank.aird.repository.CodeGenTaskRepository;
+import com.bank.aird.repository.CommitIdentitySnapshotRepository;
+import com.bank.aird.repository.ReqRepoLinkRepository;
+import com.bank.aird.repository.RepoRepository;
+import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.service.AuditLogService;
+import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.claim.CodeGenClaimService;
+import com.bank.aird.service.identity.GitIdentityResolver;
+import com.bank.aird.service.identity.IdentityUnresolvedException;
+import com.bank.aird.service.identity.ResolvedIdentity;
+import com.bank.aird.service.repo.RepoContextRetriever;
+import com.bank.aird.service.repo.RepoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 模式A 平台自动生成协调器（对齐 07 §3.1 / §4.3）。
+ *
+ * <p>全链路：加锁 → 分配工作区 {@code {planCode}/{reqCode}} → 组装上下文（档案锁定仓库/模块 → RAG 取片段）
+ * → 生成多文件 → 冲突预检 → 建分支 {@code feature/REQ-{planCode}-{seq}} → 提交 → 建 MR
+ * （描述注入冲突预检 + 涉及仓库 + 关联 MR）→ {@code MR_CREATED} → {@code REVIEWING}（进入 ⑥ 代码评审）。</p>
+ *
+ * <p><b>与状态机衔接（T05 收尾）</b>：模式A 终态为 {@code REVIEWING}，表示「已进入⑥代码评审环节，等待牵头人在
+ * GitLab approve 认领」；<b>requirement 仍停留 ⑤ {@code CODE_GEN_REVIEWING}</b>，本协调器<b>不推进</b>到 ⑦
+ * {@code UNIT_TEST_VERIFYING}（认领卡点 {@code ClaimGate} 属 T08）。</p>
+ *
+ * <p><b>与 {@link AutoLoopOrchestrator} 的关系（待明确项）</b>：07 §3.1 写「沿用 {@code AutoLoopOrchestrator} 自闭环」，
+ * 但现有 {@code AutoLoopOrchestrator.run} 的语义为「针对特性故事/用户故事，按文件级 pass/fail 自动修复重试」，
+ * 与「代码评审 = 等待 GitLab 牵头人 approve 认领」不匹配；按 T05 约束<b>不做强行改造</b>，仅沿用其
+ * {@code entersAutoLoop(CodeGenMode)} 的模式判定能力（仅模式A 进入自闭环），代码评审的自动流转与认领卡点留待 T08。
+ * 该语义差异已作为<b>待明确项</b>上报。</p>
+ */
+@Service
+public class PlatformGenCoordinator {
+
+    private static final Logger log = LoggerFactory.getLogger(PlatformGenCoordinator.class);
+
+    private final RequirementRepository requirementRepository;
+    private final ReqRepoLinkRepository reqRepoLinkRepository;
+    private final RepoRepository repoRepository;
+    private final RepoService repoService;
+    private final RepoContextRetriever contextRetriever;
+    private final GitLabSyncService gitLabSyncService;
+    private final CodeGenConcurrencyService concurrencyService;
+    private final ConflictPrecheckService conflictPrecheckService;
+    private final CodeGenModeResolver modeResolver;
+    private final CommitMessageMetaBuilder commitMessageMetaBuilder;
+    private final CodeGenTaskRepository codeGenTaskRepository;
+    private final CodeGenClaimService codeGenClaimService;
+    private final GitIdentityResolver gitIdentityResolver;
+    private final CommitIdentitySnapshotRepository commitIdentitySnapshotRepository;
+    private final AuditLogService auditLogService;
+    private final IdGenerator idGenerator;
+
+    public PlatformGenCoordinator(RequirementRepository requirementRepository,
+                                  ReqRepoLinkRepository reqRepoLinkRepository,
+                                  RepoRepository repoRepository,
+                                  RepoService repoService,
+                                  RepoContextRetriever contextRetriever,
+                                  GitLabSyncService gitLabSyncService,
+                                  CodeGenConcurrencyService concurrencyService,
+                                  ConflictPrecheckService conflictPrecheckService,
+                                  CodeGenModeResolver modeResolver,
+                                  CommitMessageMetaBuilder commitMessageMetaBuilder,
+                                  CodeGenTaskRepository codeGenTaskRepository,
+                                  CodeGenClaimService codeGenClaimService,
+                                  GitIdentityResolver gitIdentityResolver,
+                                  CommitIdentitySnapshotRepository commitIdentitySnapshotRepository,
+                                  AuditLogService auditLogService,
+                                  IdGenerator idGenerator) {
+        this.requirementRepository = requirementRepository;
+        this.reqRepoLinkRepository = reqRepoLinkRepository;
+        this.repoRepository = repoRepository;
+        this.repoService = repoService;
+        this.contextRetriever = contextRetriever;
+        this.gitLabSyncService = gitLabSyncService;
+        this.concurrencyService = concurrencyService;
+        this.conflictPrecheckService = conflictPrecheckService;
+        this.modeResolver = modeResolver;
+        this.commitMessageMetaBuilder = commitMessageMetaBuilder;
+        this.codeGenTaskRepository = codeGenTaskRepository;
+        this.codeGenClaimService = codeGenClaimService;
+        this.gitIdentityResolver = gitIdentityResolver;
+        this.commitIdentitySnapshotRepository = commitIdentitySnapshotRepository;
+        this.auditLogService = auditLogService;
+        this.idGenerator = idGenerator;
+    }
+
+    /**
+     * 执行模式A 全链路（一需求多仓库 → 多任务）。
+     *
+     * @return 逐仓库的代码生成任务（终态 {@code REVIEWING}，已进入 ⑥ 代码评审）
+     */
+    @Transactional
+    public List<CodeGenTask> run(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName) {
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
+        List<Long> targets = resolveRepoIds(requirementId, repoIds);
+        if (targets.isEmpty()) {
+            throw BusinessException.conflict("请先确认本需求涉及仓库（ReqRepoLink 为空，无法发起代码生成）");
+        }
+
+        CodeGenMode mode = modeResolver.resolve(CodeGenMode.PLATFORM);
+        // 与状态机衔接：进入 ⑤ 代码生成+评审（幂等）
+        modeResolver.enterCodeGenStage(requirement, operatorId, operatorName);
+
+        String reqCode = requirement.getCode();
+        String planCode = requirement.getPlanId() == null ? "PLAN" : String.valueOf(requirement.getPlanId());
+        CodeGenConcurrencyService.LockHandle handle = concurrencyService.acquire(planCode, reqCode);
+        try {
+            String xrepoGroupId = "XREQ-" + requirement.getId();
+            List<CodeGenTask> tasks = new ArrayList<>();
+            for (Long repoId : targets) {
+                tasks.add(runOne(requirement, repoId, mode, handle.workspacePath(), xrepoGroupId,
+                        operatorId, operatorName));
+            }
+            return tasks;
+        } finally {
+            concurrencyService.release(handle);
+        }
+    }
+
+    private CodeGenTask runOne(Requirement requirement, Long repoId, CodeGenMode mode, String workspacePath,
+                               String xrepoGroupId, Long operatorId, String operatorName) {
+        Repo repo = repoService.getOrThrow(repoId);
+        String branchName = "feature/" + requirement.getCode();
+
+        CodeGenTask task = new CodeGenTask();
+        task.setId(idGenerator.nextId());
+        task.setRequirementId(requirement.getId());
+        task.setPlanId(requirement.getPlanId());
+        task.setMode(mode);
+        task.setRepoId(repoId);
+        task.setBranchName(branchName);
+        task.setWorkspacePath(workspacePath);
+        task.setLockKey(CodeGenConcurrencyService.LOCK_PREFIX + requirement.getCode());
+        task.setXrepoGroupId(xrepoGroupId);
+        task.setRetryRound(0);
+        task.setGitlabVerified(false);
+        task.setStatus(CodeGenStatus.MODE_SELECTED);
+        task.setCreatedAt(Instant.now());
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        // ① 组装上下文（档案锁定仓库/模块 → RAG 取片段）
+        String query = requirement.getTitle() + " "
+                + (requirement.getContentText() == null ? "" : requirement.getContentText());
+        List<com.bank.aird.service.repo.RepoRetrievalStrategy.RetrievalHit> hits =
+                contextRetriever.retrieve(repoId, null, query);
+        int hitCount = hits.size();
+
+        // ② 容器内生成多文件（Mock：确定性产出）
+        List<GenArtifact> artifacts = generateArtifacts(repo, hits);
+
+        // ③ 冲突预检 → conflictReportJson
+        List<ConflictPrecheckService.GenFile> genFiles = artifacts.stream()
+                .map(a -> new ConflictPrecheckService.GenFile(a.filePath(), a.className(), a.apiChange()))
+                .toList();
+        ConflictPrecheckService.ConflictReport report =
+                conflictPrecheckService.precheck(repoId, requirement.getId(), genFiles);
+        task.setConflictReportJson(report.toJson());
+        task.setStatus(CodeGenStatus.GENERATED);
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        // ④ 建分支 → 提交产物 → 建 MR
+        // T10 关键接线 + P0 修复：模式A 提交前先解析该仓库牵头人提交身份（3 级取值）
+        // → 强校验（域白名单 + gitEmailVerified，未通过即阻断，绝不静默跳过）→ 取该牵头人个人凭据（路径A）。
+        // 【P0 fail-closed】未绑定个人凭据 → resolve() 抛 IdentityUnresolvedException 直接<b>阻断本任务</b>
+        // （不建分支 / 不提交 / 不建 MR），并留审计（REQUIRES_NEW：外层事务回滚也保留留痕）；
+        // 绝不「WARN 后继续」并回退为「用服务账号代 push」（60-3 默认禁止）。
+        ResolvedIdentity identity;
+        try {
+            identity = gitIdentityResolver.resolve(repoId, requirement.getId());
+        } catch (IdentityUnresolvedException e) {
+            log.warn("提交身份阻断（fail-closed，不代 push）：repoId={} requirementId={} checkResult={} reason={}",
+                    repoId, requirement.getId(), e.getCheckResult(), e.getMessage());
+            auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                    "CODEGEN_IDENTITY_BLOCKED", CodeGenStatus.GENERATED.name(), CodeGenStatus.BLOCKED.name(),
+                    Map.of("repoId", String.valueOf(repoId),
+                            "checkResult", e.getCheckResult().name(),
+                            "guidance", e.getMessage()));
+            throw e;
+        }
+        CommitPublisher.CommitResult commit;
+        try {
+            gitLabSyncService.createBranch(repoId, branchName, null);
+            List<CommitPublisher.FileBlob> blobs = artifacts.stream()
+                    .map(a -> new CommitPublisher.FileBlob("create", a.filePath(), a.content()))
+                    .toList();
+            CommitMessageMetaBuilder.SkillMeta skillMeta =
+                    new CommitMessageMetaBuilder.SkillMeta("code_generate", "1.0.0", "mock-model");
+            CommitMessageMetaBuilder.CommitIdentity metaIdentity = new CommitMessageMetaBuilder.CommitIdentity(
+                    identity.authorName(), identity.authorEmail(), null, null);
+            String message = commitMessageMetaBuilder.build(requirement.getTitle(), requirement.getCode(), mode,
+                    skillMeta, metaIdentity,
+                    "模式A 平台自动生成（命中片段 " + hitCount + " 条）");
+            // author 注入为牵头人；路径A 携带本人凭据（push 账号 = 牵头人本人）；
+            // 路径B pushCredential=null → 回退服务账号 Token（committer = 服务账号，如实记录于快照）
+            commit = gitLabSyncService.commitFiles(repoId, branchName, blobs, message,
+                    identity.author(), identity.pushCredential());
+            task.setCommitSha(commit.sha());
+            task.setStatus(CodeGenStatus.PUSHED);
+            task.setUpdatedAt(Instant.now());
+            task = codeGenTaskRepository.save(task);
+
+            // 【P1-2 快照如实】回查真实 commit 的 committer（路径A=牵头人本人；路径B=服务账号），
+            // 写入快照的 committer 字段 —— 杜绝「per-op 记牵头人、真实为服务账号」的审计失真。
+            GitLabSyncService.CommitAuthorInfo actual = gitLabSyncService.getCommitAuthor(repoId, commit.sha());
+            String committerName = (actual.exists() && actual.committerName() != null)
+                    ? actual.committerName() : identity.committerName();
+            String committerEmail = (actual.exists() && actual.committerEmail() != null)
+                    ? actual.committerEmail() : identity.committerEmail();
+
+            // 提交身份快照（审计，对齐 07 §15.2.3 / §16.7.1）
+            Long snapshotId = recordIdentitySnapshot(requirement, repoId, task, identity, skillMeta,
+                    commitMessageMetaBuilder.trailers(requirement.getCode(), mode, skillMeta, metaIdentity),
+                    commit.sha(), committerName, committerEmail);
+            task.setIdentitySnapshotId(snapshotId);
+            task = codeGenTaskRepository.save(task);
+        } finally {
+            // 用后立即清空内存中的明文凭据（§16.3.6）
+            identity.clearSecret();
+        }
+
+        MrResult mr = createMr(requirement, repo, branchName, report, xrepoGroupId);
+        task.setMrIid(mr.iid());
+        task.setMrUrl(mr.url());
+        task.setStatus(CodeGenStatus.MR_CREATED);
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        auditLogService.log(requirement.getId(), operatorId, operatorName, "CODEGEN_PLATFORM_MR_CREATED",
+                CodeGenStatus.PUSHED.name(), CodeGenStatus.MR_CREATED.name(),
+                Map.of("repoId", repoId, "branch", branchName, "mrIid", String.valueOf(mr.iid()),
+                        "conflictTotal", report.total()));
+
+        // 收尾（T05）：MR 创建成功后继续推进至 REVIEWING —— 表示「已进入⑥代码评审环节，
+        // 等待牵头人在 GitLab approve 认领」。
+        // ⚠️ 重要边界：REVIEWING 下 requirement 仍停留 CODE_GEN_REVIEWING（⑤）；
+        // 认领卡点（ClaimGate）属 T08，未 approve 不得推进到 ⑦（UNIT_TEST_VERIFYING）。
+        task.setStatus(CodeGenStatus.REVIEWING);
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        auditLogService.log(requirement.getId(), operatorId, operatorName, "CODEGEN_PLATFORM_REVIEWING",
+                CodeGenStatus.MR_CREATED.name(), CodeGenStatus.REVIEWING.name(),
+                Map.of("repoId", repoId, "branch", branchName, "mrIid", String.valueOf(mr.iid()),
+                        "note", "已进入⑥代码评审；牵头人 approve 认领（ClaimGate）属 T08，需求仍停留 CODE_GEN_REVIEWING"));
+        // T08：建 MR 成功后进入认领卡点（卡点⑥，阶段⑤尾段）——置 WAIT_APPROVE、记等待起始时间、待办（§18.2）
+        codeGenClaimService.enterClaimGate(task.getId());
+        return task;
+    }
+
+    /**
+     * 写提交身份快照（审计 + 模式B 校验，对齐 07 §15.2.3 / §16.7.1）。
+     *
+     * <p>{@code injectedByPlatform} 口径（对齐 §24 第 23 条）：<b>路径A=false（本人 push）/ 路径B=true（服务账号注入）</b>。
+     * 本 P0 修复后，路径C 命中即阻断、不会到达本处；{@code committer} 以<b>实际 push 回查结果</b>为准
+     * （路径A=牵头人本人；路径B=服务账号），确保快照与真实一致（P1-2）。</p>
+     *
+     * @param committerName  实际 committer 姓名（回查）
+     * @param committerEmail 实际 committer 邮箱（回查）
+     * @return 快照 id
+     */
+    private Long recordIdentitySnapshot(Requirement requirement, Long repoId, CodeGenTask task,
+                                        ResolvedIdentity identity, CommitMessageMetaBuilder.SkillMeta skillMeta,
+                                        List<String> trailers, String commitSha,
+                                        String committerName, String committerEmail) {
+        CommitIdentitySnapshot snapshot = new CommitIdentitySnapshot();
+        snapshot.setId(idGenerator.nextId());
+        snapshot.setCodeGenTaskId(task.getId());
+        snapshot.setRequirementId(requirement.getId());
+        snapshot.setRepoId(repoId);
+        snapshot.setMode(task.getMode());
+        snapshot.setAuthorName(identity.authorName());
+        snapshot.setAuthorEmail(identity.authorEmail());
+        snapshot.setCommitterName(committerName);
+        snapshot.setCommitterEmail(committerEmail);
+        snapshot.setEmailDomain(identity.domain());
+        snapshot.setCommitMessageMetaJson(JsonUtil.toJson(trailers));
+        snapshot.setCommitSha(commitSha);
+        snapshot.setInjectedByPlatform(identity.injectedByPlatform());
+        snapshot.setResolvedLeaderId(identity.leaderId());
+        snapshot.setLeaderSource(identity.leaderSource());
+        snapshot.setCheckResult(IdentityCheckResult.OK);
+        commitIdentitySnapshotRepository.save(snapshot);
+        auditLogService.log(requirement.getId(), null, "SYSTEM", "CODEGEN_IDENTITY_SNAPSHOT",
+                null, String.valueOf(task.getStatus()),
+                Map.of("taskId", task.getId(), "repoId", String.valueOf(repoId),
+                        "path", identity.path().name(), "injectedByPlatform",
+                        String.valueOf(identity.injectedByPlatform()),
+                        "committer", String.valueOf(committerName),
+                        "leaderId", String.valueOf(identity.leaderId()),
+                        "skill", skillMeta == null ? "" : skillMeta.skillName()));
+        return snapshot.getId();
+    }
+
+    /** 建 MR（描述注入冲突预检 + 本需求涉及仓库 + 关联 MR 占位）。 */
+    private MrResult createMr(Requirement requirement, Repo repo, String branchName,                                              ConflictPrecheckService.ConflictReport report, String xrepoGroupId) {
+        String title = "[REQ-" + requirement.getCode().replaceFirst("^REQ-", "") + "] "
+                + requirement.getTitle() + " @" + repo.getRepoKey();
+        StringBuilder desc = new StringBuilder();
+        desc.append("## 本需求涉及仓库\n");
+        for (Repo r : involvedRepos(requirement.getId())) {
+            desc.append("- ").append(r.getRepoKey()).append("（").append(r.getName()).append("）\n");
+        }
+        desc.append("\n## 冲突预检结果\n```json\n").append(report.toJson()).append("\n```\n");
+        desc.append("\n## 关联 MR\n跨仓库统一提交组：").append(xrepoGroupId).append("（关联 MR 占位，T05 互带回填）\n");
+        desc.append("\n> 由平台模式A 自动生成；认领状态与提交身份见后续回填。\n");
+
+        var mr = gitLabSyncService.createMergeRequest(repo.getId(), branchName, null, title, desc.toString());
+        return new MrResult(mr.iid(), mr.webUrl());
+    }
+
+    private List<Repo> involvedRepos(Long requirementId) {
+        List<Repo> repos = new ArrayList<>();
+        for (ReqRepoLink link : reqRepoLinkRepository.findByRequirementId(requirementId)) {
+            repoRepository.findById(link.getRepoId()).ifPresent(repos::add);
+        }
+        return repos;
+    }
+
+    private List<Long> resolveRepoIds(Long requirementId, List<Long> repoIds) {
+        if (repoIds != null && !repoIds.isEmpty()) {
+            return repoIds;
+        }
+        List<Long> fromLinks = new ArrayList<>();
+        for (ReqRepoLink link : reqRepoLinkRepository.findByRequirementId(requirementId)) {
+            fromLinks.add(link.getRepoId());
+        }
+        return fromLinks;
+    }
+
+    /** 生成多文件（Mock：确定性；真实环境为容器内 AI 生成中转）。 */
+    private List<GenArtifact> generateArtifacts(Repo repo,
+                                                List<com.bank.aird.service.repo.RepoRetrievalStrategy.RetrievalHit> hits) {
+        List<GenArtifact> artifacts = new ArrayList<>();
+        String basePkg = "com/bank/gen";
+        if (hits != null && !hits.isEmpty() && hits.get(0).modulePath() != null) {
+            basePkg = hits.get(0).modulePath().replace('.', '/');
+        }
+        String suffix = Math.floorMod(repo.getRepoKey().hashCode(), 1000) + "";
+        artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Service.java",
+                "Gen" + suffix + "Service",
+                "package " + basePkg.replace('/', '.') + ";\n\n"
+                        + "// 由平台模式A 生成（需求 " + repo.getRepoKey() + "）\n"
+                        + "public class Gen" + suffix + "Service {\n    public void execute() {\n    }\n}\n",
+                false));
+        artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Controller.java",
+                "Gen" + suffix + "Controller",
+                "package " + basePkg.replace('/', '.') + ";\n\n"
+                        + "// 由平台模式A 生成的接口层\n"
+                        + "public class Gen" + suffix + "Controller {\n    public void create() {\n    }\n}\n",
+                true));
+        return artifacts;
+    }
+
+    /** 生成产物（文件路径 + 类名 + 内容 + 是否接口变更）。 */
+    private record GenArtifact(String filePath, String className, String content, boolean apiChange) {
+    }
+
+    /** MR 结果持有（解耦内部类型）。 */
+    private record MrResult(String iid, String url) {
+    }
+}

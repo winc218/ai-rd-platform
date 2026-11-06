@@ -1,0 +1,240 @@
+spring:
+  # 默认 profile：未显式指定时按 dev 运行，使本地/POC 零配置即可启动。
+  # 语义是「默认值」而非「强制值」——一旦显式设置了 SPRING_PROFILES_ACTIVE 或 --spring.profiles.active，
+  # 本配置立即失效，不会被覆盖。生产部署务必显式指定 SPRING_PROFILES_ACTIVE=prod（或其他非 dev/test/local 值）。
+  profiles:
+    default: ${SPRING_PROFILES_DEFAULT:dev}
+  application:
+    name: ai-rd-platform
+  datasource:
+    # 开发/演示默认使用 H2（MySQL 兼容模式），零依赖开箱即跑
+    url: jdbc:h2:mem:aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  h2:
+    console:
+      # 【P0 安全 · 永久关闭】一体化部署下前端/API 同源同端口，3000 端口对外反代到本进程，
+      # 开启控制台等于把内存库控制台（可直连改数据、执行任意 SQL）暴露给任何能访问该地址的人。
+      # 安全侧另有 SecurityConfig 的 requestMatchers("/h2-console/**").denyAll() 兜底（双保险）。
+      # 需要临时排查数据时：只在本机把本值改为 true 并【仅在服务器本地】用 127.0.0.1 访问，
+      # 排查完立刻改回 false；严禁在对外入口（3000 反代 / 容器映射端口）上暴露。
+      enabled: false
+      path: /h2-console
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 30MB
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 3000ms
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  jwt:
+    # 生产环境务必通过环境变量覆盖为强随机密钥
+    secret: ${JWT_SECRET:ai-rd-platform-demo-secret-key-please-change-0123456789}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+  # ---------- 生成任务派发（打回重生成 / ⑧ 重跑） ----------
+  generation:
+    # ASYNC（dev/prod 默认）：打回事务提交后（afterCommit）投递到 aiExecutor 异步执行，
+    #   使「*_GENERATING」状态真实可见、可轮询；失败落 generation_task.state=FAILED。
+    # SYNC（test profile 默认，见 src/test/resources/application-test.yml）：在调用方事务内
+    #   内联执行，与改造前行为逐字一致。@Transactional 测试里事务永不提交，afterCommit 不触发，
+    #   若测试跑在 ASYNC 下会「假绿」，固必须保留 SYNC 兜底。
+    dispatch: ${GENERATION_DISPATCH:ASYNC}
+    # 前端轮询建议间隔（服务端下发 pollAfterMs，前端不硬编码）
+    poll-hint-ms: ${GENERATION_POLL_HINT_MS:1500}
+  # ---------- 打回阈值 ----------
+  stage-reject:
+    # 连续打回上限（自上次通过以来的连续次数）：达到上限后禁止 REGENERATE，
+    # 只允许「转人工编辑 / 退回上一节点」；第 2 次起 escalation_level=WARN。
+    max-rounds: ${STAGE_REJECT_MAX_ROUNDS:3}
+  cache:
+    # memory（默认，Redis 未配置时自动降级） | redis（配置 Redis 后切换）
+    type: ${CACHE_TYPE:memory}
+  storage:
+    # local（默认，本地磁盘兜底） | obs（华为 OBS，原生 SDK） | s3（标准 S3 兼容端点）
+    type: ${STORAGE_TYPE:local}
+    local-dir: ${STORAGE_LOCAL_DIR:./data/files}
+    # 华为 OBS（原生 SDK esdk-obs-java，与行内一致）
+    # 注意：OBS 私有云使用 OBS 自有签名协议，不支持 AWS SigV4，必须走原生 SDK
+    obs:
+      endpoint: ${OBS_ENDPOINT:}
+      access-key: ${OBS_ACCESS_KEY:}
+      secret-key: ${OBS_SECRET_KEY:}
+      bucket: ${OBS_BUCKET:}
+      # 可选：对象键统一前缀（对齐行内桶内目录约定，如 ccrm-dgjsc/）
+      base-path: ${OBS_BASE_PATH:}
+    # 标准 S3 兼容端点（MinIO / Ceph RGW 等，OkHttp + SigV4，零 SDK 依赖）
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      bucket: ${S3_BUCKET:}
+      region: ${S3_REGION:us-east-1}
+      base-path: ${S3_BASE_PATH:}
+      # true=路径风格（http://host:port/{bucket}/{key}，内网 MinIO 常用）；false=虚拟主机风格（{bucket}.host）
+      path-style: ${S3_PATH_STYLE:true}
+  ai:
+    # 未配置真实模型时默认走 Mock 模式
+    default-mock: ${AI_DEFAULT_MOCK:true}
+    # ---------- AI 多级容错解析链（#5：模型不支持结构化 JSON，对齐 07 §26） ----------
+    parse:
+      # 修复重试上限（#22=C：按阶段可配、默认 3；解析降至 L5 时回喂错误重试）
+      max-retries:
+        default: ${AI_PARSE_MAX_RETRIES_DEFAULT:3}
+        review: ${AI_PARSE_MAX_RETRIES_REVIEW:3}
+        spec: ${AI_PARSE_MAX_RETRIES_SPEC:3}
+        feature-story: ${AI_PARSE_MAX_RETRIES_FEATURE_STORY:3}
+        code-gen: ${AI_PARSE_MAX_RETRIES_CODE_GEN:3}
+        unit-test: ${AI_PARSE_MAX_RETRIES_UNIT_TEST:3}
+        api-case: ${AI_PARSE_MAX_RETRIES_API_CASE:3}
+        repo-profile: ${AI_PARSE_MAX_RETRIES_REPO_PROFILE:3}
+        repo-scope: ${AI_PARSE_MAX_RETRIES_REPO_SCOPE:3}
+      # L4 字段级正则抽取是否启用（关闭则 L3 失败直接进 L5）
+      l4-enabled: ${AI_PARSE_L4_ENABLED:true}
+      # L5 人工校验/补录入口开关（关闭则 L5 视为硬失败，调用方须 fail-closed）
+      l5-human-confirm-enabled: ${AI_PARSE_L5_HUMAN_CONFIRM_ENABLED:true}
+      # 触发「需人工确认」的最低级别（默认 4：L4/L5 命中即需人工确认）
+      human-confirm-min-level: ${AI_PARSE_HUMAN_CONFIRM_MIN_LEVEL:4}
+      # 是否记录解析质量（命中级别/是否重试/是否降级/耗时）到 skill_execution_log
+      record-quality: ${AI_PARSE_RECORD_QUALITY:true}
+  autoloop:
+    max-retry:
+      default: ${AUTOLOOP_MAX_RETRY:3}
+  # ---------- 增量（代码生成与仓库管理）配置 ----------
+  gitlab:
+    # 内网 GitLab 集成开关（14.10.5 CE 基线；接入后开启）
+    enabled: ${GITLAB_ENABLED:false}
+    # Mock 模式（开发环境无内网 GitLab 时默认 true：返回模拟响应并记录调用）
+    mock: ${GITLAB_MOCK:true}
+    endpoint: ${GITLAB_ENDPOINT:}
+    token: ${GITLAB_TOKEN:}
+    # Webhook 回调签名 token —— 生产必配项（未配置则 webhook 端点拒绝所有请求，fail-closed）。
+    # 需与 GitLab 项目「Settings > Webhooks > Secret token」保持一致；建议经环境变量注入，例如：
+    #   export GITLAB_WEBHOOK_SECRET="<强随机串，与 GitLab Webhook Secret Token 相同>"
+    # 注意：Mock 模式（GITLAB_MOCK=true）下 webhook 端点仍强制校验（外部输入，与出站 mock 无关）。
+    webhook-secret: ${GITLAB_WEBHOOK_SECRET:}
+    default-branch: ${GITLAB_DEFAULT_BRANCH:main}
+    timeout-seconds: ${GITLAB_TIMEOUT_SECONDS:30}
+  repo:
+    retrieval:
+      # 检索模式（对齐 07 §6.4）：auto（探测）/ vector / keyword；#36 现网默认 keyword
+      mode: ${REPO_RETRIEVAL_MODE:keyword}
+      # KEYWORD（默认，无 embedding，对齐 #36）| VECTOR（预留位）
+      strategy: ${REPO_RETRIEVAL_STRATEGY:KEYWORD}
+      embedding-enabled: ${REPO_EMBEDDING_ENABLED:false}
+      # 推测置信度阈值（#40：0.5，低于仅建议不落库）
+      confidence-threshold: ${REPO_CONFIDENCE_THRESHOLD:0.5}
+      top-k: ${REPO_RETRIEVAL_TOP_K:10}
+      # 单仓库文件数上限（#37：5 万，超限分批）
+      max-repo-files: ${REPO_MAX_FILES:50000}
+    # 仓库记忆索引（T03）
+    index:
+      # 临时工作区目录（真实模式解包 GitLab Archive 用）
+      tmp-dir: ${REPO_INDEX_TMP_DIR:./data/repo-index}
+      # Mock 模式：返回内置样例源码树（开发环境无内网 GitLab 时默认 true）
+      mock: ${REPO_INDEX_MOCK:true}
+      # 批量解析文件数（分批索引，防止大仓库一次性占满内存）
+      batch-size: ${REPO_INDEX_BATCH_SIZE:500}
+    # embedding 预留位（内网 AI 平台提供时填，代码零改动切 VECTOR）
+    embedding:
+      enabled: ${REPO_EMBEDDING_ENABLED:false}
+      base-url: ${REPO_EMBEDDING_BASE_URL:}
+      model: ${REPO_EMBEDDING_MODEL:}
+  codegen:
+    # 最大并发数（#42：min(CPU/2,4)）+ 有界排队
+    max-concurrency: ${CODEGEN_MAX_CONCURRENCY:4}
+    queue-capacity: ${CODEGEN_QUEUE_CAPACITY:100}
+    lock-ttl-seconds: ${CODEGEN_LOCK_TTL_SECONDS:1800}
+    # 提交身份路径（v10.0 默认路径A：牵头人本人凭据 push）
+    identity-path: ${CODEGEN_IDENTITY_PATH:AUTO_PATH_A}
+    # 60-3：默认不允许服务账号 push author 非本人（须安全特例授权）
+    allow-service-account-impersonation: ${CODEGEN_ALLOW_SA_IMPERSONATION:false}
+    # #59=A：严格全仓库认领后放行
+    claim-require-all-repos: ${CODEGEN_CLAIM_REQUIRE_ALL:true}
+    # #34=C：多仓库提交策略可配（STRICT 默认严格 A / INDEPENDENT 独立 B）
+    multi-repo-submit-strategy: ${CODEGEN_MULTI_REPO_STRATEGY:STRICT}
+    # #34=C：多仓库放行策略（架构 07 §7.1 / §8.1 口径键名；未配置时回退 multi-repo-submit-strategy）
+    multi-repo-strategy: ${CODEGEN_MULTI_REPO_STRATEGY:STRICT}
+    # #8=C：打回回退节点（AUTO_BY_DEFECT 按缺陷类型自动判定 / CODE_GEN / REQUIREMENT）
+    reject-rollback-node: ${CODEGEN_REJECT_ROLLBACK_NODE:AUTO_BY_DEFECT}
+    # #22=C：自闭环重试按阶段可配默认值
+    retry-default: ${CODEGEN_RETRY_DEFAULT:3}
+    # 分布式锁后端：memory（默认，Redis 未接入时本地降级）/ redis
+    # 生产环境必须配置 app.codegen.lock-store=redis（对齐 07 §7.1 按 reqCode 加 Redis 分布式锁）；
+    # 多实例部署下 memory 非分布式锁，不保证互斥，仅用于开发/测试。
+    lock-store: ${CODEGEN_LOCK_STORE:memory}
+  # ---------- 增量（提交身份与认领·v1.1/v10.0，T06 配置骨架） ----------
+  git-identity:
+    # 允许的企业邮箱域白名单（逗号分隔，多域；CE 14.10.5 无 Push Rules，平台侧为唯一防线）
+    allowed-domains: ${GIT_IDENTITY_ALLOWED_DOMAINS:abc-bank.com}
+    # 拒绝的个人邮箱域黑名单（逗号分隔）
+    blocked-domains: ${GIT_IDENTITY_BLOCKED_DOMAINS:gmail.com,qq.com,163.com,126.com,outlook.com,hotmail.com,yahoo.com,sina.com,sohu.com}
+    # 是否强制 gitEmailVerified=true（口径显式化；域强校验恒执行、不可关闭）
+    require-verified: ${GIT_IDENTITY_REQUIRE_VERIFIED:true}
+    # 邮箱已注册校验（调 GitLab GET /users?search={email}，Mock 模式返回模拟结果）
+    verify-registered: ${GIT_IDENTITY_VERIFY_REGISTERED:true}
+  credential:
+    # 加密模式：LOCAL（本地密钥，默认，开发/Mock 友好）| KMS（KMS 托管）
+    encryption-mode: ${CREDENTIAL_ENCRYPTION_MODE:LOCAL}
+    # 本地密钥来源：环境变量「名」（优先，生产唯一合规来源）。其值须为 Base64/明文 的 16/24/32 字节密钥。
+    # 【生产必配】例如：export CREDENTIAL_AES_KEY_REF=AES_KEY_REF; export AES_KEY_REF=<Base64 32 字节强随机密钥>
+    # 未配置时：非 dev/test profile 一律 fail-closed（启动失败）；仅 dev/test 允许回落到下方默认/内置兜底密钥（打 WARN）。
+    aes-key-ref: ${CREDENTIAL_AES_KEY_REF:}
+    # 本地默认密钥（Base64/明文，须 16/24/32 字节）。
+    # 【仅 dev/test 生效】默认留空；生产必须经环境变量 AES_KEY_REF 注入，否则启动失败（fail-closed）。
+    # 切勿在此填写真实密钥（会明文入库/入仓）；长度不足将直接拒绝（不再静默补零）。
+    default-aes-key: ${CREDENTIAL_DEFAULT_AES_KEY:}
+    # KMS 主密钥 ID（encryption-mode=KMS 时使用；未接入 KMS 时给出明确阻断）
+    kms-key-id: ${CREDENTIAL_KMS_KEY_ID:}
+    # 凭据到期预警阈值（天）
+    expiry-warn-days: ${CREDENTIAL_EXPIRY_WARN_DAYS:7}
+  claim:
+    # 认领卡点强制（未 approve 不放行；CE 下由平台侧阻断，60-4）
+    enforce: ${CLAIM_ENFORCE:true}
+    # 连续未 approve 达该天数触发催办（默认 2 天）
+    remind-days: ${CLAIM_REMIND_DAYS:2}
+    # 催办重复频率（小时，默认每 1 天一次）—— ClaimReminderScheduler @Scheduled 经
+    # ClaimConfig.remindIntervalMs() 读取本键并换算为毫秒，修改本值即真实生效（P2-1）。
+    remind-interval-hours: ${CLAIM_REMIND_INTERVAL_HOURS:24}
+    # 催办渠道（逗号分隔：IN_APP / EMAIL / IM）
+    channels: ${CLAIM_CHANNELS:IN_APP,EMAIL}
+    # 是否抄送平台管理员/需求管理员
+    cc-admin: ${CLAIM_CC_ADMIN:true}
+    # 所需 approve 数（CE 默认 1）
+    required-approvals: ${CLAIM_REQUIRED_APPROVALS:1}
+    # 多仓库放行门槛：全仓库认领后放行（#59=A）
+    require-all-repos: ${CLAIM_REQUIRE_ALL_REPOS:true}
+    # approve 感知轮询兜底（webhook 首选，轮询兜底；07 §18.4）
+    poll-enabled: ${CLAIM_POLL_ENABLED:true}
+    # 轮询间隔（分钟）—— MrApprovalPoller @Scheduled 经 ClaimConfig.pollIntervalMs() 读取本键并换算为毫秒，
+    # 修改本值即真实生效（P2-1）。
+    poll-interval-minutes: ${CLAIM_POLL_INTERVAL_MINUTES:10}
+    poll-batch-size: ${CLAIM_POLL_BATCH_SIZE:50}
+    poll-backoff-max-seconds: ${CLAIM_POLL_BACKOFF_MAX_SECONDS:3600}
+    poll-initial-delay-ms: ${CLAIM_POLL_INITIAL_DELAY_MS:60000}
+    # 催办调度
+    remind-enabled: ${CLAIM_REMIND_ENABLED:true}
+    remind-initial-delay-ms: ${CLAIM_REMIND_INITIAL_DELAY_MS:60000}
+  demo:
+    # 演示数据初始化：全量播种仅库为空时执行一次；演示仓库 + ④ 及之前演示需求的
+    # ReqRepoLink 补齐为每次启动执行的幂等步骤（存量库升级也必须有仓库可选、能过 ④ 门禁）
+    seed-enabled: ${DEMO_SEED_ENABLED:true}

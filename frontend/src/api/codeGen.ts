@@ -1,0 +1,123 @@
+import client from './client';
+
+/**
+ * 代码生成域 API（批②：双模式任务 / 分支登记 / GitLab 回查 / 身份与元数据 / 系统配置）。
+ *
+ * <p>对齐 07 增量架构 §9.5（接口 31~39）、§9.7（接口 44）、§21.3；08 增量 PRD §6.4 / §6.5 / §6.8。
+ * 所有写操作权限点由后端 {@code @PreAuthorize} 强校验。</p>
+ */
+
+/** 代码生成模式：平台自动 / 本地 Agent。 */
+export type CodeGenModeValue = 'PLATFORM' | 'LOCAL';
+
+/** 创建代码生成任务入参。 */
+export interface CodeGenTaskCreateParams {
+  requirementId: number;
+  mode: CodeGenModeValue;
+  /** 目标仓库（可空：空则由 ReqRepoLink 解析）。 */
+  repoIds?: number[];
+}
+
+/** GitLab 连接配置更新入参（token/webhookSecret 为空表示保持原值）。 */
+export interface GitlabUpdateParams {
+  enabled?: boolean;
+  mock?: boolean;
+  endpoint?: string;
+  token?: string;
+  webhookSecret?: string;
+  defaultBranch?: string;
+  timeoutSeconds?: number;
+}
+
+/** 代码生成系统配置更新入参（null 项不改；敏感开关开启需 authorizationRef）。 */
+export interface CodegenConfigUpdateParams {
+  maxConcurrency?: number;
+  queueCapacity?: number;
+  lockTtlSeconds?: number;
+  lockStore?: string;
+  gitlab?: GitlabUpdateParams;
+  embeddingEnabled?: boolean;
+  retrievalMode?: string;
+  retrievalStrategy?: string;
+  identityPath?: string;
+  allowServiceAccountImpersonation?: boolean;
+  claimRequireAllRepos?: boolean;
+  multiRepoStrategy?: string;
+  rejectRollbackNode?: string;
+  retryDefault?: number;
+  /** 敏感开关开启时的特例授权引用（授权人/授权时间/授权范围）。 */
+  authorizationRef?: string;
+}
+
+/** 代码生成双模式 + 回查 + 身份/元数据 + 系统配置。 */
+export const codeGenApi = {
+  // ---- 任务（接口 31~33） ----
+  create: (data: CodeGenTaskCreateParams) => client.post('/code-gen/tasks', data),
+  task: (id: number) => client.get(`/code-gen/tasks/${id}`),
+  tasksOfRequirement: (reqId: number) => client.get(`/requirements/${reqId}/code-gen/tasks`),
+
+  // ---- 模式B 分支登记 / 手动确认（接口 34~35） ----
+  /** 登记分支：携带 branchName → WAIT_MANUAL_CONFIRM；不携带 → 进入登记环节（BLOCKED → WAIT_REGISTER）。 */
+  registerBranch: (id: number, branchName?: string) =>
+    client.post(`/code-gen/tasks/${id}/register-branch`, { branchName }),
+  confirmLocal: (id: number, branchName?: string, comment?: string) =>
+    client.post(`/code-gen/tasks/${id}/confirm-local`, { branchName, comment }),
+
+  // ---- GitLab 回查（接口 36~37） ----
+  verify: (id: number) => client.post(`/code-gen/tasks/${id}/verify`),
+  verifyRecords: (id: number) => client.get(`/code-gen/tasks/${id}/verify-records`),
+
+  // ---- 终止 / 重试（接口 38~39） ----
+  terminate: (id: number, reason?: string) =>
+    client.post(`/code-gen/tasks/${id}/terminate`, { reason }),
+  retry: (id: number) => client.post(`/code-gen/tasks/${id}/retry`),
+
+  // ---- 提交身份 / 元数据（接口 53~54） ----
+  commitMetaPreview: (id: number) => client.get(`/code-gen/tasks/${id}/commit-meta/preview`),
+  identitySnapshot: (id: number) => client.get(`/code-gen/tasks/${id}/identity-snapshot`),
+
+  // ---- 系统配置（接口 44，仅 system:config） ----
+  getConfig: () => client.get('/system/codegen-config'),
+  updateConfig: (data: CodegenConfigUpdateParams) => client.put('/system/codegen-config', data),
+};
+
+/** 代码生成状态展示文案（对齐 CodeGenStatus）。 */
+export const CODEGEN_STATUS_LABEL: Record<string, string> = {
+  PENDING: '待启动',
+  MODE_SELECTED: '模式已选择',
+  GENERATING: '生成中',
+  GENERATED: '已生成',
+  PUSHED: '已推送分支',
+  MR_CREATED: '已建 MR',
+  REVIEWING: '代码评审中',
+  BLOCKED: '模式B 阻断',
+  WAIT_REGISTER: '待登记分支',
+  WAIT_MANUAL_CONFIRM: '待手动确认',
+  VERIFYING: '回查中',
+  VERIFIED: '回查通过',
+  BLOCKED_VERIFY_FAILED: '回查失败阻断',
+  WAIT_APPROVE: '待 approve 认领',
+  CLAIMED: '已认领',
+  CLAIM_EXCEPTION: '认领异常',
+  FAILED: '失败',
+  TERMINATED: '已终止',
+};
+
+/** 模式A 状态流转（对齐架构 §2.3 状态机）。 */
+export const MODE_A_STEPS: { k: string; l: string }[] = [
+  { k: 'MODE_SELECTED', l: '已选模式' },
+  { k: 'GENERATING', l: '生成中' },
+  { k: 'GENERATED', l: '已生成' },
+  { k: 'PUSHED', l: '已推分支' },
+  { k: 'MR_CREATED', l: '已建MR' },
+  { k: 'REVIEWING', l: '评审中' },
+];
+
+/** 模式B 状态流转（对齐架构 §2.3 状态机）。 */
+export const MODE_B_STEPS: { k: string; l: string }[] = [
+  { k: 'BLOCKED', l: '已阻断' },
+  { k: 'WAIT_REGISTER', l: '待登记分支' },
+  { k: 'WAIT_MANUAL_CONFIRM', l: '待手动确认' },
+  { k: 'VERIFYING', l: '回查核验中' },
+  { k: 'VERIFIED', l: '已核验通过' },
+];

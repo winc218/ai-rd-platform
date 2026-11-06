@@ -1,0 +1,421 @@
+package com.bank.aird.service;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.config.GitLabConfig;
+import com.bank.aird.entity.Repo;
+import com.bank.aird.entity.RepoMemoryChangeLog;
+import com.bank.aird.entity.User;
+import com.bank.aird.enums.ChangeSource;
+import com.bank.aird.infra.CommitPublisher;
+import com.bank.aird.infra.GitLabApiClient;
+import com.bank.aird.repository.UserRepository;
+import com.bank.aird.service.identity.CommitIdentity;
+import com.bank.aird.service.identity.PushCredential;
+import com.bank.aird.service.repo.RepoIndexService;
+import com.bank.aird.service.repo.RepoService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * GitLab 集成服务（对齐 07 §4.1 / §4.2 / §5.3）。
+ *
+ * <p>能力清单：建分支 / 提交产物 / 建 MR / 状态回查 / 分支与 commit 查询 / webhook 监听。
+ * 凭据经 {@code credentialRef} 解析（**库中不存明文 token**）。</p>
+ */
+@Service
+public class GitLabSyncService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitLabSyncService.class);
+
+    private final GitLabApiClient gitLabApiClient;
+    private final CommitPublisher commitPublisher;
+    private final RepoService repoService;
+    private final RepoIndexService repoIndexService;
+    private final UserRepository userRepository;
+    private final com.bank.aird.repository.RepoRepository repoRepository;
+    private final GitLabConfig gitLabConfig;
+
+    public GitLabSyncService(GitLabApiClient gitLabApiClient,
+                             CommitPublisher commitPublisher,
+                             RepoService repoService,
+                             RepoIndexService repoIndexService,
+                             UserRepository userRepository,
+                             com.bank.aird.repository.RepoRepository repoRepository,
+                             GitLabConfig gitLabConfig) {
+        this.gitLabApiClient = gitLabApiClient;
+        this.commitPublisher = commitPublisher;
+        this.repoService = repoService;
+        this.repoIndexService = repoIndexService;
+        this.userRepository = userRepository;
+        this.repoRepository = repoRepository;
+        this.gitLabConfig = gitLabConfig;
+    }
+
+    // ---------- 能力：建分支 / 提交 / 建 MR ----------
+
+    public GitLabApiClient.BranchInfo createBranch(Long repoId, String branchName, String fromRef) {
+        Repo repo = repoService.getOrThrow(repoId);
+        String base = (fromRef == null || fromRef.isBlank()) ? repo.getDefaultBranch() : fromRef;
+        return gitLabApiClient.createBranch(projectRef(repo), branchName, base, resolveToken(repo));
+    }
+
+    public CommitPublisher.CommitResult commitFiles(Long repoId, String branchName,
+                                                    List<CommitPublisher.FileBlob> files,
+                                                    String message, CommitPublisher.GitAuthor author) {
+        Repo repo = repoService.getOrThrow(repoId);
+        return commitPublisher.commitFiles(projectRef(repo), branchName, message, files, author,
+                resolveToken(repo));
+    }
+
+    /**
+     * 带<b>提交身份 + push 凭据</b>的提交重载（对齐 07 §16.3.3 路径A / §16.7.1）。
+     *
+     * <p><b>路径A（默认主路径）</b>：{@code pushCredential} = 牵头人本人 PAT/OAuth → 走 OkHttp 调 GitLab
+     * Commits API，鉴权头 {@code PRIVATE-TOKEN} = 本人凭据 → <b>push 账号 = 牵头人本人</b>，GitLab 将
+     * committer 设为执行 API 调用的用户（即牵头人），author 由入参指定（亦为牵头人）→
+     * <b>push 账号 = author = committer = 牵头人</b>，天然合规、无需 JGit、无特例授权。</p>
+     *
+     * <p>凭据明文仅在调用瞬间存在于内存，调用方应在 finally 中 {@link PushCredential#clearSecret()} 清零。</p>
+     *
+     * @param identity       提交身份（author=committer=牵头人）
+     * @param pushCredential push 凭据（路径A=本人凭据；路径B/C 可为 {@code null} → 回退平台默认 token）
+     */
+    public CommitPublisher.CommitResult commitFiles(Long repoId, String branchName,
+                                                    List<CommitPublisher.FileBlob> files,
+                                                    String message, CommitIdentity identity,
+                                                    PushCredential pushCredential) {
+        Repo repo = repoService.getOrThrow(repoId);
+        String token = (pushCredential != null && pushCredential.hasSecret())
+                ? pushCredential.secret() : resolveToken(repo);
+        CommitPublisher.GitAuthor author = identity == null ? null
+                : new CommitPublisher.GitAuthor(identity.name(), identity.email());
+        return commitPublisher.commitFiles(projectRef(repo), branchName, message, files, author, token);
+    }
+
+    public GitLabApiClient.MrInfo createMergeRequest(Long repoId, String source, String target,
+                                                     String title, String description) {
+        Repo repo = repoService.getOrThrow(repoId);
+        String targetBranch = (target == null || target.isBlank()) ? repo.getDefaultBranch() : target;
+        return gitLabApiClient.createMergeRequest(projectRef(repo), source, targetBranch, title, description,
+                resolveToken(repo));
+    }
+
+    /** MR approve 状态回查（CE 无 required approvals，仅作认领感知，§16.6）。 */
+    public GitLabApiClient.ApprovalsInfo getMrApprovals(Long repoId, String mrIid) {
+        Repo repo = repoService.getOrThrow(repoId);
+        return gitLabApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
+    }
+
+    /**
+     * 回查 MR 的 approve 状态（认领感知唯一依据，对齐 07 §18.4 / §16.7.2）。
+     *
+     * <p>CE 14.10.5：{@code GET /projects/:id/merge_requests/:iid/approvals} 可回查 {@code approved} 状态，
+     * 但<b>无 required approvals</b>（approve 不阻止合并）——平台以此结果作为认领放行依据。</p>
+     *
+     * @return 回查结果（{@code supported=false} 表示无法读取 approval 状态）
+     */
+    public MrApprovalResult verifyMrApproval(Long repoId, String mrIid) {
+        Repo repo = repoService.getOrThrow(repoId);
+        if (mrIid == null || mrIid.isBlank()) {
+            return new MrApprovalResult(false, false, "no_mr", List.of());
+        }
+        GitLabApiClient.ApprovalsInfo info =
+                gitLabApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
+        List<String> approvers = info.approvedBy() == null ? List.of() : info.approvedBy();
+        return new MrApprovalResult(true, info.approved(), info.state(), approvers);
+    }
+
+    /** 获取 MR 的 approve 人账号列表（归属核对，对齐 07 §18.7）。 */
+    public List<String> getMrApprovers(Long repoId, String mrIid) {
+        return verifyMrApproval(repoId, mrIid).approvedBy();
+    }
+
+    /**
+     * 获取 MR 状态（{@code opened}/{@code merged}/{@code closed}），用于「未认领却已合并」绕过检测（§18.8.2）。
+     */
+    public String getMrState(Long repoId, String mrIid) {
+        if (mrIid == null || mrIid.isBlank()) {
+            return "unknown";
+        }
+        Repo repo = repoService.getOrThrow(repoId);
+        GitLabApiClient.MrInfo info = gitLabApiClient.getMergeRequest(projectRef(repo), mrIid, resolveToken(repo));
+        return info.state() == null ? "unknown" : info.state();
+    }
+
+    /**
+     * 回填 {@code Reviewed-by}（MR 描述，模式A/B 认领完成后，对齐 07 §18.2）。
+     *
+     * <p>Mock 模式下基于描述快照模拟追加；真实模式为<b>覆盖式更新</b>（在既有描述后追加 Trailer）——
+     * 因当前未缓存远端描述，此处以「认领标注段」构造新描述（best-effort）。</p>
+     */
+    public void backfillReviewedBy(Long repoId, String mrIid, String gitName, String gitEmail) {
+        if (mrIid == null || mrIid.isBlank()) {
+            return;
+        }
+        Repo repo = repoService.getOrThrow(repoId);
+        String trailer = "Reviewed-by: " + (gitName == null ? "" : gitName)
+                + (gitEmail == null || gitEmail.isBlank() ? "" : " <" + gitEmail + ">");
+        String existing = gitLabApiClient.mockMrDescription(projectRef(repo), mrIid);
+        String base = existing == null ? "" : existing;
+        String desc = base + (base.isBlank() ? "" : "\n\n") + "## 认领\n" + trailer + "\n";
+        gitLabApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, desc,
+                resolveToken(repo));
+        log.info("回填 Reviewed-by：repoId={} mrIid={} trailer={}", repoId, mrIid, trailer);
+    }
+
+    /**
+     * 更新 MR 描述（对齐 07 §8.1：MR 描述互带关联 MR 的第二次回填）。
+     *
+     * @param description 完整新描述（覆盖式）
+     */
+    public GitLabApiClient.MrInfo updateMergeRequestDescription(Long repoId, String mrIid, String description) {
+        Repo repo = repoService.getOrThrow(repoId);
+        return gitLabApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, description,
+                resolveToken(repo));
+    }
+
+    // ---------- 能力：分支 / commit 查询 ----------
+
+    public GitLabApiClient.BranchInfo getBranch(Long repoId, String branchName) {
+        return gitLabApiClient.getBranch(projectRef(repoService.getOrThrow(repoId)), branchName,
+                resolveToken(repoService.getOrThrow(repoId)));
+    }
+
+    public GitLabApiClient.CommitInfo getCommit(Long repoId, String sha) {
+        Repo repo = repoService.getOrThrow(repoId);
+        return gitLabApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
+    }
+
+    /**
+     * 回查 commit 的 author/committer（对齐 07 §16.7.1 / §20.1，校验归属牵头人）。
+     *
+     * @param repoId 仓库
+     * @param sha    commit sha
+     * @return commit 身份信息（不存在时 {@code exists=false}）
+     */
+    public CommitAuthorInfo getCommitAuthor(Long repoId, String sha) {
+        GitLabApiClient.CommitInfo c = getCommit(repoId, sha);
+        return new CommitAuthorInfo(c.exists(), c.sha(), c.authorName(), c.authorEmail(),
+                c.committerName(), c.committerEmail(), c.message());
+    }
+
+    // ---------- 能力：凭据 / 邮箱映射校验（对齐 §16.3.7 R3 / §16.3.6） ----------
+
+    /** 校验凭据有效（调 GitLab {@code GET /user}；Mock 模式 token 非空即有效）。 */
+    public boolean verifyUserCredential(String token) {
+        return gitLabApiClient.whoAmI(token).valid();
+    }
+
+    /** 邮箱是否已注册为 GitLab 用户（{@code GET /users?search={email}}；Mock 模式返回模拟结果）。 */
+    public boolean isEmailRegistered(String email, Long repoId) {
+        Repo repo = repoId == null ? null : repoRepository.findById(repoId).orElse(null);
+        String token = repo == null ? gitLabConfig.getToken() : resolveToken(repo);
+        return gitLabApiClient.isEmailRegistered(email, token);
+    }
+
+    // ---------- 能力：状态回查（模式B 放行依据） ----------
+
+    /**
+     * 回查分支与 commit（模式B 唯一放行依据，对齐 07 §3.2 / §4.1 / §20.1）。
+     *
+     * <p>通过标准：① 分支存在；② 该分支 HEAD commit 真实存在；③ 与基线 diff 变更文件数 &gt; 0。
+     * 追加 author/committer 身份校验（与牵头人一致性）写入结果，供审计。</p>
+     *
+     * <p><b>fail-closed（P1-1）</b>：{@code identityMatched} 仅在能<b>确证</b>一致时为 true；
+     * 牵头人未解析（{@code leaderId=null}）/ 用户不存在 / 未配 gitEmail → 保持 {@code null}，
+     * 并在 {@code identityMismatchReason} 给出明确原因，调用方须据此阻断（不得将 null 视为放行）。</p>
+     *
+     * @param expectCommit 期望 commit（可空：为空则取分支 HEAD）
+     * @param leaderId     登记牵头人（用于 author 一致性校验；为空则无法校验 → 结果 identityMatched=null）
+     */
+    public VerifyResult verifyBranchAndCommit(Long repoId, String branchName, String expectCommit, Long leaderId) {
+        Repo repo = repoService.getOrThrow(repoId);
+        GitLabApiClient.BranchInfo branch = getBranch(repoId, branchName);
+        boolean branchExists = branch.exists();
+        String head = branch.commitSha();
+
+        boolean commitExists = false;
+        int changedCount = 0;
+        String authorName = null, authorEmail = null, committerName = null, committerEmail = null;
+        if (branchExists) {
+            String sha = (expectCommit != null && !expectCommit.isBlank()) ? expectCommit : head;
+            GitLabApiClient.CommitInfo commit = getCommit(repoId, sha);
+            commitExists = commit.exists();
+            changedCount = commit.changedFileCount();
+            authorName = commit.authorName();
+            authorEmail = commit.authorEmail();
+            committerName = commit.committerName();
+            committerEmail = commit.committerEmail();
+        }
+
+        boolean passed = branchExists && commitExists && changedCount > 0;
+
+        // 【P1-1 fail-closed】author 一致性校验：仅当能<b>确证</b>一致时 identityMatched=true；
+        // 牵头人未解析 / 用户不存在 / 未配 gitEmail → identityMatched 保持 null，但必须写入明确原因，
+        // 供上层 fail-closed（不得将 null 视为放行）。
+        Boolean identityMatched = null;
+        String mismatchReason = null;
+        if (passed) {
+            if (leaderId == null) {
+                mismatchReason = "无法完成 author 一致性校验：牵头人未解析（leaderId 为空）";
+            } else {
+                User leader = userRepository.findById(leaderId).orElse(null);
+                if (leader == null) {
+                    mismatchReason = "无法完成 author 一致性校验：牵头人不存在（" + leaderId + "）";
+                } else if (leader.getGitEmail() == null || leader.getGitEmail().isBlank()) {
+                    mismatchReason = "无法完成 author 一致性校验：牵头人未配置 git 邮箱";
+                } else {
+                    boolean matched = authorEmail != null
+                            && authorEmail.trim().toLowerCase(Locale.ROOT)
+                            .equals(leader.getGitEmail().trim().toLowerCase(Locale.ROOT));
+                    identityMatched = matched;
+                    if (!matched) {
+                        mismatchReason = "实际：" + authorEmail + "，应为：" + leader.getGitEmail();
+                    }
+                }
+            }
+        }
+
+        String reason;
+        if (!branchExists) {
+            reason = "分支不存在：" + branchName;
+        } else if (!commitExists) {
+            reason = "分支 HEAD commit 不存在";
+        } else if (changedCount <= 0) {
+            reason = "与基线无文件差异（变更文件数为 0）";
+        } else {
+            reason = "分支与 commit 真实存在，变更文件数 " + changedCount;
+        }
+        String diffSummary = "变更文件数：" + changedCount;
+        log.info("回查仓库 {} 分支 {}：passed={}（{}）", repoId, branchName, passed, reason);
+        return new VerifyResult(branchExists, head, commitExists, diffSummary, passed,
+                authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason);
+    }
+
+    // ---------- 能力：webhook 监听（push → 仓库记忆增量更新） ----------
+
+    /**
+     * 处理 GitLab push 事件 → 触发仓库记忆增量更新（§5.3）。
+     *
+     * @param payload GitLab push payload（含 before/after/commits[].added|modified|removed）
+     */
+    @Transactional
+    public RepoMemoryChangeLog handlePushEvent(Long repoId, Map<String, Object> payload) {
+        String before = str(payload.get("before"));
+        String after = str(payload.get("after"));
+        List<RepoIndexService.ChangedFile> changed = extractChangedFiles(payload);
+        RepoMemoryChangeLog log = repoIndexService.incrementalIndex(repoId, before, after, changed,
+                ChangeSource.WEBHOOK);
+        return log;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<RepoIndexService.ChangedFile> extractChangedFiles(Map<String, Object> payload) {
+        List<RepoIndexService.ChangedFile> result = new ArrayList<>();
+        Object commits = payload.get("commits");
+        if (commits instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> c) {
+                    addAll(result, (List<Object>) c.get("added"), RepoIndexService.ADDED);
+                    addAll(result, (List<Object>) c.get("modified"), RepoIndexService.MODIFIED);
+                    addAll(result, (List<Object>) c.get("removed"), RepoIndexService.DELETED);
+                }
+            }
+        }
+        return result;
+    }
+
+    private void addAll(List<RepoIndexService.ChangedFile> target, List<Object> paths, String type) {
+        if (paths == null) {
+            return;
+        }
+        for (Object p : paths) {
+            if (p != null) {
+                target.add(new RepoIndexService.ChangedFile(String.valueOf(p), type));
+            }
+        }
+    }
+
+    private String str(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+
+    // ---------- 内部 ----------
+
+    private String projectRef(Repo repo) {
+        if (repo.getProjectId() != null && !repo.getProjectId().isBlank()) {
+            return repo.getProjectId();
+        }
+        return repo.getRepoKey();
+    }
+
+    /**
+     * 解析访问凭据（库中只存引用，明文由 K8s Secret / 环境变量注入）。
+     *
+     * <p>credentialRef 约定：{@code env:VAR_NAME} 或直接给出环境变量名；未配置则回退默认 Token。</p>
+     */
+    private String resolveToken(Repo repo) {
+        String ref = repo.getCredentialRef();
+        if (ref != null && !ref.isBlank()) {
+            String envVar = ref.startsWith("env:") ? ref.substring(4) : ref;
+            String v = System.getenv(envVar);
+            if (v != null && !v.isBlank()) {
+                return v;
+            }
+        }
+        return gitLabConfig.getToken() == null ? "" : gitLabConfig.getToken();
+    }
+
+    /** 回查结果（模式B 放行依据 + author 校验留痕）。 */
+    public record VerifyResult(
+            boolean branchExists,
+            String headCommit,
+            boolean commitExists,
+            String diffSummary,
+            boolean passed,
+            String authorName,
+            String authorEmail,
+            String committerName,
+            String committerEmail,
+            Boolean identityMatched,
+            String identityMismatchReason,
+            String reason) {
+
+        public boolean hasIdentityCheck() {
+            return identityMatched != null;
+        }
+    }
+
+    /** commit 身份信息（回查 author/committer，用于模式B 校验/归属核对）。 */
+    public record CommitAuthorInfo(
+            boolean exists,
+            String sha,
+            String authorName,
+            String authorEmail,
+            String committerName,
+            String committerEmail,
+            String message) {
+    }
+
+    /**
+     * MR approve 回查结果（认领感知，对齐 07 §18.4 / §18.7）。
+     *
+     * @param supported  是否成功读取 approval 状态（false = 无法感知）
+     * @param approved   是否已 approve
+     * @param stateRaw   GitLab 原始状态（approved / unapproved / unknown / no_mr）
+     * @param approvedBy approve 人账号列表（归属核对用）
+     */
+    public record MrApprovalResult(
+            boolean supported,
+            boolean approved,
+            String stateRaw,
+            List<String> approvedBy) {
+    }
+}

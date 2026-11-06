@@ -1,0 +1,147 @@
+package com.bank.aird.controller;
+
+import com.bank.aird.common.ApiResponse;
+import com.bank.aird.dto.codegen.CodeGenTaskRequest;
+import com.bank.aird.dto.codegen.CodeGenTaskVO;
+import com.bank.aird.dto.codegen.ConfirmLocalRequest;
+import com.bank.aird.dto.codegen.RegisterBranchRequest;
+import com.bank.aird.dto.codegen.TerminateRequest;
+import com.bank.aird.dto.codegen.VerifyRecordVO;
+import com.bank.aird.dto.gitlab.BranchVerifyVO;
+import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.Repo;
+import com.bank.aird.entity.User;
+import com.bank.aird.enums.CodeGenMode;
+import com.bank.aird.repository.CodeGenTaskRepository;
+import com.bank.aird.repository.RepoRepository;
+import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.codegen.CodeGenModeResolver;
+import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
+import com.bank.aird.service.codegen.PlatformGenCoordinator;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * 代码生成双模式控制器（对齐 07 §9.5 接口 31~39）。
+ */
+@RestController
+@RequestMapping("/api/v1")
+public class CodeGenController extends BaseController {
+
+    private final PlatformGenCoordinator platformGenCoordinator;
+    private final LocalAgentGenCoordinator localAgentGenCoordinator;
+    private final CodeGenModeResolver modeResolver;
+    private final CodeGenTaskRepository codeGenTaskRepository;
+    private final RepoRepository repoRepository;
+
+    public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
+                             LocalAgentGenCoordinator localAgentGenCoordinator,
+                             CodeGenModeResolver modeResolver,
+                             CodeGenTaskRepository codeGenTaskRepository,
+                             RepoRepository repoRepository) {
+        this.platformGenCoordinator = platformGenCoordinator;
+        this.localAgentGenCoordinator = localAgentGenCoordinator;
+        this.modeResolver = modeResolver;
+        this.codeGenTaskRepository = codeGenTaskRepository;
+        this.repoRepository = repoRepository;
+    }
+
+    /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
+    @PostMapping("/code-gen/tasks")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<List<CodeGenTaskVO>> create(@RequestBody CodeGenTaskRequest request) {
+        User user = currentUser();
+        CodeGenMode mode = modeResolver.resolve(request.mode());
+        List<CodeGenTask> tasks = (mode == CodeGenMode.LOCAL)
+                ? localAgentGenCoordinator.start(request.requirementId(), request.repoIds(),
+                user.getId(), user.getName())
+                : platformGenCoordinator.run(request.requirementId(), request.repoIds(),
+                user.getId(), user.getName());
+        return ApiResponse.ok(tasks.stream().map(this::toVO).toList());
+    }
+
+    /** 32. 任务详情。 */
+    @GetMapping("/code-gen/tasks/{id}")
+    public ApiResponse<CodeGenTaskVO> detail(@PathVariable Long id) {
+        return ApiResponse.ok(toVO(localAgentGenCoordinator.getOrThrow(id)));
+    }
+
+    /** 33. 需求下全部代码生成任务（按仓库）。 */
+    @GetMapping("/requirements/{id}/code-gen/tasks")
+    public ApiResponse<List<CodeGenTaskVO>> tasksOfRequirement(@PathVariable Long id) {
+        return ApiResponse.ok(codeGenTaskRepository.findByRequirementId(id).stream()
+                .map(this::toVO).toList());
+    }
+
+    /** 34. 模式B 登记分支（→ WAIT_MANUAL_CONFIRM）。 */
+    @PostMapping("/code-gen/tasks/{id}/register-branch")
+    @PreAuthorize("hasAuthority('codegen:register-branch')")
+    public ApiResponse<CodeGenTaskVO> registerBranch(@PathVariable Long id,
+                                                     @RequestBody RegisterBranchRequest request) {
+        User user = currentUser();
+        CodeGenTask task = localAgentGenCoordinator.registerBranch(id,
+                request == null ? null : request.branchName(), user.getId(), user.getName());
+        return ApiResponse.ok(toVO(task));
+    }
+
+    /** 35. 模式B 手动确认（入参 {@code {branchName}} 校验后 → VERIFYING，触发回查；仅声明，不作放行依据）。 */
+    @PostMapping("/code-gen/tasks/{id}/confirm-local")
+    @PreAuthorize("hasAuthority('codegen:register-branch')")
+    public ApiResponse<CodeGenTaskVO> confirmLocal(@PathVariable Long id,
+                                                   @RequestBody(required = false) ConfirmLocalRequest request) {
+        User user = currentUser();
+        CodeGenTask task = localAgentGenCoordinator.confirmLocal(id,
+                request == null ? null : request.branchName(), user.getId(), user.getName());
+        return ApiResponse.ok(toVO(task));
+    }
+
+    /** 36. 手动触发 GitLab 回查。 */
+    @PostMapping("/code-gen/tasks/{id}/verify")
+    @PreAuthorize("hasAuthority('codegen:verify-branch')")
+    public ApiResponse<BranchVerifyVO> verify(@PathVariable Long id) {
+        User user = currentUser();
+        GitLabSyncService.VerifyResult result =
+                localAgentGenCoordinator.verify(id, user.getId(), user.getName());
+        return ApiResponse.ok(BranchVerifyVO.of(result));
+    }
+
+    /** 37. 回查记录。 */
+    @GetMapping("/code-gen/tasks/{id}/verify-records")
+    public ApiResponse<List<VerifyRecordVO>> verifyRecords(@PathVariable Long id) {
+        return ApiResponse.ok(localAgentGenCoordinator.verifyRecords(id).stream()
+                .map(VerifyRecordVO::of).toList());
+    }
+
+    /** 38. 终止任务。 */
+    @PostMapping("/code-gen/tasks/{id}/terminate")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<CodeGenTaskVO> terminate(@PathVariable Long id,
+                                                @RequestBody(required = false) TerminateRequest request) {
+        User user = currentUser();
+        CodeGenTask task = localAgentGenCoordinator.terminate(id,
+                request == null ? null : request.reason(), user.getId(), user.getName());
+        return ApiResponse.ok(toVO(task));
+    }
+
+    /** 39. 重试（模式A 重置轮次 / 模式B 重回登记）。 */
+    @PostMapping("/code-gen/tasks/{id}/retry")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<CodeGenTaskVO> retry(@PathVariable Long id) {
+        User user = currentUser();
+        CodeGenTask task = localAgentGenCoordinator.retry(id, user.getId(), user.getName());
+        return ApiResponse.ok(toVO(task));
+    }
+
+    private CodeGenTaskVO toVO(CodeGenTask task) {
+        String repoName = task.getRepoId() == null ? null
+                : repoRepository.findById(task.getRepoId()).map(Repo::getName).orElse(null);
+        return CodeGenTaskVO.of(task, repoName);
+    }
+}

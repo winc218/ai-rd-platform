@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.2.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.bank</groupId>
+    <artifactId>ai-rd-platform</artifactId>
+    <version>1.0.0</version>
+    <name>ai-rd-platform</name>
+    <description>需求端到端 AI 研发交付平台（第一迭代 MVP）</description>
+
+    <properties>
+        <java.version>17</java.version>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <jjwt.version>0.12.6</jjwt.version>
+        <okhttp.version>4.12.0</okhttp.version>
+        <poi.version>5.2.5</poi.version>
+        <pdfbox.version>2.0.31</pdfbox.version>
+        <obs.sdk.version>3.24.9</obs.sdk.version>
+
+        <!-- ===== 一体化部署（单 Jar）相关属性 ===== -->
+        <!-- 前端构建产物目录：默认路径（行内推荐）直接复用预构建的 dist，不依赖 node/npm -->
+        <frontend.dist.dir>${project.basedir}/../frontend/dist</frontend.dist.dir>
+        <!-- 拷贝前端产物的跳过开关：-Dskip.frontend.copy=true 可整体跳过（后端纯 API 打包场景） -->
+        <skip.frontend.copy>false</skip.frontend.copy>
+
+        <!-- ===== 可选路径 · with-frontend（用系统已安装的 node/npm，不下载 node）===== -->
+        <!-- exec-maven-plugin 版本统一在此管理（仅 with-frontend profile 内使用） -->
+        <exec-maven-plugin.version>3.1.0</exec-maven-plugin.version>
+        <!-- 调用的 npm 可执行文件名：
+             Linux / macOS 默认为 npm，无需改动；
+             Windows 上 npm 的真实可执行文件是 npm.cmd，若构建时报
+             「Cannot run program "npm": CreateProcess error=2」，改为：
+                 mvn clean package -Pwith-frontend -Dfrontend.npm.executable=npm.cmd -->
+        <frontend.npm.executable>npm</frontend.npm.executable>
+
+        <!-- ===== 可选路径 · with-frontend-dl（自动下载 node 发行版，需外网）===== -->
+        <!-- 该路径使用的插件与工具链版本（默认不激活，不下载任何东西） -->
+        <frontend-maven-plugin.version>1.15.0</frontend-maven-plugin.version>
+        <node.version>v20.11.1</node.version>
+        <npm.version>10.2.4</npm.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+            <version>${okhttp.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
+        </dependency>
+
+        <!-- 投产清单 HTML 导出（Freemarker 模板，双版本参数化） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-freemarker</artifactId>
+        </dependency>
+        <!-- HTML 解析（需规结构化提取 / HTML→docx）与 XSS 白名单清洗 -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.17.2</version>
+        </dependency>
+        <dependency>
+            <groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+            <artifactId>owasp-java-html-sanitizer</artifactId>
+            <version>20220608.1</version>
+        </dependency>
+
+        <!-- 华为 OBS 原生 SDK（与行内一致：com.huaweicloud:esdk-obs-java，非 AWS SDK）
+             排除 log4j-core：保留 log4j-api 由 Spring Boot 的 log4j-to-slf4j 桥接到 logback，避免双日志实现。 -->
+        <dependency>
+            <groupId>com.huaweicloud</groupId>
+            <artifactId>esdk-obs-java</artifactId>
+            <version>${obs.sdk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.apache.logging.log4j</groupId>
+                    <artifactId>log4j-core</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- ============================================================
+                 一体化部署·默认路径：把已构建好的前端产物拷进 jar
+                 ============================================================
+                 作用：将 ${frontend.dist.dir}（默认 ../frontend/dist）整目录拷贝到
+                       target/classes/static，由 Spring Boot 从 classpath:/static/ 提供服务。
+                 为什么不用 npm 构建：行内构建机常常没有 node 或 npm 私服不通，
+                       因此默认生命周期绝不依赖 node（前端由「行内构建机 + build-all.sh」或
+                       独立前端流水线预构建，见 with-frontend profile 为可选路径）。
+                 目录不存在时：maven-resources-plugin 对不存在的 resourceDirectory 只打 WARN
+                       并跳过，不会构建失败（例如纯后端打包、或前端未构建）；也可用
+                       -Dskip.frontend.copy=true 显式跳过。
+                 ============================================================ -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-frontend-dist</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skip.frontend.copy}</skip>
+                            <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${frontend.dist.dir}</directory>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- ==================================================================
+             一体化部署·行内推荐路径：一条命令完成「前端构建 + 后端打包」
+             ==================================================================
+             用法：cd backend && mvn clean package -Pwith-frontend
+             产物：target/ai-rd-platform-1.0.0.jar —— 内含前端的单个 fat jar，
+                   java -jar 起来即完整系统，单进程单端口 8080，前后端不再分开部署。
+
+             【前置条件（重要）】
+               - 本 profile **要求 PATH 中已有 node 18+ 与 npm**；
+               - 本 profile **绝不下载 node**（只调用系统已装好的 node/npm），
+                 因此适用于「已装 node、但不能访问外网」的行内构建机与开发机。
+               - 若构建机没有 node，请改用 with-frontend-dl（会自动下载 node，需外网），
+                 或先由独立前端流水线产出 dist 后用默认路径打包。
+
+             【Windows 兼容】
+               Windows 下 npm 的真实可执行名是 npm.cmd。若报
+               「Cannot run program "npm": CreateProcess error=2」，
+               加参数改为：-Dfrontend.npm.executable=npm.cmd
+
+             【执行时序】
+               两个 execution 均绑定 initialize，严格早于 maven-resources-plugin 的
+               generate-resources（copy-frontend-dist），确保拷进 jar 的一定是
+               本次刚构建出来的 dist，而不是磁盘上残留的旧产物。
+
+             【为什么用 npm install 而不是 npm ci】
+               npm ci 要求 package-lock.json 与 package.json 严格一致，历史上出现过
+               两者不同步导致 EUSAGE 直接失败；行内交付优先「一定能装上」，故用 install。
+             ================================================================== -->
+        <profile>
+            <id>with-frontend</id>
+            <properties>
+                <!-- 显式锁定前端产物目录，避免被 ~/.m2 里旧值或其他 profile 干扰 -->
+                <frontend.dist.dir>${project.basedir}/../frontend/dist</frontend.dist.dir>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>${exec-maven-plugin.version}</version>
+                        <configuration>
+                            <!-- 在 frontend/ 目录下执行 npm，产出 frontend/dist -->
+                            <workingDirectory>${project.basedir}/../frontend</workingDirectory>
+                        </configuration>
+                        <executions>
+                            <!-- ① 安装依赖：参数 include=dev 必须保留（vite/typescript 都在 devDependencies） -->
+                            <execution>
+                                <id>npm-install</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${frontend.npm.executable}</executable>
+                                    <arguments>
+                                        <argument>install</argument>
+                                        <argument>--include=dev</argument>
+                                        <argument>--no-audit</argument>
+                                        <argument>--no-fund</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <!-- ② 构建前端：vite build → frontend/dist -->
+                            <execution>
+                                <id>npm-build</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${frontend.npm.executable}</executable>
+                                    <arguments>
+                                        <argument>run</argument>
+                                        <argument>build</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- ==================================================================
+             一体化部署·备选路径：在 Maven 内「下载 node」再构建前端（默认不激活）
+             ==================================================================
+             用法：mvn clean package -Pwith-frontend-dl
+             适用：构建机能访问 nodejs.org（或内网 node 镜像）与 npm registry，
+                   但本机没有安装 node。
+             【行内无外网时绝对不要用本 profile】（install-node-and-npm 会去 nodejs.org
+               下载 node 发行版，无外网会直接失败），请改用：
+                 - 默认路径（预构建 dist + mvn clean package），或
+                 - with-frontend（用系统 node），或
+                 - build-all.sh / build-all.bat（带前置检查与产物自检）。
+             执行时序同上：前端构建绑定 initialize，早于 generate-resources 的拷贝。
+             ================================================================== -->
+        <profile>
+            <id>with-frontend-dl</id>
+            <properties>
+                <!-- 显式锁定前端产物目录，避免被 ~/.m2 里旧值或其他 profile 干扰 -->
+                <frontend.dist.dir>${project.basedir}/../frontend/dist</frontend.dist.dir>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.eirslett</groupId>
+                        <artifactId>frontend-maven-plugin</artifactId>
+                        <version>${frontend-maven-plugin.version}</version>
+                        <configuration>
+                            <!-- 前端工程目录（pnpm-lock 仅为历史遗留，实际用 npm） -->
+                            <workingDirectory>${project.basedir}/../frontend</workingDirectory>
+                            <!-- 工具链装在 target 下，不污染源码目录；mvn clean 后会重新下载 -->
+                            <installDirectory>${project.build.directory}/frontend-toolchain</installDirectory>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>install-node-and-npm</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>install-node-and-npm</goal>
+                                </goals>
+                                <configuration>
+                                    <nodeVersion>${node.version}</nodeVersion>
+                                    <npmVersion>${npm.version}</npmVersion>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm-install</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <!-- 必须包含 devDependencies（vite/typescript 在其中），否则无法构建 -->
+                                    <arguments>install --include=dev --no-audit --no-fund</arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm-build</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <configuration>
+                                    <arguments>run build</arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

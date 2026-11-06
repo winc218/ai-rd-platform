@@ -1,0 +1,134 @@
+package com.bank.aird.service;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.common.IdGenerator;
+import com.bank.aird.common.JsonUtil;
+import com.bank.aird.entity.ArtifactResult;
+import com.bank.aird.entity.UserStory;
+import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.repository.ArtifactResultRepository;
+import com.bank.aird.repository.UserStoryRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 文件级结果服务：幂等 upsert + 按阶段+故事分组查询 + 达标聚合 + 明细懒加载。
+ */
+@Service
+public class ArtifactResultService {
+
+    private final ArtifactResultRepository artifactResultRepository;
+    private final UserStoryRepository userStoryRepository;
+    private final IdGenerator idGenerator;
+
+    public ArtifactResultService(ArtifactResultRepository artifactResultRepository,
+                                 UserStoryRepository userStoryRepository, IdGenerator idGenerator) {
+        this.artifactResultRepository = artifactResultRepository;
+        this.userStoryRepository = userStoryRepository;
+        this.idGenerator = idGenerator;
+    }
+
+    /** 幂等 upsert（唯一键 requirementId+stage+userStoryId+fileName，retryRound 递增）。 */
+    @Transactional
+    public void upsertAll(Long requirementId, MergedStageEnum stage, Long userStoryId,
+                          List<Map<String, Object>> fileResults, int round) {
+        for (Map<String, Object> fr : fileResults) {
+            String fileName = (String) fr.get("fileName");
+            ArtifactResult ar = artifactResultRepository
+                    .findByRequirementIdAndStageAndUserStoryIdAndFileName(requirementId, stage, userStoryId, fileName)
+                    .orElseGet(() -> {
+                        ArtifactResult created = new ArtifactResult();
+                        created.setId(idGenerator.nextId());
+                        created.setRequirementId(requirementId);
+                        created.setStage(stage);
+                        created.setUserStoryId(userStoryId);
+                        created.setFileName(fileName);
+                        created.setCreatedAt(Instant.now());
+                        return created;
+                    });
+            ar.setMetricsJson(JsonUtil.toJson(fr.get("metrics")));
+            ar.setDetailText((String) fr.get("detailText"));
+            ar.setPassed(Boolean.TRUE.equals(fr.get("passed")));
+            ar.setRetryRound(round);
+            ar.setUpdatedAt(Instant.now());
+            artifactResultRepository.save(ar);
+        }
+    }
+
+    /**
+     * 按阶段 + 用户故事分组返回（storyPassed = 该故事所有文件 passed）。
+     *
+     * <p><b>版本化纪律（系统设计 §2.4，最易漏的一处）</b>：必须过滤掉 active=false 的历史故事，
+     * 否则 ④ 重生成后 ⑤⑥⑦ 面板会显示已废弃故事的旧文件级结果。</p>
+     */
+    public List<Map<String, Object>> groupByStory(Long requirementId, MergedStageEnum stage) {
+        List<ArtifactResult> all = artifactResultRepository
+                .findByRequirementIdAndStageOrderByUserStoryIdAscFileNameAsc(requirementId, stage);
+        Map<Long, List<ArtifactResult>> byStory = new LinkedHashMap<>();
+        for (ArtifactResult ar : all) {
+            byStory.computeIfAbsent(ar.getUserStoryId(), k -> new ArrayList<>()).add(ar);
+        }
+        List<Map<String, Object>> groups = new ArrayList<>();
+        for (Map.Entry<Long, List<ArtifactResult>> entry : byStory.entrySet()) {
+            UserStory story = userStoryRepository.findById(entry.getKey()).orElse(null);
+            // 历史版本故事（active=false）不参与当前面板展示
+            if (story != null && !story.isActiveVersion()) {
+                continue;
+            }
+            boolean storyPassed = entry.getValue().stream().allMatch(ArtifactResult::getPassed);
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put("userStoryId", entry.getKey());
+            group.put("storyCode", story == null ? "-" : story.getCode());
+            group.put("storyTitle", story == null ? "-" : story.getTitle());
+            group.put("storyPassed", storyPassed);
+            group.put("storyStatusText", storyPassed ? "达标" : "未达标");
+            List<Map<String, Object>> files = entry.getValue().stream().map(ar -> {
+                Map<String, Object> f = new LinkedHashMap<String, Object>();
+                f.put("id", ar.getId());
+                f.put("fileName", ar.getFileName());
+                f.put("metrics", JsonUtil.fromJson(ar.getMetricsJson(), Map.class));
+                f.put("passed", ar.getPassed());
+                f.put("retryRound", ar.getRetryRound());
+                return f;
+            }).toList();
+            group.put("files", files);
+            groups.add(group);
+        }
+        return groups;
+    }
+
+    /** 阶段级汇总（达标故事数/总故事数）。 */
+    public Map<String, Object> summary(Long requirementId, MergedStageEnum stage) {
+        List<Map<String, Object>> groups = groupByStory(requirementId, stage);
+        long passed = groups.stream().filter(g -> Boolean.TRUE.equals(g.get("storyPassed"))).count();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("totalStories", groups.size());
+        m.put("passedStories", passed);
+        m.put("allPassed", groups.size() > 0 && passed == groups.size());
+        return m;
+    }
+
+    /** 明细懒加载（⑤ 点击文件名展开）。 */
+    public Map<String, Object> detail(Long artifactResultId) {
+        ArtifactResult ar = artifactResultRepository.findById(artifactResultId)
+                .orElseThrow(() -> BusinessException.notFound("结果记录不存在: " + artifactResultId));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", ar.getId());
+        m.put("fileName", ar.getFileName());
+        m.put("detailText", ar.getDetailText());
+        m.put("passed", ar.getPassed());
+        return m;
+    }
+
+    /** 阶段是否全部文件达标（含无文件=false）。 */
+    public boolean isStageAllPassed(Long requirementId, MergedStageEnum stage) {
+        List<ArtifactResult> all = artifactResultRepository.findByRequirementIdAndStage(requirementId, stage);
+        return !all.isEmpty() && all.stream().allMatch(ArtifactResult::getPassed);
+    }
+}

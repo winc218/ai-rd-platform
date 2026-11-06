@@ -1,0 +1,339 @@
+package com.bank.aird.service;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.common.IdGenerator;
+import com.bank.aird.entity.Skill;
+import com.bank.aird.entity.SkillVersion;
+import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.repository.SkillExecutionLogRepository;
+import com.bank.aird.repository.SkillRepository;
+import com.bank.aird.repository.SkillVersionRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Skill 管理服务：按 11 阶段分组 / 上传（SKILL.md 解析）/ 增删改 / 设默认（同组唯一）/
+ * 改绑定阶段（下拉+拖拽）/ 删除引用校验。存储按 OBS 抽象（默认本地磁盘 skills/{code}/{version}/）。
+ */
+@Service
+public class SkillService {
+
+    private final SkillRepository skillRepository;
+    private final SkillVersionRepository skillVersionRepository;
+    private final SkillExecutionLogRepository executionLogRepository;
+    private final com.bank.aird.config.StorageService storageService;
+    private final AuditLogService auditLogService;
+    private final IdGenerator idGenerator;
+
+    public SkillService(SkillRepository skillRepository,
+                        SkillVersionRepository skillVersionRepository,
+                        SkillExecutionLogRepository executionLogRepository,
+                        com.bank.aird.config.StorageService storageService,
+                        AuditLogService auditLogService,
+                        IdGenerator idGenerator) {
+        this.skillRepository = skillRepository;
+        this.skillVersionRepository = skillVersionRepository;
+        this.executionLogRepository = executionLogRepository;
+        this.storageService = storageService;
+        this.auditLogService = auditLogService;
+        this.idGenerator = idGenerator;
+    }
+
+    /** 按 11 阶段分组返回（每组标出唯一默认启用 Skill）。 */
+    public List<Map<String, Object>> listGroupByStage() {
+        List<Map<String, Object>> groups = new ArrayList<>();
+        for (SkillStageEnum stage : SkillStageEnum.values()) {
+            List<Skill> skills = skillRepository.findByStageOrderBySortAsc(stage);
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put("stage", stage.name());
+            group.put("stageName", stage.getLabel());
+            group.put("stageOrder", stage.getOrder());
+            group.put("kind", stage.getKind());
+            Skill defaultSkill = skills.stream().filter(s -> Boolean.TRUE.equals(s.getIsDefault()))
+                    .findFirst().orElse(null);
+            group.put("defaultSkillCode", defaultSkill == null ? null : defaultSkill.getSkillCode());
+            group.put("skills", skills.stream().map(this::toVO).toList());
+            groups.add(group);
+        }
+        return groups;
+    }
+
+    /** 时间戳输出格式：Skill 管理页「更新时间」列直接展示（yyyy-MM-dd HH:mm:ss）。 */
+    private static final DateTimeFormatter TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * 时间格式化（Instant → 服务器本地时区的 yyyy-MM-dd HH:mm:ss）。
+     *
+     * @param instant 时刻，可为 null（历史数据未回填时）
+     * @return 格式化字符串；null 入参返回 null，由前端按 '-' 展示（不伪造数据）
+     */
+    private static String formatTime(Instant instant) {
+        return instant == null ? null : TIME_FORMATTER.withZone(ZoneId.systemDefault()).format(instant);
+    }
+
+    public Map<String, Object> toVO(Skill s) {
+        Map<String, Object> vo = new LinkedHashMap<>();
+        vo.put("id", s.getId());
+        vo.put("skillCode", s.getSkillCode());
+        vo.put("name", s.getName());
+        vo.put("description", s.getDescription());
+        vo.put("stage", s.getStage());
+        vo.put("stageName", s.getStage().getLabel());
+        vo.put("defaultVersion", s.getDefaultVersion());
+        vo.put("latestVersion", s.getLatestVersion());
+        vo.put("enabled", s.getEnabled());
+        vo.put("builtin", s.getBuiltin());
+        vo.put("isDefault", s.getIsDefault());
+        vo.put("sort", s.getSort());
+        vo.put("owner", s.getOwner());
+        // V14：时间戳（前端 SkillManage 优先取 updatedAt，缺失才降级显示 '-'）
+        vo.put("createdAt", formatTime(s.getCreatedAt()));
+        vo.put("updatedAt", formatTime(s.getUpdatedAt()));
+        vo.put("versionCount", skillVersionRepository.findBySkillIdOrderByIdDesc(s.getId()).size());
+        return vo;
+    }
+
+    /**
+     * 上传 Markdown 技能包（SKILL.md：YAML front-matter + Prompt 模板正文）。
+     * front-matter 约定：name / description / stage / version。
+     */
+    @Transactional
+    public Skill upload(String skillCode, String markdown, String stageOverride, String owner) {
+        Map<String, String> meta = parseFrontMatter(markdown);
+        String stageName = stageOverride != null ? stageOverride : meta.get("stage");
+        SkillStageEnum stage;
+        try {
+            stage = SkillStageEnum.valueOf(stageName);
+        } catch (Exception e) {
+            throw new BusinessException(400, "SKILL.md 未声明合法绑定阶段（stage），可选 11 阶段枚举");
+        }
+        if (skillRepository.existsBySkillCode(skillCode)) {
+            throw BusinessException.conflict("Skill 编码已存在：" + skillCode);
+        }
+        String version = meta.getOrDefault("version", "1.0.0");
+        Skill skill = new Skill();
+        skill.setId(idGenerator.nextId());
+        skill.setSkillCode(skillCode);
+        skill.setName(meta.getOrDefault("name", skillCode));
+        skill.setDescription(meta.getOrDefault("description", ""));
+        skill.setStage(stage);
+        skill.setDefaultVersion(version);
+        skill.setLatestVersion(version);
+        skill.setObsPrefix("skills/" + skillCode + "/" + version + "/");
+        skill.setEnabled(true);
+        skill.setBuiltin(false);
+        skill.setIsDefault(false);
+        skill.setSort(skillRepository.findByStageOrderBySortAsc(stage).size());
+        skill.setOwner(owner);
+        // 首次落库：显式打点（与实体 @PrePersist 幂等，保证接口返回的 VO 即有更新时间）
+        Instant now = Instant.now();
+        skill.setCreatedAt(now);
+        skill.setUpdatedAt(now);
+        skillRepository.save(skill);
+        // 存储 SKILL.md 到对象存储抽象（默认本地磁盘）
+        String objectKey = "skills/" + skillCode + "/" + version + "/SKILL.md";
+        storageService.store(markdown.getBytes(java.nio.charset.StandardCharsets.UTF_8), objectKey);
+        saveVersion(skill, version, markdown, meta, objectKey);
+        return skill;
+    }
+
+    private void saveVersion(Skill skill, String version, String markdown,
+                             Map<String, String> meta, String objectKey) {
+        SkillVersion sv = new SkillVersion();
+        sv.setId(idGenerator.nextId());
+        sv.setSkillId(skill.getId());
+        sv.setVersion(version);
+        sv.setStatus("ENABLED");
+        sv.setObsObjectKey(objectKey);
+        sv.setFrontMatterJson(com.bank.aird.common.JsonUtil.toJson(meta));
+        sv.setPromptTemplate(stripFrontMatter(markdown));
+        sv.setContentSha256(sha256(markdown));
+        skillVersionRepository.save(sv);
+    }
+
+    /** 极简 YAML front-matter 解析（--- 包裹的 key: value 行）。 */
+    public Map<String, String> parseFrontMatter(String markdown) {
+        Map<String, String> meta = new LinkedHashMap<>();
+        if (markdown == null || !markdown.startsWith("---")) {
+            return meta;
+        }
+        int end = markdown.indexOf("\n---", 3);
+        if (end < 0) {
+            return meta;
+        }
+        String fm = markdown.substring(3, end).trim();
+        for (String line : fm.split("\n")) {
+            int idx = line.indexOf(':');
+            if (idx > 0) {
+                meta.put(line.substring(0, idx).trim(), line.substring(idx + 1).trim().replaceAll("^[\"']|[\"']$", ""));
+            }
+        }
+        return meta;
+    }
+
+    private String stripFrontMatter(String markdown) {
+        if (markdown == null || !markdown.startsWith("---")) {
+            return markdown;
+        }
+        int end = markdown.indexOf("\n---", 3);
+        return end < 0 ? markdown : markdown.substring(end + 4).trim();
+    }
+
+    private String sha256(String text) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Transactional
+    public Skill updateMeta(Long id, String name, String description, String owner) {
+        Skill skill = getOrThrow(id);
+        if (name != null) skill.setName(name);
+        if (description != null) skill.setDescription(description);
+        if (owner != null) skill.setOwner(owner);
+        // 修改名称/描述/负责人 → 显式打点（@PreUpdate 亦会刷新，二者幂等）
+        skill.setUpdatedAt(Instant.now());
+        return skillRepository.save(skill);
+    }
+
+    /** 设为默认（同阶段唯一：事务内将其他置 false）。 */
+    @Transactional
+    public Skill setDefault(Long id, Long operatorId, String operatorName) {
+        Skill skill = getOrThrow(id);
+        if (!Boolean.TRUE.equals(skill.getEnabled())) {
+            throw new BusinessException(400, "已停用的 Skill 不可设为默认");
+        }
+        List<Skill> sameStage = skillRepository.findByStageOrderBySortAsc(skill.getStage());
+        for (Skill s : sameStage) {
+            if (!s.getId().equals(id) && Boolean.TRUE.equals(s.getIsDefault())) {
+                s.setIsDefault(false);
+                // 取消原默认 → 同样是一次变更，刷新其更新时间
+                s.setUpdatedAt(Instant.now());
+                skillRepository.save(s);
+            }
+        }
+        skill.setIsDefault(true);
+        // 设/取消默认 → 刷新更新时间
+        skill.setUpdatedAt(Instant.now());
+        Skill saved = skillRepository.save(skill);
+        auditLogService.log(null, operatorId, operatorName, "SKILL_SET_DEFAULT",
+                null, null, Map.of("skillCode", skill.getSkillCode(), "stage", skill.getStage().name()));
+        return saved;
+    }
+
+    /** 启停（停用默认 Skill 需先换默认）。 */
+    @Transactional
+    public Skill setEnabled(Long id, boolean enabled) {
+        Skill skill = getOrThrow(id);
+        if (!enabled && Boolean.TRUE.equals(skill.getIsDefault())) {
+            throw new BusinessException(400, "该 Skill 是阶段「" + skill.getStage().getLabel()
+                    + "」的默认启用 Skill，请先将其他 Skill 设为默认");
+        }
+        skill.setEnabled(enabled);
+        // 启用/停用 → 刷新更新时间
+        skill.setUpdatedAt(Instant.now());
+        return skillRepository.save(skill);
+    }
+
+    /**
+     * 修改绑定阶段（表单下拉 / 拖拽）。
+     * 冲突处理：目标阶段已有默认 Skill 时，若当前 Skill 是默认 → 拒绝自动覆盖（须先取消默认或显式指定并存）。
+     */
+    @Transactional
+    public Skill rebindStage(Long id, String targetStage, boolean makeDefault,
+                             Long operatorId, String operatorName) {
+        Skill skill = getOrThrow(id);
+        SkillStageEnum target;
+        try {
+            target = SkillStageEnum.valueOf(targetStage);
+        } catch (Exception e) {
+            throw new BusinessException(400, "非法目标阶段: " + targetStage);
+        }
+        if (target == skill.getStage()) {
+            return skill;
+        }
+        boolean targetHasDefault = skillRepository.findByStageAndIsDefaultTrue(target).isPresent();
+        if (Boolean.TRUE.equals(skill.getIsDefault()) && !makeDefault) {
+            // 原默认 Skill 移走：原阶段将没有默认，需显式确认（makeDefault=false 表示并存为非默认）
+            skill.setIsDefault(false);
+        }
+        if (makeDefault && targetHasDefault) {
+            throw BusinessException.conflict("目标阶段「" + target.getLabel()
+                    + "」已存在默认启用 Skill，同一阶段仅允许一个默认；请先手动切换默认");
+        }
+        String from = skill.getStage().name();
+        skill.setStage(target);
+        skill.setSort(skillRepository.findByStageOrderBySortAsc(target).size());
+        if (makeDefault) {
+            skill.setIsDefault(true);
+        }
+        // 改绑阶段 → 刷新更新时间
+        skill.setUpdatedAt(Instant.now());
+        Skill saved = skillRepository.save(skill);
+        auditLogService.log(null, operatorId, operatorName, "SKILL_REBIND_STAGE",
+                from, target.name(), Map.of("skillCode", skill.getSkillCode(), "makeDefault", makeDefault));
+        return saved;
+    }
+
+    /** 同阶段内拖拽排序。 */
+    @Transactional
+    public void reorder(String stage, List<Long> orderedSkillIds) {
+        for (int i = 0; i < orderedSkillIds.size(); i++) {
+            Skill skill = getOrThrow(orderedSkillIds.get(i));
+            skill.setSort(i);
+            // 排序变更 → 刷新更新时间
+            skill.setUpdatedAt(Instant.now());
+            skillRepository.save(skill);
+        }
+    }
+
+    /** 删除（引用校验：默认/被流程执行引用 → 409）。 */
+    @Transactional
+    public void delete(Long id) {
+        Skill skill = getOrThrow(id);
+        if (Boolean.TRUE.equals(skill.getIsDefault())) {
+            throw BusinessException.conflict("该 Skill 是阶段「" + skill.getStage().getLabel()
+                    + "」的默认启用 Skill，已被流程引用，无法删除；请先设置其他默认 Skill");
+        }
+        List<SkillVersion> versions = skillVersionRepository.findBySkillIdOrderByIdDesc(id);
+        for (SkillVersion v : versions) {
+            if (executionLogRepository.existsBySkillVersionId(v.getId())) {
+                throw BusinessException.conflict("该 Skill 存在历史执行记录（被流程引用），无法删除；可改为停用");
+            }
+        }
+        skillVersionRepository.deleteAll(versions);
+        skillRepository.delete(skill);
+    }
+
+    public List<Map<String, Object>> versionsOf(Long id) {
+        return skillVersionRepository.findBySkillIdOrderByIdDesc(id).stream().map(v -> {
+            Map<String, Object> vo = new LinkedHashMap<String, Object>();
+            vo.put("id", v.getId());
+            vo.put("version", v.getVersion());
+            vo.put("status", v.getStatus());
+            vo.put("frontMatter", v.getFrontMatterJson());
+            vo.put("promptTemplate", v.getPromptTemplate());
+            vo.put("contentSha256", v.getContentSha256());
+            return vo;
+        }).toList();
+    }
+
+    public Skill getOrThrow(Long id) {
+        return skillRepository.findById(id)
+                .orElseThrow(() -> BusinessException.notFound("Skill 不存在: " + id));
+    }
+}

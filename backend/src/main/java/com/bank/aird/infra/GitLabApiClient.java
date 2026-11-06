@@ -1,0 +1,615 @@
+package com.bank.aird.infra;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.config.GitLabConfig;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import okhttp3.HttpUrl;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.io.ByteArrayOutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * GitLab REST 客户端（OkHttp 封装，对齐 07 §4 / §14.6 / §16.7）。
+ *
+ * <p><b>Mock 模式为必需可运行能力</b>（{@code app.gitlab.mock=true}，默认 true）：返回模拟响应并记录调用，
+ * 使模式A 全链路（建分支/提交/建MR/回查）在无真实 GitLab 时也能跑通并写库。真实模式走 OkHttp 真调，
+ * REST base = {@code /api/v4}，鉴权头 {@code PRIVATE-TOKEN}。</p>
+ *
+ * <p>凭据由调用方经 {@code credentialRef} 解析后以 {@code token} 传入，本类不落库明文。</p>
+ */
+@Component
+public class GitLabApiClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GitLabApiClient.class);
+    private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
+
+    private final GitLabConfig gitLabConfig;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    // ---------- Mock 状态（内存，仅 mock 模式使用） ----------
+    private final Map<String, Map<String, BranchInfo>> mockBranches = new ConcurrentHashMap<>();
+    private final Map<String, CommitInfo> mockCommits = new ConcurrentHashMap<>();
+    private final Map<String, MrInfo> mockMrs = new ConcurrentHashMap<>();
+    /** MR 描述快照（mock：供「MR 互带回填」断言用）。 */
+    private final Map<String, String> mockMrDescriptions = new ConcurrentHashMap<>();
+    /** MR approve 状态快照（mock：供认领感知测试驱动 approve/unapprove）。 */
+    private final Map<String, ApprovalsInfo> mockMrApprovals = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> mockMrSeq = new ConcurrentHashMap<>();
+    private final List<String> callLog = new ArrayList<>();
+
+    private volatile OkHttpClient httpClient;
+
+    public GitLabApiClient(GitLabConfig gitLabConfig) {
+        this.gitLabConfig = gitLabConfig;
+    }
+
+    public boolean isMock() {
+        return gitLabConfig.isMock();
+    }
+
+    // ---------- 能力清单（对齐 §4.1） ----------
+
+    /** 建分支。 */
+    public BranchInfo createBranch(String projectRef, String branchName, String fromRef, String token) {
+        if (isMock()) {
+            String head = fullSha(projectRef + "|" + branchName + "|" + fromRef);
+            if (!mockCommits.containsKey(commitKey(projectRef, head))) {
+                mockCommits.put(commitKey(projectRef, head), new CommitInfo(true, head, null, null,
+                        null, null, "init " + branchName, 0, List.of()));
+            }
+            mockBranches.computeIfAbsent(projectRef, k -> new ConcurrentHashMap<>())
+                    .put(branchName, new BranchInfo(true, branchName, head));
+            record("createBranch " + projectRef + " " + branchName + " from " + fromRef);
+            return new BranchInfo(true, branchName, head);
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/branches"
+                + "?branch=" + enc(branchName) + "&ref=" + enc(fromRef == null ? "main" : fromRef);
+        JsonNode node = call("POST", url, null, token);
+        if (node == null) {
+            return getBranch(projectRef, branchName, token);
+        }
+        return new BranchInfo(true, node.path("name").asText(branchName),
+                node.path("commit").path("id").asText(null));
+    }
+
+    /** 提交产物（Commits API：可设 author，committer 由 push 账号决定）。 */
+    public CommitPublisher.CommitResult commitFiles(String projectRef, String branchName, String message,
+                                                    List<CommitPublisher.FileBlob> files,
+                                                    CommitPublisher.GitAuthor author, String token) {
+        List<CommitPublisher.FileBlob> safeFiles = files == null ? List.of() : files;
+        if (isMock()) {
+            StringBuilder seed = new StringBuilder(projectRef).append('|').append(branchName)
+                    .append('|').append(message).append('|').append(safeFiles.size());
+            List<String> paths = new ArrayList<>();
+            for (CommitPublisher.FileBlob f : safeFiles) {
+                paths.add(f.filePath());
+                seed.append('|').append(f.filePath());
+            }
+            String sha = fullSha(seed.toString());
+            // 【如实语义·P0】committer 由<b>实际鉴权凭据</b>决定（而非恒等于 author）：
+            //   个人凭据（token ≠ 服务账号 Token）→ committer = author（= 牵头人本人）；
+            //   服务账号/回退 Token（token == 服务账号 Token）→ committer = <b>服务账号</b>。
+            // 真实 GitLab 中 committer = 执行 API 调用的账号；如此 E2E 才能暴露「committer 实为服务账号」。
+            String authorName = author == null ? null : author.name();
+            String authorEmail = author == null ? null : author.email();
+            String committerName = authorName;
+            String committerEmail = authorEmail;
+            if (isServiceAccountToken(token)) {
+                committerName = gitLabConfig.getServiceAccountName();
+                committerEmail = gitLabConfig.getServiceAccountEmail();
+            }
+            mockCommits.put(commitKey(projectRef, sha), new CommitInfo(true, sha,
+                    authorName, authorEmail, committerName, committerEmail,
+                    message, safeFiles.size(), paths));
+            mockBranches.computeIfAbsent(projectRef, k -> new ConcurrentHashMap<>())
+                    .put(branchName, new BranchInfo(true, branchName, sha));
+            record("commitFiles " + projectRef + " " + branchName + " files=" + safeFiles.size());
+            return new CommitPublisher.CommitResult(sha, endpoint() + "/commit/" + sha, safeFiles.size());
+        }
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("branch", branchName);
+        body.put("commit_message", message);
+        if (author != null) {
+            body.put("author_name", author.name());
+            body.put("author_email", author.email());
+        }
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (CommitPublisher.FileBlob f : safeFiles) {
+            Map<String, Object> a = new java.util.LinkedHashMap<>();
+            a.put("action", f.action() == null ? "create" : f.action());
+            a.put("file_path", f.filePath());
+            a.put("content", f.content() == null ? "" : f.content());
+            actions.add(a);
+        }
+        body.put("actions", actions);
+        JsonNode node = call("POST", base() + "/projects/" + enc(projectRef) + "/repository/commits",
+                toJson(body), token);
+        String sha = node == null ? null : node.path("id").asText(null);
+        return new CommitPublisher.CommitResult(sha, endpoint() + "/commit/" + sha, safeFiles.size());
+    }
+
+    /** 建 MR。 */
+    public MrInfo createMergeRequest(String projectRef, String sourceBranch, String targetBranch,
+                                     String title, String description, String token) {
+        if (isMock()) {
+            String iid = String.valueOf(mockMrSeq
+                    .computeIfAbsent(projectRef, k -> new AtomicInteger(0)).incrementAndGet());
+            String url = endpoint() + "/-/merge_requests/" + iid;
+            mockMrs.put(mrKey(projectRef, iid), new MrInfo(true, iid, url, "opened"));
+            mockMrDescriptions.put(mrKey(projectRef, iid), description);
+            record("createMergeRequest " + projectRef + " " + sourceBranch + "->" + targetBranch);
+            return new MrInfo(true, iid, url, "opened");
+        }
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("source_branch", sourceBranch);
+        body.put("target_branch", targetBranch);
+        body.put("title", title);
+        body.put("description", description);
+        JsonNode node = call("POST", base() + "/projects/" + enc(projectRef) + "/merge_requests",
+                toJson(body), token);
+        if (node == null) {
+            return new MrInfo(false, null, null, null);
+        }
+        return new MrInfo(true, node.path("iid").asText(null), node.path("web_url").asText(null),
+                node.path("state").asText(null));
+    }
+
+    /**
+     * 更新 MR 描述（对齐 07 §8.1「MR 互带关联」第二次回填）。
+     *
+     * <p>全部仓库 MR 建成后，回填各 MR 描述中的「关联 MR 列表」；mock 模式仅记录描述快照。</p>
+     */
+    public MrInfo updateMergeRequestDescription(String projectRef, String mrIid, String description, String token) {
+        if (mrIid == null || mrIid.isBlank()) {
+            return new MrInfo(false, mrIid, null, null);
+        }
+        if (isMock()) {
+            String key = mrKey(projectRef, mrIid);
+            MrInfo existing = mockMrs.get(key);
+            mockMrDescriptions.put(key, description);
+            record("updateMergeRequestDescription " + projectRef + " " + mrIid);
+            if (existing == null) {
+                String url = endpoint() + "/-/merge_requests/" + mrIid;
+                existing = new MrInfo(true, mrIid, url, "opened");
+                mockMrs.put(key, existing);
+            }
+            return existing;
+        }
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("description", description);
+        JsonNode node = call("PUT", base() + "/projects/" + enc(projectRef) + "/merge_requests/"
+                + enc(String.valueOf(mrIid)), toJson(body), token);
+        if (node == null) {
+            return new MrInfo(false, mrIid, null, null);
+        }
+        return new MrInfo(true, node.path("iid").asText(mrIid), node.path("web_url").asText(null),
+                node.path("state").asText(null));
+    }
+
+    /** 查询分支。 */
+    public BranchInfo getBranch(String projectRef, String branchName, String token) {
+        if (isMock()) {
+            Map<String, BranchInfo> branches = mockBranches.get(projectRef);
+            BranchInfo info = branches == null ? null : branches.get(branchName);
+            record("getBranch " + projectRef + " " + branchName);
+            return info == null ? new BranchInfo(false, branchName, null) : info;
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/branches/" + enc(branchName);
+        JsonNode node = call("GET", url, null, token);
+        if (node == null) {
+            return new BranchInfo(false, branchName, null);
+        }
+        return new BranchInfo(true, node.path("name").asText(branchName),
+                node.path("commit").path("id").asText(null));
+    }
+
+    /**
+     * 查询 MR（含 {@code state}：opened / merged / closed），用于「未认领却已合并」绕过检测（07 §18.8.2）。
+     */
+    public MrInfo getMergeRequest(String projectRef, String mrIid, String token) {
+        if (mrIid == null || mrIid.isBlank()) {
+            return new MrInfo(false, mrIid, null, null);
+        }
+        if (isMock()) {
+            record("getMergeRequest " + projectRef + " " + mrIid);
+            MrInfo info = mockMrs.get(mrKey(projectRef, mrIid));
+            return info == null ? new MrInfo(false, mrIid, null, "unknown") : info;
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/merge_requests/" + enc(String.valueOf(mrIid));
+        JsonNode node = call("GET", url, null, token);
+        if (node == null) {
+            return new MrInfo(false, mrIid, null, "unknown");
+        }
+        return new MrInfo(true, node.path("iid").asText(mrIid), node.path("web_url").asText(null),
+                node.path("state").asText(null));
+    }
+
+    /** 查询 commit。 */
+    public CommitInfo getCommit(String projectRef, String sha, String token) {
+        if (isMock()) {
+            CommitInfo info = sha == null ? null : mockCommits.get(commitKey(projectRef, sha));
+            record("getCommit " + projectRef + " " + sha);
+            return info == null ? new CommitInfo(false, sha, null, null, null, null, null, 0, List.of()) : info;
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/commits/" + enc(String.valueOf(sha));
+        JsonNode node = call("GET", url, null, token);
+        if (node == null) {
+            return new CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
+        }
+        List<String> changed = new ArrayList<>();
+        for (JsonNode d : node.path("diff").isArray() ? node.path("diff") : mapper.createArrayNode()) {
+            changed.add(d.path("new_path").asText(""));
+        }
+        return new CommitInfo(true, node.path("id").asText(sha),
+                node.path("author_name").asText(null), node.path("author_email").asText(null),
+                node.path("committer_name").asText(null), node.path("committer_email").asText(null),
+                node.path("message").asText(null), changed.size(), changed);
+    }
+
+    /** 查询 MR approve 状态（CE 可用，但无 required approvals，仅作认领回查）。 */
+    public ApprovalsInfo getMrApprovals(String projectRef, String mrIid, String token) {
+        if (isMock()) {
+            record("getMrApprovals " + projectRef + " " + mrIid);
+            ApprovalsInfo info = mockMrApprovals.get(mrKey(projectRef, mrIid));
+            // 默认未 approve（未模拟 approve 动作时）
+            return info == null ? new ApprovalsInfo(false, "unapproved", List.of()) : info;
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/merge_requests/" + enc(String.valueOf(mrIid))
+                + "/approvals";
+        JsonNode node = call("GET", url, null, token);
+        if (node == null) {
+            return new ApprovalsInfo(false, "unknown", List.of());
+        }
+        List<String> approvedBy = new ArrayList<>();
+        for (JsonNode a : node.path("approved_by").isArray() ? node.path("approved_by") : mapper.createArrayNode()) {
+            approvedBy.add(a.path("user").path("username").asText(null));
+        }
+        return new ApprovalsInfo(node.path("approved").asBoolean(false),
+                node.path("state").asText(null), approvedBy);
+    }
+
+    /** 获取仓库归档（tarball/zip）。Mock 模式返回内置样例源码树归档。 */
+    public byte[] getProjectArchive(String projectRef, String ref, String format, String token) {
+        if (isMock()) {
+            record("getProjectArchive " + projectRef + " ref=" + ref);
+            return mockArchiveZip();
+        }
+        String f = (format == null || format.isBlank()) ? "zip" : format;
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/archive." + f
+                + "?sha=" + enc(ref == null ? "HEAD" : ref);
+        return callBytes(url, token);
+    }
+
+    // ---------- 能力：GitLab 用户 / 邮箱映射（对齐 §16.3.7 R3，凭据校验） ----------
+
+    /** 校验凭据有效（调 {@code GET /user}）；Mock 模式：token 非空即视为有效。 */
+    public UserInfo whoAmI(String token) {
+        if (isMock()) {
+            record("whoAmI");
+            boolean valid = token != null && !token.isBlank();
+            return new UserInfo(valid, valid ? "mock-user" : null);
+        }
+        JsonNode node = call("GET", base() + "/user", null, token);
+        if (node == null) {
+            return new UserInfo(false, null);
+        }
+        return new UserInfo(true, node.path("username").asText(null));
+    }
+
+    /**
+     * 邮箱是否已注册为 GitLab 用户（调 {@code GET /users?search={email}}）。
+     *
+     * <p>Mock 模式：命中 {@code app.gitlab.mock-unregistered-emails} 视为未注册，其余视为已注册
+     * （对齐 §16.3.7 R3）。</p>
+     */
+    public boolean isEmailRegistered(String email, String token) {
+        if (email == null || email.isBlank()) {
+            return false;
+        }
+        String e = email.trim().toLowerCase(java.util.Locale.ROOT);
+        if (isMock()) {
+            record("searchUsers " + e);
+            return !gitLabConfig.mockUnregisteredList().contains(e);
+        }
+        String url = base() + "/users?search=" + enc(e);
+        JsonNode node = call("GET", url, null, token);
+        return node != null && node.isArray() && node.size() > 0;
+    }
+
+    // ---------- Mock 测试钩子（仅在 mock 模式下有意义） ----------
+
+    /** 模拟"用户已 push"——登记分支头。 */
+    public void simulateMockBranch(String projectRef, String branchName, String headCommit) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockBranches.computeIfAbsent(projectRef, k -> new ConcurrentHashMap<>())
+                .put(branchName, new BranchInfo(true, branchName, headCommit));
+    }
+
+    /** 模拟 push 产生的 commit（含 author/committer 与变更文件）。 */
+    public void simulateMockCommit(String projectRef, String sha, String branchName,
+                                   String authorName, String authorEmail,
+                                   String committerName, String committerEmail,
+                                   String message, List<String> changedFiles) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> changed = changedFiles == null ? List.of() : changedFiles;
+        mockCommits.put(commitKey(projectRef, sha), new CommitInfo(true, sha, authorName, authorEmail,
+                committerName, committerEmail, message, changed.size(), changed));
+        if (branchName != null) {
+            mockBranches.computeIfAbsent(projectRef, k -> new ConcurrentHashMap<>())
+                    .put(branchName, new BranchInfo(true, branchName, sha));
+        }
+    }
+
+    /**
+     * 模拟牵头人在 GitLab 对 MR 执行 approve（mock 模式专用）。
+     *
+     * @param approvers approve 人账号列表（归属核对用，通常为牵头人 gitAccountRef / 用户名）
+     */
+    public void simulateMockMrApprove(String projectRef, String mrIid, List<String> approvers) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> safe = approvers == null ? List.of() : List.copyOf(approvers);
+        mockMrApprovals.put(mrKey(projectRef, mrIid), new ApprovalsInfo(true, "approved", safe));
+        record("simulateMrApprove " + projectRef + " " + mrIid);
+    }
+
+    /** 模拟取消 approve（mock 模式专用）。 */
+    public void simulateMockMrUnapprove(String projectRef, String mrIid) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockMrApprovals.put(mrKey(projectRef, mrIid), new ApprovalsInfo(false, "unapproved", List.of()));
+        record("simulateMrUnapprove " + projectRef + " " + mrIid);
+    }
+
+    /** 模拟 MR 已被合并（mock 模式专用，供「绕过平台」巡检检测）。 */
+    public void simulateMockMrMerged(String projectRef, String mrIid) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        String url = endpoint() + "/-/merge_requests/" + mrIid;
+        mockMrs.put(mrKey(projectRef, mrIid), new MrInfo(true, mrIid, url, "merged"));
+        record("simulateMrMerged " + projectRef + " " + mrIid);
+    }
+
+    /** 调用记录快照（Mock 模式断言用）。 */
+    public List<String> callLog() {
+        synchronized (callLog) {
+            return new ArrayList<>(callLog);
+        }
+    }
+
+    /** MR 描述快照（Mock 模式断言「MR 互带回填」用；非 mock 返回 null）。 */
+    public String mockMrDescription(String projectRef, String mrIid) {
+        if (!isMock()) {
+            return null;
+        }
+        return mockMrDescriptions.get(mrKey(projectRef, mrIid));
+    }
+
+    /** 清空 Mock 状态。 */
+    public void resetMock() {
+        mockBranches.clear();
+        mockCommits.clear();
+        mockMrs.clear();
+        mockMrDescriptions.clear();
+        mockMrApprovals.clear();
+        mockMrSeq.clear();
+        synchronized (callLog) {
+            callLog.clear();
+        }
+    }
+
+    // ---------- 内部：HTTP ----------
+
+    /**
+     * 是否为<b>服务账号 Token</b>（== 配置的默认 Token）。用于 Mock 如实判定 committer：
+     * 服务账号 Token 提交 → committer 记为服务账号（对齐真实 GitLab「committer = 调用账号」）。
+     */
+    private boolean isServiceAccountToken(String token) {
+        String sa = gitLabConfig.getToken();
+        return token != null && !token.isBlank() && sa != null && !sa.isBlank() && token.equals(sa);
+    }
+
+    private String endpoint() {
+        String e = gitLabConfig.getEndpoint();
+        return (e == null || e.isBlank()) ? "http://gitlab.intra" : trimTrailingSlash(e);
+    }
+
+    private String base() {
+        return endpoint() + "/api/v4";
+    }
+
+    private JsonNode call(String method, String url, String json, String token) {
+        try (Response resp = exec(method, url, json, token)) {
+            String body = resp.body() == null ? "" : resp.body().string();
+            if (!resp.isSuccessful()) {
+                log.warn("GitLab 调用失败 {} {} → {} {}", method, url, resp.code(), body);
+                return null;
+            }
+            return body.isBlank() ? mapper.createObjectNode() : mapper.readTree(body);
+        } catch (Exception e) {
+            log.error("GitLab 调用异常 {} {}", method, url, e);
+            throw new BusinessException(500, "GitLab 调用失败：" + e.getMessage());
+        }
+    }
+
+    private byte[] callBytes(String url, String token) {
+        try (Response resp = exec("GET", url, null, token)) {
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw BusinessException.notFound("仓库归档获取失败：" + url);
+            }
+            return resp.body().bytes();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitLab 归档获取异常 {}", url, e);
+            throw new BusinessException(500, "GitLab 归档获取失败：" + e.getMessage());
+        }
+    }
+
+    private Response exec(String method, String url, String json, String token) {
+        HttpUrl parsed = Objects.requireNonNull(HttpUrl.parse(url), "非法 GitLab URL");
+        Request.Builder rb = new Request.Builder().url(parsed);
+        if (token != null && !token.isBlank()) {
+            rb.header("PRIVATE-TOKEN", token);
+        }
+        RequestBody body = json == null ? null : RequestBody.create(json, JSON);
+        if ("POST".equals(method)) {
+            rb.post(body == null ? RequestBody.create("", JSON) : body);
+        } else if ("PUT".equals(method)) {
+            rb.put(body == null ? RequestBody.create("", JSON) : body);
+        } else {
+            rb.get();
+        }
+        try {
+            return http().newCall(rb.build()).execute();
+        } catch (Exception e) {
+            throw new BusinessException(500, "GitLab 网络调用失败：" + e.getMessage());
+        }
+    }
+
+    private OkHttpClient http() {
+        OkHttpClient c = httpClient;
+        if (c == null) {
+            synchronized (this) {
+                c = httpClient;
+                if (c == null) {
+                    int timeout = gitLabConfig.getTimeoutSeconds() > 0 ? gitLabConfig.getTimeoutSeconds() : 30;
+                    c = new OkHttpClient.Builder()
+                            .connectTimeout(Duration.ofSeconds(timeout))
+                            .readTimeout(Duration.ofSeconds(timeout))
+                            .writeTimeout(Duration.ofSeconds(timeout))
+                            .build();
+                    httpClient = c;
+                }
+            }
+        }
+        return c;
+    }
+
+    private String enc(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
+    private String trimTrailingSlash(String s) {
+        String r = s.trim();
+        while (r.endsWith("/")) {
+            r = r.substring(0, r.length() - 1);
+        }
+        return r;
+    }
+
+    private String toJson(Object o) {
+        try {
+            return mapper.writeValueAsString(o);
+        } catch (Exception e) {
+            throw new IllegalStateException("JSON 序列化失败: " + e.getMessage(), e);
+        }
+    }
+
+    private void record(String entry) {
+        synchronized (callLog) {
+            callLog.add(entry);
+        }
+    }
+
+    private String commitKey(String projectRef, String sha) {
+        return projectRef + "@" + sha;
+    }
+
+    private String mrKey(String projectRef, String iid) {
+        return projectRef + "#" + iid;
+    }
+
+    private String fullSha(String seed) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] bytes = md.digest(seed.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-1 计算失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 内置样例源码树归档（mock 模式仓库记忆索引解包用）。 */
+    private byte[] mockArchiveZip() {
+        String[][] files = {
+                {"src/main/java/com/bank/order/pay/PayService.java",
+                        "package com.bank.order.pay;\n// 支付处理服务\npublic class PayService {\n}\n"},
+                {"src/main/java/com/bank/order/pay/PayController.java",
+                        "package com.bank.order.pay;\n// 支付接口\npublic class PayController {\n}\n"},
+                {"src/main/java/com/bank/order/settle/SettleService.java",
+                        "package com.bank.order.settle;\n// 结算服务\npublic class SettleService {\n}\n"},
+                {"src/main/resources/schema.sql",
+                        "create table t_order (id bigint primary key);\n"},
+                {"README.md", "# order-backend\n订单服务\n"}};
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+                for (String[] f : files) {
+                    zos.putNextEntry(new ZipEntry("archive/" + f[0]));
+                    zos.write(f[1].getBytes(StandardCharsets.UTF_8));
+                    zos.closeEntry();
+                }
+            }
+            return bos.toByteArray();
+        } catch (Exception e) {
+            throw new IllegalStateException("构造样例归档失败: " + e.getMessage(), e);
+        }
+    }
+
+    // ---------- 返回模型 ----------
+
+    /** 分支信息。 */
+    public record BranchInfo(boolean exists, String name, String commitSha) {
+    }
+
+    /** commit 信息（含 author/committer，供模式B 身份校验与 diff 摘要）。 */
+    public record CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
+                             String committerName, String committerEmail, String message,
+                             int changedFileCount, List<String> changedFiles) {
+    }
+
+    /** MR 信息。 */
+    public record MrInfo(boolean exists, String iid, String webUrl, String state) {
+    }
+
+    /** MR approve 信息。 */
+    public record ApprovalsInfo(boolean approved, String state, List<String> approvedBy) {
+    }
+
+    /** GitLab 用户信息（凭据校验 / 邮箱映射）。 */
+    public record UserInfo(boolean valid, String username) {
+    }
+}

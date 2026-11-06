@@ -1,0 +1,423 @@
+package com.bank.aird.service.codegen;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.common.IdGenerator;
+import com.bank.aird.common.JsonUtil;
+import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CodeGenVerifyRecord;
+import com.bank.aird.entity.ReqRepoLink;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.User;
+import com.bank.aird.enums.CodeGenMode;
+import com.bank.aird.enums.CodeGenStatus;
+import com.bank.aird.infra.GitLabApiClient;
+import com.bank.aird.repository.CodeGenTaskRepository;
+import com.bank.aird.repository.CodeGenVerifyRecordRepository;
+import com.bank.aird.repository.ReqRepoLinkRepository;
+import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.UserRepository;
+import com.bank.aird.service.AuditLogService;
+import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.StageConfirmService;
+import com.bank.aird.service.claim.CodeGenClaimService;
+import com.bank.aird.service.identity.IdentityUnresolvedException;
+import com.bank.aird.service.identity.RepoLeaderService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 模式B 本地 Agent 生成协调器（对齐 07 §3 / §4.4）。
+ *
+ * <p>全链路：阻断（{@code CODE_GEN_LOCAL_BLOCKED}）→ 登记分支（{@code WAIT_REGISTER}）→
+ * 手动确认（{@code WAIT_MANUAL_CONFIRM}）→ 回查（{@code VERIFYING}）→ 通过放行（{@code VERIFIED}，
+ * 写 {@code CodeGenVerifyRecord} + {@code StageApproval}） / 失败退回（{@code BLOCKED_VERIFY_FAILED}）。</p>
+ *
+ * <p><b>核心约束（决策1）</b>：模式B <b>唯一放行依据 = {@code gitlabVerified=true}</b>；
+ * 用户点击"确认完成"<b>仅推进到 VERIFYING，绝不放行</b>。</p>
+ */
+@Service
+public class LocalAgentGenCoordinator {
+
+    private final RequirementRepository requirementRepository;
+    private final ReqRepoLinkRepository reqRepoLinkRepository;
+    private final CodeGenTaskRepository codeGenTaskRepository;
+    private final CodeGenVerifyRecordRepository verifyRecordRepository;
+    private final UserRepository userRepository;
+    private final GitLabSyncService gitLabSyncService;
+    private final CodeGenModeResolver modeResolver;
+    private final StageConfirmService stageConfirmService;
+    private final CodeGenClaimService codeGenClaimService;
+    private final RepoLeaderService repoLeaderService;
+    private final AuditLogService auditLogService;
+    private final IdGenerator idGenerator;
+
+    @Value("${app.codegen.reject-rollback-node:AUTO_BY_DEFECT}")
+    private String rejectRollbackNode;
+
+    public LocalAgentGenCoordinator(RequirementRepository requirementRepository,
+                                    ReqRepoLinkRepository reqRepoLinkRepository,
+                                    CodeGenTaskRepository codeGenTaskRepository,
+                                    CodeGenVerifyRecordRepository verifyRecordRepository,
+                                    UserRepository userRepository,
+                                    GitLabSyncService gitLabSyncService,
+                                    CodeGenModeResolver modeResolver,
+                                    StageConfirmService stageConfirmService,
+                                    CodeGenClaimService codeGenClaimService,
+                                    RepoLeaderService repoLeaderService,
+                                    AuditLogService auditLogService,
+                                    IdGenerator idGenerator) {
+        this.requirementRepository = requirementRepository;
+        this.reqRepoLinkRepository = reqRepoLinkRepository;
+        this.codeGenTaskRepository = codeGenTaskRepository;
+        this.verifyRecordRepository = verifyRecordRepository;
+        this.userRepository = userRepository;
+        this.gitLabSyncService = gitLabSyncService;
+        this.modeResolver = modeResolver;
+        this.stageConfirmService = stageConfirmService;
+        this.codeGenClaimService = codeGenClaimService;
+        this.repoLeaderService = repoLeaderService;
+        this.auditLogService = auditLogService;
+        this.idGenerator = idGenerator;
+    }
+
+    // ---------- 启动（阻断） ----------
+
+    /** 模式B 启动：主流程阻断，生成待办，等待登记分支。 */
+    @Transactional
+    public List<CodeGenTask> start(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName) {
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
+        List<Long> targets = resolveRepoIds(requirementId, repoIds);
+        if (targets.isEmpty()) {
+            throw BusinessException.conflict("请先确认本需求涉及仓库（ReqRepoLink 为空，无法发起本地 Agent 生成）");
+        }
+        CodeGenMode mode = modeResolver.resolve(CodeGenMode.LOCAL);
+        modeResolver.enterCodeGenStage(requirement, operatorId, operatorName);
+
+        List<CodeGenTask> tasks = new ArrayList<>();
+        for (Long repoId : targets) {
+            CodeGenTask task = new CodeGenTask();
+            task.setId(idGenerator.nextId());
+            task.setRequirementId(requirement.getId());
+            task.setPlanId(requirement.getPlanId());
+            task.setMode(mode);
+            task.setRepoId(repoId);
+            task.setBranchName("feature/" + requirement.getCode());
+            task.setStatus(CodeGenStatus.BLOCKED);
+            task.setGitlabVerified(false);
+            task.setRetryRound(0);
+            // 尽力解析登记牵头人（T09：author 一致性校验的比对对象；解析不到则留空由回查时再试）
+            task.setLeaderId(resolveLeaderIdQuietly(repoId, requirement.getId()));
+            task.setCreatedAt(Instant.now());
+            task.setUpdatedAt(Instant.now());
+            tasks.add(codeGenTaskRepository.save(task));
+            auditLogService.log(requirement.getId(), operatorId, operatorName, "CODEGEN_LOCAL_BLOCKED",
+                    null, CodeGenStatus.BLOCKED.name(),
+                    Map.of("repoId", repoId, "suggestedBranch", task.getBranchName()));
+        }
+        return tasks;
+    }
+
+    // ---------- 登记分支 ----------
+
+    /**
+     * 登记分支（对齐 07 §3.1 / §9.5 接口 34）。
+     *
+     * <ul>
+     *   <li><b>携带分支名</b>：{@code BLOCKED}/{@code WAIT_REGISTER}/{@code BLOCKED_VERIFY_FAILED} → {@code WAIT_MANUAL_CONFIRM}，
+     *       记录分支名并声明"本地已 push"。</li>
+     *   <li><b>不携带分支名</b>：视为「进入登记环节」，{@code BLOCKED}/{@code BLOCKED_VERIFY_FAILED} → {@code WAIT_REGISTER}
+     *       （对齐 §3.1 状态图 {@code BLOCKED --> WAIT_REGISTER} 与 {@code BLOCKED_VERIFY_FAILED --> WAIT_REGISTER}）。</li>
+     * </ul>
+     *
+     * <p><b>接受 {@code BLOCKED_VERIFY_FAILED} 作为合法前置态</b>：回查失败后用户可<b>重新登记分支</b>
+     * （修正分支/重新 push），不放行。</p>
+     */
+    @Transactional
+    public CodeGenTask registerBranch(Long taskId, String branchName, Long operatorId, String operatorName) {
+        CodeGenTask task = getOrThrow(taskId);
+        if (branchName == null || branchName.isBlank()) {
+            // 未携带分支名 = 进入「登记分支」环节（BLOCKED/BLOCKED_VERIFY_FAILED → WAIT_REGISTER）
+            return enterRegister(task, operatorId, operatorName);
+        }
+        if (task.getStatus() != CodeGenStatus.BLOCKED
+                && task.getStatus() != CodeGenStatus.WAIT_REGISTER
+                && task.getStatus() != CodeGenStatus.BLOCKED_VERIFY_FAILED) {
+            throw BusinessException.conflict("当前任务状态为「" + task.getStatus().getLabel() + "」，不可登记分支");
+        }
+        task.setBranchName(branchName.trim());
+        task.setRegisteredBy(operatorName);
+        task.setRegisteredAt(Instant.now());
+        task.setStatus(CodeGenStatus.WAIT_MANUAL_CONFIRM);
+        task.setUpdatedAt(Instant.now());
+        CodeGenTask saved = codeGenTaskRepository.save(task);
+        auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_LOCAL_REGISTER_BRANCH",
+                CodeGenStatus.BLOCKED.name(), CodeGenStatus.WAIT_MANUAL_CONFIRM.name(),
+                Map.of("branch", branchName));
+        return saved;
+    }
+
+    /** 进入「登记分支」环节（{@code BLOCKED}/{@code BLOCKED_VERIFY_FAILED}/{@code WAIT_REGISTER} → {@code WAIT_REGISTER}）。 */
+    @Transactional
+    public CodeGenTask enterRegister(Long taskId, Long operatorId, String operatorName) {
+        return enterRegister(getOrThrow(taskId), operatorId, operatorName);
+    }
+
+    private CodeGenTask enterRegister(CodeGenTask task, Long operatorId, String operatorName) {
+        if (task.getStatus() != CodeGenStatus.BLOCKED
+                && task.getStatus() != CodeGenStatus.BLOCKED_VERIFY_FAILED
+                && task.getStatus() != CodeGenStatus.WAIT_REGISTER) {
+            throw BusinessException.conflict("当前任务状态为「" + task.getStatus().getLabel() + "」，不可进入登记环节");
+        }
+        String from = task.getStatus().name();
+        task.setStatus(CodeGenStatus.WAIT_REGISTER);
+        task.setUpdatedAt(Instant.now());
+        CodeGenTask saved = codeGenTaskRepository.save(task);
+        auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_LOCAL_ENTER_REGISTER",
+                from, CodeGenStatus.WAIT_REGISTER.name(), Map.of("taskId", task.getId()));
+        return saved;
+    }
+
+    // ---------- 手动确认（仅推进到 VERIFYING，绝不放行） ----------
+
+    /**
+     * 用户点击「确认完成」→ 校验 {@code branchName} 与登记值一致后，仅声明推进到 {@code VERIFYING} 并触发回查，
+     * <b>不作放行依据</b>。
+     *
+     * @param branchName 前端声明（须与 {@link #registerBranch} 登记的 {@code task.branchName} 一致，否则拒绝）
+     */
+    @Transactional
+    public CodeGenTask confirmLocal(Long taskId, String branchName, Long operatorId, String operatorName) {
+        CodeGenTask task = getOrThrow(taskId);
+        if (task.getStatus() != CodeGenStatus.WAIT_MANUAL_CONFIRM) {
+            throw BusinessException.conflict("当前任务状态为「" + task.getStatus().getLabel()
+                    + "」，需先登记分支（WAIT_MANUAL_CONFIRM）后再确认");
+        }
+        // 校验：提交的 branchName 必须与已登记分支一致（对齐 07 §9.5 接口 35）
+        if (branchName == null || branchName.isBlank()) {
+            throw new BusinessException(400, "branchName 不能为空");
+        }
+        String registered = task.getBranchName();
+        if (registered == null || !registered.trim().equals(branchName.trim())) {
+            throw BusinessException.conflict("提交的 branchName「" + branchName.trim()
+                    + "」与已登记分支「" + registered + "」不一致，请重走分支登记（register-branch）");
+        }
+        task.setStatus(CodeGenStatus.VERIFYING);
+        task.setUpdatedAt(Instant.now());
+        codeGenTaskRepository.save(task);
+        auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_LOCAL_CONFIRM",
+                CodeGenStatus.WAIT_MANUAL_CONFIRM.name(), CodeGenStatus.VERIFYING.name(),
+                "用户声明已 push，触发平台回查（不作放行依据）");
+        // 手动确认后立即回查（放行唯一依据 = 回查通过）
+        verifyInternal(task, operatorId, operatorName);
+        return codeGenTaskRepository.findById(taskId).orElse(task);
+    }
+
+    // ---------- 回查（放行依据） ----------
+
+    /** 手动触发回查（接口 36）。 */
+    @Transactional
+    public GitLabSyncService.VerifyResult verify(Long taskId, Long operatorId, String operatorName) {
+        CodeGenTask task = getOrThrow(taskId);
+        return verifyInternal(task, operatorId, operatorName);
+    }
+
+    private GitLabSyncService.VerifyResult verifyInternal(CodeGenTask task, Long operatorId, String operatorName) {
+        GitLabSyncService.VerifyResult result = gitLabSyncService.verifyBranchAndCommit(
+                task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId());
+
+        // 【T09 + P1-1 fail-closed】在「分支存在 + commit 存在 + 非空 diff」基础上追加 author 一致性校验
+        // （防冒名，对齐 07 §20.1）：author.name/email 须与登记牵头人一致，不一致则回查不通过（不得放行）。
+        // 严格判定：仅当 identityMatched 明确为 TRUE 才视为通过；null（牵头人未解析/无 git 邮箱等无法校验）
+        // 一律 fail-closed 阻断，绝不静默放行。
+        boolean identityOk = Boolean.TRUE.equals(result.identityMatched());
+        boolean finalPassed = result.passed() && identityOk;
+        String effectiveReason;
+        if (!result.passed()) {
+            effectiveReason = result.reason();
+        } else if (!identityOk) {
+            if (result.identityMatched() == null) {
+                // 无法完成校验（牵头人未解析 / 用户不存在 / 未配 gitEmail）→ fail-closed
+                effectiveReason = nvl(result.identityMismatchReason())
+                        + "，author 一致性校验未通过（fail-closed），回查失败";
+            } else {
+                effectiveReason = "提交作者与登记牵头人不一致（实际：" + nvl(result.authorName())
+                        + " / " + nvl(result.authorEmail()) + "，应为：" + nvl(result.identityMismatchReason())
+                        + "），回查失败";
+            }
+        } else {
+            effectiveReason = result.reason();
+        }
+
+        CodeGenVerifyRecord record = new CodeGenVerifyRecord();
+        record.setId(idGenerator.nextId());
+        record.setCodeGenTaskId(task.getId());
+        record.setRepoId(task.getRepoId());
+        record.setBranchName(task.getBranchName());
+        record.setBranchExists(result.branchExists());
+        record.setHeadCommit(result.headCommit());
+        record.setCommitExists(result.commitExists());
+        record.setDiffSummary(result.diffSummary());
+        record.setPassed(finalPassed);
+        record.setOperator(operatorName);
+        record.setVerifyTime(Instant.now());
+        record.setAuthorName(result.authorName());
+        record.setAuthorEmail(result.authorEmail());
+        record.setCommitterName(result.committerName());
+        record.setCommitterEmail(result.committerEmail());
+        record.setIdentityMatched(result.identityMatched());
+        record.setIdentityMismatchReason(result.identityMismatchReason());
+        verifyRecordRepository.save(record);
+
+        task.setLastVerifyAt(Instant.now());
+        task.setVerifyDetailJson(JsonUtil.toJson(verifyDetail(result)));
+        if (finalPassed) {
+            task.setGitlabVerified(true);
+            task.setStatus(CodeGenStatus.VERIFIED);
+            task.setUpdatedAt(Instant.now());
+            codeGenTaskRepository.save(task);
+            // 放行：复用既有卡点机制（StageApproval 留痕），需求状态仍停留 ⑤ 代码生成评审中
+            User operator = requireUser(operatorId);
+            stageConfirmService.confirmLocalCodeGen(task.getRequirementId(), task.getId(), operator,
+                    "GitLab 回查通过：" + effectiveReason);
+            // 回查通过后建/关联 MR → 进入认领卡点（卡点⑥，阶段⑤尾段；§18.2 / §4.4）
+            ensureMergeRequest(task);
+            codeGenClaimService.enterClaimGate(task.getId());
+            auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_LOCAL_VERIFIED",
+                    CodeGenStatus.VERIFYING.name(), CodeGenStatus.VERIFIED.name(),
+                    Map.of("branch", String.valueOf(task.getBranchName()), "reason", effectiveReason));
+        } else {
+            task.setGitlabVerified(false);
+            task.setStatus(CodeGenStatus.BLOCKED_VERIFY_FAILED);
+            task.setUpdatedAt(Instant.now());
+            codeGenTaskRepository.save(task);
+            auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_LOCAL_VERIFY_FAILED",
+                    CodeGenStatus.VERIFYING.name(), CodeGenStatus.BLOCKED_VERIFY_FAILED.name(),
+                    Map.of("branch", String.valueOf(task.getBranchName()), "reason", effectiveReason,
+                            "identityMatched", String.valueOf(result.identityMatched())));
+        }
+        return result;
+    }
+
+    /** 模式B 回查通过后建/关联 MR（无 MR 时创建；mock 下返回模拟 MR）。 */
+    private void ensureMergeRequest(CodeGenTask task) {
+        if (task.getMrIid() != null && !task.getMrIid().isBlank()) {
+            return;
+        }
+        try {
+            String title = "[REQ-" + task.getRequirementId() + "] 本地 Agent 生成 @" + task.getRepoId();
+            String desc = "## 模式B 本地 Agent 生成\n分支：" + task.getBranchName()
+                    + "\n回查通过（分支/commit/diff + author 一致性）。\n";
+            GitLabApiClient.MrInfo mr = gitLabSyncService.createMergeRequest(
+                    task.getRepoId(), task.getBranchName(), null, title, desc);
+            task.setMrIid(mr.iid());
+            task.setMrUrl(mr.webUrl());
+            task.setUpdatedAt(Instant.now());
+            codeGenTaskRepository.save(task);
+        } catch (Exception e) {
+            // 建 MR 失败不阻断放行（认领卡点仍可通过手动刷新推进）
+            auditLogService.log(task.getRequirementId(), null, "SYSTEM", "CODEGEN_LOCAL_MR_CREATE_FAILED",
+                    null, null, Map.of("taskId", task.getId(), "error", String.valueOf(e.getMessage())));
+        }
+    }
+
+    /** 尽力解析仓库牵头人（解析不到返回 null，不阻断）。 */
+    private Long resolveLeaderIdQuietly(Long repoId, Long requirementId) {
+        try {
+            RepoLeaderService.LeaderResolution r = repoLeaderService.resolve(repoId, requirementId);
+            return r.leaderId();
+        } catch (IdentityUnresolvedException e) {
+            return null;
+        }
+    }
+
+    private String nvl(String s) {
+        return s == null ? "" : s;
+    }
+
+    // ---------- 重试 / 终止 ----------
+
+    /** 重试：模式B 重回登记（WAIT_REGISTER）；模式A 重置轮次。 */
+    @Transactional
+    public CodeGenTask retry(Long taskId, Long operatorId, String operatorName) {
+        CodeGenTask task = getOrThrow(taskId);
+        if (task.getMode() == CodeGenMode.LOCAL) {
+            task.setStatus(CodeGenStatus.WAIT_REGISTER);
+            task.setGitlabVerified(false);
+        } else {
+            task.setRetryRound((task.getRetryRound() == null ? 0 : task.getRetryRound()) + 1);
+            task.setStatus(CodeGenStatus.MODE_SELECTED);
+        }
+        task.setUpdatedAt(Instant.now());
+        CodeGenTask saved = codeGenTaskRepository.save(task);
+        auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_RETRY",
+                null, saved.getStatus().name(), Map.of("taskId", taskId));
+        return saved;
+    }
+
+    /** 终止。 */
+    @Transactional
+    public CodeGenTask terminate(Long taskId, String reason, Long operatorId, String operatorName) {
+        CodeGenTask task = getOrThrow(taskId);
+        task.setStatus(CodeGenStatus.TERMINATED);
+        task.setUpdatedAt(Instant.now());
+        CodeGenTask saved = codeGenTaskRepository.save(task);
+        auditLogService.log(task.getRequirementId(), operatorId, operatorName, "CODEGEN_TERMINATE",
+                null, CodeGenStatus.TERMINATED.name(), Map.of("reason", reason == null ? "" : reason));
+        return saved;
+    }
+
+    /** 回查记录（倒序）。 */
+    public List<CodeGenVerifyRecord> verifyRecords(Long taskId) {
+        getOrThrow(taskId);
+        return verifyRecordRepository.findByCodeGenTaskIdOrderByVerifyTimeDesc(taskId);
+    }
+
+    // ---------- 内部 ----------
+
+    public CodeGenTask getOrThrow(Long taskId) {
+        return codeGenTaskRepository.findById(taskId)
+                .orElseThrow(() -> BusinessException.notFound("代码生成任务不存在: " + taskId));
+    }
+
+    private User requireUser(Long operatorId) {
+        return userRepository.findById(operatorId)
+                .orElseThrow(() -> BusinessException.notFound("操作人不存在: " + operatorId));
+    }
+
+    private List<Long> resolveRepoIds(Long requirementId, List<Long> repoIds) {
+        if (repoIds != null && !repoIds.isEmpty()) {
+            return repoIds;
+        }
+        List<Long> fromLinks = new ArrayList<>();
+        for (ReqRepoLink link : reqRepoLinkRepository.findByRequirementId(requirementId)) {
+            fromLinks.add(link.getRepoId());
+        }
+        return fromLinks;
+    }
+
+    private Map<String, Object> verifyDetail(GitLabSyncService.VerifyResult r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("branchExists", r.branchExists());
+        m.put("headCommit", r.headCommit());
+        m.put("commitExists", r.commitExists());
+        m.put("diffSummary", r.diffSummary());
+        m.put("passed", r.passed());
+        m.put("authorName", r.authorName());
+        m.put("authorEmail", r.authorEmail());
+        m.put("committerName", r.committerName());
+        m.put("committerEmail", r.committerEmail());
+        m.put("identityMatched", r.identityMatched());
+        m.put("identityMismatchReason", r.identityMismatchReason());
+        m.put("reason", r.reason());
+        m.put("rejectRollbackNode", rejectRollbackNode);
+        return m;
+    }
+}

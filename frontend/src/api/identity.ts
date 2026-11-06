@@ -1,0 +1,68 @@
+import client from './client';
+
+/**
+ * 提交身份域 API（批②：用户 Git 身份 / 邮箱域配置 / 提交身份预览 / commit 元数据 / 身份快照）。
+ *
+ * <p>对齐 07 增量架构 §16（身份解析）、§17（commit 元数据）、§21.1/§21.2/§21.3；08 增量 PRD §4L / §6.7C。
+ * 所有写操作权限点由后端 {@code @PreAuthorize} 强校验。</p>
+ */
+
+/** 用户 Git 身份更新入参。 */
+export interface GitIdentityUpdateParams {
+  gitName?: string;
+  gitEmail?: string;
+  gitAccountRef?: string;
+}
+
+/** 邮箱域白/黑名单配置更新入参。 */
+export interface GitIdentityConfigParams {
+  allowedDomains?: string[];
+  blockedDomains?: string[];
+}
+
+/** 提交身份预览（含每仓库 author/committer/域名/采用路径/阻断提示）。 */
+export const identityApi = {
+  /**
+   * 需求级提交身份预览（聚合各仓库）。
+   *
+   * @param silent 为 true 时错误不弹全局提示（用于无 codegen:run 权限的只读预览场景）。
+   */
+  commitIdentityPreview: (reqId: number, silent = false) =>
+    client.get(`/requirements/${reqId}/commit-identity/preview`, silent ? ({ silent: true } as any) : undefined),
+
+  /** 用户 Git 身份（gitName/gitEmail/域校验/校验状态）。 */
+  gitIdentity: (userId: number) => client.get(`/users/${userId}/git-identity`),
+
+  /** 更新用户 Git 身份（写入时实时域校验：非法域 400；留痕）。 */
+  updateGitIdentity: (userId: number, data: GitIdentityUpdateParams) =>
+    client.put(`/users/${userId}/git-identity`, data),
+
+  /** 邮箱域白/黑名单配置（仅 system:config）。 */
+  gitIdentityConfig: () => client.get('/system/git-identity-config'),
+
+  /** 更新邮箱域配置（仅 system:config）。 */
+  updateGitIdentityConfig: (data: GitIdentityConfigParams) =>
+    client.put('/system/git-identity-config', data),
+
+  /** commit message Trailer（8 字段）预览。 */
+  commitMetaPreview: (taskId: number) => client.get(`/code-gen/tasks/${taskId}/commit-meta/preview`),
+
+  /** 提交身份快照（提交后固化，只读）。 */
+  identitySnapshot: (taskId: number) => client.get(`/code-gen/tasks/${taskId}/identity-snapshot`),
+};
+
+/** 提交身份校验结果枚举（IdentityCheckResult）展示文案。 */
+export const IDENTITY_CHECK_LABEL: Record<string, string> = {
+  OK: '一致',
+  MISMATCH: '不一致',
+  NOT_MAINTAINED: '未维护身份',
+  CREDENTIAL_MISSING: '凭据缺失',
+  CREDENTIAL_INVALID: '凭据失效',
+};
+
+/** 提交身份路径枚举（IdentityPath）展示文案。 */
+export const IDENTITY_PATH_OPTIONS = [
+  { value: 'AUTO_PATH_A', label: '路径A 牵头人本人凭据（推荐·默认）' },
+  { value: 'FORCE_B', label: '路径B 服务账号 + 身份注入（需特例授权）' },
+  { value: 'FORCE_C', label: '路径C 半自动 · 本地提交（兜底）' },
+];

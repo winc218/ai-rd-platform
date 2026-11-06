@@ -1,0 +1,388 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
+import {
+  ArrowLeftOutlined, CheckCircleFilled, ClockCircleOutlined,
+  CloseCircleFilled, UploadOutlined, WarningOutlined,
+} from '@ant-design/icons';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { requirementApi } from '../api';
+import {
+  MAX_REJECT_ROUNDS, STAGE_API_KEY, consecutiveRejects, isForcedManualRound, latestReject,
+} from '../api/reject';
+import type { RejectResponse, StageApprovalRecord } from '../api/reject';
+import { DecisionTag, StatusTag } from '../components/Common';
+import DeliverySummaryBar from '../components/DeliverySummaryBar';
+import { usePermission } from '../stores/auth';
+import { useGenerationPolling } from '../hooks/useGenerationPolling';
+import ReviewPanel from './detail/ReviewPanel';
+import SpecPanel from './detail/SpecPanel';
+import FeatureStoryPanel from './detail/FeatureStoryPanel';
+import AutoLoopPanel from './detail/AutoLoopPanel';
+import ReportPanel from './detail/ReportPanel';
+import ConfirmBar from './detail/ConfirmBar';
+import CodeGenStagePanel from './detail/CodeGenStagePanel';
+import GenerationStatusBanner, { buildGeneratedText } from './detail/GenerationStatusBanner';
+import StageHistoryCard from './detail/StageHistoryCard';
+import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
+
+/**
+ * 打回统计（用于弹窗「这是第 N 次打回」、阈值置灰与文案）。
+ *
+ * <p>`source` 标明数据可信度：`record` = 打回记录接口；`stage` = 阶段节点兜底
+ * （`rejectCount`）；`none` = 接口与兜底字段均不可用（阈值判断退化为后端 409 兜底）。</p>
+ */
+export interface RejectInfo {
+  /** 自上次通过以来的连续打回次数。 */
+  consecutive: number;
+  /** 下一次打回将产生的序号（= consecutive + 1）。 */
+  nextSeq: number;
+  maxRounds: number;
+  /**
+   * 下次打回是否只能「转人工编辑 / 退回上一节点」（`REGENERATE` 置灰）。
+   *
+   * <p>口径与后端一致：`consecutive >= maxRounds`（第 `maxRounds + 1` 次打回起），
+   * 对应后端 `rejectSeq > maxRounds` 才 409 的判定。</p>
+   */
+  forcedManual: boolean;
+  lastReject: StageApprovalRecord | null;
+  source: 'record' | 'stage' | 'none';
+  unavailable: boolean;
+  refresh: () => void;
+}
+
+export interface DetailContext {
+  requirement: any;
+  stages: any[];
+  currentStage: any | null;
+  reload: () => void;
+  /** 生成状态轮询结果（§3.3）。 */
+  generation: GenerationPollingResult;
+  /** 立即拉一次生成状态（打回成功 / 重试后调用）。 */
+  refreshGeneration: () => void;
+  /** 当前阶段的打回/确认记录（时间线数据源，§3.2）。 */
+  approvals: StageApprovalRecord[];
+  approvalsLoading: boolean;
+  /** 打回记录接口不可用（后端未就绪）→ 时间线走空态降级。 */
+  approvalsUnavailable: boolean;
+  refreshApprovals: () => void;
+  /** 打回统计（次数 / 阈值 / 最近一次打回）。 */
+  rejectInfo: RejectInfo;
+  /** 打回成功后由 ConfirmBar 回填本次 `rejectSeq`，用于「第 M 次{打回|退回|返工}触发」文案。 */
+  reportRejectResult: (resp: RejectResponse) => void;
+  /** 最近一次打回返回的序号（可能来自本页会话，刷新后为 null）。 */
+  pendingRejectSeq: number | null;
+  /**
+   * 数据代（单调递增）：每 +1 表示「服务端产物可能已变化」，各产物面板把它放进
+   * `useEffect` 依赖里，即可在生成完成 / 打回成功 / 手动 reload 时**强制重拉**。
+   *
+   * <p>引入原因（缺陷 P1-1 根因 A）：面板原先只依赖 `requirement.status/updatedAt`，
+   * 生成完成时若这些字段未变（或两次渲染落在同一毫秒），effect 不重跑，面板会继续
+   * 展示旧版本（v1），随后保存即把库里的 v2 静默覆盖。</p>
+   */
+  dataEpoch: number;
+  /** 手动推进数据代（保存撞 409 等场景由面板自行触发重拉）。 */
+  bumpDataEpoch: () => void;
+}
+
+/** 已提示过「打回记录接口不可用」的阶段（避免页面反复 refetch 时刷屏）。 */
+const warnedApprovalStages = new Set<string>();
+
+/** 需求详情（瞬时状态视图）：8 阶段紧凑步骤条 + 节点点击联动 + 顶部需求级汇总。 */
+export default function RequirementDetail() {
+  const { id } = useParams();
+  const reqId = Number(id);
+  const [searchParams] = useSearchParams();
+  const [detail, setDetail] = useState<any>(null);
+  const [stages, setStages] = useState<any[]>([]);
+  const [activeStage, setActiveStage] = useState<string>('');
+  const [approvals, setApprovals] = useState<StageApprovalRecord[]>([]);
+  const [approvalsLoading, setApprovalsLoading] = useState(false);
+  const [approvalsUnavailable, setApprovalsUnavailable] = useState(false);
+  const [approvalsNonce, setApprovalsNonce] = useState(0);
+  const [pendingRejectSeq, setPendingRejectSeq] = useState<number | null>(null);
+  const [dataEpoch, setDataEpoch] = useState(0);
+  const notifiedTaskRef = useRef<string>('');
+  const navigate = useNavigate();
+  const canUpdateDoc = usePermission('req:update-doc');
+
+  /** 推进数据代：所有产物面板（需规/特性故事/测试报告）据此立即重拉。 */
+  const bumpDataEpoch = useCallback(() => setDataEpoch((n) => n + 1), []);
+
+  const reload = useCallback(async () => {
+    const [detailResp, stagesResp] = await Promise.all([
+      requirementApi.detail(reqId),
+      requirementApi.stages(reqId),
+    ]);
+    setDetail(detailResp.data.data);
+    const stageList = stagesResp.data.data || [];
+    setStages(stageList);
+    // 定位：URL focusStage 优先；否则当前最新节点
+    const focus = searchParams.get('focusStage');
+    const current = stageList.find((s: any) =>
+      ['IN_PROGRESS', 'WAITING_CONFIRM', 'BLOCKED'].includes(s.status));
+    setActiveStage((prev) => {
+      if (prev && stageList.some((s: any) => s.stage === prev)) return prev;
+      if (focus && stageList.some((s: any) => s.stage === focus)) return focus;
+      return (current || stageList[stageList.length - 1])?.stage || '';
+    });
+    // 兜底：任何一次 reload（打回成功 / 生成完成 / 用户手动刷新）都推进数据代，
+    // 保证面板不依赖 `updatedAt` 是否真的变化（缺陷 P1-1 根因 A）。
+    bumpDataEpoch();
+  }, [reqId, searchParams, bumpDataEpoch]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  /** 打回/生成接口用的阶段键（⑤⑥⑦ 统一映射到 TEST_REPORT，见 STAGE_API_KEY 注释）。 */
+  const stageKey = STAGE_API_KEY[activeStage];
+  /**
+   * ⑤⑥⑦ 是 AI 自闭环阶段，没有人工确认/打回动作。
+   *
+   * <p>它们的 `STAGE_API_KEY` 为了复用打回/生成接口被映射到 `TEST_REPORT`，
+   * 若沿用该键去拉「操作记录」，会把 ⑧ 测试报告的确认人串到 ⑤⑥⑦ 上
+   * （表现为「代码生成+评审 · 确认通过 王测试（QA）」这类不存在的记录），故此处直接置空。</p>
+   */
+  const autoLoopStage = Boolean((stages.find((s) => s.stage === activeStage) as { autoLoop?: boolean } | undefined)?.autoLoop);
+  const generation = useGenerationPolling(reqId, stageKey, Boolean(stageKey));
+  const generationRefresh = generation.refresh;
+  const refreshApprovals = useCallback(() => setApprovalsNonce((n) => n + 1), []);
+
+  // 打回记录：按当前阶段拉取（operate_time desc）
+  const detailUpdatedAt = detail?.updatedAt;
+  useEffect(() => {
+    if (!stageKey || autoLoopStage) {
+      setApprovals([]);
+      setApprovalsUnavailable(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setApprovalsLoading(true);
+    requirementApi.stageApprovals(reqId, stageKey, undefined, 50)
+      .then((resp) => {
+        if (cancelled) return;
+        setApprovals((resp.data?.data || []) as StageApprovalRecord[]);
+        setApprovalsUnavailable(false);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        const httpStatus = err?.response?.status;
+        setApprovals([]);
+        setApprovalsUnavailable(true);
+        const key = `${reqId}:${stageKey}`;
+        if (httpStatus === 404 && !warnedApprovalStages.has(key)) {
+          warnedApprovalStages.add(key);
+          // eslint-disable-next-line no-console
+          console.warn(
+            `[stage-approvals] 接口不可用（HTTP 404），操作记录区降级为空态：`
+            + `requirement=${reqId}, stage=${stageKey}`,
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setApprovalsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reqId, stageKey, autoLoopStage, detailUpdatedAt, approvalsNonce]);
+
+  const currentNode = stages.find((s) => s.stage === activeStage) || null;
+
+  // ---- 打回统计（连续打回次数 / 阈值） ----
+  const rejectInfo: RejectInfo = useMemo(() => {
+    const fallbackCount = typeof currentNode?.rejectCount === 'number' ? currentNode.rejectCount : null;
+    const hasRecords = !approvalsUnavailable;
+    const consecutive = hasRecords ? consecutiveRejects(approvals) : (fallbackCount ?? 0);
+    const source: RejectInfo['source'] = hasRecords ? 'record' : fallbackCount !== null ? 'stage' : 'none';
+    return {
+      consecutive,
+      nextSeq: consecutive + 1,
+      maxRounds: MAX_REJECT_ROUNDS,
+      forcedManual: isForcedManualRound(consecutive, MAX_REJECT_ROUNDS),
+      lastReject: latestReject(approvals),
+      source,
+      unavailable: !hasRecords && fallbackCount === null,
+      refresh: refreshApprovals,
+    };
+  }, [approvals, approvalsUnavailable, currentNode, refreshApprovals]);
+
+  const reportRejectResult = useCallback((resp: RejectResponse) => {
+    if (resp && typeof resp.rejectSeq === 'number') {
+      setPendingRejectSeq(resp.rejectSeq);
+    }
+    notifiedTaskRef.current = '';
+  }, []);
+
+  // ---- 生成完成/失败的统一提示（完成后自动刷新面板） ----
+  useEffect(() => {
+    const task = generation.status?.task;
+    if (!task) return;
+    const key = `${task.id}:${task.state}`;
+    if (notifiedTaskRef.current === key) return;
+    if (task.state === 'SUCCESS') {
+      notifiedTaskRef.current = key;
+      const seq = pendingRejectSeq ?? (rejectInfo.source === 'record' ? rejectInfo.consecutive : null);
+      message.success(buildGeneratedText(
+        task.versionTo ?? null, seq, task.revisionNote ?? null, task.triggerType ?? null,
+      ));
+      // reload() 内会 bumpDataEpoch() → SpecPanel 等产物面板强制重拉新版本（缺陷 P1-1）
+      reload();
+      refreshApprovals();
+    } else if (task.state === 'FAILED') {
+      notifiedTaskRef.current = key;
+      message.error(`AI 生成失败：${task.errorMessage || '未知原因'}（可在顶部横幅点「重试」）`);
+    }
+    // 仅在状态对象变化时判断，reload/refresh 引用稳定
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generation.status]);
+
+  // ---- 生成结束（RUNNING/PENDING → 终态）时兜底刷新 ----
+  // `SUCCESS` 分支已会 reload()；这里再用「running 由 true 变 false」做一次兜底，
+  // 覆盖轮询恰好错过 SUCCESS 帧（任务已结束但本条分支没进）的场景。
+  const prevRunningRef = useRef(false);
+  useEffect(() => {
+    const wasRunning = prevRunningRef.current;
+    prevRunningRef.current = generation.running;
+    if (wasRunning && !generation.running) {
+      // reload() 内部会 bumpDataEpoch()，面板据此强制重拉
+      reload();
+    }
+    // 仅在 running 翻转时触发；reload 引用稳定
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generation.running]);
+
+  if (!detail) {
+    return <div style={{ padding: 40, textAlign: 'center' }}>加载中…</div>;
+  }
+
+  const stepIndex = Math.max(
+    stages.findIndex((s) => ['IN_PROGRESS', 'WAITING_CONFIRM', 'BLOCKED'].includes(s.status)),
+    0,
+  );
+  const stepStatus = (s: any) => {
+    if (s.status === 'DONE') return 'finish';
+    if (s.status === 'BLOCKED') return 'error';
+    if (s.status === 'WAITING_CONFIRM' || s.status === 'IN_PROGRESS') return 'process';
+    return 'wait';
+  };
+
+  const ctx: DetailContext = {
+    requirement: detail,
+    stages,
+    currentStage: currentNode,
+    reload,
+    generation,
+    refreshGeneration: generationRefresh,
+    approvals,
+    approvalsLoading,
+    approvalsUnavailable,
+    refreshApprovals,
+    rejectInfo,
+    reportRejectResult,
+    pendingRejectSeq,
+    dataEpoch,
+    bumpDataEpoch,
+  };
+
+  return (
+    <div>
+      {/* 顶部需求级汇总 */}
+      <div className="page-card" style={{ marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Space direction="vertical" size={4}>
+            <Space>
+              <Button icon={<ArrowLeftOutlined />} type="text" onClick={() => navigate(-1)} />
+              <span className="page-title" style={{ margin: 0 }}>{detail.title}</span>
+              <StatusTag status={detail.status} label={detail.statusLabel} />
+              <DecisionTag decision={detail.decision} label={detail.decisionLabel} />
+              {generation.running && <Tag color="processing">AI 生成中（第 {generation.status?.task?.versionTo ?? generation.status?.task?.versionFrom ?? '-'} 版）</Tag>}
+              {detail.milestoneWarning && (
+                <Tag icon={<WarningOutlined />} color={detail.milestoneWarning.level === 'overdue' ? 'red' : 'orange'}>
+                  {detail.milestoneWarning.text}
+                </Tag>
+              )}
+            </Space>
+            <Space style={{ fontSize: 12, color: '#8a9bb0' }} split="·">
+              <span>{detail.code}</span>
+              <span>计划：{detail.planCode} {detail.planName}</span>
+              <span>特性 {detail.featureCount} 个 · 故事 {detail.storyCount} 条</span>
+              <span>提测进度：{detail.submitTestProgress?.progressText || '-'}</span>
+            </Space>
+          </Space>
+          <Space>
+            {canUpdateDoc && (
+              <Upload
+                showUploadList={false}
+                accept=".docx,.pdf,.md,.markdown,.txt"
+                beforeUpload={async (file) => {
+                  await requirementApi.updateDocument(reqId, file);
+                  message.success('已覆盖说明书并重新进入需求评审（不保留版本历史）');
+                  reload();
+                  return false;
+                }}
+              >
+                <Button icon={<UploadOutlined />}>更新说明书</Button>
+              </Upload>
+            )}
+          </Space>
+        </div>
+      </div>
+
+      {/* V5.0：交付契约摘要条（单行紧凑，仅此处渲染一次，不随阶段切换膨胀） */}
+      <DeliverySummaryBar
+        requirementId={reqId}
+        onOpen={() => navigate(`/requirements/${reqId}/delivery-setting`)}
+      />
+
+      {/* 8 阶段紧凑步骤条（节点可点击联动） */}
+      <div className="stage-steps">
+        <Steps
+          size="small"
+          current={stepIndex}
+          items={stages.map((s: any) => ({
+            title: (
+              <span onClick={() => setActiveStage(s.stage)} style={{ cursor: 'pointer' }}>
+                {s.label}
+                {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: '#faad14', marginLeft: 4 }} /></Tooltip>}
+              </span>
+            ),
+            status: stepStatus(s) as any,
+            icon: s.status === 'DONE' ? <CheckCircleFilled /> :
+              s.status === 'BLOCKED' ? <CloseCircleFilled /> : undefined,
+            description: (
+              <span onClick={() => setActiveStage(s.stage)} style={{ cursor: 'pointer', fontSize: 11 }}>
+                {s.status === 'WAITING_CONFIRM' && <Tag color="gold" style={{ fontSize: 11 }}>待确认</Tag>}
+                {s.status === 'BLOCKED' && <Tag color="red" style={{ fontSize: 11 }}>已阻断</Tag>}
+                {s.status === 'IN_PROGRESS' && <Tag color="processing" style={{ fontSize: 11 }}>进行中</Tag>}
+                {s.approvedBy && (
+                  <div style={{ color: '#8a9bb0' }}>
+                    {s.approvedBy} · {String(s.approvedAt).slice(0, 10)}
+                  </div>
+                )}
+              </span>
+            ),
+          }))}
+        />
+      </div>
+
+      {/* 阶段内容区（右上角统一确认按钮） */}
+      <div className="stage-panel">
+        {/* 生成中可观测：生成中 Spin / 失败重试 / 完成后版本提示 */}
+        <GenerationStatusBanner ctx={ctx} />
+        <ConfirmBar ctx={ctx} />
+        {activeStage === 'REQUIREMENT_REVIEW' && <ReviewPanel ctx={ctx} />}
+        {activeStage === 'SPEC_GENERATE' && <SpecPanel ctx={ctx} readOnlyHint="② 需规生成为 AI 自动阶段，生成完成后自动进入需规评审。" />}
+        {activeStage === 'SPEC_REVIEW' && <SpecPanel ctx={ctx} />}
+        {activeStage === 'FEATURE_STORY' && <FeatureStoryPanel ctx={ctx} />}
+        {activeStage === 'CODE_GEN_REVIEW' && <CodeGenStagePanel ctx={ctx} />}
+        {['CODE_GEN_REVIEW', 'UNIT_TEST_VERIFY', 'API_CASE_TEST'].includes(activeStage) && (
+          <AutoLoopPanel ctx={ctx} stage={activeStage} />
+        )}
+        {activeStage === 'TEST_REPORT' && <ReportPanel ctx={ctx} />}
+        {/* 操作记录（打回/确认/退回时间线） */}
+        <StageHistoryCard ctx={ctx} />
+      </div>
+    </div>
+  );
+}

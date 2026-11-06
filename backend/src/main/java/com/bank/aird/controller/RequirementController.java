@@ -1,0 +1,492 @@
+package com.bank.aird.controller;
+
+import com.bank.aird.common.ApiResponse;
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.ReviewRecord;
+import com.bank.aird.entity.SpecDocument;
+import com.bank.aird.entity.User;
+import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.repository.StageBlockRecordRepository;
+import com.bank.aird.repository.UserStoryRepository;
+import com.bank.aird.service.*;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 需求域控制器：上传/更新说明书/列表/详情/8 阶段节点/4 卡点确认/打回/阻断处置/
+ * 评审与需规产物/测试报告/文件级结果。
+ */
+@RestController
+@RequestMapping("/api/v1/requirements")
+public class RequirementController extends BaseController {
+
+    private final RequirementService requirementService;
+    private final StageConfirmService stageConfirmService;
+    private final BlockHandlerService blockHandlerService;
+    private final ReviewService reviewService;
+    private final SpecDocService specDocService;
+    private final DocxExportService docxExportService;
+    private final PipelineService pipelineService;
+    private final ArtifactResultService artifactResultService;
+    private final FeatureService featureService;
+    private final UserStoryService userStoryService;
+    /** 连续打回上限（与 app.stage-reject.max-rounds 一致，供前端置灰 REGENERATE 使用）。 */
+    @org.springframework.beans.factory.annotation.Value("${app.stage-reject.max-rounds:3}")
+    private int stageRejectMaxRounds = 3;
+
+    private final RbacService rbacService;
+    private final StageBlockRecordRepository blockRecordRepository;
+    private final UserStoryRepository userStoryRepository;
+    private final StageRejectService stageRejectService;
+    private final StageApprovalQueryService stageApprovalQueryService;
+    private final GenerationStatusService generationStatusService;
+    private final FeatureVersionService featureVersionService;
+
+    public RequirementController(RequirementService requirementService,
+                                 StageConfirmService stageConfirmService,
+                                 BlockHandlerService blockHandlerService,
+                                 ReviewService reviewService,
+                                 SpecDocService specDocService,
+                                 DocxExportService docxExportService,
+                                 PipelineService pipelineService,
+                                 ArtifactResultService artifactResultService,
+                                 FeatureService featureService,
+                                 UserStoryService userStoryService,
+                                 RbacService rbacService,
+                                 StageBlockRecordRepository blockRecordRepository,
+                                 UserStoryRepository userStoryRepository,
+                                 StageRejectService stageRejectService,
+                                 StageApprovalQueryService stageApprovalQueryService,
+                                 GenerationStatusService generationStatusService,
+                                 FeatureVersionService featureVersionService) {
+        this.requirementService = requirementService;
+        this.stageConfirmService = stageConfirmService;
+        this.blockHandlerService = blockHandlerService;
+        this.reviewService = reviewService;
+        this.specDocService = specDocService;
+        this.docxExportService = docxExportService;
+        this.pipelineService = pipelineService;
+        this.artifactResultService = artifactResultService;
+        this.featureService = featureService;
+        this.userStoryService = userStoryService;
+        this.rbacService = rbacService;
+        this.blockRecordRepository = blockRecordRepository;
+        this.userStoryRepository = userStoryRepository;
+        this.stageRejectService = stageRejectService;
+        this.stageApprovalQueryService = stageApprovalQueryService;
+        this.generationStatusService = generationStatusService;
+        this.featureVersionService = featureVersionService;
+    }
+
+    // ---------- 上传 / 列表 / 详情 ----------
+
+    /** 上传需求（新建，multipart）。 */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('req:upload')")
+    public ApiResponse<Object> upload(@RequestParam Long planId,
+                                      @RequestParam(required = false) String title,
+                                      @RequestParam("file") MultipartFile file) throws IOException {
+        Requirement req = requirementService.upload(planId, title, file, currentUser());
+        return ApiResponse.ok(requirementService.toListVO(req));
+    }
+
+    /** 更新说明书（覆盖，不留版本历史）。 */
+    @PostMapping(value = "/{id}/document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('req:update-doc')")
+    public ApiResponse<Object> updateDocument(@PathVariable Long id,
+                                              @RequestParam("file") MultipartFile file) throws IOException {
+        Requirement req = requirementService.updateDocument(id, file, currentUser());
+        return ApiResponse.ok(requirementService.toListVO(req));
+    }
+
+    /** 需求列表（在办/已归档标签页）。 */
+    @GetMapping
+    public ApiResponse<List<Map<String, Object>>> list(@RequestParam(defaultValue = "false") boolean archived) {
+        return ApiResponse.ok(requirementService.list(archived));
+    }
+
+    /**
+     * 需求管理页 Tab 计数（在办 / 已归档）。
+     *
+     * <p>与 {@link #list(boolean)} 同口径（同一 `archived` 条件、同样匿名可读、无额外权限点），
+     * 但走独立 COUNT 查询：Tab 上的数字与「当前激活哪个 Tab」彻底解耦，也不再依赖列表是否加载完成。</p>
+     */
+    @GetMapping("/counts")
+    public ApiResponse<Map<String, Object>> counts() {
+        return ApiResponse.ok(requirementService.counts());
+    }
+
+    @GetMapping("/milestone-warnings")
+    public ApiResponse<List<Map<String, Object>>> milestoneWarnings() {
+        return ApiResponse.ok(requirementService.milestoneWarnings());
+    }
+
+    /** 需求详情（瞬时状态视图 + 8 阶段节点）。 */
+    @GetMapping("/{id}/detail")
+    public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {
+        return ApiResponse.ok(requirementService.detail(id, currentUserId()));
+    }
+
+    /** 8 阶段节点（含 canConfirm / 卡点标记 / 通过人时间 / BLOCKED 态）。 */
+    @GetMapping("/{id}/stages")
+    public ApiResponse<List<Map<String, Object>>> stages(@PathVariable Long id) {
+        return ApiResponse.ok(requirementService.stages(id, currentUserId()));
+    }
+
+    /** 里程碑设定。 */
+    @PutMapping("/{id}/milestones")
+    @PreAuthorize("hasAuthority('req:milestone')")
+    public ApiResponse<Object> updateMilestones(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Requirement req = requirementService.updateMilestones(id,
+                parseDate(body.get("planDevDate")), parseDate(body.get("planTestDate")),
+                parseDate(body.get("planReleaseDate")));
+        return ApiResponse.ok(requirementService.toListVO(req));
+    }
+
+    /** 归档/取消归档。 */
+    @PutMapping("/{id}/archive")
+    @PreAuthorize("hasAuthority('req:archive')")
+    public ApiResponse<Object> archive(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Requirement req = requirementService.setArchived(id, Boolean.TRUE.equals(body.get("archived")));
+        return ApiResponse.ok(requirementService.toListVO(req));
+    }
+
+    private LocalDate parseDate(String text) {
+        return (text == null || text.isBlank()) ? null : LocalDate.parse(text);
+    }
+
+    // ---------- 4 个人工确认卡点 ----------
+
+    /** 统一确认放行：{stage} ∈ REQ_REVIEW / SPEC_REVIEW / FEATURE_STORY / TEST_REPORT。 */
+    @PostMapping("/{id}/stages/{stage}/confirm")
+    public ApiResponse<Object> confirm(@PathVariable Long id, @PathVariable String stage,
+                                       @RequestBody(required = false) Map<String, String> body) {
+        User operator = currentUser();
+        checkConfirmPermission(stage, operator);
+        String comment = body == null ? null : body.get("comment");
+        Requirement req = stageConfirmService.confirm(id, stage, operator, comment);
+        return ApiResponse.ok(requirementService.detail(req.getId(), operator.getId()));
+    }
+
+    /** 打回（去向 + 原因）：按阶段落 rejectTarget，异步/内联重生成，返回第几次打回与生成任务。 */
+    @PostMapping("/{id}/stages/{stage}/reject")
+    public ApiResponse<Object> reject(@PathVariable Long id, @PathVariable String stage,
+                                      @RequestBody(required = false) Map<String, Object> body) {
+        User operator = currentUser();
+        checkConfirmPermission(stage, operator);
+        String reason = body == null || body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        String rejectTargetText = body == null || body.get("rejectTarget") == null
+                ? null : String.valueOf(body.get("rejectTarget"));
+        String targetStage = body == null || body.get("targetStage") == null
+                ? null : String.valueOf(body.get("targetStage"));
+        List<Long> retestStoryIds = parseStoryIds(body == null ? null : body.get("retestStoryIds"));
+        com.bank.aird.enums.RejectTarget rejectTarget;
+        try {
+            rejectTarget = com.bank.aird.enums.RejectTarget.parseOrNull(rejectTargetText);
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(400, "非法打回去向: " + rejectTargetText);
+        }
+        StageRejectService.RejectResult result = stageRejectService.rejectDetailed(
+                id, stage, operator, reason, rejectTarget, targetStage, retestStoryIds);
+        Map<String, Object> vo = new java.util.LinkedHashMap<>();
+        vo.put("requirementId", result.requirement().getId());
+        vo.put("status", result.requirement().getStatus());
+        vo.put("statusLabel", result.statusLabel());
+        vo.put("rejectRecordId", result.record().getId());
+        vo.put("rejectSeq", result.rejectSeq());
+        vo.put("escalationLevel", result.escalationLevel());
+        vo.put("rejectTarget", result.record().getRejectTarget());
+        vo.put("targetStage", result.record().getTargetStage());
+        vo.put("generationTaskId", result.task() == null ? null : result.task().getId());
+        vo.put("generationState", result.task() == null ? null : result.task().getState());
+        vo.put("submitterNotifiedRoles", result.redoOwnerRoles());
+        vo.put("maxRoundsReached", result.rejectSeq() >= resolveMaxRounds());
+        return ApiResponse.ok(vo);
+    }
+
+    /** 连续打回上限（与 app.stage-reject.max-rounds 一致）。 */
+    private int resolveMaxRounds() {
+        return stageRejectMaxRounds;
+    }
+
+    private List<Long> parseStoryIds(Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        List<Long> ids = new java.util.ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Number number) {
+                ids.add(number.longValue());
+            } else if (item != null) {
+                try {
+                    ids.add(Long.parseLong(String.valueOf(item).trim()));
+                } catch (NumberFormatException ex) {
+                    throw new BusinessException(400, "retestStoryIds 含非法值: " + item);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /** RBAC 按钮级权限点校验（StageRolePolicy 角色在 Service 双重校验）。 */
+    private void checkConfirmPermission(String stage, User operator) {
+        MergedStageEnum stageEnum = switch (stage) {
+            case "REQ_REVIEW" -> MergedStageEnum.REQUIREMENT_REVIEW;
+            case "SPEC_REVIEW" -> MergedStageEnum.SPEC_REVIEW;
+            case "FEATURE_STORY" -> MergedStageEnum.FEATURE_STORY;
+            case "TEST_REPORT" -> MergedStageEnum.TEST_REPORT;
+            default -> throw new BusinessException(400, "非法确认阶段: " + stage);
+        };
+        if (!rbacService.hasPermission(operator.getId(), stageEnum.getConfirmPermission())) {
+            throw BusinessException.forbidden("缺少权限点：" + stageEnum.getConfirmPermission());
+        }
+    }
+
+    /** ① 打回后补充材料重新提交。 */
+    @PostMapping("/{id}/resubmit")
+    public ApiResponse<Object> resubmit(@PathVariable Long id) {
+        Requirement req = stageConfirmService.resubmit(id, currentUser());
+        return ApiResponse.ok(requirementService.toListVO(req));
+    }
+
+    // ---------- 阻断处置 ----------
+
+    /** 阻断记录（含处置留痕）。 */
+    @GetMapping("/{id}/blocks")
+    public ApiResponse<Object> blocks(@PathVariable Long id) {
+        return ApiResponse.ok(blockRecordRepository.findByRequirementIdOrderByCreatedAtDesc(id));
+    }
+
+    /** 阻断处置：POST /{id}/block/{action}（FORCE_PASS 必填 reason）。 */
+    @PostMapping("/{id}/block/{action}")
+    public ApiResponse<Object> handleBlock(@PathVariable Long id, @PathVariable String action,
+                                           @RequestBody(required = false) Map<String, String> body) {
+        User operator = currentUser();
+        String reason = body == null ? null : body.get("reason");
+        Requirement req = blockHandlerService.handle(id, action, operator, reason);
+        return ApiResponse.ok(requirementService.detail(req.getId(), operator.getId()));
+    }
+
+    // ---------- ① 需求评审产物 ----------
+
+    @GetMapping("/{id}/review")
+    public ApiResponse<Map<String, Object>> review(@PathVariable Long id) {
+        ReviewRecord record = reviewService.latestOf(id);
+        return ApiResponse.ok(reviewService.toVO(record));
+    }
+
+    /** 保存人工评审富文本。 */
+    @PutMapping("/{id}/review/content")
+    public ApiResponse<Object> saveReviewContent(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        ReviewRecord record = reviewService.saveRichContent(id, body.get("html"), currentUserId());
+        return ApiResponse.ok(reviewService.toVO(record));
+    }
+
+    /** 导出评审文档（HTML）。 */
+    @GetMapping("/{id}/review/export")
+    @PreAuthorize("hasAuthority('review:export')")
+    public ResponseEntity<String> exportReview(@PathVariable Long id) {
+        Requirement req = requirementService.getOrThrow(id);
+        String html = reviewService.exportReviewHtml(req);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=review-" + req.getCode() + ".html")
+                .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+                .body(html);
+    }
+
+    // ---------- ③ 需规产物 ----------
+
+    @GetMapping("/{id}/spec")
+    public ApiResponse<Map<String, Object>> spec(@PathVariable Long id) {
+        SpecDocument doc = specDocService.latestOf(id);
+        return ApiResponse.ok(specDocService.toVO(doc));
+    }
+
+    /**
+     * 需规在线编辑保存。
+     *
+     * <p>可选入参 `version`（乐观锁，缺陷 P1-1）：携带时与库中最新版比对，不一致返回 409，
+     * 避免 AI 重新生成出 v2 后前端仍用 v1 正文**静默覆盖**；不携带时保持改造前行为。</p>
+     */
+    @PutMapping("/{id}/spec")
+    public ApiResponse<Object> saveSpec(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Object rawHtml = body == null ? null : body.get("html");
+        SpecDocument doc = specDocService.saveContent(id,
+                rawHtml == null ? null : String.valueOf(rawHtml),
+                currentUserId(),
+                parseVersion(body == null ? null : body.get("version")));
+        return ApiResponse.ok(specDocService.toVO(doc));
+    }
+
+    /**
+     * 解析可选的版本号：JSON 数字或数字字符串均接受；缺省/非法/非正数一律视为「未传」（不校验）。
+     */
+    private Integer parseVersion(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int version = raw instanceof Number number
+                    ? number.intValue() : Integer.parseInt(String.valueOf(raw).trim());
+            return version > 0 ? version : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /** 需规导出（有模板→docx 占位符填充；无模板→Markdown）。 */
+    @GetMapping("/{id}/spec/export")
+    @PreAuthorize("hasAuthority('spec:export')")
+    public ResponseEntity<byte[]> exportSpec(@PathVariable Long id) {
+        Requirement req = requirementService.getOrThrow(id);
+        SpecDocument doc = specDocService.latestOf(id);
+        if ("docx".equals(specDocService.exportDecision(id))) {
+            byte[] bytes = docxExportService.exportSpecDocx(req, doc);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=spec-" + req.getCode() + ".docx")
+                    .contentType(MediaType.parseMediaType(
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                    .body(bytes);
+        }
+        byte[] bytes = (doc.getContentMarkdown() == null ? "" : doc.getContentMarkdown())
+                .getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=spec-" + req.getCode() + ".md")
+                .contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8"))
+                .body(bytes);
+    }
+
+    // ---------- ⑧ 测试报告 ----------
+
+    @GetMapping("/{id}/test-report")
+    public ApiResponse<Map<String, Object>> testReport(@PathVariable Long id) {
+        return ApiResponse.ok(Map.of("markdown", pipelineService.getTestReport(id)));
+    }
+
+    // ---------- ⑤⑥⑦ 文件级结果 ----------
+
+    @GetMapping("/{id}/artifact-results")
+    public ApiResponse<Object> artifactResults(@PathVariable Long id, @RequestParam String stage) {
+        MergedStageEnum stageEnum = MergedStageEnum.valueOf(stage);
+        return ApiResponse.ok(Map.of(
+                "groups", artifactResultService.groupByStory(id, stageEnum),
+                "summary", artifactResultService.summary(id, stageEnum)));
+    }
+
+    // ---------- 清单（瞬时状态视图，支持版本切换） ----------
+
+    /**
+     * 特性清单。
+     *
+     * @param version {@code latest}（缺省）= 当前版（active=true，等价于改造前行为）；{@code N} = 第 N 版（含历史）
+     */
+    @GetMapping("/{id}/features")
+    public ApiResponse<Object> features(@PathVariable Long id,
+                                        @RequestParam(required = false) String version) {
+        if (version == null || version.isBlank() || "latest".equalsIgnoreCase(version)) {
+            return ApiResponse.ok(featureService.listByRequirement(id).stream()
+                    .map(featureService::toVO).toList());
+        }
+        int parsed = parseVersion(version);
+        return ApiResponse.ok(featureVersionService.listFeaturesOfVersion(id, parsed).stream()
+                .map(featureService::toVO).toList());
+    }
+
+    /**
+     * 用户故事清单。
+     *
+     * @param version   {@code latest}（缺省）= 当前版；{@code N} = 第 N 版（含历史）
+     * @param featureId 与 {@code version} 互斥，优先 {@code featureId}（按特性看当前版）
+     */
+    @GetMapping("/{id}/user-stories")
+    public ApiResponse<Object> userStories(@PathVariable Long id,
+                                           @RequestParam(required = false) Long featureId,
+                                           @RequestParam(required = false) String version) {
+        if (featureId != null) {
+            return ApiResponse.ok(userStoryRepository.findByFeatureId(featureId).stream()
+                    .map(userStoryService::toVO).toList());
+        }
+        if (version == null || version.isBlank() || "latest".equalsIgnoreCase(version)) {
+            return ApiResponse.ok(userStoryRepository.findByRequirementId(id).stream()
+                    .map(userStoryService::toVO).toList());
+        }
+        int parsed = parseVersion(version);
+        return ApiResponse.ok(featureVersionService.listStoriesOfVersion(id, parsed).stream()
+                .map(userStoryService::toVO).toList());
+    }
+
+    // ---------- 打回记录 / 生成状态 / 版本（P0-2 读侧） ----------
+
+    /** 操作记录时间线（打回 + 确认 + 回滚混排，operate_time desc）。 */
+    @GetMapping("/{id}/stage-approvals")
+    public ApiResponse<Object> stageApprovals(@PathVariable Long id,
+                                              @RequestParam(required = false) String stage,
+                                              @RequestParam(required = false) String action,
+                                              @RequestParam(required = false) Integer limit) {
+        return ApiResponse.ok(stageApprovalQueryService.list(id, stage, action, limit));
+    }
+
+    /** 生成状态（前端按 pollAfterMs 轮询）。 */
+    @GetMapping("/{id}/generation-status")
+    public ApiResponse<Object> generationStatus(@PathVariable Long id,
+                                                @RequestParam(required = false) String stage) {
+        return ApiResponse.ok(generationStatusService.statusOf(id, stage));
+    }
+
+    /** 生成失败重试（生成新任务，不复用旧任务）。 */
+    @PostMapping("/{id}/generation-status/retry")
+    public ApiResponse<Object> retryGeneration(@PathVariable Long id,
+                                               @RequestBody(required = false) Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("taskId");
+        if (!(raw instanceof Number number)) {
+            throw new BusinessException(400, "缺少 taskId");
+        }
+        return ApiResponse.ok(generationStatusService.retry(id, number.longValue(), currentUser()));
+    }
+
+    /** ④ 版本清单（当前版 + 历史版）。 */
+    @GetMapping("/{id}/feature-versions")
+    public ApiResponse<Object> featureVersions(@PathVariable Long id) {
+        return ApiResponse.ok(featureVersionService.listVersions(id));
+    }
+
+    /** ④ 版本回滚（目标版 active=true，其余 active=false，不删除任何数据）。 */
+    @PostMapping("/{id}/feature-versions/{version}/rollback")
+    @PreAuthorize("hasAuthority('feature:version-rollback')")
+    public ApiResponse<Object> rollbackFeatureVersion(@PathVariable Long id, @PathVariable int version,
+                                                      @RequestBody(required = false) Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        int activeVersion = featureVersionService.rollback(id, version, currentUser(), reason);
+        Map<String, Object> vo = new java.util.LinkedHashMap<>();
+        vo.put("requirementId", id);
+        vo.put("activeVersion", activeVersion);
+        vo.put("versions", featureVersionService.listVersions(id));
+        return ApiResponse.ok(vo);
+    }
+
+    private int parseVersion(String version) {
+        try {
+            int parsed = Integer.parseInt(version.trim());
+            if (parsed < 1) {
+                throw new NumberFormatException("version < 1");
+            }
+            return parsed;
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(400, "非法版本号: " + version + "（合法：latest 或 >=1 的整数）");
+        }
+    }
+}

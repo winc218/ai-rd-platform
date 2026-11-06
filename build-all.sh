@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# ============================================================================
+# build-all.sh —— 前后端一体化打包：前端 dist + 后端 fat jar → 单个可运行 jar
+# ----------------------------------------------------------------------------
+# 作用（一条命令完成，行内最推荐的做法）：
+#   1) 前置检查：JDK >= 17（17/21 为基线）、node >= 18、npm、mvn
+#   2) 构建前端 → frontend/dist（node_modules 已可用则直接复用；否则 npm ci，失败回退 npm install）
+#   3) 打包后端 → backend/target/ai-rd-platform-1.0.0.jar
+#      该 jar 内含 frontend/dist（BOOT-INF/classes/static/），
+#      java -jar 起来就是完整系统：单进程、单端口 8080，前端后端不再分开部署。
+#   4) 产物自检：确认 index.html 与其引用的 assets/*.js|*.css 都真的进了 jar
+#      （防止「前端没打进去白屏」或「hash 不匹配导致资源 404」）
+#
+# 用法：
+#   ./build-all.sh                   # 完整构建（前端 + 后端）
+#   ./build-all.sh --skip-frontend   # 只打包后端，复用现成的 frontend/dist（只改了后端时最快）
+#   ./build-all.sh --help
+#
+# 说明：任何一步失败立即退出（set -euo pipefail），并给出中文提示，便于行内构建机排障。
+# ============================================================================
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+BACKEND_DIR="$ROOT_DIR/backend"
+
+info()  { printf '\033[32m[INFO]\033[0m  %s\n' "$*"; }
+warn()  { printf '\033[33m[WARN]\033[0m  %s\n' "$*"; }
+fail()  { printf '\033[31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+# 打印本脚本头部注释（shebang 之后、到收尾分隔线之前），避免写死行号导致维护漂移
+usage() { sed -n '2,/^# =\{10,\}$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '$d'; }
+
+# ---------------------------------------------------------------------------
+# 0. 参数解析
+# ---------------------------------------------------------------------------
+# SKIP_FRONTEND=1：跳过「安装前端依赖 + npm run build」，直接用现成的 frontend/dist。
+# 适用于「本次只改了后端代码」的场景，可省掉 20~60 秒的前端构建。
+SKIP_FRONTEND=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --skip-frontend) SKIP_FRONTEND=1; shift ;;
+    --help|-h)       usage; exit 0 ;;
+    *)               fail "未知参数：$1（可用 --skip-frontend / --help）" ;;
+  esac
+done
+
+info "工程根目录：$ROOT_DIR"
+
+# ---------------------------------------------------------------------------
+# 1. 环境检查
+# ---------------------------------------------------------------------------
+command -v java >/dev/null 2>&1 || fail "未找到 java，请先安装 JDK 17 或 JDK 21，并把 \$JAVA_HOME/bin 加入 PATH。"
+command -v mvn  >/dev/null 2>&1 || fail "未找到 mvn，请先安装 Maven 3.8+ 并把 bin 目录加入 PATH。"
+
+JAVA_VERSION_RAW="$(java -version 2>&1 | head -n 1)"
+JAVA_VER="$(printf '%s' "$JAVA_VERSION_RAW" | sed -E 's/.*version "([^"]+)".*/\1/')"
+# 兼容 1.8.0_xxx 与 17.0.9 / 21 / 20.0.2 两种版本号风格
+JAVA_MAJOR="$(printf '%s' "$JAVA_VER" | awk -F'[._-]' '{ if ($1 == "1") print $2; else print $1 }')"
+
+case "$JAVA_MAJOR" in
+  ''|*[!0-9]*) fail "无法识别 JDK 版本：$JAVA_VERSION_RAW。请切换到 JDK 17 或 JDK 21。" ;;
+esac
+
+if [ "$JAVA_MAJOR" -lt 17 ]; then
+  fail "当前 JDK 版本为 $JAVA_MAJOR（$JAVA_VER），本项目要求 JDK 17 或 JDK 21。请切换 JAVA_HOME 后重试（例：export JAVA_HOME=\$(/usr/libexec/java_home -v 17)）。"
+elif [ "$JAVA_MAJOR" -ne 17 ] && [ "$JAVA_MAJOR" -ne 21 ]; then
+  warn "当前 JDK 版本为 $JAVA_MAJOR（$JAVA_VER），建议使用 JDK 17 或 JDK 21（行内生产基线）。构建将继续。"
+fi
+
+if [ "$SKIP_FRONTEND" = "1" ]; then
+  # 跳过前端构建时不需要 node/npm，但必须已经有可用的 dist，否则打出来的 jar 是白屏
+  [ -f "$FRONTEND_DIR/dist/index.html" ] \
+    || fail "已指定 --skip-frontend，但 $FRONTEND_DIR/dist/index.html 不存在。
+       请先执行一次完整构建：./build-all.sh"
+  info "环境检查通过：JDK $JAVA_VER / $(mvn -v | head -n 1)（--skip-frontend：复用现成 frontend/dist）"
+else
+  command -v node >/dev/null 2>&1 || fail "未找到 node，请先安装 Node.js 18+（前端构建必需）。"
+  command -v npm  >/dev/null 2>&1 || fail "未找到 npm，请确认 Node.js 安装完整。"
+
+  NODE_MAJOR="$(node -v | sed -E 's/^v([0-9]+).*/\1/')"
+  if [ "${NODE_MAJOR:-0}" -lt 18 ]; then
+    fail "当前 Node.js 版本为 $(node -v)，Vite 5 需要 Node.js 18+，请升级后重试。"
+  fi
+  info "环境检查通过：JDK $JAVA_VER / Node $(node -v) / npm $(npm -v) / $(mvn -v | head -n 1)"
+fi
+
+# ---------------------------------------------------------------------------
+# 2. 构建前端 → frontend/dist
+# ---------------------------------------------------------------------------
+if [ "$SKIP_FRONTEND" = "1" ]; then
+  warn "========== [1/3] 跳过前端构建（--skip-frontend），复用 $FRONTEND_DIR/dist =========="
+else
+  info "========== [1/3] 构建前端（依赖安装 && npm run build）=========="
+  cd "$FRONTEND_DIR"
+
+  # 兼容性处理：本工程早期用过 pnpm（现已统一为 npm + package-lock.json）。
+  # 若 node_modules 是 pnpm 装的（存在 .pnpm 目录 / .modules.yaml），npm 的依赖树算法
+  # 无法复用该结构，会报 "Cannot read properties of null (reading 'matches')"。
+  # 此目录可由 lock 完整重建，直接清理后重装。
+  if [ -d "$FRONTEND_DIR/node_modules/.pnpm" ] || [ -f "$FRONTEND_DIR/node_modules/.modules.yaml" ]; then
+    warn "检测到 pnpm 安装的 node_modules，npm 无法复用该结构，正在清理后重新安装……"
+    rm -rf "$FRONTEND_DIR/node_modules"
+  fi
+
+  # --include=dev：vite/typescript/@vitejs 均在 devDependencies，缺了无法构建（npm 7+ 默认跳过 dev）
+  #
+  # 前置保护（P2-9）：npm ci 会「先删 node_modules 再装」。在完全离线、只靠预置
+  # node_modules 的机器上，一旦 registry / 本地缓存不可达，npm ci 会把原本可用的依赖弄没。
+  # 因此先判断「node_modules 已存在且依赖树自洽（npm ls --depth=0 exit 0）」→ 直接复用，
+  # 只有不满足时才走 npm ci → 失败回退 npm install。
+  REUSE_DEPS=0
+  if [ -d "$FRONTEND_DIR/node_modules" ] && npm ls --depth=0 >/dev/null 2>&1; then
+    REUSE_DEPS=1
+    info "检测到可用的 node_modules 且 npm ls --depth=0 通过，复用已有依赖（跳过安装）"
+  fi
+
+  if [ "$REUSE_DEPS" = "1" ]; then
+    info "复用已有依赖，跳过 npm ci / npm install"
+  elif [ -f package-lock.json ]; then
+    # 优先 npm ci：严格按 package-lock.json 安装，版本可复现、速度更快；
+    # 若 lock 与 package.json 不同步（改过依赖却没提交 lock），自动回退 npm install 重建。
+    info "使用 npm ci 按 package-lock.json 精确安装依赖"
+    if ! npm ci --include=dev --no-audit --no-fund; then
+      warn "npm ci 失败（lock 可能与 package.json 不同步），回退 npm install 重新解析……"
+      npm install --include=dev --no-audit --no-fund \
+        || fail "依赖安装失败：请检查 npm registry 是否可达（行内可配置 https://nexus.xxx/repository/npm-public/）。"
+    fi
+  else
+    npm install --include=dev --no-audit --no-fund \
+      || fail "依赖安装失败：请检查 npm registry 是否可达（行内可配置 https://nexus.xxx/repository/npm-public/）。"
+  fi
+
+  npm run build \
+    || fail "前端构建（npm run build）失败：请查看上方 vite 报错（常见为 TS 类型错误）。"
+
+  [ -f "$FRONTEND_DIR/dist/index.html" ] || fail "前端构建产物缺失：$FRONTEND_DIR/dist/index.html 不存在。"
+  info "前端产物就绪：$FRONTEND_DIR/dist"
+fi
+
+# ---------------------------------------------------------------------------
+# 3. 打包后端（默认路径：maven-resources-plugin 把 ../frontend/dist 拷进 jar）
+# ---------------------------------------------------------------------------
+info "========== [2/3] 打包后端（mvn clean package -DskipTests）=========="
+cd "$BACKEND_DIR"
+
+mvn clean package -DskipTests \
+  || fail "后端打包失败：请查看上方 Maven 报错（若为依赖下载失败，请检查行内 Maven 私服配置）。"
+
+# ---------------------------------------------------------------------------
+# 4. 产物自检（关键：防止交付一个白屏包）
+# ---------------------------------------------------------------------------
+info "========== [3/3] 产物自检 =========="
+
+JAR_PATH="$(ls -1 "$BACKEND_DIR"/target/*.jar 2>/dev/null | grep -v '\.original$' | head -n 1 || true)"
+[ -n "${JAR_PATH:-}" ] || fail "未找到打包产物：$BACKEND_DIR/target/*.jar 不存在。"
+
+JAR_SIZE_BYTES="$(wc -c < "$JAR_PATH" | tr -d ' ')"
+JAR_SIZE_HUMAN="$(du -h "$JAR_PATH" | cut -f1)"
+
+info "打包完成 ✔"
+info "产物路径：$JAR_PATH"
+info "产物体积：$JAR_SIZE_HUMAN（$JAR_SIZE_BYTES 字节）"
+
+command -v jar >/dev/null 2>&1 || fail "未找到 jar 命令（JDK 自带），无法自检产物，请把 \$JAVA_HOME/bin 加入 PATH。"
+
+# 一次性把 jar 条目列表落到临时文件，避免后续多次读 jar（大 jar 反复解压索引很慢）
+JAR_ENTRIES="$(mktemp)"
+trap 'rm -f "$JAR_ENTRIES"' EXIT
+jar tf "$JAR_PATH" > "$JAR_ENTRIES"
+
+# 自检①：前端首页是否进了 jar
+if grep -q 'BOOT-INF/classes/static/index.html' "$JAR_ENTRIES"; then
+  info "自检通过①：jar 内已包含 BOOT-INF/classes/static/index.html"
+else
+  fail "自检失败①：前端产物未进入 jar，请检查 frontend/dist 是否构建成功。
+       排查：① 确认 $FRONTEND_DIR/dist/index.html 存在；
+             ② 确认 mvn 执行时未加 -Dskip.frontend.copy=true；
+             ③ 不要用 mvn package（不加 clean）复用旧的 target/classes。"
+fi
+
+# 自检②：index.html 里引用的带 hash 的 assets 文件名是否也都在 jar 内。
+# 作用：防止「index.html 是新的、assets 是旧的」这类 hash 不匹配 —— 页面能打开但 JS/CSS 全 404，表现为白屏。
+ASSET_MISSING=0
+ASSET_COUNT=0
+while IFS= read -r asset_ref; do
+  [ -z "$asset_ref" ] && continue
+  ASSET_COUNT=$((ASSET_COUNT + 1))
+  if ! grep -q "BOOT-INF/classes/static/$asset_ref" "$JAR_ENTRIES"; then
+    ASSET_MISSING=$((ASSET_MISSING + 1))
+    warn "jar 内缺少 index.html 引用的资源：$asset_ref"
+  fi
+done <<EOF
+$(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$FRONTEND_DIR/dist/index.html" | sort -u)
+EOF
+
+if [ "$ASSET_COUNT" -eq 0 ]; then
+  warn "自检②：index.html 中未解析到 assets/*.js|*.css 引用，已跳过 hash 一致性校验（请人工确认前端产物形态）。"
+elif [ "$ASSET_MISSING" -gt 0 ]; then
+  fail "自检失败②：index.html 引用的 $ASSET_MISSING 个资源在 jar 内不存在（hash 不匹配会导致白屏）。
+       处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
+else
+  info "自检通过②：index.html 引用的 $ASSET_COUNT 个 assets 资源均已在 jar 内（hash 一致）"
+fi
+
+# ---------------------------------------------------------------------------
+# 5. 运行提示（单 jar 一条命令即可运行）
+# ---------------------------------------------------------------------------
+JAR_REL="${JAR_PATH#"$ROOT_DIR"/}"
+
+cat <<RUNBOOK
+
+----------------------------------------------------------------------------
+构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（已自检通过）
+
+【运行】java -jar $JAR_REL
+       （零配置直跑：未指定 profile 时默认按 dev 运行；生产须显式 SPRING_PROFILES_ACTIVE=prod 并注入 AES_KEY_REF）
+访问 http://localhost:8080/
+【说明】该 jar 已内含前端，单进程单端口，无需单独部署前端
+----------------------------------------------------------------------------
+RUNBOOK

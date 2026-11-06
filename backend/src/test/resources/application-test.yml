@@ -1,0 +1,18 @@
+# =====================================================================
+# test profile 专用配置（由 src/test/resources/application.properties 的
+# spring.profiles.active=test 激活；与主 application.yml 同时加载，只覆盖需要的键）
+#
+# 关键：app.generation.dispatch=SYNC —— 打回后的 AI 生成在【调用方事务内内联执行】，
+# 与改造前行为逐字一致。原因：
+#   1) @Transactional 测试里事务永不提交，TransactionSynchronization.afterCommit 不会触发，
+#      若测试跑在 ASYNC 下，生成永不发生，断言会大面积静默通过（假绿），比报错更危险；
+#   2) 异步线程用独立连接看不到未提交数据，会造成 H2 行锁等待与随机失败。
+#
+# 218 个既有用例的语义因此零漂移；新增用例若需验证 ASYNC，须显式构造 Dispatcher 并
+# 用 Awaitility 轮询（见 T05）。
+# =====================================================================
+app:
+  generation:
+    dispatch: SYNC
+  stage-reject:
+    max-rounds: 3

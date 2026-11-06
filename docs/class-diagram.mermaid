@@ -1,0 +1,493 @@
+classDiagram
+    direction LR
+
+    %% ============================ 枚举 ============================
+    class RejectTarget {
+        <<enumeration>>
+        REGENERATE
+        BACK_TO_PREV
+        MANUAL_EDIT
+        RETEST_ALL
+        RETEST_STORY
+    }
+
+    class GenerationState {
+        <<enumeration>>
+        PENDING
+        RUNNING
+        SUCCESS
+        FAILED
+    }
+
+    class GenerationTrigger {
+        <<enumeration>>
+        AUTO_ADVANCE
+        REJECT_REGENERATE
+        REJECT_RETEST
+        MANUAL_RETRY
+    }
+
+    class EscalationLevel {
+        <<enumeration>>
+        NONE
+        WARN
+        FORCED_MANUAL
+    }
+
+    class StageAction {
+        <<enumeration>>
+        APPROVE
+        REJECT
+        SUBMIT
+        ROLLBACK
+    }
+
+    class SubmitTestStatus {
+        <<enumeration>>
+        NOT_SUBMITTED
+        SUBMITTED
+        SUBMIT_TEST_REJECTED
+    }
+
+    class UatStatus {
+        <<enumeration>>
+        NOT_DONE
+        DONE
+        UAT_REJECTED
+    }
+
+    class MergedStageEnum {
+        <<enumeration>>
+        REQUIREMENT_REVIEW
+        SPEC_GENERATE
+        SPEC_REVIEW
+        FEATURE_STORY
+        CODE_GEN_REVIEW
+        UNIT_TEST_VERIFY
+        API_CASE_TEST
+        TEST_REPORT
+        +getOrder() int
+        +isConfirmGate() boolean
+        +isAutoLoop() boolean
+    }
+
+    %% ============================ 数据模型 ============================
+    class Requirement {
+        +Long id
+        +String code
+        +String title
+        +RequirementStatus status
+        +Long submitterId
+        +Integer autoloopMaxRetry
+        +Boolean archived
+        +Instant updatedAt
+    }
+
+    class GenerationTask {
+        +Long id
+        +Long requirementId
+        +MergedStageEnum stage
+        +GenerationTrigger triggerType
+        +GenerationState state
+        +Long rejectRecordId
+        +String reasonText
+        +String revisionNote
+        +Integer versionFrom
+        +Integer versionTo
+        +String payloadJson
+        +String errorMessage
+        +Instant startedAt
+        +Instant finishedAt
+        +Long createdBy
+        +Instant createdAt
+        +markRunning()
+        +markSuccess(Integer versionTo, String revisionNote)
+        +markFailed(String errorMessage)
+        +isRunning() boolean
+    }
+
+    class StageApproval {
+        +Long id
+        +Long requirementId
+        +String stage
+        +StageAction action
+        +Long operatorId
+        +String operatorName
+        +String operatorRole
+        +Instant operateTime
+        +String comment
+        +RejectTarget rejectTarget
+        +String targetStage
+        +Integer rejectSeq
+        +Long generationTaskId
+        +EscalationLevel escalationLevel
+        +Instant respondedAt
+    }
+
+    class Feature {
+        +Long id
+        +String code
+        +Long requirementId
+        +String name
+        +String description
+        +Long leader
+        +SourceEnum source
+        +Integer version
+        +Boolean active
+        +Instant supersededAt
+        +Long generationTaskId
+        +String carryKey
+    }
+
+    class UserStory {
+        +Long id
+        +String code
+        +Long requirementId
+        +Long featureId
+        +String title
+        +Integer storyPoint
+        +String storyPointSource
+        +Integer taskTemplateId
+        +Long leader
+        +Integer version
+        +Boolean active
+        +Instant supersededAt
+        +Long generationTaskId
+        +String carryKey
+    }
+
+    class SpecDocument {
+        +Long id
+        +Long requirementId
+        +Integer version
+        +String contentMarkdown
+        +String contentHtml
+        +DocStatus status
+        +Long generationTaskId
+    }
+
+    class TestReport {
+        +Long id
+        +Long requirementId
+        +Integer version
+        +String contentMarkdown
+        +Long generationTaskId
+    }
+
+    class FeaturePhaseRecord {
+        +Long id
+        +Long featureId
+        +Long requirementId
+        +SubmitTestStatus submitTestStatus
+        +UatStatus uatStatus
+        +Instant submitTestRejectTime
+        +String submitTestRejectOperatorName
+        +String submitTestRejectReason
+        +Integer submitTestRejectRound
+        +String submitTestRejectStoryIds
+        +Instant uatRejectTime
+        +String uatRejectOperatorName
+        +String uatRejectReason
+        +Integer uatRejectRound
+        +String uatRejectStoryIds
+    }
+
+    class AcceptanceCriteria {
+        +Long id
+        +Long userStoryId
+        +String code
+        +String content
+        +AcStatus status
+        +Long clarifiedBy
+        +Instant clarifiedAt
+    }
+
+    class StoryRepoLink {
+        +Long id
+        +Long userStoryId
+        +Long repoId
+        +String modulePath
+        +LinkSource source
+        +Boolean humanOverridden
+    }
+
+    %% ============================ 服务 ============================
+    class StageRejectService {
+        -RequirementRepository requirementRepository
+        -StateMachineService stateMachine
+        -StageRolePolicy stageRolePolicy
+        -StageApprovalRepository stageApprovalRepository
+        -GenerationTaskRepository generationTaskRepository
+        -GenerationDispatcher generationDispatcher
+        -RbacService rbacService
+        -IdGenerator idGenerator
+        +reject(Long requirementId, String stageKey, User operator, String reason) Requirement
+        +reject(Long requirementId, String stageKey, User operator, String reason, RejectTarget target, String targetStage, List~Long~ retestStoryIds) Requirement
+        -assertTargetAllowed(MergedStageEnum stage, RejectTarget target) void
+        -consecutiveRejects(Long requirementId, String stage) int
+        -resolveEscalation(int rejectSeq) EscalationLevel
+        -writeRejectRecord(Requirement req, MergedStageEnum stage, User operator, String reason, RejectTarget target, int seq, EscalationLevel level) StageApproval
+        -applyStatusTransition(Requirement req, MergedStageEnum stage, RejectTarget target, User operator) void
+    }
+
+    class StageConfirmService {
+        -RequirementRepository requirementRepository
+        -StateMachineService stateMachine
+        -StageRolePolicy stageRolePolicy
+        -PipelineService pipelineService
+        -StageApprovalRepository stageApprovalRepository
+        -SpecDocService specDocService
+        +confirm(Long requirementId, String stageKey, User operator, String comment) Requirement
+        +reject(Long requirementId, String stageKey, User operator, String reason) Requirement
+        +resubmit(Long requirementId, User operator) Requirement
+        -writeApprovalRecord(Long requirementId, String stage, StageAction action, User operator, String comment) void
+    }
+
+    class GenerationDispatcher {
+        -GenerationOrchestrator orchestrator
+        -String dispatchMode
+        +dispatch(Long taskId, GenerationContext ctx) void
+    }
+
+    class GenerationOrchestrator {
+        -GenerationTaskRepository generationTaskRepository
+        -SpecDocService specDocService
+        -FeatureVersionService featureVersionService
+        -PipelineService pipelineService
+        -StateMachineService stateMachine
+        -StageApprovalRepository stageApprovalRepository
+        -TransactionTemplate transactionTemplate
+        +runAsync(Long taskId, GenerationContext ctx) void
+        +run(Long taskId, GenerationContext ctx) void
+        -executeSpec(GenerationContext ctx) Integer
+        -executeFeatureStory(GenerationContext ctx) Integer
+        -executeRetest(GenerationContext ctx) Integer
+    }
+
+    class FeatureVersionService {
+        -FeatureRepository featureRepository
+        -UserStoryRepository userStoryRepository
+        -AcceptanceCriteriaRepository acRepository
+        -StoryRepoLinkRepository repoLinkRepository
+        -MockAiService mockAiService
+        -CodeGenerator codeGenerator
+        -IdGenerator idGenerator
+        +regenerate(Requirement requirement, GenerationContext ctx) int
+        +carryKey(String title) String
+        +listVersions(Long requirementId) List~Map~
+        +rollback(Long requirementId, int version, User operator, String reason) int
+        -inheritManualWork(UserStory oldStory, UserStory newStory) void
+        -supersedeOldVersion(Long requirementId, Instant now) void
+    }
+
+    class GenerationStatusService {
+        -GenerationTaskRepository generationTaskRepository
+        -RequirementRepository requirementRepository
+        +statusOf(Long requirementId, String stage) Map
+        +retry(Long requirementId, Long taskId, User operator) Map
+        -progressText(GenerationTask task) String
+    }
+
+    class StageApprovalQueryService {
+        -StageApprovalRepository stageApprovalRepository
+        -GenerationTaskRepository generationTaskRepository
+        +list(Long requirementId, String stage, String action, int limit) List~Map~
+        -enrich(StageApproval approval) Map
+    }
+
+    class GenerationContext {
+        <<record>>
+        +Long requirementId
+        +MergedStageEnum stage
+        +Long generationTaskId
+        +String reason
+        +int rejectSeq
+        +Integer versionFrom
+        +List~Long~ retestStoryIds
+        +boolean isRetest()
+    }
+
+    class PipelineService {
+        -StateMachineService stateMachine
+        -SpecDocService specDocService
+        -MockAiService mockAiService
+        -AutoLoopOrchestrator autoLoopOrchestrator
+        +afterReqReviewConfirmed(Requirement requirement) void
+        +afterSpecReviewConfirmed(Requirement requirement) void
+        +afterFeatureStoryConfirmed(Requirement requirement) void
+        +generateFeaturesAndStories(Requirement requirement) void
+        +generateTestReport(Requirement requirement) void
+        +runAutoLoopChain(Requirement requirement, List~Long~ blockedStoryIds) void
+        +runAutoLoopChain(Requirement requirement, List~Long~ blockedStoryIds, List~Long~ onlyStoryIds, String reason) void
+    }
+
+    class SpecDocService {
+        -SpecDocumentRepository specDocumentRepository
+        -MockAiService mockAiService
+        +generate(Requirement requirement) SpecDocument
+        +generate(Requirement requirement, GenerationContext ctx) SpecDocument
+        +latestOf(Long requirementId) SpecDocument
+        +saveContent(Long requirementId, String html, Long editorId) SpecDocument
+    }
+
+    class MockAiService {
+        +generateReview(Requirement req) ReviewOutput
+        +generateSpecMarkdown(Requirement req) String
+        +generateSpecMarkdown(Requirement req, GenerationContext ctx) String
+        +generateFeaturesAndStories(Requirement req) List~FeatureDraft~
+        +generateFileResults(Requirement req, UserStory story, MergedStageEnum stage, int round, boolean forceBlockFile) List~Map~
+        +generateTestReport(Requirement req, int totalStories, int totalCases, double avgLine, double avgBranch, double apiCoverage) String
+    }
+
+    class AutoLoopOrchestrator {
+        -MockAiService mockAiService
+        -ArtifactResultService artifactResultService
+        -UserStoryRepository userStoryRepository
+        -StageBlockRecordRepository blockRecordRepository
+        +resolveMaxRetry(Requirement requirement, MergedStageEnum stage) int
+        +run(Requirement requirement, MergedStageEnum stage, List~Long~ blockedStoryIds) LoopResult
+        +run(Requirement requirement, MergedStageEnum stage, List~Long~ blockedStoryIds, List~Long~ onlyStoryIds) LoopResult
+    }
+
+    class ArtifactResultService {
+        +upsertAll(Long requirementId, MergedStageEnum stage, Long userStoryId, List~Map~ fileResults, int round) void
+        +groupByStory(Long requirementId, MergedStageEnum stage) List~Map~
+    }
+
+    class StateMachineService {
+        -Map TRANSITIONS
+        +canTransition(RequirementStatus from, RequirementStatus to) boolean
+        +transition(Requirement requirement, RequirementStatus to, Long actorId, String actorName, String action, Object detail) Requirement
+    }
+
+    class StageRolePolicy {
+        +confirmRoleOf(MergedStageEnum stage) RoleEnum
+        +canConfirm(MergedStageEnum stage, Set~String~ userRoleCodes) boolean
+        +redoOwnerRoles(MergedStageEnum stage) Set~RoleEnum~
+        +canOperateFeaturePhase(Set~String~ userRoleCodes) boolean
+    }
+
+    class SubmitTestService {
+        -FeatureRepository featureRepository
+        -FeaturePhaseRecordRepository phaseRecordRepository
+        -PhaseGateService phaseGateService
+        -StageRolePolicy stageRolePolicy
+        +list(String status, Long requirementId, String keyword, Long operatorId) List~Map~
+        +submitTest(Long featureId, User operator, String remark) Map
+        +uatComplete(Long featureId, User operator, String remark) Map
+        +rejectSubmitTest(Long featureId, User operator, String reason, String rejectTo, List~Long~ storyIds) Map
+        +rejectUat(Long featureId, User operator, String reason, String rejectTo, List~Long~ storyIds) Map
+        +summaryOfRequirement(Long requirementId) Map
+    }
+
+    class TodoService {
+        -RequirementRepository requirementRepository
+        -GenerationTaskRepository generationTaskRepository
+        -StageApprovalRepository stageApprovalRepository
+        -StageRolePolicy stageRolePolicy
+        +todosOf(User user) List~Map~
+        +countOf(User user) long
+        -stageReworkTodos(User user, Set~String~ roleCodes) List~Map~
+        -featurePhaseReworkTodos(User user, Set~String~ roleCodes) List~Map~
+    }
+
+    class ReleaseGuardService {
+        -ReleaseItemRepository releaseItemRepository
+        -ReleasePlanRepository releasePlanRepository
+        +assertNotReleased(Long requirementId) void
+    }
+
+    %% ============================ 控制器 ============================
+    class RequirementController {
+        +reject(Long id, String stage, Map body, User operator) ApiResponse
+        +stageApprovals(Long id, String stage, String action, int limit) ApiResponse
+        +generationStatus(Long id, String stage) ApiResponse
+        +retryGeneration(Long id, Map body, User operator) ApiResponse
+        +features(Long id, String version) ApiResponse
+        +userStories(Long id, String version, Long featureId) ApiResponse
+        +featureVersions(Long id) ApiResponse
+        +rollbackFeatureVersion(Long id, int version, Map body, User operator) ApiResponse
+    }
+
+    class FeatureStoryController {
+        +submitTest(Long id, Map body, User operator) ApiResponse
+        +uatComplete(Long id, Map body, User operator) ApiResponse
+        +rejectSubmitTest(Long featureId, Map body, User operator) ApiResponse
+        +rejectUat(Long featureId, Map body, User operator) ApiResponse
+        +rejectSubmitTestByStory(Long storyId, Map body, User operator) ApiResponse
+        +rejectUatByStory(Long storyId, Map body, User operator) ApiResponse
+    }
+
+    %% ============================ 关系 ============================
+    Requirement "1" --> "0..*" GenerationTask : 生成任务
+    Requirement "1" --> "0..*" StageApproval : 卡点留痕
+    Requirement "1" --> "0..*" Feature : 当前版 active=true
+    Requirement "1" --> "0..*" SpecDocument : 版本递增
+    Requirement "1" --> "0..*" TestReport : 版本递增
+
+    GenerationTask "0..1" --> "0..1" StageApproval : rejectRecordId 互指
+    GenerationTask "1" --> "0..*" Feature : generationTaskId
+    GenerationTask "1" --> "0..*" UserStory : generationTaskId
+    GenerationTask "1" --> "0..1" SpecDocument : generationTaskId
+    GenerationTask "1" --> "0..1" TestReport : generationTaskId
+
+    Feature "1" --> "0..*" UserStory : featureId
+    UserStory "1" --> "0..*" AcceptanceCriteria : userStoryId
+    UserStory "1" --> "0..*" StoryRepoLink : userStoryId
+    Feature "1" --> "1" FeaturePhaseRecord : featureId
+
+    StageApproval ..> RejectTarget
+    StageApproval ..> EscalationLevel
+    StageApproval ..> StageAction
+    GenerationTask ..> GenerationState
+    GenerationTask ..> GenerationTrigger
+    GenerationTask ..> MergedStageEnum
+    FeaturePhaseRecord ..> SubmitTestStatus
+    FeaturePhaseRecord ..> UatStatus
+
+    StageRejectService --> Requirement
+    StageRejectService ..> GenerationContext : 构造
+    StageRejectService --> StageApproval : 写 REJECT
+    StageRejectService --> GenerationTask : 建 PENDING
+    StageRejectService --> StateMachineService : 状态置位
+    StageRejectService --> GenerationDispatcher : dispatch
+    StageConfirmService ..> StageRejectService : 委派 reject
+
+    GenerationDispatcher --> GenerationOrchestrator
+    GenerationOrchestrator --> GenerationTask : 状态机
+    GenerationOrchestrator --> SpecDocService
+    GenerationOrchestrator --> FeatureVersionService
+    GenerationOrchestrator --> PipelineService
+    GenerationOrchestrator --> StateMachineService
+
+    FeatureVersionService --> Feature
+    FeatureVersionService --> UserStory
+    FeatureVersionService --> AcceptanceCriteria
+    FeatureVersionService --> StoryRepoLink
+    FeatureVersionService ..> MockAiService
+
+    PipelineService --> SpecDocService
+    PipelineService --> AutoLoopOrchestrator
+    PipelineService --> MockAiService
+    PipelineService --> StateMachineService
+
+    AutoLoopOrchestrator --> ArtifactResultService
+    AutoLoopOrchestrator ..> MockAiService
+
+    StageApprovalQueryService --> StageApproval
+    StageApprovalQueryService --> GenerationTask
+    GenerationStatusService --> GenerationTask
+
+    SubmitTestService --> FeaturePhaseRecord
+    SubmitTestService --> ReleaseGuardService : BACK_TO_SPEC_GEN 前校验
+    SubmitTestService ..> GenerationDispatcher
+
+    TodoService ..> GenerationTask : STAGE_REWORK 判定
+    TodoService ..> StageApproval : lastRejectTarget
+    TodoService ..> StageRolePolicy : redoOwnerRoles
+
+    RequirementController --> StageRejectService
+    RequirementController --> StageApprovalQueryService
+    RequirementController --> GenerationStatusService
+    RequirementController --> FeatureVersionService
+    FeatureStoryController --> SubmitTestService

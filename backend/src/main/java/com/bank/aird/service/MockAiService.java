@@ -1,0 +1,311 @@
+package com.bank.aird.service;
+
+import com.bank.aird.common.JsonUtil;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.UserStory;
+import com.bank.aird.enums.DecisionEnum;
+import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.enums.TaskTemplateEnum;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Mock AI 网关（默认模式）：全链路拟真产出，确定性伪随机（按需求 ID 散列），
+ * 覆盖：可行性评审三档分布、需规生成、特性/故事/AC 生成、⑤⑥⑦ 文件级结果、测试报告。
+ */
+@Service
+public class MockAiService {
+
+    /** 评审输出数据结构。 */
+    public record ReviewOutput(BigDecimal score, DecisionEnum decision, int p0Open, int p1Open,
+                               List<Map<String, Object>> dimensions, List<String> p0Issues,
+                               List<String> p1Issues, String reviewOpinion,
+                               List<String> modificationSuggestions, List<String> clarificationQuestions) {
+    }
+
+    /** 特性/故事草稿。 */
+    public record FeatureDraft(String name, String description, List<StoryDraft> stories) {
+    }
+
+    public record StoryDraft(String title, String description, List<String> acs,
+                             int storyPoint, int taskTemplateId, int priority) {
+    }
+
+    private long seedOf(Long requirementId, int salt) {
+        return (requirementId == null ? 7 : requirementId) * 31L + salt * 131L;
+    }
+
+    private boolean roll(long seed, int percent) {
+        return Math.floorMod(seed * 1103515245L + 12345L, 100) < percent;
+    }
+
+    // ---------- ① 需求评审 ----------
+    public ReviewOutput generateReview(Requirement req) {
+        long seed = seedOf(req.getId(), 1);
+        // 三档分布：~65% 绿标(80+)，~25% 60-79，~10% <60
+        int bucket = (int) Math.floorMod(seed, 10);
+        int score;
+        if (bucket < 6) {
+            score = 80 + (int) Math.floorMod(seed / 7, 18);       // 80~97
+        } else if (bucket < 9) {
+            score = 62 + (int) Math.floorMod(seed / 7, 16);       // 62~77
+        } else {
+            score = 42 + (int) Math.floorMod(seed / 7, 15);       // 42~56
+        }
+        DecisionEnum decision = DecisionEnum.fromScore(new BigDecimal(score));
+        int p0 = decision == DecisionEnum.READY ? 0 : (decision == DecisionEnum.CONDITIONAL ? 1 : 2);
+        int p1 = (int) Math.floorMod(seed / 13, 4);
+
+        List<Map<String, Object>> dimensions = List.of(
+                dim("业务价值", Math.min(100, score + 3), "业务目标清晰，价值可量化"),
+                dim("需求完整性", score, "功能点拆解较完整，边界条件需补充"),
+                dim("技术可行性", Math.max(40, score - 5), "现有技术栈可支撑，集成风险可控"),
+                dim("验收可测性", Math.max(35, score - 8), "验收标准基本可测，部分指标需量化"));
+        List<String> p0Issues = new ArrayList<>();
+        if (p0 >= 1) p0Issues.add("核心业务流程的异常分支未定义（如支付超时/库存不足的处理路径）");
+        if (p0 >= 2) p0Issues.add("缺少关键角色权限矩阵，存在越权操作风险");
+        List<String> p1Issues = new ArrayList<>();
+        if (p1 >= 1) p1Issues.add("报表统计口径未明确（按自然日还是工作日）");
+        if (p1 >= 2) p1Issues.add("历史数据迁移策略未说明");
+        if (p1 >= 3) p1Issues.add("并发量与性能指标未给出量化目标");
+
+        String opinion = switch (decision) {
+            case READY -> "需求整体质量较高，目标明确、范围清晰，具备直接开发条件，建议按计划推进。";
+            case CONDITIONAL -> "需求主体可行，但存在 " + p0 + " 个 P0 级未闭环问题，建议补充澄清后启动开发。";
+            case NOT_READY -> "需求存在关键缺口，暂不建议进入开发，请先闭环 P0 问题并重新送评。";
+        };
+        List<String> suggestions = new ArrayList<>();
+        List<String> questions = new ArrayList<>();
+        if (decision != DecisionEnum.READY) {
+            suggestions.add("补充异常分支与边界条件的处理流程说明");
+            suggestions.add("明确各角色的数据权限与操作权限矩阵");
+            questions.add("批量操作场景下是否需要事务一致性保证？");
+            questions.add("与行内既有系统的对接协议与频次如何约定？");
+        }
+        return new ReviewOutput(new BigDecimal(score), decision, p0, p1, dimensions,
+                p0Issues, p1Issues, opinion, suggestions, questions);
+    }
+
+    private Map<String, Object> dim(String name, int score, String comment) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", name);
+        m.put("score", score);
+        m.put("comment", comment);
+        return m;
+    }
+
+    // ---------- ② 需规生成 ----------
+    /**
+     * 首次生成（无打回上下文）：正文与改造前逐字一致，保证 218 个既有用例语义不漂移。
+     */
+    public String generateSpecMarkdown(Requirement req) {
+        return generateSpecMarkdown(req, null);
+    }
+
+    /**
+     * 需规生成（带生成上下文）。
+     *
+     * <p><b>Mock 的「真实可见差异」边界（诚实地只做文本级差异）</b>：带打回原因时，正文首段后插入
+     * 「〇、本次修订说明（响应打回意见：{reason}）」章节并落版本说明；<b>其余章节模板固定不变</b>，
+     * 不伪造「已按意见改写了功能章节」。接真实模型时替换本方法内的 prompt 拼装即可，
+     * {@code ctx.reason()} 已是现成入参。</p>
+     */
+    public String generateSpecMarkdown(Requirement req, GenerationContext ctx) {
+        String body = "# " + req.getTitle() + " 需求规格说明书\n\n"
+                + "## 一、背景\n本需求旨在优化现有业务流程，提升处理效率与客户体验，"
+                + "依据《" + req.getTitle() + "》需求说明书编制。\n\n"
+                + "## 二、目标\n1. 打通线上线下环节，实现流程线上化；\n2. 建立统一的数据口径与操作规范；\n"
+                + "3. 满足监管合规与审计留痕要求。\n\n"
+                + "## 三、功能要求\n### 3.1 功能描述\n系统应支持业务的在线申请、审核、办理与查询全流程管理，"
+                + "关键环节支持消息提醒与状态跟踪。\n\n### 3.2 用户范围及权限\n"
+                + "- 业务经办：发起申请、查询本人业务；\n- 业务复核：审核申请、退回补充材料；\n"
+                + "- 系统管理员：参数配置、用户管理。\n\n### 3.3 功能界面描述\n"
+                + "提供列表页（条件筛选+分页）、详情页（分区块展示+操作区）、办理页（分步表单）。"
+                + "[图片：功能界面示意图1]\n\n## 四、非功能要求\n"
+                + "可用性 99.9%，核心接口响应 < 500ms，支持水平扩展。\n\n## 五、验收标准\n"
+                + "按用户故事逐条验收，单元测试行覆盖率 ≥90%、分支覆盖率 100%，接口测试覆盖率 100%。\n";
+        if (ctx == null || !ctx.hasRejectReason()) {
+            return body;
+        }
+        String revision = "## 〇、本次修订说明（响应打回意见：" + ctx.reason() + "）\n"
+                + "- 打回序号：第 " + ctx.rejectSeq() + " 次\n"
+                + "- 原版本：v" + (ctx.versionFrom() == null ? "-" : ctx.versionFrom()) + "\n"
+                + "- 本次修订要点：针对上述打回意见补充说明；其余章节沿用上一版模板"
+                + "（Mock 模式不伪造功能章节内容变化）\n\n";
+        // 插在 H1 标题之后、第一章之前
+        int split = body.indexOf("\n\n");
+        if (split < 0) {
+            return body + "\n" + revision;
+        }
+        return body.substring(0, split + 2) + revision + body.substring(split + 2);
+    }
+
+    // ---------- ④ 特性与用户故事生成 ----------
+    public List<FeatureDraft> generateFeaturesAndStories(Requirement req) {
+        String base = req.getTitle().replaceAll("需求$", "");
+        List<FeatureDraft> features = new ArrayList<>();
+        String[][] featureNames = {
+                {base + "受理管理", "业务在线受理与登记"},
+                {base + "审核处理", "多级审核与办理"},
+                {base + "查询统计", "进度查询与报表统计"}};
+        String[][][] storyTitles = {
+                {{"在线提交" + base + "申请", "作为业务经办，我希望在线提交申请，以便快速发起业务流程"},
+                 {base + "申请草稿保存与再编辑", "作为业务经办，我希望暂存草稿，以便分次完成填报"}},
+                {{base + "申请合规性审核", "作为复核人员，我希望在线审核申请，以便把控业务合规"},
+                 {base + "审核意见与退回补充", "作为复核人员，我希望填写审核意见并退回，以便申请人补充材料"},
+                 {base + "审核通过自动流转", "作为系统，我希望审核通过后自动流转下一环节，以便减少人工干预"}},
+                {{base + "办理进度实时查询", "作为业务经办，我希望实时查询办理进度，以便掌握业务状态"},
+                 {base + "业务量统计报表", "作为管理人员，我希望查看业务量统计报表，以便进行经营分析"}}};
+        for (int f = 0; f < 3; f++) {
+            List<StoryDraft> stories = new ArrayList<>();
+            for (int s = 0; s < storyTitles[f].length; s++) {
+                String title = storyTitles[f][s][0];
+                String desc = storyTitles[f][s][1];
+                List<String> acs = List.of(
+                        "正常路径：输入合法数据提交后系统正确处理并返回明确结果",
+                        "异常路径：必填项缺失/格式非法时系统给出明确错误提示且不产生脏数据",
+                        "权限校验：无权限用户无法查看或操作该功能");
+                long seed = seedOf(req.getId(), f * 10 + s + 2);
+                int point = List.of(2, 3, 5, 8).get((int) Math.floorMod(seed, 4));
+                int templateId = TaskTemplateEnum.judgeByContent(title + desc);
+                stories.add(new StoryDraft(title, desc, acs, point, templateId, s + 1));
+            }
+            features.add(new FeatureDraft(featureNames[f][0], featureNames[f][1], stories));
+        }
+        return features;
+    }
+
+    // ---------- ⑤⑥⑦ 文件级结果（自闭环） ----------
+
+    /**
+     * 为某故事生成某合并阶段的文件级结果（按轮次 round 递进改善）。
+     *
+     * @param forceBlockFile 该故事是否含「永不达标」文件（演示阻断用）
+     */
+    public List<Map<String, Object>> generateFileResults(Requirement req, UserStory story,
+                                                         MergedStageEnum stage, int round,
+                                                         boolean forceBlockFile) {
+        List<Map<String, Object>> files = new ArrayList<>();
+        String baseName = toPascal(story.getTitle(), story.getId());
+        switch (stage) {
+            case CODE_GEN_REVIEW -> {
+                files.add(codeFile(req, story, baseName + "Service.java", round, forceBlockFile));
+                files.add(codeFile(req, story, baseName + "Controller.java", round, false));
+                files.add(codeFile(req, story, baseName + "Repository.java", round, false));
+            }
+            case UNIT_TEST_VERIFY -> {
+                files.add(testFile(req, story, baseName + "ServiceTest.java", round, forceBlockFile));
+                files.add(testFile(req, story, baseName + "ControllerTest.java", round, false));
+            }
+            case API_CASE_TEST -> {
+                files.add(apiFile(req, story, baseName.toLowerCase() + "_api_cases.json", round, forceBlockFile));
+                files.add(apiFile(req, story, baseName.toLowerCase() + "_api_edge_cases.json", round, false));
+            }
+            default -> throw new IllegalArgumentException("非自闭环阶段: " + stage);
+        }
+        return files;
+    }
+
+    private Map<String, Object> codeFile(Requirement req, UserStory story, String fileName,
+                                         int round, boolean neverPass) {
+        long seed = seedOf(story.getId(), fileName.hashCode() & 0xff);
+        // 首轮 70% 文件达标；每重试一轮通过率提升；第 2 轮后基本全部达标
+        boolean passed = !neverPass && (roll(seed, 70 + round * 25) || round >= 2);
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("blocker", passed ? 0 : 1);
+        metrics.put("critical", passed ? 0 : 1);
+        metrics.put("major", (int) Math.floorMod(seed + round, 3));
+        metrics.put("minor", (int) Math.floorMod(seed + round + 1, 4));
+        metrics.put("score", passed ? 92 + round : 55 + round * 10);
+        String detail = passed
+                ? "【AI 代码评审】" + fileName + "：无 Blocker/Critical 问题，命名与分层规范，评审通过（评分 " + metrics.get("score") + "）。"
+                : "【AI 代码评审】" + fileName + "：发现 1 个 Blocker（空指针风险，第 48 行未判空）、1 个 Critical（事务边界缺失）。"
+                + "建议：1) 对入参与查询结果判空；2) 在写操作方法补充 @Transactional；3) 抽取公共校验逻辑。";
+        return file(fileName, metrics, detail, passed);
+    }
+
+    private Map<String, Object> testFile(Requirement req, UserStory story, String fileName,
+                                         int round, boolean neverPass) {
+        long seed = seedOf(story.getId(), fileName.hashCode() & 0xff);
+        boolean passed = !neverPass && (roll(seed, 65 + round * 30) || round >= 2);
+        int caseCount = 8 + (int) Math.floorMod(seed, 8) + round * 2;
+        double line = passed ? 90.0 + Math.floorMod(seed, 90) / 10.0 : 72.0 + round * 5.0;
+        double branch = passed ? 100.0 : 78.0 + round * 6.0;
+        double passRate = passed ? 100.0 : 82.0 + round * 5.0;
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("caseCount", caseCount);
+        metrics.put("lineCoverage", round1(line));
+        metrics.put("branchCoverage", round1(branch));
+        metrics.put("passRate", round1(passRate));
+        String detail = passed
+                ? "【单测执行】" + fileName + "：用例 " + caseCount + " 个全部通过；行覆盖率 " + round1(line)
+                + "% ≥ 90%，分支覆盖率 100%，门禁通过。"
+                : "【单测执行】" + fileName + "：行覆盖率 " + round1(line) + "% < 90% 或分支覆盖率 "
+                + round1(branch) + "% < 100%。失败用例：test_empty_input、test_timeout_branch。建议补充边界与异常分支用例。";
+        return file(fileName, metrics, detail, passed);
+    }
+
+    private Map<String, Object> apiFile(Requirement req, UserStory story, String fileName,
+                                        int round, boolean neverPass) {
+        long seed = seedOf(story.getId(), fileName.hashCode() & 0xff);
+        boolean passed = !neverPass && (roll(seed, 70 + round * 28) || round >= 2);
+        int caseCount = 6 + (int) Math.floorMod(seed, 6) + round;
+        double apiCov = passed ? 100.0 : 75.0 + round * 8.0;
+        double passRate = passed ? 100.0 : 80.0 + round * 6.0;
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("caseCount", caseCount);
+        metrics.put("apiCoverage", round1(apiCov));
+        metrics.put("passRate", round1(passRate));
+        String detail = passed
+                ? "【接口测试】" + fileName + "：接口覆盖率 100%，" + caseCount + " 个用例全部通过，无阻断失败。"
+                : "【接口测试】" + fileName + "：接口覆盖率 " + round1(apiCov) + "% < 100%。"
+                + "未覆盖接口：/api/v1/orders/{id}/cancel。失败用例：case_403_noauth（期望 403 实返 500）。";
+        return file(fileName, metrics, detail, passed);
+    }
+
+    private Map<String, Object> file(String fileName, Map<String, Object> metrics, String detail, boolean passed) {
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("fileName", fileName);
+        f.put("metrics", metrics);
+        f.put("detailText", detail);
+        f.put("passed", passed);
+        return f;
+    }
+
+    private double round1(double v) {
+        return Math.round(v * 10.0) / 10.0;
+    }
+
+    private String toPascal(String title, Long id) {
+        // 取标题前若干字符的拼音化占位（Mock 用英文类名）
+        String[] pool = {"Order", "Account", "Payment", "Loan", "Deposit", "Transfer", "Billing", "Risk"};
+        return pool[(int) Math.floorMod((id == null ? 1 : id) + title.length(), pool.length)]
+                + Math.floorMod((id == null ? 1 : id), 90 + 10);
+    }
+
+    // ---------- ⑧ 测试报告 ----------
+    public String generateTestReport(Requirement req, int totalStories, int totalCases,
+                                     double avgLine, double avgBranch, double apiCoverage) {
+        return "# " + req.getTitle() + " 测试报告\n\n"
+                + "## 一、测试概述\n本报告覆盖需求「" + req.getCode() + "」全部 " + totalStories
+                + " 个用户故事的单元测试与接口测试执行结果。\n\n"
+                + "## 二、质量门禁结果\n"
+                + "| 门禁项 | 阈值 | 实测 | 结论 |\n| --- | --- | --- | --- |\n"
+                + "| 单元测试行覆盖率 | ≥ 90% | " + round1(avgLine) + "% | 达标 |\n"
+                + "| 单元测试分支覆盖率 | = 100% | " + round1(avgBranch) + "% | 达标 |\n"
+                + "| 接口测试覆盖率 | = 100% | " + round1(apiCoverage) + "% | 达标 |\n"
+                + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
+                + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
+                + "- 用例通过率：100%\n\n"
+                + "## 四、结论\n全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n";
+    }
+
+    public String toJson(Object o) {
+        return JsonUtil.toJson(o);
+    }
+}

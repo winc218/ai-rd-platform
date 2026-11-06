@@ -1,0 +1,657 @@
+# 需求端到端 AI 研发交付平台（正式版 V2.0）
+
+> 面向银行/金融机构研发部门的「需求端到端 AI 研发交付平台」：需求从上传、AI 评审、需规、特性故事拆解、代码/单测/接口自闭环、测试报告，到提测（特性级 12/13 阶段）、迭代、投产归档的**全生命周期 AI 化流转与质量门禁管控**。平台定位 = **AI 能力调度 + 人工卡点管控**，不替代客户既有 CICD（仅清单导出/导入衔接）。
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 后端 | Java 17 + Spring Boot 3.2.x + Maven（pom `maven.compiler.release=17`） |
+| 前端 | React 18 + Vite + TypeScript + Ant Design 5 + npm（`package-lock.json` 锁定） |
+| 数据库 | 默认 **H2（MySQL 兼容模式）** 开箱即跑；GoldenDB/MySQL profile 切换；Flyway（MySQL 语法） |
+| 缓存 | Redis 6.x 外部化，未配置降级内存缓存 |
+| 对象存储 | 三选一：**local**（默认，本地磁盘兜底）/ **obs**（华为 OBS，**原生 SDK `esdk-obs-java`，与行内一致**）/ **s3**（标准 S3 兼容端点，OkHttp + SigV4，零 SDK） |
+| AI 网关 | 双模式：**Mock（默认，全链路拟真）** / OpenAI 兼容真实模型 |
+| 认证授权 | JWT + BCrypt + **RBAC（菜单级 + 按钮级，预设 5 角色 + 自定义角色）** |
+| 文档导出 | Apache POI（Excel 9 列 / docx 占位符填充）、Freemarker（投产 HTML 双版本） |
+
+## 快速启动（本地开发）
+
+> 本节是速查版；**完整的启动与部署口径（含前置环境、8080 出页面原理、服务器部署、故障排查）见下文《启动与部署（Maven）》**。
+
+前置：JDK 17+（17/21 均可）、Maven 3.9+、Node 18+、npm 9+（随 Node 自带）。
+
+> **想直接访问 `http://localhost:8080/` 看完整页面**（单端口同时提供前端与接口）时，必须先构建前端产物，
+> 否则 `static/` 为空、访问 8080 是 404 或白页：
+> `cd frontend && npm ci --include=dev && npm run build`。详见《启动与部署（Maven）》第 2、3 节。
+> 若只是开发前端，可跳过这一步，用下面的「启动前端」跑 5173 热更新。
+
+**1. 启动后端（零配置，不需要任何环境变量）**
+
+```bash
+cd backend
+mvn spring-boot:run          # 默认 8080 端口（SERVER_PORT 可覆盖），直接可跑
+```
+
+已打包好的 jar 同样零配置：
+
+```bash
+java -jar aird-app-1.0.0.jar   # 或 backend/target/ai-rd-platform-1.0.0.jar
+```
+
+> **无需 `SPRING_PROFILES_ACTIVE=dev`、无需任何 `AES_KEY_REF`**：`application.yml` 里配了
+> `spring.profiles.default: dev`，未显式指定 profile 时后端自动按 `dev` 运行（内置开发密钥）。
+> 这是「默认值」而非「强制值」——一旦你显式设置 `SPRING_PROFILES_ACTIVE`（如 `prod`、`mysql`），
+> 默认值立即失效，不会被覆盖。
+>
+> - **本地自用 / POC / 内部演示**：就这样跑，不用管密钥（详见《（可选）凭据加密密钥 AES_KEY_REF》）。
+> - **生产/内网**：**必须显式** `SPRING_PROFILES_ACTIVE=prod`（或其他非 `dev`/`test`/`local` 值）并注入
+>   `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF`；否则按安全设计 **fail-closed 拒绝启动**——这是刻意设计，不要改代码绕过。
+> - 想看 `dev` profile 是否生效：启动日志里会有
+>   `凭据加密当前使用内置开发兜底密钥（非生产！profile=dev）`。
+>
+> ⚠️ **安全提示**：`dev` 内置密钥是**硬编码在源码里的公开字符串**，拿到源码的人都能解开用它加密的密文。
+> 「自用能跑」与「安全存储真实 GitLab PAT」是两件事——真要放真实 PAT，请按《（可选）凭据加密密钥》自己生成一把。
+
+- 默认 **H2（MySQL mode）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 测试报告表 + **V11 仓库/代码生成增量（18 表 + RBAC 权限点）** + **V12 MR approve 去重** + **V13 AI 解析质量字段**），`DataInitializer` 自动写入演示数据，零外部依赖。
+- H2 控制台：**已默认关闭**（`spring.h2.console.enabled=false` + SecurityConfig `requestMatchers("/h2-console/**").denyAll()` 双保险；匿名访问返回 404、已登录返回 403）。需要本地排查数据时，**只在本机**把 `application-dev.yml` 的 `enabled` 临时改为 `true`，仅用 `127.0.0.1` 访问，用完立即改回 `false`；**严禁**在对外入口（反代端口/容器映射端口）上开启。
+
+**2. 启动前端**
+
+```bash
+cd frontend
+npm ci --include=dev         # 按 package-lock.json 精确安装（推荐）；无 lock 时用 npm install
+npm run dev                  # 默认 5173，代理 /api → 8080（VITE_API_TARGET 可覆盖）
+```
+
+访问 `http://localhost:5173`。
+
+**3. 编译 / 测试 / 构建**
+
+```bash
+cd backend && mvn -q compile && mvn -q test    # 218 个单测
+cd frontend && npm run typecheck && npm run build
+```
+
+## 演示账号（密码均为 `123456`）
+
+| 账号 | 姓名 | 角色 | 关键权限 |
+| --- | --- | --- | --- |
+| `admin` | 安平台 | 平台管理员 | 全部权限（Skill/模板/系统管理仅其可见） |
+| `reqm` | 许清楚 | 需求管理员 | ①④卡点确认、阻断放行/终止、投产/迭代/提测 |
+| `dev` | 张开发 | 开发人员 | ③⑧卡点确认、需规评审、故事编辑 |
+| `qa` | 王测试 | QA | 提测/UAT、阻断重试 |
+| `biz` | 李业务 | 业务需求提出人 | 上传需求、更新说明书、补充材料 |
+
+## 演示路径（推荐顺序）
+
+1. **登录** → 各角色登录后菜单按权限渲染（`admin` 可见 Skill/模板/系统管理，其他人不可见）。
+2. **我的待办**：按角色聚合卡点待办（需求管理员看到 ①④ 确认 + 阻断处置）。
+3. **需求管理**：在办/已归档标签页、按需求计划分组/平铺切换（视图记忆）、里程碑 <5 天红色预警、「上传需求」。
+4. **需求详情**（核心）：8 阶段紧凑步骤条（节点点击联动、卡点标记、通过人/时间）；右上角 4 个确认按钮（角色不符置灰，越权 403）；① AI 评审（评分/P0P1/三档/意见/建议/澄清问题）+ 人工评审富文本 + 导出评审文档；③ 需规在线编辑 + 导出（有 docx 模板→占位符填充，无→Markdown）；④ 特性/故事两张清单 + 牵头人下拉 + 故事点/任务模板ID 编辑 + AC 澄清 + 导出 Excel 9 列；⑤⑥⑦ 自闭环文件级结果（指标同行左右对齐、⑤ 点击文件名展开详情且只展开一个、故事「达标」聚合）；阻断后可 放行（必填原因）/重试/终止；⑧ 测试报告 Markdown 在线查看，确认完成全流程 → 自动跳提测管理页。
+5. **提测管理**：特性级列表 + 待提测/已提测/UAT完成筛选 + 前置不满足置灰提示。
+6. **迭代管理**：新建迭代、产品 Backlog 拉入（留痕）、故事清单 7 列、点「当前所处阶段」跳需求详情、点名称展开 AC 验收确认（未全澄清置灰）。
+7. **投产计划**：三层级勾选加入（级联+置灰规则、故事全局唯一）、逐项 × 移除（hover 显示）、状态列直接推进、导出 HTML 双版本（草稿=开发确认版 / 已确认=业务确认版「实施单元」术语）。
+8. **Skill 管理**（admin）：11 阶段分组看板、上传 SKILL.md、设默认（同组唯一）、拖拽/下拉改绑定阶段、删除引用校验。
+9. **模板管理**（admin）：两类分页签上传、设默认。
+10. **系统管理**（admin）：用户管理（分配角色/启停/重置密码）、角色管理（预设 5 + 自定义 + 权限树勾选）、菜单权限树、AI 模型配置。
+
+## 演示数据
+
+2 个需求计划（PLAN2026001/002）、10 条需求覆盖全部阶段（卡点①③④⑧、阻断示例「小微企业贷款线上审批」2 轮重试后阻断、已完成×2、已归档×2）、里程碑预警示例（1/2/3 天后）、2 个迭代（含 Backlog 与迁移留痕）、2 个投产计划（草稿 + 已确认，验证双版本导出）、11 个内置默认 Skill、2 个内置默认模板、Mock 模型配置。
+
+## 启动与部署（Maven）
+
+### 0. 打包方式对比（先选定一条命令）
+
+**产物形态（下面四种方式完全一致）**：**单个 jar**（约 94MB），内含 `BOOT-INF/classes/static/`；`java -jar` 起来后**单进程、单端口 8080** 同时提供页面与接口——**前端后端不再分开部署**。
+
+| 方式 | 命令 | 需要 node | 适用 |
+| --- | --- | --- | --- |
+| **一键脚本（推荐）** | `./build-all.sh` / `build-all.bat` | 是 | 有 node 的构建机/开发机；带前置检查（JDK/node 版本）与**产物自检**（jar 内是否有页面、hash 是否一致） |
+| **纯 Maven 一体化** | `mvn clean package -Pwith-frontend` | 是（用系统 node，**不下载**） | 只想要一条 maven 命令，不想记脚本 |
+| **预构建 dist** | `npm run build` 后 `mvn clean package` | 是（分两步） | 前端已由独立流水线构建好 `frontend/dist` |
+| **下载 node 版** | `mvn clean package -Pwith-frontend-dl` | 否（自动下载 node，**需外网**） | 构建机没有 node 但能访问 nodejs.org |
+
+- **只改了后端时更快**：`./build-all.sh --skip-frontend`（Windows：`build-all.bat -SkipFrontend`）跳过前端构建，直接复用现成的 `frontend/dist` 打包。
+- **离线机器友好**：`build-all.sh` / `build-all.bat` 在安装依赖前会先判断——若 `node_modules` 已存在且 `npm ls --depth=0` 通过（exit 0），则**直接复用、跳过安装**（打印「复用已有依赖」）；否则才走 `npm ci` → 失败回退 `npm install`。这样完全离线、只靠预置 `node_modules` 的机器不会因为 `npm ci` 先删依赖而把可用环境弄坏。
+- `-Pwith-frontend` 只是**调用系统已安装的 node/npm**（绝不下载 node），因此适配「已装 node、但不能上外网」的行内构建机与开发机；`-Pwith-frontend-dl` 会去 nodejs.org **下载 node 发行版**，**行内无外网时不要用**。
+- 不带任何 profile 时行为不变：只把现成的 `../frontend/dist` 拷进 jar，完全不碰 node/npm；`-Dskip.frontend.copy=true` 仍可整体跳过拷贝。
+
+> 运行方式统一为「本机用 Maven 启动」：前端构建产物（`frontend/dist`）在构建期被 `maven-resources-plugin` 拷进 `target/classes/static`，由 Spring Boot 在 **8080 单端口**同时对外提供页面与接口。`axios` 的 `baseURL='/api/v1'` 本就是相对路径，天然同源，因此**不需要任何跨域配置**。
+
+### 1. 前置环境
+
+| 依赖 | 版本要求 | 何时需要 |
+| --- | --- | --- |
+| JDK | **17 或 21（必须）** | 编译与运行都要（`pom.xml` 中 `maven.compiler.release=17`） |
+| Maven | 3.9+ | 编译、打包、`mvn spring-boot:run` |
+| Node.js / npm | Node 18+（建议 20，npm 随 Node 自带） | **仅构建前端产物时需要**；只运行已有 jar 时不需要 |
+| 浏览器 | Chrome / Edge 近两年版本 | 访问页面 |
+
+#### 1.1 先跑一次环境自检（强烈建议）
+
+```bash
+./check-env.sh       # Linux / macOS
+```
+```bat
+check-env.bat        rem Windows（双击或 cmd 中执行）
+```
+
+自检输出 `[OK] / [WARN] / [FAIL]` 三类结论，最后给汇总与退出码（有 `FAIL` 返回 1）。检查项：
+
+| 检查 | 为什么重要 |
+| --- | --- |
+| `java` 主版本 ≥ 17 | 低于 17 会报「无效的目标发行版: -release」 |
+| **`mvn -v` 里实际生效的 JDK** | **最容易踩的坑**：`java -version` 是 21，但 `mvn` 可能因为 `JAVA_HOME`、`~/.mavenrc` 或 IDE 内置 Maven 而仍用 JDK 8，编译照样失败 |
+| Maven 版本 | 建议 3.9+ |
+| node / npm 版本与 registry | 只影响前端构建；离线机器靠预置 `node_modules` 时也会提示 |
+| 端口 8080 / 5173 | 被占用会导致启动失败，脚本会列出占用进程 PID |
+| `frontend/dist`、`backend/target/*.jar`、`node_modules` | 判断能否直接跑、还是需要先构建 |
+| 磁盘可用空间 | 构建约需 1.5GB |
+
+> 只跑现成 jar 的接收方，只需关注第 1、2 项和端口 8080；node 相关项出现 `[WARN]` 属正常。
+
+### 2. 首次启动（三步）
+
+> 只想要「一条命令出内含前端的单个 jar」：见上面 §0（`./build-all.sh` 或 `mvn clean package -Pwith-frontend`）。下面三步是手动 / 开发态的分步方式。
+
+```bash
+# ① 构建前端产物（只需首次，或前端代码变更后重跑）
+cd frontend && npm ci --include=dev && npm run build && cd ..
+
+# ② 启动后端（零配置，直接跑；无需 SPRING_PROFILES_ACTIVE=dev）
+cd backend && mvn spring-boot:run
+
+# ③ 浏览器访问
+http://localhost:8080/
+```
+
+- 默认 **H2（MySQL 兼容模式）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 / V11 / V12 / V13 增量），`DataInitializer` 自动写入演示数据，**零外部依赖**。
+- H2 控制台：**已默认关闭**（`spring.h2.console.enabled=false` + `/h2-console/**` denyAll 双保险）。需要本地排查时**只在本机**临时开启并仅用 `127.0.0.1` 访问，用完立刻改回 `false`，**严禁**在对外入口上开启。
+- 也可用一键脚本完成「构建前端 + 打包后端」：`./build-all.sh`（Linux/macOS）或 `build-all.bat`（Windows），产物为 `backend/target/ai-rd-platform-1.0.0.jar`。
+
+### 3. 为什么访问 8080 就有页面
+
+三个环节各管一段，缺一不可：
+
+1. **产物进 jar**：`backend/pom.xml` 的 `maven-resources-plugin` 绑定 `generate-resources` 阶段，把 `../frontend/dist` 拷贝进 `target/classes/static`。所以 `mvn package` 出来的 jar 里自带页面（`BOOT-INF/classes/static/index.html`）。
+2. **静态资源不被 401 拦截**：`SecurityConfig` 只对 `/api/**` 要求 `authenticated()`，`anyRequest()` 为 `permitAll()`，因此 `/`、`/assets/*.js` 等静态资源可匿名访问。
+3. **刷新子路由不 404**：前端是 `BrowserRouter`（history 模式），`WebMvcConfig` 的 `PathResourceResolver` 把「无扩展名且非 `/api/**` 的 GET 请求」回退到 `classpath:/static/index.html`，因此直接刷新 `/requirements/123` 仍能正常打开。
+
+> ⚠️ **最常见的坑**：**首次启动前若跳过第 ① 步**，`frontend/dist` 不存在 → jar 内 `static/` 为空 → 访问 8080 返回 **404 或空白页**。此时不要怀疑后端，先确认 `frontend/dist/index.html` 存在，再 `mvn clean package` 重来。
+
+### 4. 前端开发模式（可选，热更新）
+
+```bash
+cd frontend && npm run dev     # 5173，vite 代理 /api → 8080（VITE_API_TARGET 可覆盖）
+```
+
+改前端时用这个更快（改完即刷新，无需重新打包）；**改完记得 `npm run build`**，让 8080 上的页面同步生效——8080 只认 `frontend/dist` 里的产物。
+
+### 5. 服务器部署
+
+- **开发 / 内网试用**：`mvn spring-boot:run` 即可，最省事（零配置，不需要任何环境变量）。
+- **一条命令出交付物（含前端）**：`./build-all.sh`（Windows `build-all.bat`）或 `mvn clean package -Pwith-frontend`，产物 `backend/target/ai-rd-platform-1.0.0.jar` 已内含前端，`java -jar` 即完整系统（单进程单端口 8080，无需单独部署前端）。
+- **正式一点**：先 `mvn clean package -DskipTests`，再 `java -jar target/ai-rd-platform-1.0.0.jar`。
+- **照实说明局限**：`mvn spring-boot:run` 会 fork 一个子 JVM，不利于做系统服务托管（信号传递、日志收集、开机自启都不好管），**长期运行建议用 `java -jar` + systemd**：
+
+```ini
+# /etc/systemd/system/aird.service
+[Unit]
+Description=AI RD Platform
+After=network.target
+
+[Service]
+Type=simple
+User=aird
+WorkingDirectory=/opt/aird
+EnvironmentFile=/opt/aird/.env
+Environment=SPRING_PROFILES_ACTIVE=mysql
+Environment=CREDENTIAL_AES_KEY_REF=AES_KEY_REF
+ExecStart=/usr/lib/jvm/jdk-17/bin/java -jar /opt/aird/ai-rd-platform-1.0.0.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now aird
+journalctl -u aird -f          # 看日志
+```
+
+- **生产环境变量**：沿用 `.env.example`。生产下这三项**必须注入/显式设置**——
+  - `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF`（凭据加密密钥；缺失则按设计拒绝启动，fail-closed）
+  - `GITLAB_WEBHOOK_SECRET`（缺失则 webhook 一律 403）
+  - 连接 GoldenDB 时：`SPRING_PROFILES_ACTIVE=mysql` + `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD`
+
+### 6. 故障排查
+
+| 现象 | 排查动作 |
+| --- | --- |
+| 访问 8080 是 404 / 白屏 | 前端产物没进 `target`：① 确认 `frontend/dist/index.html` 存在；② 确认 `mvn package` 时未加 `-Dskip.frontend.copy=true`；③ 执行 `mvn clean` 后重来（旧的 `target/classes` 会残留）。 |
+| 启动报 `必须通过 AES_KEY_REF…` | 只会在**显式指定了非 dev/test/local profile** 时出现（安全 fail-closed，**不要改后端代码**）：本地去掉 `SPRING_PROFILES_ACTIVE` 即按默认 `dev` 运行；生产注入 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF`。 |
+| 刷新子路由 404（如 `/requirements/REQ-...`） | 检查 `WebMvcConfig` 的 `PathResourceResolver` fallback 是否生效（无扩展名且非 `/api/**` 的 GET 应回退到 `index.html`）。 |
+| 接口 401 vs 403 | **未登录 / token 失效 = 401**（`SecurityConfig` 的 `authenticationEntryPoint` 统一输出 `{code:401,...}`，前端清 token 跳登录页）；**已登录但角色权限不足 = 403**。先看状态码再定位，另检查 `JWT_SECRET` 是否与签发时一致。 |
+| 前端 5173 请求 502 | 后端没起来（8080 不通），或 `VITE_API_TARGET` 指向了错误地址。 |
+| `mvn -Pwith-frontend` 报 `Cannot run program "npm"` | **分两种情况**：① 先确认 `npm -v` 能否执行——**Linux/macOS 报此错 = 没装 node 或 npm 不在 PATH**，装 Node 18+ 即可（此时加 `npm.cmd` 无效）；② **仅 Windows**：exec 有时找不到 `npm.cmd`，加参数 `-Dfrontend.npm.executable=npm.cmd`（即 `mvn clean package -Pwith-frontend -Dfrontend.npm.executable=npm.cmd`），或直接用 `build-all.bat`。<br>另：该错误前面会有较多 Java 堆栈，直接看最后的 `[ERROR] Failed to execute goal ...` 行即可 |
+| `-Pwith-frontend` 卡在下载 node 发行版 | 你用错 profile 了：`with-frontend-dl` 才会下载 node（需外网）；行内请用 `with-frontend`（用系统 node）或 `./build-all.sh`。 |
+
+## 交付包（瘦身打包）
+
+开发工作区含 `node_modules`（211M）、`target`（94M）、验收截图、历史归档，整目录拷给对方既慢又脏——更严重的是会**夹带 `.env` 里的真实凭据**。用 `make-delivery` 一键裁出干净交付包。
+
+### 包内容
+
+只出一种包（**源码包**）：不含已构建的 jar——一体化打包已是一条 maven 命令（见上一章），让对方在行内自己构建，避免 jar 与源码版本不一致。
+
+| 类型 | 内容 | 体积 | 适用 |
+| --- | --- | --- | --- |
+| **源码包** | 后端/前端源码 + 构建脚本（`build-all.sh/.bat`、`make-delivery.*`）+ 环境变量模板 | **tar.gz ≈ 500K / zip ≈ 800K** | 对方有构建能力（行内构建机，一条 `./build-all.sh` 或 `mvn clean package -Pwith-frontend` 出内含前端的单 jar） |
+
+> 体积口径：**已完成构建的工作区 ≈ 300M**（`du -sh .`，含 `target` 的 94M fat jar、`node_modules` 的 4K 块对齐开销）→ 交付包 **tar.gz ≈ 500K、zip ≈ 800K**（两者内容完全一致，仅压缩格式不同）。
+
+### 命令
+
+```bash
+# Linux / macOS
+./make-delivery.sh                # 生成源码包
+./make-delivery.sh --out /tmp/pkg # 自定义输出目录（默认 ./_delivery）
+```
+
+```bat
+rem Windows（make-delivery.bat 只是入口，逻辑在 make-delivery.ps1）
+make-delivery.bat
+make-delivery.bat -Out D:\pkg
+```
+
+### 排除清单（与「为什么排除」）
+
+| 排除项 | 理由 |
+| --- | --- |
+| `frontend/node_modules` | 211M，`npm ci` 可完整重建 |
+| `backend/target` | 构建产物，`mvn package` 可完整重建 |
+| `frontend/dist` | 构建时自动生成，且已打进 jar |
+| `data/`、`backend/data/` | 运行期对象存储（含自动生成的 `SKILL.md`），启动时重建 |
+| `screenshots/`、`_archive/` | 开发过程产物 |
+| `.env` | **本地实际配置，含真实凭据，绝不外发**（`.env.example` 与 `.gitignore` 均保留） |
+| `*.log`、`*.bak-*`、`*.tmp` | 临时/备份文件 |
+
+### 交付前后自检
+
+- **`make-delivery` 做「复制 + 排除 + 压缩 + 打包后断言」**，打包完成后会重新打开产物逐个校验必需项：`.env.example`、`.gitignore`、`README.md`、`build-all.sh`、`backend/pom.xml`、`frontend/package.json`。**缺任何一项 → 打印 `[ERROR] 交付包校验失败：缺少 xxx`、`exit 1`，并删除不完整包**（避免误发）。
+  - 这项断言是必需的：Windows 侧早期用 `Compress-Archive -Path <dir>\*` 压缩时会**静默丢掉 dotfile**（Linux/macOS 上 `.` 开头的文件被标记为 Hidden，通配展开跳过），表现为「脚本 exit 0 但包里没有 `.env.example`」。现在改为用 .NET `ZipArchive` 逐条写入 + `Get-ChildItem -Force` 枚举，dotfile 不再丢。
+  - 版本号同样校验：取 `pom.xml` 中 `ai-rd-platform` 自身的 `<version>`，而非 `spring-boot-starter-parent` 的版本（取错会导致包名与 jar 名不一致）。
+- **两个包的文件清单必须一致**：`make-delivery.sh`（tar.gz）与 `make-delivery.ps1`（zip）来自同一份源码 + 同一套排除规则，打包后各自打印「包内文件数」，两个数字必须相同。两者都只存「文件条目」（不带目录条目），因此可直接逐条比对：
+  ```bash
+  python3 - <<'PY'
+  import tarfile, zipfile, glob
+  t = set(n.split('/',1)[1] for n in tarfile.open(glob.glob('_delivery/*.tar.gz')[0]).getnames() if '/' in n and not n.endswith('/'))
+  z = set(n.split('/',1)[1] for n in zipfile.ZipFile(glob.glob('_delivery/*.zip')[0]).namelist() if '/' in n and not n.endswith('/'))
+  print('tar:', len(t), 'zip:', len(z)); print('tar-zip:', sorted(t-z)); print('zip-tar:', sorted(z-t))
+  PY
+  ```
+- **打包成功后会清理 `_delivery/` 里的历史包**（只保留本次生成的那一个；zip 只删旧 zip、tar.gz 只删旧 tar.gz，两种包可共存），防止误发旧包。
+- **「jar 里到底有没有前端」的校验放在构建侧**：`build-all.sh` / `build-all.bat` 打包后会自动做两项检查，不通过直接中止——① `jar tf` 里必须有 `BOOT-INF/classes/static/index.html`；② `index.html` 引用的 `assets/*.js|*.css`（带 hash）必须都能在 jar 内找到，防止 hash 不匹配白屏。
+
+接收方拿到**源码包**后按 `PACKAGE-INFO.txt` 操作：一条命令 `./build-all.sh`（Windows `build-all.bat`）即可产出内含前端的单个 jar，再 `java -jar backend/target/ai-rd-platform-1.0.0.jar` 运行；也可分两步 `cd frontend && npm ci --include=dev && npm run build` → `cd ../backend && mvn clean package -DskipTests`，或用开发态 `mvn spring-boot:run`。
+
+> 源码包已验证「自足」：解压 → `npm ci --include=dev` → `npm run build` → `mvn clean package -DskipTests` → jar 内含 `BOOT-INF/classes/static`（5 个条目）。
+
+## 配置切换（生产/内网）
+
+均通过环境变量覆盖（见 `.env.example`）：
+
+- **GoldenDB/MySQL**：`SPRING_PROFILES_ACTIVE=mysql` + `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD`。
+  > ⚠️ `mysql` **不在**允许兜底密钥的 profile 名单内（仅 `dev`/`test`/`local`）。本地连 GoldenDB 联调时须**叠加**使用，例如 `SPRING_PROFILES_ACTIVE=dev,mysql`；正式环境只用 `mysql` 并注入 `AES_KEY_REF`。
+- **Redis**：`REDIS_HOST/REDIS_PORT/REDIS_PASSWORD`（未配置自动内存缓存）。
+- **对象存储**（三选一）：
+  - `STORAGE_TYPE=local`（默认，本地磁盘，零依赖）
+  - `STORAGE_TYPE=obs` → 华为 OBS（**原生 SDK**，OBS 私有云不支持 AWS SigV4）：`OBS_ENDPOINT/OBS_ACCESS_KEY/OBS_SECRET_KEY/OBS_BUCKET`，可选 `OBS_BASE_PATH`（对象键统一前缀，如 `ccrm-dgjsc/`）
+  - `STORAGE_TYPE=s3` → 标准 S3 兼容端点（MinIO/Ceph）：`S3_ENDPOINT/S3_ACCESS_KEY/S3_SECRET_KEY/S3_BUCKET`，可选 `S3_REGION`（默认 `us-east-1`）、`S3_BASE_PATH`
+- **自闭环重试上限**：`AUTOLOOP_MAX_RETRY`（默认 3，支持需求级字段覆盖）。
+- **AI 真实模型**：系统管理 → AI 模型配置，录入 OpenAI 兼容 `base_url/api_key/model`。
+
+## 切换到 GoldenDB（H2 演示库 → 生产库）
+
+> **一句话结论**：默认的 **H2 只是演示库**（内存态，进程重启数据即丢）；**生产/性能场景请切 GoldenDB**。
+> 切换动作**只有环境变量**——`SPRING_PROFILES_ACTIVE` + 5 个 `DB_*`，**不需要改一行代码、也不需要重新打包**
+> （jar 内已含 `mysql-connector-j 8.3.0` 与 `flyway-mysql`，配置见 `backend/src/main/resources/application-mysql.yml`）。
+
+### 0. 切换前后对比
+
+| | 默认（H2，演示） | 切换后（GoldenDB / MySQL 协议） |
+| --- | --- | --- |
+| 数据持久化 | ❌ 内存库，重启即清空 | ✅ 落盘，可备份/扩容 |
+| 需要的环境变量 | **一个都不用**（默认 `dev` profile） | `SPRING_PROFILES_ACTIVE` + `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD`（生产再加 `AES_KEY_REF`） |
+| 建表方式 | Flyway 自动建表 | **同样是 Flyway 自动建表**，无需手工执行 DDL |
+| 是否重打包 | — | ❌ 不需要，同一个 jar |
+
+### 1. 前置条件（缺一不可）
+
+1. **GoldenDB 实例已开通**：拿到 `host`、`port`（行内常见 3306 或分配端口），且本机到该地址**网络可达**（防火墙/白名单放通）。
+2. **数据库已创建**：`DB_NAME`（默认 `ai_rd_delivery`）对应的库**必须已存在**，见第 2 节 SQL。
+3. **账号具备 DDL 权限**：`CREATE / ALTER / INDEX / DROP / REFERENCES` 等。**Flyway 需要建表建索引**——
+   只给 DML 权限会直接卡在 `V1__init.sql`（报 `CREATE command denied`）。
+4. **账号具备 DML 权限** 与目标库的 `SELECT/INSERT/UPDATE/DELETE`（业务读写）。
+5. 不需要改 `pom.xml`、不需要联网下载驱动。
+
+> 说明：GoldenDB 走 **MySQL 协议**，因此驱动仍是 `com.mysql.cj.jdbc.Driver`，
+> 页面「数据库状态」里 `databaseProduct` 会显示 `MySQL`（GoldenDB 的协议自述），这属于**正常现象**。
+
+### 2. 建库（字符集必须 `utf8mb4`）
+
+```sql
+-- 在 GoldenDB / MySQL 上以有权限的账号执行一次
+CREATE DATABASE ai_rd_delivery DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+```
+
+- 排序规则若与行内规范不一致，以**行内 DBA 规范**为准，但字符集必须是 `utf8mb4`（否则中文/emoji 会报
+  `Incorrect string value: '\xF0\x9F...'`）。
+- **只建空库**：不要手工建任何业务表。库里有手工表会导致 Flyway 报
+  `Found non-empty schema ... without schema history table`（见第 7 节）。
+
+### 3. 三平台启动命令（5 个 `DB_*` 全给，勿漏 `DB_PASSWORD`）
+
+> 生产必须用 `prod,mysql`（见第 4 节）；本地联调把 `prod` 换成 `dev` 即可。
+> `prod` 下还需 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF`（密钥生成见《（可选）凭据加密密钥 AES_KEY_REF》）。
+
+**Linux / macOS（bash）**
+
+```bash
+export SPRING_PROFILES_ACTIVE=prod,mysql
+export DB_HOST=10.0.0.10
+export DB_PORT=3306
+export DB_NAME=ai_rd_delivery
+export DB_USERNAME=ai_rd
+export DB_PASSWORD='ChangeMe_123'
+# 生产凭据加密密钥（两层变量，都要导出；详见《凭据加密密钥 AES_KEY_REF》）
+export CREDENTIAL_AES_KEY_REF=AES_KEY_REF
+export AES_KEY_REF="$(openssl rand -base64 32)"
+
+java -jar backend/target/ai-rd-platform-1.0.0.jar
+```
+
+**Windows（cmd）**
+
+```bat
+set SPRING_PROFILES_ACTIVE=prod,mysql
+set DB_HOST=10.0.0.10
+set DB_PORT=3306
+set DB_NAME=ai_rd_delivery
+set DB_USERNAME=ai_rd
+set DB_PASSWORD=ChangeMe_123
+set CREDENTIAL_AES_KEY_REF=AES_KEY_REF
+set AES_KEY_REF=<32 字节强随机密钥>
+
+java -jar backend\target\ai-rd-platform-1.0.0.jar
+```
+
+**Windows（PowerShell）**
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'prod,mysql'
+$env:DB_HOST     = '10.0.0.10'
+$env:DB_PORT     = '3306'
+$env:DB_NAME     = 'ai_rd_delivery'
+$env:DB_USERNAME = 'ai_rd'
+$env:DB_PASSWORD = 'ChangeMe_123'
+$env:CREDENTIAL_AES_KEY_REF = 'AES_KEY_REF'
+$env:AES_KEY_REF = '<32 字节强随机密钥>'
+
+java -jar backend\target\ai-rd-platform-1.0.0.jar
+```
+
+可选项：`DB_SSL=true` 开启 SSL（默认 false，内网通常关闭）。
+
+### 4. ⚠️ 最容易踩的坑：`mysql` 必须**叠加**，不能单独用
+
+`mysql` **不在**允许兜底密钥的 profile 名单（仅 `dev` / `test` / `local`）。`LocalAesKeyProvider` 在
+`@PostConstruct` 阶段做 **fail-closed** 校验：只要激活的 profile 里**没有任何** `dev/test/local`，
+又拿不到外部密钥，就**拒绝启动**并抛出：
+
+```
+生产环境必须通过 AES_KEY_REF 环境变量提供凭据加密密钥（app.credential.aes-key-ref 指向该环境变量），
+当前未提供且回落到<未配置任何密钥>（profile=mysql）。拒绝使用非生产密钥加密真实凭据（fail-closed）。
+```
+
+**两种正确写法**：
+
+| 场景 | `SPRING_PROFILES_ACTIVE` | 还需要什么 | 说明 |
+| --- | --- | --- | --- |
+| **本地联调**（本机连测试 GoldenDB） | `dev,mysql` | 什么都不用再加 | `dev` 提供兜底密钥（打 WARN），`mysql` 提供数据源；**推荐**，最省事 |
+| **生产 / 内网部署** | `prod,mysql` | `CREDENTIAL_AES_KEY_REF=AES_KEY_REF` + `AES_KEY_REF=<32 字节密钥>` | 生产必须显式 `prod`，且**必须**注入真实密钥 |
+
+> ❌ 只写 `SPRING_PROFILES_ACTIVE=mysql` → 被当作生产环境 → 无密钥 → **启动失败**（刻意设计，不要改代码绕过）。
+> ✅ profile 顺序无所谓（`mysql,dev` 与 `dev,mysql` 等价），习惯写 `dev,mysql` / `prod,mysql`。
+
+### 5. 首次启动会发生什么（不用手工建表）
+
+1. Spring Boot 用 `application-mysql.yml` 覆盖数据源（`jdbc:mysql://$DB_HOST:$DB_PORT/$DB_NAME?...`）；
+2. Flyway 连库后发现无 `flyway_schema_history`，**按版本号顺序自动执行全部迁移脚本**：
+   `V1`（全量 Schema）→ `V2`（RBAC 种子）→ `V3`（测试报告）→ `V11`（仓库/代码生成增量）→ `V12`（MR approve 去重）
+   → `V13`（AI 解析质量）→ `V14`（Skill 时间戳）→ `V15`（系统管理菜单扁平化），**共 8 个脚本**。
+   > 版本号不连续（缺 V4～V10）是历史增量的正常结果：业务增量统一并入 V11，不是漏了文件。
+   > 迁移数量与「当前版本」是两回事——**已应用 8 个，当前版本 v15**。
+3. 首次启动日志输出：
+
+```
+Successfully applied 8 migrations to schema `ai_rd_delivery`, now at version v15
+```
+
+4. 后续再次启动只做校验，输出：
+
+```
+Schema `ai_rd_delivery` is up to date. No migration necessary.
+```
+
+5. `DataInitializer` 在库为空时写入演示数据（`DEMO_SEED_ENABLED=false` 可关闭）。
+
+> 备注：`db/migration` 下还有 `U11/U12/U13__*.sql`（**回滚脚本**）。Flyway 社区版不执行 undo 迁移，
+> 它们不参与版本推进，不会影响 `V*` 的顺序与数量。
+
+### 6. 连接池参数（需要调优时才改）
+
+**现在不用改**。默认 HikariCP 参数对演示足够；生产如需调优，在 `application-mysql.yml` 的
+`spring.datasource` 下**追加**（不覆盖 `url/username/password`），或直接用环境变量（推荐，免改包）：
+
+```yaml
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 20          # 池上限（默认 10）
+      minimum-idle: 5                # 最小空闲（默认 = maximum-pool-size）
+      connection-timeout: 30000      # 取连接超时 ms（默认 30000）
+      idle-timeout: 600000           # 空闲回收 ms（默认 600000）
+      max-lifetime: 1800000          # 连接最大存活 ms（默认 1800000，须小于 DB 侧 wait_timeout）
+      pool-name: aird-goldendb
+```
+
+等价的**环境变量**写法（无需改包）：
+
+```bash
+export SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=20
+export SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=5
+export SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=1800000
+```
+
+> 调完可在「系统管理 → 数据库状态」页直接看到 `pool.active/idle/total/max/waiting` 是否生效。
+
+### 7. 常见报错对照表
+
+| 报错关键字 | 根因 | 处置 |
+| --- | --- | --- |
+| `Access denied for user 'ai_rd'@'10.x.x.x' (using password: YES)` | 账号/密码错，或该账号**没有**从本机 IP 访问的授权 | 核对 `DB_USERNAME`/`DB_PASSWORD`；让 DBA 授权 `'ai_rd'@'%'` 或指定网段；确认库级 `GRANT` |
+| `Unknown database 'ai_rd_delivery'` | 库没建（或 `DB_NAME` 拼错） | 执行第 2 节 `CREATE DATABASE ... utf8mb4` |
+| `Public Key Retrieval is not allowed` | MySQL 8 默认认证插件要求取公钥，URL 却没带 `allowPublicKeyRetrieval=true` | `application-mysql.yml` 里**已带** `allowPublicKeyRetrieval=true`；若报错说明 `spring.datasource.url` 被**外部整体覆盖**（如 `SPRING_DATASOURCE_URL`），去掉覆盖或自行补全该参数 |
+| `生产环境必须通过 AES_KEY_REF 环境变量提供凭据加密密钥…（profile=mysql）` | profile 写错：只写了 `mysql`，被当作生产环境且无密钥 | 本地改 `dev,mysql`；生产改 `prod,mysql` 并导出 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF` |
+| `Flyway ... found non-empty schema "ai_rd_delivery" without schema history table` | 库里已有**手工建的表**（或从旧环境导过数据） | 二选一：① 清空库后重启（推荐，全新环境）；② 先 `baseline` 再迁移：`spring.flyway.baseline-on-migrate=true` + `spring.flyway.baseline-version=1`（仅当确认已有表结构等价于 V1 时） |
+| `CREATE command denied to user ...` / `Table 'xxx' doesn't exist`（迁移阶段） | 账号只有 DML 权限，Flyway 无法建表 | 给账号补 DDL 权限（`CREATE/ALTER/INDEX/DROP/REFERENCES`） |
+| 时间显示偏移 8 小时 / 中文乱码 | 时区或字符集不一致 | URL 已带 `serverTimezone=UTC`（平台内部统一 UTC 存储、前端本地化展示）；乱码需确认**库/表字符集**为 `utf8mb4`，且 `characterEncoding=utf8mb4` 未被覆盖 |
+
+### 8. 如何确认「已经切成功」
+
+任选其一（建议全看）：
+
+1. **启动日志**：出现 `HikariPool-1 - Start completed.`，且连接信息里的 `jdbcUrl` 是目标地址：
+
+```
+HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@...
+HikariPool-1 - Start completed.
+```
+
+2. **系统管理 → 数据库状态**（仅平台管理员）：`数据库产品` 不再是 `H2`（应为 `MySQL`），
+   `连接串（已脱敏）` 为 `jdbc:mysql://10.0.0.10:3306/ai_rd_delivery`，`Flyway 当前版本 = 15`、
+   `待执行 = 0`。
+3. **接口直查**：
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"123456"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/system/db-status
+```
+
+4. **反向验证**：H2 控制台已默认关闭（`/h2-console` 返回 404/403），请改用
+   `GET /api/v1/system/data-purge/scope` 核对各域行数应为 0；如确实需要看库，只在本机临时开启控制台
+   并用 `127.0.0.1` 访问 `jdbc:h2:mem:aird`，用完立即改回 `enabled: false`。
+
+## （可选）凭据加密密钥 AES_KEY_REF：从哪来、配在哪
+
+> **三行结论（先看这个，绝大多数人到此为止）**
+>
+> - 本地自用 / POC / 内部演示：**不用管**，默认走 `dev` 内置密钥，无需任何配置。
+> - 只有当你要在「仓库管理」里填写**真实 GitLab PAT**、并且希望**密文不被同事解开**时，才需要自己生成一把。
+> - 生产部署：**必须**显式 `SPRING_PROFILES_ACTIVE=prod` 并注入 `AES_KEY_REF`，否则启动失败（fail-closed 是刻意设计）。
+>
+> ⚠️ **安全提示（必读）**：`dev` 内置密钥是**硬编码在代码里的公开字符串**（`ai-rd-platform-dev-only-key-0000`），
+> 任何拿到源码的人都能解密用它加密的 PAT。所以「自用能跑」与「安全存储真实凭据」是两件事——
+> 真要存真实 PAT，请按下面第 2 节自己生成密钥。
+>
+> 本节其余内容为**进阶**：密钥来源表、生成命令、两层变量关系图、常见报错对照。**不配也完全不影响启动。**
+
+> 一句话结论：**LOCAL 模式下密钥不是「申请」来的，是自己生成的**——本地/开发/测试环境下后端自带兜底密钥，零配置即可启动；生产环境由部署者自己生成一串强随机密钥并注入环境变量；**只有 `CREDENTIAL_ENCRYPTION_MODE=KMS` 时，才需要向行内密钥管理平台申请密钥 ID（`CREDENTIAL_KMS_KEY_ID`）**（提示：本版本 KMS 仅保留接入位、尚未实现，生产请用 LOCAL）。
+
+### 1. 密钥从哪来（按环境对号入座）
+
+| 场景 | 密钥来源 | 是否需要申请 | 需要做什么 |
+| --- | --- | --- | --- |
+| 本地开发 / 演示（**不设 profile，默认即 dev**） | 内置开发兜底常量（启动打 WARN，`profile=dev`） | ❌ 不需要 | **零配置**：直接 `mvn spring-boot:run` 或 `java -jar`，无需任何环境变量 |
+| 本地联调（`dev`/`test`/`local` 任一 profile） | 可用 `CREDENTIAL_DEFAULT_AES_KEY` 覆盖兜底 | ❌ 不需要 | 想自定义就自己生成一串填进去 |
+| 生产 / 内网（显式 `prod` 等非 `dev`/`test`/`local`） | **必须**由环境变量注入 | ❌ 不需要（自己生成） | 自己生成 32 字节密钥 → 注入 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF` |
+| 生产走 KMS（`CREDENTIAL_ENCRYPTION_MODE=KMS`） | 行内密钥管理平台托管（**当前版本未接入**） | ✅ **需要申请** | 向行内密钥平台申请主密钥 ID，填 `CREDENTIAL_KMS_KEY_ID`。**注意**：选中 KMS 后**启动不再被 LOCAL 密钥校验拦住**（`LocalAesKeyProvider.validateOnStartup()` 在 KMS 模式下直接跳过），但 `KmsAesKeyProvider` 当前**只保留接入位**——任何凭据加密/解密都会立即报「KMS 托管密钥未接入」。**因此本版本生产请走 LOCAL + `AES_KEY_REF`**，等行内 KMS 接入后再切 KMS |
+
+**解析优先级**（`LocalAesKeyProvider#resolveKey`，自高到低）：
+
+1. 环境变量：`app.credential.aes-key-ref` 指向的**变量名**（由 `CREDENTIAL_AES_KEY_REF` 配置）→ 该变量的**值**即密钥。**生产唯一合规来源。**
+2. `app.credential.default-aes-key`（由 `CREDENTIAL_DEFAULT_AES_KEY` 配置）——**仅 `dev`/`test`/`local` 生效**，生产填了也会被拒绝使用。
+3. 内置开发兜底常量（`ai-rd-platform-dev-only-key-0000`，32 字节）——**仅 `dev`/`test`/`local` 生效**，打 WARN。
+
+显式指定了非 `dev`/`test`/`local` 的 profile（如 `prod`、单独 `mysql`）且拿不到外部密钥 → **启动直接失败（fail-closed）**，绝不用公开已知的弱占位密钥加密真实凭据。未显式指定 profile 时按 `spring.profiles.default` 取默认值 `dev`，**不触发 fail-closed**（零配置可启动）。
+
+### 2. 生成密钥（三平台各一条，可直接复制）
+
+密钥须为 **16 / 24 / 32 字节**（AES-128/192/256），推荐 32 字节；Base64 或原始 UTF-8 均可，**长度不合规直接拒绝启动，不会静默补零**。
+
+```bash
+# Linux（OpenSSL，最通用）
+openssl rand -base64 32
+```
+
+```bash
+# macOS（OpenSSL / urandom 二选一）
+openssl rand -base64 32
+# 或：head -c 32 /dev/urandom | base64
+```
+
+```powershell
+# Windows PowerShell（加密安全随机，PS 5.1+）
+$b=[byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+输出形如 `N+bSYYaIVpAvigzTkl2z/OsM69mRWjznpjc1p0KAFHs=`（**44 字符，末尾只有 1 个 `=`**——32 字节 ÷ 3 余 2，只补一个 padding；上面三条命令实跑输出均如此）。**同一条密钥在同一个环境的多个实例间必须保持一致**，否则 A 实例加密的凭据 B 实例解不开（密文解不开时表现为凭据「解密失败」，需重新绑定）。
+
+### 3. 配在哪：三种方式对照
+
+| 方式 | 写法 | 生效范围 | 适用 |
+| --- | --- | --- | --- |
+| **环境变量（推荐）** | `export CREDENTIAL_AES_KEY_REF=AES_KEY_REF`<br>`export AES_KEY_REF=<生成的密钥>` | 当前 shell 及其子进程（IDE、`mvn spring-boot:run`、`java -jar` 均继承） | **生产/内网唯一推荐**；也是唯一不会被误提交进仓库的方式 |
+| `.env` 文件 | 在 `.env` 里写同样两行，**需自行显式加载**（仓库内**没有任何脚本**会 `source .env`）：systemd 用 `EnvironmentFile=/opt/aird/.env`，或在启动前手工执行 `set -a; . ./.env; set +a` | **只有主动加载它的那个进程**。`.env` 本身不会被 Spring Boot 自动读取 | 交付包/服务器部署；必须用 systemd `EnvironmentFile=` 或 `set -a; . ./.env; set +a` 显式加载 |
+| 启动参数 | `java -jar app.jar --app.credential.aes-key-ref=AES_KEY_REF --app.credential.default-aes-key=<密钥>` | 仅本次进程 | 临时排查。`--app.credential.aes-key-ref` **推荐填变量名**；若填密钥本身也能启动（`LocalAesKeyProvider` 有兼容分支会把 ref 当密钥用），但**不推荐**——失去可替换性；生产用 `--app.credential.default-aes-key` 会被拒绝 |
+
+> ⚠️ `.env` **不区分环境、且含真实密钥，绝不外发**（`make-delivery` 的排除清单已含 `.env`；仓库里只保留 `.env.example`）。
+
+### 4. 最容易配错的地方：`CREDENTIAL_AES_KEY_REF` 和 `AES_KEY_REF` 是两层
+
+```
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 第 1 层：变量「名」 —— 告诉程序"去读哪个环境变量"                 │
+  │                                                                 │
+  │   CREDENTIAL_AES_KEY_REF = AES_KEY_REF                          │
+  │          │                                                      │
+  │          │  被 application.yml 读成 app.credential.aes-key-ref   │
+  │          ▼                                                      │
+  │  ┌───────────────────────────────────────────────────────────┐  │
+  │  │ 第 2 层：变量「值」 —— 真正的密钥（在 CREDENTIAL_AES_KEY_REF │  │
+  │  │            所指的那个变量里）                               │  │
+  │  │                                                           │  │
+  │  │   AES_KEY_REF = N+bSYYaIVpA…=  （32 字节，1 个 =）         │  │
+  │  └───────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────┘
+```
+
+- 两个**都要**导出。只导出 `CREDENTIAL_AES_KEY_REF=AES_KEY_REF` 而不导出 `AES_KEY_REF` → 程序取不到该变量，会**把字符串 `"AES_KEY_REF"` 本身当密钥**（11 字节）→ 报「密钥长度非法」。
+- 这层间接是**刻意设计**：应用只记住「变量名」，密钥值由部署环境（systemd / K8s Secret / 行内 KMS Agent）注入，日后换 KMS 或轮换密钥**不必改配置、不必重新打包**。
+- `CREDENTIAL_AES_KEY_REF` 的值**不是密钥**；反过来，把密钥直接写进 `CREDENTIAL_AES_KEY_REF` 也能跑（兼容分支会把 ref 当密钥用），但**不推荐**——那样就失去了上面的可替换性。
+
+### 5. 常见报错对照
+
+| 报错 / 现象 | 根因 | 处理 |
+| --- | --- | --- |
+| `凭据加密密钥长度非法（来源=环境变量引用(AES_KEY_REF)，实际 11 字节）` | 只导出了 `CREDENTIAL_AES_KEY_REF=AES_KEY_REF`，忘了导出 `AES_KEY_REF`；程序把变量名 `"AES_KEY_REF"`（11 字节）当成了密钥 | 补上 `export AES_KEY_REF=<Base64 32 字节>` |
+| `凭据加密密钥长度非法（…，实际 N 字节）` | 密钥被截断（复制时丢了末尾的 `=`，或引号丢失导致 shell 截断）、或用了 `openssl rand -hex 16` 之类的非预期格式 | 用第 2 节命令重新生成；赋值时**始终加引号**：`export AES_KEY_REF="…"` |
+| `生产环境必须通过 AES_KEY_REF 环境变量提供凭据加密密钥…拒绝使用非生产密钥加密真实凭据（fail-closed）` | 显式指定了非 `dev`/`test`/`local` 的 profile（如 `prod`、单独 `mysql`），且没注入外部密钥。**这是安全设计，不是 bug，改代码无效** | 本地：**去掉** `SPRING_PROFILES_ACTIVE`（默认即 `dev`）或显式设为 `dev`；生产：按第 4 节导出两个变量 |
+| **配了但不生效**（明明 export 过，仍报上面那条） | ①配到了 **Maven 自己的 JVM**：`MAVEN_OPTS="-Dspring.profiles.active=dev"` 只作用于 Maven 进程，**不会传给 `spring-boot:run` 派生的应用进程**；②IDE（IDEA/Eclipse）Run Configuration 里没配环境变量，与终端是两个环境；③`.env` 写了但进程没加载它（`java -jar` 不会自动读 `.env`）；④systemd 里忘了 `EnvironmentFile=/opt/aird/.env` 或 `Environment=`；⑤以 root 的 shell 导出、却用服务账号跑服务 | 用**系统环境变量**而非 `-D` 参数；`mvn` 场景改用 `mvn -Dspring-boot.run.profiles=dev spring-boot:run`（`-D` 必须在 goal **之前**）；systemd 场景核对 `EnvironmentFile` 路径与文件权限 |
+| `CREDENTIAL_ENCRYPTION_MODE=KMS` 下绑定/使用凭据报「KMS 托管密钥未接入」 | 本版本 `KmsAesKeyProvider` 只保留接入位、尚未接入行内 KMS。**注意**：KMS 模式启动不会被 LOCAL 密钥校验拦截（`validateOnStartup()` 已按模式跳过），问题在真正加密/解密时才暴露 | 当前请改回 `CREDENTIAL_ENCRYPTION_MODE=LOCAL` 并按第 4 节注入 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF`；待行内 KMS 接入后再填 `CREDENTIAL_KMS_KEY_ID` |
+| 已绑定的 Git 凭据突然「解密失败」 | 换了密钥（或换了环境/实例），旧密文用新密钥解不开 | 密钥按环境固定一致；轮换需先迁移旧密文，或让用户**重新绑定**个人凭据 |
+
+> 快速自检：`echo "${CREDENTIAL_AES_KEY_REF}"` 应输出 `AES_KEY_REF`；`echo "${AES_KEY_REF}" | base64 -d | wc -c` 在 Linux 上应输出 **32**。
+
+## 关键业务规则速查
+
+- **编号**：需求 `REQ-{计划编号}-{seq}`、特性 `F-{需求编号}-{seq}`、故事 `US-{需求编号}-{seq}`（系统生成不可改）。
+- **6 处人工确认卡点**：①需求评审=需求管理员、③需规评审=开发人员、④特性故事=需求管理员、⑧测试报告=开发人员、**⑤模式B 本地代码生成确认**（`LOCAL_CODE_GEN_CONFIRM`）、**⑥代码评审 approve 认领**（`CODE_REVIEW_APPROVE`，由**牵头人在 GitLab approve**、平台回查感知，**平台不设 approve 按钮**）；其余为 AI 自闭环。
+- **门禁**：单测行覆盖率 ≥90% 且分支 100%、接口覆盖率 100%、代码无 Blocker/Critical；失败自动修复重试（默认 3 次）→ 仍失败阻断（放行必填原因/重试/终止）。
+- **AC**：状态仅「未澄清/已澄清」；验收确认独立记录（验收人/时间），不改澄清态；故事全澄清 → 「已澄清确认」。
+- **提测**：特性下所有故事完成 8 阶段方可提测；已提测方可标记 UAT 完成。
+- **投产**：仅 8 阶段全过的对象可加入；故事全局唯一；导出 HTML 按状态自动选 开发确认版（dev）/ 业务确认版（business）。
+- **牵头人**：导出「指派人」三级回退 = 故事牵头人 → 特性牵头人 → 「未指派」。
+
+## 增量能力（v1.0 / v1.1 / v10.0，2026-10 交付）
+
+> 在多阶段主干之上新增「代码生成与仓库管理」能力链，落地于 ⑤ 阶段；**不改变 8 阶段主干**。
+
+| 能力 | 说明 |
+| --- | --- |
+| **代码生成双模式** | **模式A**（平台容器内自动生成）／**模式B**（本地 Agent 生成 + 主流程阻断 + 登记分支 + 手动确认 + **GitLab 回查**）；**模式B 唯一放行依据 = `gitlabVerified=true`**，用户"我传好了"不作放行依据 |
+| **GitLab 集成** | 建分支 `feature/REQ-{planCode}-{seq}`、提交、建 MR（描述注入**冲突预检** + 跨仓库关联）、**状态回查**、**push webhook**（fail-closed token 校验）；支持 **Mock 模式**（`app.gitlab.mock=true`，无真实 GitLab 亦可全链路跑通） |
+| **仓库注册与档案** | 仓库/模块注册（Git 凭据**仅存引用**）、**AI 草拟档案 → 人工确认固化**（`repo:profile-confirm`）、需求/故事 ↔ 仓库**AI 推测 + 人工指定 + 留痕** |
+| **仓库记忆三层** | 全量索引 → 持久化（GoldenDB 元数据 + OBS 向量/大文件）→ **增量更新**（只处理变化文件）；**可插拔检索**：无 embedding 时自动降级为**关键词 + 模块路径匹配** |
+| **提交身份（三路径）** | **路径A（默认）**：**牵头人本人凭据 push** → push 账号 = author = committer = 本人（OkHttp Commits API + 个人 PAT，**无需 JGit**）；**路径B**：服务账号 + 身份注入（**需特例授权 + 授权留痕**，需引入 JGit）；**路径C**：半自动。**未绑定凭据默认阻断**（fail-closed，不静默降级）；邮箱域 + `gitEmailVerified` **强校验不可跳过** |
+| **个人 Git 凭据托管** | 「我的 Git 凭据」自助绑定 PAT/OAuth；**AES-256-GCM 加密**（密钥经环境变量，生产未配置**启动即失败**）；**接口只返指纹、绝不明文回显** |
+| **认领机制（⑥卡点）** | 牵头人**在 GitLab approve** → 平台 **webhook 优先 + 轮询兜底**（10min、指数退避、限流）感知；**归属强校验 approve 人=牵头人**；**`ClaimGate`** 拦截进入⑥；**多仓库默认全认领才放行**（#59=A）；**催办**（默认 2 天、24h 重复、站内+邮件、抄送管理员、幂等）；**一致性巡检**检出"未认领却已合并" |
+| **AI 多级容错解析链** | 内网模型**不支持结构化 JSON** → **L1 直接解析 → L2 代码块 → L3 首尾截取 → L4 字段级正则 → L5 人工校验**；**L4/L5 前端标记「⚠️ 需人工确认」**；重试按阶段可配（默认 3） |
+
+**新增页面**：仓库管理 / 仓库详情（模块·牵头人·索引）/ 档案确认（草稿 diff）/ 仓库记忆 / **「仓库与交付设定」独立页**（三分区，确认后只读，重设需二次确认）/ **「我的 Git 凭据」** / 代码生成配置 / ⑤ 阶段面板（模式选择·登记分支·回查·身份预览·Trailer·认领）。
+
+> **强制力边界（须告知客户）**：CE 14.10.5 **无 required approvals、无 Push Rules**，且 60-4 **无统一 CI 规范** → 平台侧 `ClaimGate` 能保证「**走平台流程的需求未经认领不推进到⑥**」，但**无法阻止有人绕过平台直接在 GitLab 合并 MR**；建议以**分支保护 + 审计核查**协同治理。
+
+## 已知限制
+
+- Mock AI 为确定性拟真（按需求 ID 散列），真实模型接入后由 `AiGateway` 替换（JSON 校验 + 修复重试接口已预留）。
+- 轻量执行器（mvn test + JaCoCo）当前由 Mock 产物模拟，`executor` 目录与安全约束见设计文档 04 §A4。
+- 自闭环为同步执行（Mock 秒级）；接真实模型后需改 @Async + 轮询/SSE。
+- `api_key` 以 Base64 存储（演示级），生产建议 KMS/AES-GCM。

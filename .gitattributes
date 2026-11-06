@@ -1,0 +1,60 @@
+# ==============================================================================
+# .gitattributes —— 换行符与文本属性（防止 Windows 入口脚本再次退化成 LF）
+# ------------------------------------------------------------------------------
+# 背景：本工程的 Windows 入口脚本曾全部以 LF 提交，导致 cmd.exe 解析
+#       `if ... (` 跨行括号块、goto 标签、!VAR! 延迟展开时失败
+#       （典型报错：「此时不应有 xxx」「命令语法不正确」）。
+#       设置 eol=crlf 后，Git 检出时会强制写回 CRLF，从源头杜绝该问题。
+#
+# 同时约定：
+#   - .ps1 必须是「UTF-8 with BOM + CRLF」，否则 Windows PowerShell 5.1 会按
+#     ANSI(GBK) 解码，中文注释/字符串变乱码甚至破坏语法。BOM 需由编辑器或
+#     verify-win-scripts.sh 保证（.gitattributes 无法声明 BOM）。
+#   - .bat 必须是「UTF-8 无 BOM + CRLF」：BOM 会让首行变成 "﻿@echo off"，
+#     cmd 直接报「'' 不是内部或外部命令」。
+#   - .sh 保持 LF，避免在 Linux/容器内出现 "^M: bad interpreter"。
+#
+# 修改本文件后请重新执行：git add --renormalize .
+# 复核：./verify-win-scripts.sh
+# ==============================================================================
+
+# ---- Windows 批处理 / PowerShell：一律 CRLF ----
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+
+# ---- Shell：一律 LF ----
+*.sh  text eol=lf
+
+# ---- 通用文本 ----
+*.java    text eol=lf
+*.xml     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.json    text eol=lf
+*.ts      text eol=lf
+*.tsx     text eol=lf
+*.js      text eol=lf
+*.css     text eol=lf
+*.md      text eol=lf
+*.sql     text eol=lf
+*.properties text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.env.example    text eol=lf
+
+# ---- 二进制：禁止换行符转换 ----
+*.jar   binary
+*.zip   binary
+*.gz    binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.pdf   binary
