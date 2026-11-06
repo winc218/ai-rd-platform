@@ -100,3 +100,21 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
+
+## 七、代码仓库与协作方式
+
+```bash
+git clone git@github.com:winc218/ai-rd-platform.git   # private
+```
+
+- **远程**：`git@github.com:winc218/ai-rd-platform.git`，单分支 `main`，单人协作无 PR 流程。
+- **认证**：SSH（ed25519）。`git remote -v` 中不含任何凭证；历史上用过的 PAT 已全部吊销，仓库地址已从 https 切为 SSH。
+- **未入库内容**：`node_modules`、`backend/target`、`data/`、`_delivery/` 均由 `.gitignore` 排除。构建产物不随仓库分发，克隆后需自行执行 `./build-all.sh`。
+
+### 沟通记录快照（`docs/session-logs/`）
+
+该目录是**某一时刻**的协作记录快照，会随对话推进而过期。更新时必须做三件事，缺一不可：
+
+1. 剥离平台注入块：`<system-reminder>`、`<task-notification>`、`<additional_data>`（含被 trace 截断的未闭合形态）。
+2. 替换凭证：`ghp_*`、`github_pat_*`、`glpat-*` 及裸 token 主体统一替换为 `<REDACTED>`。
+3. **重新读取生成后的文件做自检**，确认关键 token 残留计数为 0 再提交。不要只相信写入时的统计。
