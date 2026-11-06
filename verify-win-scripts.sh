@@ -43,7 +43,7 @@ printf ' Windows 入口脚本校验 · %s\n' "$TARGET_DIR"
 printf '================================================================\n\n'
 
 printf '[0] 必需文件清单\n'
-REQUIRED="check-env.bat check-env.ps1 build-all.bat make-delivery.bat make-delivery.ps1"
+REQUIRED="check-env.bat check-env.ps1 build-all.bat make-delivery.bat make-delivery.ps1 sync.bat sync.ps1"
 for f in $REQUIRED; do
     if [ -f "$f" ]; then say_pass "存在 $f"; else say_fail "缺失 $f"; fi
 done
