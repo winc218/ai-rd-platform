@@ -53,7 +53,7 @@ java -jar aird-app-1.0.0.jar   # 或 backend/target/ai-rd-platform-1.0.0.jar
 > ⚠️ **安全提示**：`dev` 内置密钥是**硬编码在源码里的公开字符串**，拿到源码的人都能解开用它加密的密文。
 > 「自用能跑」与「安全存储真实 GitLab PAT」是两件事——真要放真实 PAT，请按《（可选）凭据加密密钥》自己生成一把。
 
-- 默认 **H2（MySQL mode）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 测试报告表 + **V11 仓库/代码生成增量（18 表 + RBAC 权限点）** + **V12 MR approve 去重** + **V13 AI 解析质量字段**），`DataInitializer` 自动写入演示数据，零外部依赖。
+- 默认 **H2（MySQL mode）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 测试报告表 + **V11 仓库/代码生成增量（18 表 + RBAC 权限点）** + **V12 MR approve 去重** + **V13 AI 解析质量字段** + V14 Skill 时间戳 + V15 系统管理菜单扁平化 + V16 打回流程与生成版本化 + V17 打回权限点与状态列宽 + V18 报告确认权归 QA + V19 菜单按业务顺流排序 + V20 数据清除；**当前版本 v20，共 13 个脚本**），`DataInitializer` 自动写入演示数据，零外部依赖。
 - H2 控制台：**已默认关闭**（`spring.h2.console.enabled=false` + SecurityConfig `requestMatchers("/h2-console/**").denyAll()` 双保险；匿名访问返回 404、已登录返回 403）。需要本地排查数据时，**只在本机**把 `application-dev.yml` 的 `enabled` 临时改为 `true`，仅用 `127.0.0.1` 访问，用完立即改回 `false`；**严禁**在对外入口（反代端口/容器映射端口）上开启。
 
 **2. 启动前端**
@@ -69,7 +69,7 @@ npm run dev                  # 默认 5173，代理 /api → 8080（VITE_API_TAR
 **3. 编译 / 测试 / 构建**
 
 ```bash
-cd backend && mvn -q compile && mvn -q test    # 218 个单测
+cd backend && mvn -q clean test    # 285 个单测（2026-11-07 实测：285 run / 0 failure / 0 error）
 cd frontend && npm run typecheck && npm run build
 ```
 
@@ -433,13 +433,15 @@ java -jar backend\target\ai-rd-platform-1.0.0.jar
 1. Spring Boot 用 `application-mysql.yml` 覆盖数据源（`jdbc:mysql://$DB_HOST:$DB_PORT/$DB_NAME?...`）；
 2. Flyway 连库后发现无 `flyway_schema_history`，**按版本号顺序自动执行全部迁移脚本**：
    `V1`（全量 Schema）→ `V2`（RBAC 种子）→ `V3`（测试报告）→ `V11`（仓库/代码生成增量）→ `V12`（MR approve 去重）
-   → `V13`（AI 解析质量）→ `V14`（Skill 时间戳）→ `V15`（系统管理菜单扁平化），**共 8 个脚本**。
+   → `V13`（AI 解析质量）→ `V14`（Skill 时间戳）→ `V15`（系统管理菜单扁平化）→ `V16`（打回流程与生成版本化）
+   → `V17`（打回权限点与状态列宽）→ `V18`（报告确认权归 QA）→ `V19`（菜单按业务顺流排序）→ `V20`（数据清除），
+   **共 13 个脚本**。
    > 版本号不连续（缺 V4～V10）是历史增量的正常结果：业务增量统一并入 V11，不是漏了文件。
-   > 迁移数量与「当前版本」是两回事——**已应用 8 个，当前版本 v15**。
+   > 迁移数量与「当前版本」是两回事——**已应用 13 个，当前版本 v20**。
 3. 首次启动日志输出：
 
 ```
-Successfully applied 8 migrations to schema `ai_rd_delivery`, now at version v15
+Successfully applied 13 migrations to schema `ai_rd_delivery`, now at version v20
 ```
 
 4. 后续再次启动只做校验，输出：

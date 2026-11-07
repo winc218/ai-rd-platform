@@ -5,7 +5,7 @@
 
 ## 项目一句话
 
-面向银行研发部门的「需求端到端 AI 研发交付平台」：八阶段流水线（需求分析 → 需规 → 特性故事 → 交付设定 → 代码 → 单测 → 测试报告 → 确认）+ RBAC + AI 生成 + 提测/投产 + 仓库代码记忆。
+面向银行研发部门的「需求端到端 AI 研发交付平台」：八阶段流水线（① 需求评审 → ② 需规生成 → ③ 需规评审 → ④ 特性故事 → ⑤ 代码生成+评审 → ⑥ 单测生成+验证 → ⑦ 接口案例测试 → ⑧ 测试报告，**口径以 `MergedStageEnum` 为准**；「仓库与交付设定」是 ④ 之后的独立页面，不是流程阶段）+ RBAC + AI 生成 + 提测/投产 + 仓库代码记忆。
 Java 17 / Spring Boot 3.2.5 / JPA / Flyway / H2，前端 React 18 + Vite + TS + AntD 5，**单 Jar 一体化部署**。
 
 ---
@@ -22,6 +22,17 @@ Java 17 / Spring Boot 3.2.5 / JPA / Flyway / H2，前端 React 18 + Vite + TS + 
 
 推送前脚本会检查远程是否领先，避免分叉。远程是 `git@github.com:winc218/ai-rd-platform.git`（private，`main`）。
 **不要**攒着一堆改动最后一次性推——换平台时丢的是全部进度。
+
+> **SSH 不可用时改用 HTTPS + PAT**（22 端口不通、本机没有部署密钥的机器很常见）。
+> Windows 上 schannel 可能报 `SEC_E_NO_CREDENTIALS`，必须显式指定 openssl backend；token **只从环境变量取，不落盘、不进 `.git/config`**：
+>
+> ```bash
+> git -c http.sslBackend=openssl \
+>     -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_PAT" | base64 -w0)" \
+>     push origin main
+> ```
+>
+> 首次拉取同理（`clone`/`fetch` 加同样两个 `-c`）。`git remote -v` 里应始终是无凭证的裸地址。
 
 ### 2. 构建必须走 `./build-all.sh`，不要只 `mvn package`
 
@@ -55,7 +66,7 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar
 ```
 
 演示账号：`admin` / `reqm` / `dev` / `qa` / `biz`，密码均为 `123456`。
-阶段确认权：① 需求负责人 ③④ 需求负责人 ⑤⑥⑦ 开发 ⑧ **QA**。
+阶段确认权：①④ 需求管理员、③ 开发人员、⑧ **QA**；②⑤⑥⑦ 为 AI 自动流转，**无人工确认**（口径见 `MergedStageEnum.getConfirmRole()`）。
 
 ## 文档索引
 
