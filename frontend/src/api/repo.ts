@@ -102,6 +102,25 @@ export const repoLinkApi = {
     client.put(`/repo-links/${linkId}/override`, data),
 };
 
+/**
+ * ④ 门禁状态真值（P0#2）。
+ *
+ * <p>后端 `GET /requirements/{id}/repo-scope` 只是把 `RepoScopeResolver` 的判定结果透出，
+ * **不新增判定逻辑**。前端据此展示「未关联仓库 / 待确认 / 已确认 / 状态未知」四态；
+ * 阻断条件只认 `linkCount === 0`，`confirmed === false` 只做中性提示，真正拦截由后端 409 决定。</p>
+ */
+export interface RepoScopeVO {
+  requirementId: number;
+  linkCount: number;
+  manuallyConfirmed: boolean;
+  confirmed: boolean;
+}
+
+export const repoScopeApi = {
+  /** 失败静默：拿不到状态时页面显示「状态未知」，不弹全局错误、不误报未确认。 */
+  get: (reqId: number) => client.get(`/requirements/${reqId}/repo-scope`, { silent: true } as any),
+};
+
 /** 跨仓库协调（对齐 07 §9.6 接口 40~42）。 */
 export const crossRepoApi = {
   dependencies: (reqId: number) => client.get(`/requirements/${reqId}/repo-dependencies`),

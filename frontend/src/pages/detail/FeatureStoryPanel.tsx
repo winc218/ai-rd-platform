@@ -12,7 +12,7 @@ import {
 } from '../../api';
 import { formatTime } from '../../api/reject';
 import type { FeatureVersionVO } from '../../api/reject';
-import { repoLinkApi } from '../../api/repo';
+import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AcStatusTag, HasPermission } from '../../components/Common';
 import { ConfidenceTag, LinkSourceTag } from '../../components/LinkSourceTag';
@@ -61,6 +61,8 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
   const navigate = useNavigate();
   // ④ 前置门禁：本需求涉及仓库数量（null = 未知/接口不可用，不误报）
   const [repoLinkCount, setRepoLinkCount] = useState<number | null>(null);
+  // ④ 门禁真值（后端 /repo-scope）：用于区分「未关联仓库」与「有仓库待确认」两态（P0#2）
+  const [repoScope, setRepoScope] = useState<any>(null);
   // 迭代故事清单跳转定位：高亮目标故事行（storyId 锚点）
   const focusStoryId = searchParams.get('storyId') ? Number(searchParams.get('storyId')) : null;
 
@@ -149,10 +151,15 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
    */
   const loadRepoLinkCount = async () => {
     try {
-      const resp = await repoLinkApi.listReq(requirement.id);
+      const [resp, scopeResp] = await Promise.all([
+        repoLinkApi.listReq(requirement.id),
+        repoScopeApi.get(requirement.id).catch(() => null),
+      ]);
       setRepoLinkCount((resp.data.data || []).length);
+      setRepoScope(scopeResp?.data?.data || null);
     } catch {
       setRepoLinkCount(null);
+      setRepoScope(null);
     }
   };
 
@@ -337,16 +344,35 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       type="warning"
       showIcon
       style={{ marginBottom: 12 }}
-      message="本需求尚未确认涉及仓库，确认特性与故事前请先在『仓库与交付设定』完成关联"
+      message="本需求还没有关联仓库"
       description={
         <Space size={8} wrap>
           <span>
-            未关联仓库时 ④ 确认会被后端阻断（409），⑤ 代码生成 / ⑥ 单元测试 / ⑦ 接口测试没有输入，
-            不会真正跑通。
+            ④ 特性故事确认需要至少 1 个关联仓库且已完成人工确认，否则后端会拒绝（409）；
+            ⑤ 代码生成 / ⑥ 单测 / ⑦ 接口测试也会缺少输入。
           </span>
           <Button
             size="small"
             type="primary"
+            onClick={() => navigate(`/requirements/${requirement.id}/delivery-setting`)}
+          >
+            前往「仓库与交付设定」
+          </Button>
+        </Space>
+      }
+    />
+  ) : repoScope && !repoScope.confirmed && repoLinkCount != null && repoLinkCount > 0 ? (
+    // S1：有仓库、未人工确认——中性提示，不阻断点击（真正拦截由后端 409 决定）
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 12 }}
+      message="涉及仓库待确认"
+      description={
+        <Space size={8} wrap>
+          <span>④ 确认时后端会校验人工确认（点「前往仓库与交付设定」可完成确认）。</span>
+          <Button
+            size="small"
             onClick={() => navigate(`/requirements/${requirement.id}/delivery-setting`)}
           >
             前往「仓库与交付设定」

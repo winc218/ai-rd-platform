@@ -5,7 +5,7 @@ import {
 import { ArrowLeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { requirementApi } from '../api';
-import { crossRepoApi, identityApi, repoLinkApi } from '../api/repo';
+import { crossRepoApi, identityApi, repoLinkApi, repoScopeApi } from '../api/repo';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import { blockingTitleOf, isAllCredentialBlocked } from './detail/CommitIdentityPreview';
 import RepoSelect from '../components/RepoSelect';
@@ -84,18 +84,28 @@ export default function DeliverySetting() {
   const [depTo, setDepTo] = useState<number | undefined>();
   const [depForm] = Form.useForm();
 
-  const readOnly = contract.confirmed;
+  // P0#2：只读与否以**后端门禁真值**为准（/repo-scope），localStorage 的 confirmed 只作降级兜底
+  const [backendScope, setBackendScope] = useState<{ known: boolean; confirmed: boolean; linkCount: number }>({
+    known: false, confirmed: false, linkCount: 0,
+  });
+
+  const readOnly = backendScope.known ? backendScope.confirmed : contract.confirmed;
 
   const load = useCallback(async () => {
-    const [r, p, d] = await Promise.all([
+    const [r, p, d, s] = await Promise.all([
       requirementApi.detail(reqId).catch(() => null),
       identityApi.commitIdentityPreview(reqId, true).catch(() => null),
       crossRepoApi.dependencies(reqId).catch(() => null),
+      repoScopeApi.get(reqId).catch(() => null),
     ]);
     setReq(r?.data?.data || null);
     setPreview(p?.data?.data || { repos: [] });
     setDeps(d?.data?.data || []);
     setContract(getDeliveryContract(reqId));
+    const scope: any = s?.data?.data;
+    setBackendScope(scope
+      ? { known: true, confirmed: !!scope.confirmed, linkCount: Number(scope.linkCount || 0) }
+      : { known: false, confirmed: false, linkCount: 0 });
   }, [reqId]);
 
   useEffect(() => {
@@ -194,7 +204,7 @@ export default function DeliverySetting() {
           {readOnly ? (
             <Tag color="green"><span className="dot" />已确认 · 只读</Tag>
           ) : (
-            <Tag color="orange"><span className="dot" />待确认 · 可编辑</Tag>
+            <Tag><span className="dot" />待确认 · 可编辑</Tag>
           )}
         </Space>
       </div>
@@ -210,7 +220,8 @@ export default function DeliverySetting() {
         <div className="deliv-readonly draft">
           <LockOutlined />
           <div style={{ marginLeft: 8 }}>
-            <b>交付契约待确认（可编辑）。</b>请核对下方 3 个分区后点击「确认交付设定」；确认后本页转只读展示。
+            <b>交付契约待确认（可编辑）。</b>
+            核对下方 ①②③ 三个分区后可点「确认交付设定」，确认后本页转只读并留痕；未确认时 ④ 确认会被后端拒绝（409）。
           </div>
         </div>
       )}

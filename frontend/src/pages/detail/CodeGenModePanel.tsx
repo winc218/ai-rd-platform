@@ -2,11 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Space, Table, Tag, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { codeGenApi, CODEGEN_STATUS_LABEL, MODE_A_STEPS, MODE_B_STEPS } from '../../api/codeGen';
-import { repoLinkApi } from '../../api/repo';
+import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import ModeRadios from '../../components/ModeRadios';
 import ConflictReportCard from '../../components/ConflictReportCard';
 import { usePermission } from '../../stores/auth';
-import { getDeliveryContract } from '../../utils/delivery';
 import type { DetailContext } from '../RequirementDetail';
 import LocalBranchRegisterPanel from './LocalBranchRegisterPanel';
 import GitLabVerifyPanel from './GitLabVerifyPanel';
@@ -25,17 +24,20 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
 
   const [tasks, setTasks] = useState<any[]>([]);
   const [links, setLinks] = useState<any[]>([]);
+  const [scope, setScope] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [t, l] = await Promise.all([
+      const [t, l, s] = await Promise.all([
         codeGenApi.tasksOfRequirement(reqId).catch(() => null),
         repoLinkApi.listReq(reqId).catch(() => null),
+        repoScopeApi.get(reqId).catch(() => null),
       ]);
       setTasks(t?.data?.data || []);
       setLinks(l?.data?.data || []);
+      setScope(s?.data?.data || null);
     } finally {
       setLoading(false);
     }
@@ -46,25 +48,37 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId, requirement.updatedAt]);
 
-  const contract = getDeliveryContract(reqId);
-  // 前置门禁：仓库清单未确认（或为空）→ 阻断。
-  const gateBlocked = !contract.confirmed || links.length === 0;
+  // P0#2：阻断只认「涉及仓库为空」，状态真值来自后端 /repo-scope。
+  // 「有仓库、待确认」不再拦人（旧实现用 localStorage.confirmed 直接阻断），只做中性提示，
+  // 真正拦截由后端 ④ 确认时返回 409 决定。接口失败 → 状态未知，不阻断。
+  const linkCount = scope ? Number(scope.linkCount || 0) : links.length;
+  const scopeUnknown = !scope;
+  const gateBlocked = !scopeUnknown && linkCount === 0;
+  const pendingConfirm = !scopeUnknown && linkCount > 0 && !scope.confirmed;
+  const pendingNote = pendingConfirm ? (
+    <div style={{ fontSize: 12, color: '#5a6b7f', margin: '8px 0' }}>
+      涉及仓库待确认（不阻断操作）。④ 确认时后端会校验人工确认，可先去「交付设定」确认。
+    </div>
+  ) : null;
 
   if (gateBlocked) {
     return (
-      <Card size="small" style={{ borderLeft: '3px solid #cf1322', marginBottom: 12 }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: '#cf1322', marginBottom: 6 }}>
-          ⛔ 前置门禁未通过 · 无法进入代码生成
-        </div>
-        <div style={{ fontSize: 12.5, color: '#5a6b7f', lineHeight: 1.8 }}>
-          依据 PRD §4H.5，<b>进入代码生成阶段前必须确认本需求涉及仓库清单</b>（<code>ReqRepoLink</code>）。
-          当前清单<b>未确认</b>，已阻断。请先到「<b>仓库与交付设定</b>」页确认仓库清单后重试。
-        </div>
-        <div style={{ marginTop: 10 }}>
-          <Button type="primary" size="small" onClick={() => navigate(`/requirements/${reqId}/delivery-setting`)}>
-            去「仓库与交付设定」确认清单
-          </Button>
-        </div>
+      <Card size="small" style={{ marginBottom: 12 }}>
+        <Alert
+          type="warning"
+          showIcon
+          message="开始代码生成前，请先关联涉及仓库"
+          description={
+            <div style={{ fontSize: 12.5, lineHeight: 1.8 }}>
+              代码生成需要至少 1 个涉及仓库作为输入。本需求当前还没有关联仓库，暂不能进入 ⑤；关联后即可选择生成模式。
+              <div style={{ marginTop: 10 }}>
+                <Button type="primary" size="small" onClick={() => navigate(`/requirements/${reqId}/delivery-setting`)}>
+                  去「仓库与交付设定」关联仓库
+                </Button>
+              </div>
+            </div>
+          }
+        />
       </Card>
     );
   }
@@ -96,8 +110,9 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
             </span>
           }
         />
+        {pendingNote}
         <div style={{ marginBottom: 12, fontSize: 12.5 }}>
-          <b>本需求涉及仓库（已确认）：</b>{' '}
+          <b>本需求涉及仓库：</b>{' '}
           {links.map((l: any) => (
             <Tag key={l.id} style={{ fontSize: 11 }}>{l.repoKey || l.repoId}</Tag>
           ))}
@@ -153,6 +168,8 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           )}
         </Space>
       </Card>
+
+      {pendingNote}
 
       {/* 状态流转条（按首个任务） */}
       <div className="cg-status">

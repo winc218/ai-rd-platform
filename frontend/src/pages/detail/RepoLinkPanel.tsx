@@ -89,7 +89,11 @@ export default function RepoLinkPanel({
 
   const doRemove = async (link: any) => {
     await repoLinkApi.removeReq(requirementId, link.id);
-    message.success('已移除该仓库关联；清单变为「未确认」，进入代码生成仍会阻断');
+    // P0#2：移除后只是「待确认」，不再用「未确认」这类告警腔；清单为空时才提示会被阻断。
+    const remaining = Math.max(0, (links?.length ?? 0) - 1);
+    message.success(remaining === 0
+      ? '已移除该仓库关联；当前已无涉及仓库，④ 确认与进入 ⑤ 会被阻断，请重新关联后再继续。'
+      : '已移除该仓库关联；清单变为「待确认」，继续进入代码生成前请重新确认。');
     load();
     onChanged?.();
   };
