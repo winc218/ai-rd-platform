@@ -53,7 +53,7 @@ java -jar aird-app-1.0.0.jar   # 或 backend/target/ai-rd-platform-1.0.0.jar
 > ⚠️ **安全提示**：`dev` 内置密钥是**硬编码在源码里的公开字符串**，拿到源码的人都能解开用它加密的密文。
 > 「自用能跑」与「安全存储真实 GitLab PAT」是两件事——真要放真实 PAT，请按《（可选）凭据加密密钥》自己生成一把。
 
-- 默认 **H2（MySQL mode）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 测试报告表 + **V11 仓库/代码生成增量（18 表 + RBAC 权限点）** + **V12 MR approve 去重** + **V13 AI 解析质量字段** + V14 Skill 时间戳 + V15 系统管理菜单扁平化 + V16 打回流程与生成版本化 + V17 打回权限点与状态列宽 + V18 报告确认权归 QA + V19 菜单按业务顺流排序 + V20 数据清除；**当前版本 v20，共 13 个脚本**），`DataInitializer` 自动写入演示数据，零外部依赖。
+- 默认 **H2（MySQL mode）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 测试报告表 + **V11 仓库/代码生成增量（18 表 + RBAC 权限点）** + **V12 MR approve 去重** + **V13 AI 解析质量字段** + V14 Skill 时间戳 + V15 系统管理菜单扁平化 + V16 打回流程与生成版本化 + V17 打回权限点与状态列宽 + V18 报告确认权归 QA + V19 菜单按业务顺流排序 + V20 数据清除 + **V21 审计日志分页索引**；**当前版本 v21，共 14 个脚本**），`DataInitializer` 自动写入演示数据，零外部依赖。
 - H2 控制台：**已默认关闭**（`spring.h2.console.enabled=false` + SecurityConfig `requestMatchers("/h2-console/**").denyAll()` 双保险；匿名访问返回 404、已登录返回 403）。需要本地排查数据时，**只在本机**把 `application-dev.yml` 的 `enabled` 临时改为 `true`，仅用 `127.0.0.1` 访问，用完立即改回 `false`；**严禁**在对外入口（反代端口/容器映射端口）上开启。
 
 **2. 启动前端**
@@ -69,7 +69,7 @@ npm run dev                  # 默认 5173，代理 /api → 8080（VITE_API_TAR
 **3. 编译 / 测试 / 构建**
 
 ```bash
-cd backend && mvn -q clean test    # 285 个单测（2026-11-07 实测：285 run / 0 failure / 0 error）
+cd backend && mvn -q clean test    # 299 个单测（2026-11-07 v1.0 实测：299 run / 0 failure / 0 error）
 cd frontend && npm run typecheck && npm run build
 ```
 
@@ -79,14 +79,14 @@ cd frontend && npm run typecheck && npm run build
 | --- | --- | --- | --- |
 | `admin` | 安平台 | 平台管理员 | 全部权限（Skill/模板/系统管理仅其可见） |
 | `reqm` | 许清楚 | 需求管理员 | ①④卡点确认、阻断放行/终止、投产/迭代/提测 |
-| `dev` | 张开发 | 开发人员 | ③⑧卡点确认、需规评审、故事编辑 |
-| `qa` | 王测试 | QA | 提测/UAT、阻断重试 |
+| `dev` | 张开发 | 开发人员 | ③卡点确认、需规评审、故事编辑 |
+| `qa` | 王测试 | QA | ⑧报告确认、提测/UAT、阻断重试 |
 | `biz` | 李业务 | 业务需求提出人 | 上传需求、更新说明书、补充材料 |
 
 ## 演示路径（推荐顺序）
 
 1. **登录** → 各角色登录后菜单按权限渲染（`admin` 可见 Skill/模板/系统管理，其他人不可见）。
-2. **我的待办**：按角色聚合卡点待办（需求管理员看到 ①④ 确认 + 阻断处置）。
+2. **我的待办**：按角色聚合卡点待办（需求管理员看到 ①④ 确认 + 阻断处置，开发看到 ③；QA 看到 ⑧ 报告确认）。
 3. **需求管理**：在办/已归档标签页、按需求计划分组/平铺切换（视图记忆）、里程碑 <5 天红色预警、「上传需求」。
 4. **需求详情**（核心）：8 阶段紧凑步骤条（节点点击联动、卡点标记、通过人/时间）；右上角 4 个确认按钮（角色不符置灰，越权 403）；① AI 评审（评分/P0P1/三档/意见/建议/澄清问题）+ 人工评审富文本 + 导出评审文档；③ 需规在线编辑 + 导出（有 docx 模板→占位符填充，无→Markdown）；④ 特性/故事两张清单 + 牵头人下拉 + 故事点/任务模板ID 编辑 + AC 澄清 + 导出 Excel 9 列；⑤⑥⑦ 自闭环文件级结果（指标同行左右对齐、⑤ 点击文件名展开详情且只展开一个、故事「达标」聚合）；阻断后可 放行（必填原因）/重试/终止；⑧ 测试报告 Markdown 在线查看，确认完成全流程 → 自动跳提测管理页。
 5. **提测管理**：特性级列表 + 待提测/已提测/UAT完成筛选 + 前置不满足置灰提示。
@@ -167,7 +167,7 @@ cd backend && mvn spring-boot:run
 http://localhost:8080/
 ```
 
-- 默认 **H2（MySQL 兼容模式）**，Flyway 自动建表（V1 全量 Schema + V2 RBAC 初始化 + V3 / V11 / V12 / V13 增量），`DataInitializer` 自动写入演示数据，**零外部依赖**。
+- 默认 **H2（MySQL 兼容模式）**，Flyway 自动建表（V1 全量 Schema 起至 V21，共 14 个脚本），`DataInitializer` 自动写入演示数据，**零外部依赖**。
 - H2 控制台：**已默认关闭**（`spring.h2.console.enabled=false` + `/h2-console/**` denyAll 双保险）。需要本地排查时**只在本机**临时开启并仅用 `127.0.0.1` 访问，用完立刻改回 `false`，**严禁**在对外入口上开启。
 - 也可用一键脚本完成「构建前端 + 打包后端」：`./build-all.sh`（Linux/macOS）或 `build-all.bat`（Windows），产物为 `backend/target/ai-rd-platform-1.0.0.jar`。
 
@@ -434,14 +434,14 @@ java -jar backend\target\ai-rd-platform-1.0.0.jar
 2. Flyway 连库后发现无 `flyway_schema_history`，**按版本号顺序自动执行全部迁移脚本**：
    `V1`（全量 Schema）→ `V2`（RBAC 种子）→ `V3`（测试报告）→ `V11`（仓库/代码生成增量）→ `V12`（MR approve 去重）
    → `V13`（AI 解析质量）→ `V14`（Skill 时间戳）→ `V15`（系统管理菜单扁平化）→ `V16`（打回流程与生成版本化）
-   → `V17`（打回权限点与状态列宽）→ `V18`（报告确认权归 QA）→ `V19`（菜单按业务顺流排序）→ `V20`（数据清除），
-   **共 13 个脚本**。
+   → `V17`（打回权限点与状态列宽）→ `V18`（报告确认权归 QA）→ `V19`（菜单按业务顺流排序）→ `V20`（数据清除）
+   → `V21`（审计日志分页索引），**共 14 个脚本**。
    > 版本号不连续（缺 V4～V10）是历史增量的正常结果：业务增量统一并入 V11，不是漏了文件。
-   > 迁移数量与「当前版本」是两回事——**已应用 13 个，当前版本 v20**。
+   > 迁移数量与「当前版本」是两回事——**已应用 14 个，当前版本 v21**。
 3. 首次启动日志输出：
 
 ```
-Successfully applied 13 migrations to schema `ai_rd_delivery`, now at version v20
+Successfully applied 14 migrations to schema `ai_rd_delivery`, now at version v21
 ```
 
 4. 后续再次启动只做校验，输出：
@@ -492,7 +492,7 @@ export SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=1800000
 | `生产环境必须通过 AES_KEY_REF 环境变量提供凭据加密密钥…（profile=mysql）` | profile 写错：只写了 `mysql`，被当作生产环境且无密钥 | 本地改 `dev,mysql`；生产改 `prod,mysql` 并导出 `CREDENTIAL_AES_KEY_REF` + `AES_KEY_REF` |
 | `Flyway ... found non-empty schema "ai_rd_delivery" without schema history table` | 库里已有**手工建的表**（或从旧环境导过数据） | 二选一：① 清空库后重启（推荐，全新环境）；② 先 `baseline` 再迁移：`spring.flyway.baseline-on-migrate=true` + `spring.flyway.baseline-version=1`（仅当确认已有表结构等价于 V1 时） |
 | `CREATE command denied to user ...` / `Table 'xxx' doesn't exist`（迁移阶段） | 账号只有 DML 权限，Flyway 无法建表 | 给账号补 DDL 权限（`CREATE/ALTER/INDEX/DROP/REFERENCES`） |
-| 时间显示偏移 8 小时 / 中文乱码 | 时区或字符集不一致 | URL 已带 `serverTimezone=UTC`（平台内部统一 UTC 存储、前端本地化展示）；乱码需确认**库/表字符集**为 `utf8mb4`，且 `characterEncoding=utf8mb4` 未被覆盖 |
+| 时间显示偏移 8 小时 / 中文乱码 | 时区或字符集不一致 | URL 已带 `serverTimezone=UTC`（平台内部统一 UTC 存储、前端本地化展示）；乱码需确认**库/表字符集**为 `utf8mb4`，且 URL 的 `characterEncoding=UTF-8` 未被覆盖（Connector/J 8 只认 `UTF-8`，内部映射 utf8mb4；v1.0 已修正） |
 
 ### 8. 如何确认「已经切成功」
 
@@ -506,7 +506,7 @@ HikariPool-1 - Start completed.
 ```
 
 2. **系统管理 → 数据库状态**（仅平台管理员）：`数据库产品` 不再是 `H2`（应为 `MySQL`），
-   `连接串（已脱敏）` 为 `jdbc:mysql://10.0.0.10:3306/ai_rd_delivery`，`Flyway 当前版本 = 15`、
+   `连接串（已脱敏）` 为 `jdbc:mysql://10.0.0.10:3306/ai_rd_delivery`，`Flyway 当前版本 = 21`、
    `待执行 = 0`。
 3. **接口直查**：
 
@@ -625,7 +625,9 @@ $b=[byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().Ge
 ## 关键业务规则速查
 
 - **编号**：需求 `REQ-{计划编号}-{seq}`、特性 `F-{需求编号}-{seq}`、故事 `US-{需求编号}-{seq}`（系统生成不可改）。
-- **6 处人工确认卡点**：①需求评审=需求管理员、③需规评审=开发人员、④特性故事=需求管理员、⑧测试报告=开发人员、**⑤模式B 本地代码生成确认**（`LOCAL_CODE_GEN_CONFIRM`）、**⑥代码评审 approve 认领**（`CODE_REVIEW_APPROVE`，由**牵头人在 GitLab approve**、平台回查感知，**平台不设 approve 按钮**）；其余为 AI 自闭环。
+- **需求级 4 个人工确认卡点**（口径以 `MergedStageEnum.getConfirmRole()` 为准）：①需求评审=**需求管理员**、③需规评审=**开发人员**、④特性故事=**需求管理员**、⑧测试报告=**QA**；**②需规生成与 ⑤⑥⑦ 三组合并阶段为 AI 自动流转，无人工确认**（⑤⑥⑦ 失败时走「阻断 → 放行/重试/终止」，不是确认卡点）。
+- **特性级两处人工动作**：⑤模式B 本地代码生成确认（`LOCAL_CODE_GEN_CONFIRM`）、⑥代码评审 approve 认领（`CODE_REVIEW_APPROVE`，由**牵头人在 GitLab approve**、平台回查感知，**平台不设 approve 按钮**）。
+- **审计日志**：系统管理 → 审计日志为**只读列表**，服务端分页（`GET /api/v1/audit-logs?page=1&size=20&requirementId=`，响应 `PageVO{records,total,page,size}`；`page` 从 1 起、`size` 默认 20 上限 100、越界钳制不报错）；导出 JSON 上限 **5 万条**，超限返回 400 要求按需求筛选分批导出。
 - **门禁**：单测行覆盖率 ≥90% 且分支 100%、接口覆盖率 100%、代码无 Blocker/Critical；失败自动修复重试（默认 3 次）→ 仍失败阻断（放行必填原因/重试/终止）。
 - **AC**：状态仅「未澄清/已澄清」；验收确认独立记录（验收人/时间），不改澄清态；故事全澄清 → 「已澄清确认」。
 - **提测**：特性下所有故事完成 8 阶段方可提测；已提测方可标记 UAT 完成。
@@ -653,7 +655,13 @@ $b=[byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().Ge
 
 ## 已知限制
 
-- Mock AI 为确定性拟真（按需求 ID 散列），真实模型接入后由 `AiGateway` 替换（JSON 校验 + 修复重试接口已预留）。
+> v1.0 交付内容、验收结论与完整已知限制见 [`docs/PROGRESS.md`](docs/PROGRESS.md)「八、v1.0 交付说明」。
+
+- **本轮未接入真实 AI 模型**：全链路为 Mock 拟真（按需求 ID 散列），真实模型接入清单与 `AiGateway` 替换位已预留（JSON 校验 + 修复重试接口）。
+- `selectable-tree` 在 L 档（1000 需求 / 2 万故事）返回 **4.1 MB、P95 ≈12 s**：既有「一次性返回全部候选」业务契约（SQL 已优化到 5 条，非 N+1），**不触发 OOM**；v1.1 改懒加载（展开时取子节点）。
+- H2 上审计日志全局排序仍走 tableScan（30 万行热态 P95 **176 ms**，偶发 Max 1.9~3.1 s）；MySQL/GoldenDB 部署须按部署手册对 `audit_log(created_at)` 做 `EXPLAIN` 确认走索引。
+- 审计日志**导出上限 5 万条**，超限返回 400，要求按需求筛选分批导出（在线列表分页不受此限）。
+- 同机多实例（>2 个 JVM）会放大审计长尾（P95 可劣化到 3 s）；交付按**单实例单进程**部署。
 - 轻量执行器（mvn test + JaCoCo）当前由 Mock 产物模拟，`executor` 目录与安全约束见设计文档 04 §A4。
 - 自闭环为同步执行（Mock 秒级）；接真实模型后需改 @Async + 轮询/SSE。
 - `api_key` 以 Base64 存储（演示级），生产建议 KMS/AES-GCM。
