@@ -1,0 +1,26 @@
+{
+  "users": {
+    "client": 1114,
+    "scroll": 1203,
+    "overflow": 89,
+    "lastActionText": "重置密码",
+    "lastActionRight": 1467.890625,
+    "viewport": 1440
+  },
+  "roles": {
+    "client": 0,
+    "scroll": 0,
+    "overflow": 0,
+    "lastActionText": "配置权限",
+    "lastActionRight": 1256.78125,
+    "viewport": 1440
+  },
+  "audit": {
+    "client": 1114,
+    "scroll": 1114,
+    "overflow": 0,
+    "pagination": true,
+    "totalText": "第 1-15 条 / 共 15 条",
+    "rows": 15
+  }
+}

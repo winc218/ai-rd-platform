@@ -1,0 +1,32 @@
+{
+  "requirements": {
+    "tableClientWidth": 1106,
+    "tableScrollWidth": 1112,
+    "overflowPx": 6,
+    "firstActionBtnX": 1332.609375,
+    "viewport": 1440,
+    "hasHorizontalScrollbar": true
+  },
+  "submitTest": {
+    "tableClientWidth": 1140,
+    "tableScrollWidth": 1451,
+    "overflowPx": 311,
+    "submitButtons": 10,
+    "firstBtnX": 1427.328125,
+    "lastBtnX": 1427.328125,
+    "viewport": 1440,
+    "anyVisibleWithoutScroll": false
+  },
+  "detail": [],
+  "audit": {
+    "rows": 20,
+    "pagination": true,
+    "totalText": "第 1-15 条 / 共 15 条",
+    "firstRow": "admin安平台平台管理员平台运营部未维护 Git 身份启用停用编辑/分配角色维护 Git 身份重置密码",
+    "idInputPlaceholder": "按需求 ID 筛选（回车查询）"
+  },
+  "workbench": {
+    "stats": [],
+    "todoItems": 3
+  }
+}
