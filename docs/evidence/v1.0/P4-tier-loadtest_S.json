@@ -1,0 +1,105 @@
+{
+    "meta":  {
+                 "generatedAt":  "2026-11-07 14:51:33",
+                 "baseUrl":  "http://127.0.0.1:18080",
+                 "dataTier":  "S: 10 需求 / 15 特性 / 35 故事 / 0 审计（演示播种）",
+                 "concurrency":  10,
+                 "auditRounds":  20,
+                 "mixedRounds":  5,
+                 "baseline":  "审计日志页单次 13.5 MB、并发 10 时 P95 1.8s 并出现 500（PROGRESS 第五节）",
+                 "appHeap":  "default（未调堆参数）",
+                 "workingSetMB":  {
+                                      "before":  413,
+                                      "after":  393
+                                  },
+                 "scenarioAsec":  13.6,
+                 "scenarioBsec":  14.3,
+                 "rawFile":  "C:\\Users\\ll\\Documents\\deepseek-harness\\default-workspace\\ai-rd-platform\\docs\\evidence\\v1.0\\P4-tier-raw_S.jsonl"
+             },
+    "endpoints":  [
+                      {
+                          "name":  "audit_page1",
+                          "count":  250,
+                          "errors":  0,
+                          "min":  11.9,
+                          "p50":  35.7,
+                          "p95":  373.3,
+                          "p99":  1209.1,
+                          "max":  2391.1,
+                          "avgKB":  0.1,
+                          "maxKB":  0.1
+                      },
+                      {
+                          "name":  "audit_filter",
+                          "count":  50,
+                          "errors":  0,
+                          "min":  10.1,
+                          "p50":  20.6,
+                          "p95":  426.3,
+                          "p99":  620.6,
+                          "max":  620.6,
+                          "avgKB":  0.1,
+                          "maxKB":  0.1
+                      },
+                      {
+                          "name":  "requirements",
+                          "count":  50,
+                          "errors":  0,
+                          "min":  12.4,
+                          "p50":  21.8,
+                          "p95":  424.8,
+                          "p99":  581.7,
+                          "max":  581.7,
+                          "avgKB":  4.6,
+                          "maxKB":  4.6
+                      },
+                      {
+                          "name":  "todos",
+                          "count":  50,
+                          "errors":  0,
+                          "min":  17.5,
+                          "p50":  39.5,
+                          "p95":  135,
+                          "p99":  2561.2,
+                          "max":  2561.2,
+                          "avgKB":  1.8,
+                          "maxKB":  1.8
+                      },
+                      {
+                          "name":  "submit_tests",
+                          "count":  50,
+                          "errors":  0,
+                          "min":  18,
+                          "p50":  37.8,
+                          "p95":  124.3,
+                          "p99":  494.8,
+                          "max":  494.8,
+                          "avgKB":  15.8,
+                          "maxKB":  15.8
+                      },
+                      {
+                          "name":  "selectable_tree",
+                          "count":  50,
+                          "errors":  0,
+                          "min":  16.1,
+                          "p50":  28,
+                          "p95":  574.9,
+                          "p99":  2707.5,
+                          "max":  2707.5,
+                          "avgKB":  0,
+                          "maxKB":  0
+                      },
+                      {
+                          "name":  "ALL",
+                          "count":  500,
+                          "errors":  0,
+                          "min":  10.1,
+                          "p50":  31.7,
+                          "p95":  380.1,
+                          "p99":  1209.1,
+                          "max":  2707.5,
+                          "avgKB":  2.3,
+                          "maxKB":  15.8
+                      }
+                  ]
+}

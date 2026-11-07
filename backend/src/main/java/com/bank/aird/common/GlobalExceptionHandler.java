@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -107,6 +108,24 @@ public class GlobalExceptionHandler {
         String value = ex.getValue() == null ? "null" : String.valueOf(ex.getValue());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error(400, "请求参数类型不合法：" + ex.getName() + "=" + value));
+    }
+
+    /**
+     * 请求体无法解析（非法 JSON / 枚举值非法 / 必填 body 缺失）→ <b>400</b>。
+     *
+     * <p>验收 D1：改造前该异常落到 {@link #handleGeneric} 被误报 500「系统内部错误」，
+     * 让调用方的报文错误看起来像服务端故障。Spring MVC 在
+     * {@code RequestResponseBodyMethodProcessor} 反序列化失败时抛
+     * {@link HttpMessageNotReadableException}，属纯客户端入参错误，归 400 才准确。</p>
+     *
+     * <p>不把 Jackson 原始解析细节（字段名/行号）透给调用方：只提示「请求体格式错误」，
+     * 详细原因保留在 debug 日志里，避免把内部报文结构暴露到响应中。</p>
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        log.debug("Malformed request body: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error(400, "请求体格式错误：无法解析为合法的 JSON 或字段取值非法"));
     }
 
     /**

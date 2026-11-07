@@ -190,4 +190,84 @@ class AuditLogPagingContractTest {
     void exportCapConstantIs50k() {
         assertEquals(50000, Constants.AUDIT_EXPORT_MAX_ROWS, "导出上限口径变更须同步方案与验收用例");
     }
+
+    // ---------- 5. 阶段标签服务端解析（前端不再维护映射） ----------
+
+    @Test
+    void stageLabelsAreResolvedServerSide() {
+        Long requirementId = newRequirementId();
+        Instant base = Instant.now();
+
+        // (a) 普通动作 → 按 RequirementStatus 解析
+        AuditLog normal = new AuditLog();
+        normal.setId(idGenerator.nextId());
+        normal.setRequirementId(requirementId);
+        normal.setAction("STAGE_APPROVE");
+        normal.setStageFrom("PENDING_REVIEW");
+        normal.setStageTo("COMPLETED");
+        normal.setCreatedAt(base);
+        auditLogRepository.save(normal);
+
+        // (b) CODEGEN_* 动作 → 先按 CodeGenStatus 解析（REVIEWING 同时也不是 RequirementStatus 名）
+        AuditLog codegen = new AuditLog();
+        codegen.setId(idGenerator.nextId());
+        codegen.setRequirementId(requirementId);
+        codegen.setAction("CODEGEN_TASK_PUSH");
+        codegen.setStageFrom("REVIEWING");
+        codegen.setStageTo("CLAIMED");
+        codegen.setCreatedAt(base.minusSeconds(1));
+        auditLogRepository.save(codegen);
+
+        // (c) 未知值 → 两个 label 都 null（前端显示原始值，不 500）
+        AuditLog unknown = new AuditLog();
+        unknown.setId(idGenerator.nextId());
+        unknown.setRequirementId(requirementId);
+        unknown.setAction("STAGE_APPROVE");
+        unknown.setStageFrom("NOT_A_REAL_STATUS");
+        unknown.setCreatedAt(base.minusSeconds(2));
+        auditLogRepository.save(unknown);
+
+        List<AuditLogVO> rows = auditLogService.page(1, 10, requirementId).records();
+
+        AuditLogVO a = rows.stream().filter(r -> r.id().equals(normal.getId())).findFirst().orElseThrow();
+        assertEquals("需求待评审", a.stageFromLabel(), "RequirementStatus 名应解析为中文标签");
+        assertEquals("已完成", a.stageToLabel());
+
+        AuditLogVO b = rows.stream().filter(r -> r.id().equals(codegen.getId())).findFirst().orElseThrow();
+        assertEquals("代码评审中", b.stageFromLabel(), "CODEGEN_* 动作应按 CodeGenStatus 解析");
+        assertEquals("已认领", b.stageToLabel());
+
+        AuditLogVO c = rows.stream().filter(r -> r.id().equals(unknown.getId())).findFirst().orElseThrow();
+        assertEquals(null, c.stageFromLabel(), "未知阶段值必须回落 null，不得抛异常");
+        assertEquals(null, c.stageToLabel(), "stageTo 为空时 label 也必须为 null");
+    }
+
+    // ---------- 6. 每条记录字段齐全（前端列渲染依赖） ----------
+
+    @Test
+    void recordsCarryAllFields() {
+        Long requirementId = newRequirementId();
+        AuditLog row = new AuditLog();
+        row.setId(idGenerator.nextId());
+        row.setRequirementId(requirementId);
+        row.setActorId(123456789L);
+        row.setActorName("张三");
+        row.setAction("STAGE_APPROVE");
+        row.setStageFrom("PENDING_REVIEW");
+        row.setStageTo("SPEC_PENDING_REVIEW");
+        row.setDetailJson("{\"k\":\"v\"}");
+        row.setCreatedAt(Instant.now());
+        auditLogRepository.save(row);
+
+        AuditLogVO vo = auditLogService.page(1, 5, requirementId).records().get(0);
+        assertEquals(row.getId(), vo.id());
+        assertEquals(requirementId, vo.requirementId());
+        assertEquals(123456789L, vo.actorId());
+        assertEquals("张三", vo.actorName());
+        assertEquals("STAGE_APPROVE", vo.action());
+        assertEquals("PENDING_REVIEW", vo.stageFrom());
+        assertEquals("SPEC_PENDING_REVIEW", vo.stageTo());
+        assertEquals("{\"k\":\"v\"}", vo.detailJson(), "detailJson 原样保留（兼容既有消费者）");
+        assertNotNull(vo.createdAt(), "createdAt 必须返回，前端时间列依赖");
+    }
 }

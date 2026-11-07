@@ -47,12 +47,16 @@ Add-Step 'admin 登录' '200 + token' '200 + token' ($null -ne $token) "user=$Us
 # ---------- 通用请求：用 curl 拿真实 HTTP 码 ----------
 $tmp = Join-Path $Perf '.e2e-resp.json'
 function Call([string]$method, [string]$path, [string]$json) {
+    # 中文 body 经 Windows 命令行传参会按 GBK 落字节，服务端按 UTF-8 解析直接 500；
+    # 统一写成 UTF-8 文件再 -d @file，避免编码问题。
     $args = @('-s', '-o', $tmp, '-w', '%{http_code}', '-X', $method,
-        '-H', "Authorization: Bearer $token", '-H', 'Content-Type: application/json', '-H', 'Accept: application/json',
-        "$BaseUrl$path")
-    if ($json) { $args = @('-s', '-o', $tmp, '-w', '%{http_code}', '-X', $method,
-            '-H', "Authorization: Bearer $token", '-H', 'Content-Type: application/json', '-d', $json,
-            "$BaseUrl$path") }
+        '-H', "Authorization: Bearer $token", '-H', 'Content-Type: application/json; charset=utf-8')
+    if ($json) {
+        $bf = Join-Path $Perf '.e2e-body.json'
+        [System.IO.File]::WriteAllText($bf, $json, (New-Object System.Text.UTF8Encoding($false)))
+        $args += @('-d', "@$bf")
+    }
+    $args += "$BaseUrl$path"
     $code = & curl.exe @args
     $body = if (Test-Path $tmp) { Get-Content $tmp -Raw -Encoding UTF8 } else { '' }
     return [pscustomobject]@{ code = [int]$code; body = $body }
@@ -79,6 +83,7 @@ $plans = (GetJson '/api/v1/plans').data
 $planId = $plans[0].id
 $repos = (GetJson '/api/v1/repos/options').data
 $repoId = $repos[0].id
+$linkBody = (@{ repoId = $repoId; reason = '验收补齐' } | ConvertTo-Json -Compress)
 Add-Step '取需求计划/仓库' 'planId + repoId' "planId=$planId, repoId=$repoId" ($null -ne $planId -and $null -ne $repoId) "plans=$($plans.Count), repos=$($repos.Count)"
 
 # ---------- 1. 上传需求 → ① 待评审 ----------
@@ -111,7 +116,7 @@ $st = ReqStatus $reqId
 Add-Step '④ 门禁拒绝后状态不变' 'FEATURE_STORY_PENDING_CONFIRM' $st ($st -eq 'FEATURE_STORY_PENDING_CONFIRM') ''
 
 # ---------- 5. 补 MANUAL 关联 → ④ 打回（REGENERATE） ----------
-$r = Call 'POST' "/api/v1/requirements/$reqId/repo-links" "{`"repoId`":$repoId,`"reason`":`"验收补齐`"}"
+$r = Call 'POST' "/api/v1/requirements/$reqId/repo-links" $linkBody
 Add-Step '补 MANUAL 仓库关联' '200' "$($r.code)" ($r.code -eq 200) $r.body
 
 $r = Call 'POST' "/api/v1/requirements/$reqId/stages/FEATURE_STORY/reject" '{"reason":"验收：打回重新生成","rejectTarget":"REGENERATE"}'
@@ -139,7 +144,7 @@ $blocked = $reqs | Where-Object { $_.code -eq 'REQ-PLAN2026002-002' } | Select-O
 if ($blocked) {
     $r = Call 'POST' "/api/v1/requirements/$($blocked.id)/block/FORCE_PASS" '{"reason":"验收：无关联放行"}'
     Add-Step '阻断放行反向（无关联）' '409' "$($r.code)" ($r.code -eq 409) $r.body
-    $r = Call 'POST' "/api/v1/requirements/$($blocked.id)/repo-links" "{`"repoId`":$repoId,`"reason`":`"验收补齐`"}"
+    $r = Call 'POST' "/api/v1/requirements/$($blocked.id)/repo-links" $linkBody
     Add-Step '阻断需求补仓库关联' '200' "$($r.code)" ($r.code -eq 200) $r.body
     $r = Call 'POST' "/api/v1/requirements/$($blocked.id)/block/FORCE_PASS" '{"reason":"验收：补齐后放行"}'
     Add-Step '阻断放行（补齐后）' '200' "$($r.code)" ($r.code -eq 200) $r.body
@@ -155,7 +160,7 @@ if ($r7) {
     Add-Step '⑫ 特性提测' '200' "$($r.code)" ($r.code -eq 200) $r.body
     $r = Call 'POST' "/api/v1/features/$($feat.id)/submit-test/reject" '{"reason":"验收：退回开发重跑","rejectTo":"BACK_TO_SPEC_GEN"}'
     Add-Step '⑫ 退回重跑反向（无关联）' '409' "$($r.code)" ($r.code -eq 409) $r.body
-    $r = Call 'POST' "/api/v1/requirements/$($r7.id)/repo-links" "{`"repoId`":$repoId,`"reason`":`"验收补齐`"}"
+    $r = Call 'POST' "/api/v1/requirements/$($r7.id)/repo-links" $linkBody
     Add-Step '⑫ 需求补仓库关联' '200' "$($r.code)" ($r.code -eq 200) $r.body
     $r = Call 'POST' "/api/v1/features/$($feat.id)/submit-test/reject" '{"reason":"验收：补齐后重试退回","rejectTo":"BACK_TO_SPEC_GEN"}'
     Add-Step '⑫ 退回重跑（补齐后）' '200 + generationTaskId' "$($r.code)" ($r.code -eq 200) $r.body
