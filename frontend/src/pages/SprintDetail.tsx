@@ -10,6 +10,7 @@ import {
   acApi, backlogApi, downloadBlob, sprintApi, storyApi,
 } from '../api';
 import { AcStatusTag } from '../components/Common';
+import { formatTime } from '../api/reject';
 import { usePermission } from '../stores/auth';
 
 /** 迭代详情：故事清单（7 列）+ 产品 Backlog 拉入 + AC 展开验收 + 迁移留痕 + Excel 导出。 */
@@ -269,7 +270,7 @@ export default function SprintDetail() {
             <List.Item>
               <List.Item.Meta
                 title={`${h.fromSprintId ? `迭代 #${h.fromSprintId}` : 'Backlog'} → ${h.toSprintId ? `迭代 #${h.toSprintId}` : 'Backlog'}`}
-                description={`${h.operatorName} · ${String(h.operateTime).slice(0, 16).replace('T', ' ')}${h.reason ? ` · ${h.reason}` : ''}`}
+                description={`${h.operatorName} · ${formatTime(h.operateTime)}${h.reason ? ` · ${h.reason}` : ''}`}
               />
             </List.Item>
           )}
@@ -325,7 +326,7 @@ function MeetingBoard({ sprintId, onChanged }: { sprintId: number; onChanged: ()
                     {m.meetingType === 'PLANNING' ? '迭代计划会' : '迭代演示会'}
                   </Tag>
                   <span style={{ fontSize: 12, color: '#8a9bb0' }}>
-                    {m.operatorName} · {String(m.meetingTime).slice(0, 16).replace('T', ' ')}
+                    {m.operatorName} · {formatTime(m.meetingTime)}
                   </span>
                 </Space>
               }

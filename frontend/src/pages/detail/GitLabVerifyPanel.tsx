@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Empty, Space, Table, Tag, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { codeGenApi } from '../../api/codeGen';
+import { formatTimeSeconds } from '../../api/reject';
 import IdentityMatchTag from '../../components/IdentityMatchTag';
 import { usePermission } from '../../stores/auth';
 
@@ -136,7 +137,7 @@ export default function GitLabVerifyPanel({ task, onChanged }: { task: any; onCh
             { title: 'diff 摘要', dataIndex: 'diffSummary', width: 260, ellipsis: { showTitle: true }, render: (v: string) => <span style={{ fontSize: 11.5 }}>{v || '—'}</span> },
             { title: '身份', width: 90, render: (_: any, r: any) => <IdentityMatchTag result={r.identityMatched ? 'OK' : 'MISMATCH'} /> },
             { title: '结论', dataIndex: 'passed', width: 90, render: (v: boolean) => (v ? <Tag color="green">通过</Tag> : <Tag color="red">不通过</Tag>) },
-            { title: '触发人/时间', width: 190, render: (_: any, r: any) => <span style={{ fontSize: 11.5, color: '#8a9bb0' }}>{r.operator} · {String(r.verifyTime || '').slice(0, 19).replace('T', ' ')}</span> },
+            { title: '触发人/时间', width: 190, render: (_: any, r: any) => <span style={{ fontSize: 11.5, color: '#8a9bb0' }}>{r.operator} · {formatTimeSeconds(r.verifyTime)}</span> },
           ]}
         />
       )}

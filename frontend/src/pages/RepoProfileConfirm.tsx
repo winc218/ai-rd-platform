@@ -5,6 +5,7 @@ import {
 import { ArrowLeftOutlined, DiffOutlined, HistoryOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { repoApi, repoProfileApi } from '../api/repo';
+import { formatTimeSeconds } from '../api/reject';
 import { usePermission } from '../stores/auth';
 
 /** 安全解析草稿 JSON。 */
@@ -210,7 +211,7 @@ export default function RepoProfileConfirm() {
             { title: '确认人', dataIndex: 'confirmedByName', width: 120, render: (v: string) => v || '—' },
             {
               title: '确认时间', dataIndex: 'confirmedAt', width: 180,
-              render: (v: string) => (v ? String(v).slice(0, 19).replace('T', ' ') : '—'),
+              render: (v: string) => formatTimeSeconds(v),
             },
           ]}
         />

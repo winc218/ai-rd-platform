@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Descriptions, Space, Table, Tag, message } from 'antd';
 import { CloudSyncOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { repoIndexApi } from '../api/repo';
+import { formatTimeSeconds } from '../api/reject';
 import { EmbeddingModeTag, IndexStatusTag } from '../components/RepoTag';
 import { usePermission } from '../stores/auth';
 
@@ -102,10 +103,10 @@ export default function RepoMemoryPanel({ repoId, defaultBranch }: { repoId: num
               <code style={{ fontSize: 11 }}>{status.commitSha || '—'}</code>
             </Descriptions.Item>
             <Descriptions.Item label="最近全量">
-              {status.lastFullIndexAt ? String(status.lastFullIndexAt).slice(0, 19).replace('T', ' ') : '—'}
+              {formatTimeSeconds(status.lastFullIndexAt)}
             </Descriptions.Item>
             <Descriptions.Item label="最近增量">
-              {status.lastIncrementalAt ? String(status.lastIncrementalAt).slice(0, 19).replace('T', ' ') : '—'}
+              {formatTimeSeconds(status.lastIncrementalAt)}
             </Descriptions.Item>
           </Descriptions>
         ) : (
@@ -148,7 +149,7 @@ export default function RepoMemoryPanel({ repoId, defaultBranch }: { repoId: num
             { title: '状态', dataIndex: 'statusLabel', width: 100, render: (v: string, r: any) => <Tag color={r.status === 'DONE' || r.status === 'SUCCESS' ? 'green' : 'blue'}>{v || r.status}</Tag> },
             {
               title: '时间', dataIndex: 'createdAt', width: 170,
-              render: (v: string) => (v ? String(v).slice(0, 19).replace('T', ' ') : '—'),
+              render: (v: string) => formatTimeSeconds(v),
             },
           ]}
         />

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Modal, Space, Table, Tag, message } from 'antd';
 import { BellOutlined, ReloadOutlined } from '@ant-design/icons';
 import { claimApi } from '../../api/claim';
+import { formatTimeSeconds } from '../../api/reject';
 import { usePermission } from '../../stores/auth';
 
 /**
@@ -59,7 +60,7 @@ export default function ClaimRemindAction({ claim, onChanged }: { claim: any; on
             已等待 <b>{claim.waitDays} 天</b>未 approve，已发送催办提醒{' '}
             <span className="rb-round">第 {remindRound} 轮</span>
             <span style={{ color: '#9a5a10' }}>
-              （最近催办：{String(claim.lastRemindAt || '').slice(0, 19).replace('T', ' ')}）
+              （最近催办：{formatTimeSeconds(claim.lastRemindAt)}）
             </span>
           </span>
           <Space style={{ marginLeft: 'auto' }}>
@@ -109,7 +110,7 @@ export default function ClaimRemindAction({ claim, onChanged }: { claim: any; on
             { title: '渠道', dataIndex: 'channel', width: 110, render: (v: string) => <Tag>{v}</Tag> },
             { title: '目标用户', dataIndex: 'targetUserId', width: 100 },
             { title: '结果', dataIndex: 'success', width: 90, render: (v: boolean) => (v ? <Tag color="green">成功</Tag> : <Tag color="red">失败</Tag>) },
-            { title: '时间', dataIndex: 'sentAt', width: 160, render: (v: string) => String(v || '').slice(0, 19).replace('T', ' ') },
+            { title: '时间', dataIndex: 'sentAt', width: 160, render: (v: string) => formatTimeSeconds(v) },
           ]}
         />
       </Modal>

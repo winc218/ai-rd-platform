@@ -392,12 +392,45 @@ export function isForcedManualRound(consecutive: number, maxRounds: number = MAX
   return consecutive >= Math.max(maxRounds, 1);
 }
 
-/** 统一时间显示：`Instant` → `yyyy-MM-dd HH:mm`（附录 A 第 3 条）。 */
+/**
+ * 全站展示时区：固定北京时间（银行内网统一口径），**不随浏览器/服务器时区变化**。
+ *
+ * <p>后端时间字段是 `java.time.Instant`，Jackson 按 UTC 输出 `...Z`；直接截断字符串会
+ * 把 UTC 墙钟当本地时间（P1#5「慢 8 小时」的根因）。因此所有展示必须过本文件的
+ * `formatTime` / `formatTimeSeconds`，禁止再用 `slice(0, 19)` 截断。</p>
+ */
+export const DISPLAY_TZ_OFFSET_MINUTES = 480;
+
+/**
+ * 把 ISO-8601 时间串换算到展示时区，返回**已偏移**的 ISO 串（用于切片），非法值返回 null。
+ *
+ * <p>不用 dayjs 的 `utcOffset`（依赖 utc 插件），直接按固定偏移平移时间戳，
+ * 这样无论浏览器时区、`-Duser.timezone=UTC` 还是容器 TZ 都得到同一个北京时间。</p>
+ */
+function shiftedIso(value: string): string | null {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + DISPLAY_TZ_OFFSET_MINUTES * 60 * 1000).toISOString();
+}
+
+/** 统一时间显示：ISO-8601（`Z` 或带偏移）→ 北京时间 `yyyy-MM-dd HH:mm`；纯日期原样返回。 */
 export function formatTime(value?: string | null): string {
   if (!value) return '—';
   const text = String(value);
-  if (text.length < 16) return text;
-  return text.slice(0, 16).replace('T', ' ');
+  if (text.length <= 10) return text;
+  const iso = shiftedIso(text);
+  if (!iso) return text;
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
+/** 同 `formatTime`，精确到秒（审计日志、认领/催办时间线等场景）。 */
+export function formatTimeSeconds(value?: string | null): string {
+  if (!value) return '—';
+  const text = String(value);
+  if (text.length <= 10) return text;
+  const iso = shiftedIso(text);
+  if (!iso) return text;
+  return `${iso.slice(0, 10)} ${iso.slice(11, 19)}`;
 }
 
 /**

@@ -707,7 +707,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
                     {ac.content}
                     {ac.clarifiedBy && (
                       <div style={{ fontSize: 12, color: '#8a9bb0', marginTop: 4 }}>
-                        澄清人：{ac.clarifiedByName} · {String(ac.clarifiedAt || '').slice(0, 16).replace('T', ' ')}
+                        澄清人：{ac.clarifiedByName} · {formatTime(ac.clarifiedAt)}
                       </div>
                     )}
                   </div>

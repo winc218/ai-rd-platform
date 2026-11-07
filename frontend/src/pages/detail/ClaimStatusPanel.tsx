@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Empty, Input, Modal, Space, Table, Tag, message } from 'antd';
 import { ExclamationCircleOutlined, ReloadOutlined, WarningFilled } from '@ant-design/icons';
 import { claimApi } from '../../api/claim';
+import { formatTimeSeconds } from '../../api/reject';
 import ClaimStatusTag from '../../components/ClaimStatusTag';
 import WaitDaysBadge from '../../components/WaitDaysBadge';
 import { usePermission } from '../../stores/auth';
@@ -173,7 +174,7 @@ export default function ClaimStatusPanel({
             <WaitDaysBadge days={c.waitDays} threshold={2} />
             {c.claimStatus === 'CLAIMED' ? (
               <span style={{ fontSize: 12, color: '#5a6b7f' }}>
-                认领人：<b>{c.claimedByName || c.claimedBy || '—'}</b> · approve 时间：<b>{String(c.approvedAt || '').slice(0, 19).replace('T', ' ')}</b>
+                认领人：<b>{c.claimedByName || c.claimedBy || '—'}</b> · approve 时间：<b>{formatTimeSeconds(c.approvedAt)}</b>
               </span>
             ) : c.claimStatus === 'CLAIM_EXCEPTION' ? (
               <span style={{ fontSize: 12, color: '#cf1322' }}>异常原因：{c.exceptionReason || 'approve 人非牵头人'}</span>
@@ -267,7 +268,7 @@ export default function ClaimStatusPanel({
             { title: 'approvers', dataIndex: 'approversJson', width: 300, ellipsis: { showTitle: true } },
             { title: '归属匹配', dataIndex: 'approvalMatched', width: 100, render: (v: boolean) => (v ? <Tag color="green">已匹配</Tag> : <Tag color="red">不匹配</Tag>) },
             { title: '感知来源', dataIndex: 'detectSource', width: 130 },
-            { title: '时间', dataIndex: 'detectedAt', width: 170, render: (v: string) => String(v || '').slice(0, 19).replace('T', ' ') },
+            { title: '时间', dataIndex: 'detectedAt', width: 170, render: (v: string) => formatTimeSeconds(v) },
           ]}
         />
       </Modal>

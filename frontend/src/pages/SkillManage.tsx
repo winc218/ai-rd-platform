@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import { FileMarkdownOutlined, UploadOutlined } from '@ant-design/icons';
 import { skillApi } from '../api';
+import { formatTime } from '../api/reject';
 
 /**
  * Skill 管理（仅平台管理员）。
@@ -180,12 +181,12 @@ export default function SkillManage() {
     return palette[hash % palette.length];
   };
 
-  /** 更新时间：后端未返回该字段时如实显示 '-'。 */
+  /** 更新时间：统一走 formatTime（北京时间），后端未返回该字段时如实显示 '-'。 */
   const updatedText = (s: any): string | null => {
     const raw = s.updatedAt || s.updateTime || s.updatedTime || s.lastModifiedAt;
     if (!raw) return null;
-    const text = String(raw).replace('T', ' ');
-    return text.slice(0, 16);
+    const text = formatTime(raw);
+    return text === '—' ? null : text;
   };
 
   const groupMeta = (g: any) => {
