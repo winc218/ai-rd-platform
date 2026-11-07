@@ -23,6 +23,13 @@ public final class Constants {
     /** 内置默认需求说明书模板名。 */
     public static final String DEFAULT_TEMPLATE_NAME = "内置默认需求说明书模板";
 
+    /** 审计日志分页：默认 20 条/页，单页上限 100（响应体约 8 KB/20 行，防 L 档全量装载）。 */
+    public static final int AUDIT_PAGE_DEFAULT_SIZE = 20;
+    public static final int AUDIT_PAGE_MAX_SIZE = 100;
+
+    /** 审计日志导出上限：超限返回 400，要求按需求分批导出（防 L 档 OOM）。 */
+    public static final int AUDIT_EXPORT_MAX_ROWS = 50000;
+
     /** 内置默认模板内容。 */
     public static final String DEFAULT_TEMPLATE_CONTENT = """
             # 需求说明书

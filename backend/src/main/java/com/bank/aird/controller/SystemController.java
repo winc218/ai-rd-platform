@@ -1,6 +1,9 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.common.Constants;
+import com.bank.aird.dto.audit.AuditLogVO;
+import com.bank.aird.dto.repo.PageVO;
 import com.bank.aird.entity.ModelConfig;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.ModelConfigService;
@@ -66,19 +69,29 @@ public class SystemController extends BaseController {
         return ApiResponse.ok();
     }
 
-    // ---------- 审计日志（只读 + 导出） ----------
+    // ---------- 审计日志（只读 + 分页 + 按需求筛选；导出封顶） ----------
 
+    /**
+     * 审计日志分页（契约见方案 §5.1）。
+     *
+     * <p>参数全部可选：{@code page} 1 起、{@code size} 默认 20 上限 100（越界钳制不报错）、
+     * {@code requirementId} 为空 = 全局；需求不存在/非法 ID 返回空页，不 404。</p>
+     */
     @GetMapping("/audit-logs")
     @PreAuthorize("hasAuthority('menu:system')")
-    public ApiResponse<Object> auditLogs(@RequestParam(required = false) Long requirementId) {
-        return ApiResponse.ok(requirementId == null
-                ? auditLogService.listAll() : auditLogService.listByRequirement(requirementId));
+    public ApiResponse<PageVO<AuditLogVO>> auditLogs(
+            @RequestParam(required = false) Long requirementId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(auditLogService.page(page, size, requirementId));
     }
 
+    /** 导出审计日志（JSON 附件）；支持按需求筛选，超 5 万条返回 400 要求分批导出。 */
     @GetMapping("/audit-logs/export")
     @PreAuthorize("hasAuthority('menu:system')")
-    public ResponseEntity<byte[]> exportAuditLogs() {
-        byte[] bytes = auditLogService.exportJson().getBytes(StandardCharsets.UTF_8);
+    public ResponseEntity<byte[]> exportAuditLogs(@RequestParam(required = false) Long requirementId) {
+        byte[] bytes = auditLogService.exportJson(requirementId, Constants.AUDIT_EXPORT_MAX_ROWS)
+                .getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=audit-logs.json")
                 .contentType(MediaType.APPLICATION_JSON)
