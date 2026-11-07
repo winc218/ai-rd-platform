@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -191,7 +192,8 @@ public class MockAiService {
                                                          MergedStageEnum stage, int round,
                                                          boolean forceBlockFile) {
         List<Map<String, Object>> files = new ArrayList<>();
-        String baseName = toPascal(story.getTitle(), story.getId());
+        // P1#7：词根取自「需求标题 + 故事标题」的语义主题（语义优先），后缀用 storyId 保证唯一与重跑稳定
+        String baseName = topicRootOf(req.getTitle() + " " + story.getTitle()) + story.getId();
         switch (stage) {
             case CODE_GEN_REVIEW -> {
                 files.add(codeFile(req, story, baseName + "Service.java", round, forceBlockFile));
@@ -203,8 +205,8 @@ public class MockAiService {
                 files.add(testFile(req, story, baseName + "ControllerTest.java", round, false));
             }
             case API_CASE_TEST -> {
-                files.add(apiFile(req, story, baseName.toLowerCase() + "_api_cases.json", round, forceBlockFile));
-                files.add(apiFile(req, story, baseName.toLowerCase() + "_api_edge_cases.json", round, false));
+                files.add(apiFile(req, story, baseName.toLowerCase(Locale.ROOT) + "_api_cases.json", round, forceBlockFile));
+                files.add(apiFile(req, story, baseName.toLowerCase(Locale.ROOT) + "_api_edge_cases.json", round, false));
             }
             default -> throw new IllegalArgumentException("非自闭环阶段: " + stage);
         }
@@ -281,11 +283,44 @@ public class MockAiService {
         return Math.round(v * 10.0) / 10.0;
     }
 
-    private String toPascal(String title, Long id) {
-        // 取标题前若干字符的拼音化占位（Mock 用英文类名）
-        String[] pool = {"Order", "Account", "Payment", "Loan", "Deposit", "Transfer", "Billing", "Risk"};
-        return pool[(int) Math.floorMod((id == null ? 1 : id) + title.length(), pool.length)]
-                + Math.floorMod((id == null ? 1 : id), 90 + 10);
+    /**
+     * 语义主题词根表（P1#7）：**有序**匹配（长词/业务词优先），命中即返回。
+     *
+     * <p>顺序有意为之：先「转账/汇款/付款」再「审批/审核/受理」，避免「小微企业贷款线上审批」
+     * 被泛化的「审批」抢走语义；「反欺诈」先于「欺诈」同理。</p>
+     */
+    private static final String[][] TOPIC_ROOTS = {
+            {"转账", "Transfer"}, {"汇款", "Transfer"}, {"付款", "Transfer"},
+            {"开户", "Account"}, {"账户", "Account"}, {"账号", "Account"},
+            {"贷款", "Loan"}, {"信贷", "Loan"}, {"借款", "Loan"},
+            {"支付", "Payment"}, {"缴费", "Payment"},
+            {"存款", "Deposit"}, {"储蓄", "Deposit"},
+            {"账单", "Billing"}, {"对账", "Billing"},
+            {"反欺诈", "Risk"}, {"风控", "Risk"}, {"风险", "Risk"},
+            {"订单", "Order"}, {"交易", "Order"},
+            {"合同", "Contract"}, {"协议", "Contract"},
+            {"客户", "Customer"},
+            {"报表", "Report"}, {"统计", "Report"},
+            {"报销", "Reimburse"},
+            {"审批", "Review"}, {"审核", "Review"}, {"受理", "Review"},
+            {"查询", "Query"}
+    };
+
+    /**
+     * 语义主题词根（P1#7）：按 {@link #TOPIC_ROOTS} 有序匹配标题，命中即返回词根；
+     * 无命中兜底 {@code Story}（诚实标注，不伪造语义）。
+     *
+     * @param title 匹配输入 = {@code 需求标题 + " " + 故事标题}（故事标题可能不含主题词）
+     */
+    private String topicRootOf(String title) {
+        if (title != null) {
+            for (String[] entry : TOPIC_ROOTS) {
+                if (title.contains(entry[0])) {
+                    return entry[1];
+                }
+            }
+        }
+        return "Story";
     }
 
     // ---------- ⑧ 测试报告 ----------

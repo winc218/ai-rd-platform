@@ -293,8 +293,8 @@ public class DataInitializer implements ApplicationRunner {
         approval(r6, MergedStageEnum.FEATURE_STORY, StageAction.APPROVE, reqm, "确认特性与故事");
         passAllAutoLoopStages(r6, r6Stories);
         testReportOf(r6);
-        // R7 已完成（投产 dev 版数据源 + 迭代故事）
-        Requirement r7 = requirement("手机银行消息推送中心", plan1, biz,
+        // R7 已完成（投产 dev 版数据源 + 迭代故事）；标题含「支付」主题词，供 P1-7 第 4 主题验收
+        Requirement r7 = requirement("手机银行支付消息推送中心", plan1, biz,
                 RequirementStatus.COMPLETED, today.minusDays(30), today.minusDays(10), today.plusDays(20));
         reviewOf(r7);
         specOf(r7);
