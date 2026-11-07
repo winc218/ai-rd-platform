@@ -22,6 +22,10 @@ public interface FeatureRepository extends JpaRepository<Feature, Long> {
     @Query("select f from Feature f where f.requirementId = :rid and f.active = true order by f.code asc")
     List<Feature> findByRequirementId(@Param("rid") Long rid);
 
+    /** 当前版特性（批量，处方 2：一次 IN 查询替代逐需求 N+1）。 */
+    @Query("select f from Feature f where f.requirementId in :rids and f.active = true order by f.code asc")
+    List<Feature> findByRequirementIdIn(@Param("rids") java.util.Collection<Long> rids);
+
     /** 全版本特性（版本切换 / 对比 / 版本清单使用）。 */
     @Query("select f from Feature f where f.requirementId = :rid order by f.version asc, f.code asc")
     List<Feature> findAllVersionsByRequirementId(@Param("rid") Long rid);

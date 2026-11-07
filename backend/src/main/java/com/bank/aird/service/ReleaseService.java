@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 投产计划服务：三层级加入（自动带全下级）+ 级联 selectable 计算 + 逐项删除 +
@@ -151,21 +152,45 @@ public class ReleaseService {
      * @return 候选树（需求 → 特性 → 故事），可能为空列表
      */
     public List<Map<String, Object>> selectableTree(Long releasePlanId) {
-        Set<Long> storyIdsInThisPlan = storyIdsInPlan(releasePlanId);
-        Set<Long> storyIdsInOtherPlans = storyIdsInOtherPlans(releasePlanId);
+        // 处方 2（3051 → 5 条）：计划 / 全部 USER_STORY 投产项 / 已完成需求 / 特性 / 故事，各 1 条 SQL，
+        // 其余全部内存组装；输出结构、字段与隐藏口径与改造前逐字段一致。
+        Set<Long> cancelledPlanIds = new HashSet<>();
+        for (ReleasePlan plan : releasePlanRepository.findAll()) {
+            if (plan.getStatus() == ReleaseStatus.CANCELLED) {
+                cancelledPlanIds.add(plan.getId());
+            }
+        }
+        Set<Long> storyIdsInThisPlan = new HashSet<>();
+        Set<Long> storyIdsInOtherPlans = new HashSet<>();
+        for (ReleaseItem item : releaseItemRepository.findByItemType(ItemTypeEnum.USER_STORY)) {
+            if (Objects.equals(item.getReleasePlanId(), releasePlanId)) {
+                storyIdsInThisPlan.add(item.getItemId());
+            } else if (!cancelledPlanIds.contains(item.getReleasePlanId())) {
+                // 故事的「全局唯一」只看未取消的计划（与改造前 storyIdsInOtherPlans 口径逐字一致）
+                storyIdsInOtherPlans.add(item.getItemId());
+            }
+        }
+
+        List<Requirement> completed = requirementRepository
+                .findByArchivedAndStatus(false, RequirementStatus.COMPLETED);
+        if (completed.isEmpty()) {
+            return List.of();
+        }
+        List<Feature> features = featureRepository.findByRequirementIdIn(
+                completed.stream().map(Requirement::getId).toList());
+        Map<Long, List<Feature>> featuresByRequirement = features.stream()
+                .collect(Collectors.groupingBy(Feature::getRequirementId));
+        List<Long> featureIds = features.stream().map(Feature::getId).toList();
+        Map<Long, List<UserStory>> storiesByFeature = featureIds.isEmpty() ? Map.of()
+                : userStoryRepository.findByFeatureIdInAndActiveTrue(featureIds).stream()
+                .collect(Collectors.groupingBy(UserStory::getFeatureId));
 
         List<Map<String, Object>> tree = new ArrayList<>();
-        for (Requirement req : requirementRepository.findByArchived(false)) {
-            if (req.getStatus() != RequirementStatus.COMPLETED) {
-                continue; // 需求未全流程完成 → 其故事均未通过 8 阶段，整棵隐藏
-            }
-            // 注意：此处【不】按「需求已在本计划」跳过。需求只是容器，是否出现由下方
-            // featureNodes.isEmpty() 决定——否则加 1 个故事就会锁死整棵需求，兄弟故事加不进来。
+        for (Requirement req : completed) {
             List<Map<String, Object>> featureNodes = new ArrayList<>();
-            for (Feature feature : featureRepository.findByRequirementId(req.getId())) {
-                // 注意：此处【不】按「特性已在本计划」跳过，理由同上；由下方 storyNodes.isEmpty() 决定。
+            for (Feature feature : featuresByRequirement.getOrDefault(req.getId(), List.of())) {
                 List<Map<String, Object>> storyNodes = new ArrayList<>();
-                for (UserStory story : userStoryRepository.findByFeatureId(feature.getId())) {
+                for (UserStory story : storiesByFeature.getOrDefault(feature.getId(), List.of())) {
                     if (storyIdsInThisPlan.contains(story.getId())
                             || storyIdsInOtherPlans.contains(story.getId())) {
                         continue; // 故事已加入投产（本计划 / 其他计划，故事全局唯一）→ 隐藏
@@ -207,35 +232,6 @@ public class ReleaseService {
         node.put("selectable", true);
         node.put("disabledReason", null);
         return node;
-    }
-
-    private Set<Long> storyIdsInPlan(Long planId) {
-        return itemIdsInPlan(planId, ItemTypeEnum.USER_STORY);
-    }
-
-    private Set<Long> itemIdsInPlan(Long planId, ItemTypeEnum type) {
-        Set<Long> ids = new HashSet<>();
-        for (ReleaseItem item : releaseItemRepository.findByReleasePlanIdAndItemType(planId, type)) {
-            ids.add(item.getItemId());
-        }
-        return ids;
-    }
-
-    private Set<Long> storyIdsInOtherPlans(Long excludePlanId) {
-        Set<Long> ids = new HashSet<>();
-        for (ReleasePlan plan : releasePlanRepository.findAll()) {
-            if (plan.getId().equals(excludePlanId)) {
-                continue;
-            }
-            if (plan.getStatus() == ReleaseStatus.CANCELLED) {
-                continue;
-            }
-            for (ReleaseItem item : releaseItemRepository.findByReleasePlanIdAndItemType(
-                    plan.getId(), ItemTypeEnum.USER_STORY)) {
-                ids.add(item.getItemId());
-            }
-        }
-        return ids;
     }
 
     // ---------- 加入投产项（三层级自动带全下级） ----------

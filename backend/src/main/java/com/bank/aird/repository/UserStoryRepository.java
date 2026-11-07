@@ -26,6 +26,10 @@ public interface UserStoryRepository extends JpaRepository<UserStory, Long> {
     @Query("select s from UserStory s where s.featureId = :fid and s.active = true order by s.code asc")
     List<UserStory> findByFeatureId(@Param("fid") Long fid);
 
+    /** 当前版故事（批量，处方 2/4：一次 IN 查询替代逐特性 N+1）。 */
+    @Query("select s from UserStory s where s.featureId in :fids and s.active = true order by s.code asc")
+    List<UserStory> findByFeatureIdInAndActiveTrue(@Param("fids") java.util.Collection<Long> fids);
+
     /** 当前版故事（按迭代）。 */
     @Query("select s from UserStory s where s.sprintId = :sid and s.active = true order by s.code asc")
     List<UserStory> findBySprintId(@Param("sid") Long sid);

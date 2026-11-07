@@ -13,6 +13,10 @@ public interface RequirementRepository extends JpaRepository<Requirement, Long> 
     List<Requirement> findByStatus(RequirementStatus status);
     List<Requirement> findByStatusIn(List<RequirementStatus> statuses);
     List<Requirement> findByArchived(Boolean archived);
+
+    /** 未归档 + 指定状态（处方 2：selectableTree 只取已完成需求，少扫全表）。 */
+    List<Requirement> findByArchivedAndStatus(Boolean archived, RequirementStatus status);
+
     long countByArchived(Boolean archived);
     long countByPlanId(Long planId);
 }
