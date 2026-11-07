@@ -120,7 +120,8 @@ export default function AuditLogPanel() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
-  const [loading, setLoading] = useState(false);
+  // 初始即为加载态：避免首帧（useEffect 触发拉取前）先渲染「暂无审计记录」造成闪空
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [forbidden, setForbidden] = useState(false);
   // 输入框草稿值 vs 已生效的筛选值：回车/点「查询」才生效，并回第 1 页
