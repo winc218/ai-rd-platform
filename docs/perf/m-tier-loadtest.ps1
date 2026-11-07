@@ -23,14 +23,18 @@ param(
     [int]$MixedRounds = 5,           # 场景 B：10 并发 × 5 轮 × 6 接口 = 300 请求
     [int]$Warmup = 5,
     [long]$PerfRequirementId = 900000000000001,
-    [long]$ReleasePlanId = 368489452990464
+    [long]$ReleasePlanId = 368489452990464,
+    [string]$Label = 'M',            # 档位名（S/M/L），用于证据文件与报告
+    [string]$OutSuffix = '-M',       # 证据文件名后缀，避免三档互相覆盖
+    [string]$DataTier = 'M: 200 需求 / 775 特性 / 4000 故事 / 50000 审计',
+    [switch]$AuditOnly               # 只跑场景 A（审计首页），用于隔离 L 档长尾
 )
 
 $ErrorActionPreference = 'Stop'
 $Repo    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $OutDir  = Join-Path $Repo 'docs\evidence\v1.0'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$OutJson = Join-Path $OutDir 'P3-M-tier-loadtest.json'
+$OutJson = Join-Path $OutDir ("P4-tier-loadtest" + $OutSuffix + ".json")
 
 $hdr = @{ Authorization = '' }
 
@@ -39,7 +43,7 @@ $login = Invoke-RestMethod -Uri "$BaseUrl/api/v1/auth/login" -Method Post `
     -ContentType 'application/json' -Body (@{ username = $User; password = $Pass } | ConvertTo-Json)
 $token = $login.data.token
 if (-not $token) { throw '登录失败：未拿到 token' }
-Write-Host "登录成功（$User），开始 M 档压测：并发 $Concurrency"
+Write-Host "登录成功（$User），开始 $Label 档压测：并发 $Concurrency"
 
 $auditTarget = @(@{ name = 'audit_page1'; url = '/api/v1/audit-logs?page=1&size=20' })
 $mixedTargets = @(
@@ -133,18 +137,22 @@ $auditRows = Invoke-Scenario -Scenario 'A_audit_10c' -Targets $auditTarget -Roun
 $auditSec = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
 Write-Host "场景A 完成：$($auditRows.Count) 请求 / ${auditSec}s"
 
-# ---------- 场景 B：混合接口 10 并发（防回潮：处方 2/3/4 一起打） ----------
-$t0 = Get-Date
-$mixedRows = Invoke-Scenario -Scenario 'B_mixed_10c' -Targets $mixedTargets -Rounds $MixedRounds
-$mixedSec = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
-Write-Host "场景B 完成：$($mixedRows.Count) 请求 / ${mixedSec}s"
+# ---------- 场景 B：混合接口 10 并发（防回潮：处方 2/3/4 一起打；-AuditOnly 时跳过） ----------
+$mixedRows = @()
+$mixedSec = 0
+if (-not $AuditOnly) {
+    $t0 = Get-Date
+    $mixedRows = Invoke-Scenario -Scenario 'B_mixed_10c' -Targets $mixedTargets -Rounds $MixedRounds
+    $mixedSec = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
+    Write-Host "场景B 完成：$($mixedRows.Count) 请求 / ${mixedSec}s"
+}
 
 $all = New-Object System.Collections.Generic.List[object]
 foreach ($x in $auditRows) { $all.Add($x) }
 foreach ($x in $mixedRows) { $all.Add($x) }
 
 # 先落原始明细（每请求一行），再算统计：任何统计失误都不至于丢数据
-$rawJsonl = Join-Path $OutDir 'P3-M-tier-raw.jsonl'
+$rawJsonl = Join-Path $OutDir ("P4-tier-raw" + $OutSuffix + ".jsonl")
 $lines = New-Object System.Collections.Generic.List[string]
 foreach ($x in $all) {
     $lines.Add(([pscustomobject]@{ scenario = $x.scenario; name = $x.name; ms = $x.ms; status = $x.status; bytes = $x.bytes } | ConvertTo-Json -Compress))
@@ -196,7 +204,7 @@ $result = [ordered]@{
     meta = [ordered]@{
         generatedAt  = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         baseUrl      = $BaseUrl
-        dataTier     = 'M: 200 需求 / 775 特性 / 4000 故事 / 50000 审计'
+        dataTier     = $DataTier
         concurrency  = $Concurrency
         auditRounds  = $AuditRounds
         mixedRounds  = $MixedRounds
