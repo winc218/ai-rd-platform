@@ -28,10 +28,13 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 我的待办工作台：按当前登录角色<b>实时聚合</b>（不落待办表）。
@@ -58,7 +61,6 @@ public class TodoService {
     private final GenerationTaskRepository generationTaskRepository;
     private final FeaturePhaseRecordRepository phaseRecordRepository;
     private final FeatureRepository featureRepository;
-    private final PipelineService pipelineService;
     private final StageRolePolicy stageRolePolicy;
     private final RbacService rbacService;
 
@@ -69,7 +71,6 @@ public class TodoService {
                        GenerationTaskRepository generationTaskRepository,
                        FeaturePhaseRecordRepository phaseRecordRepository,
                        FeatureRepository featureRepository,
-                       PipelineService pipelineService,
                        StageRolePolicy stageRolePolicy,
                        RbacService rbacService) {
         this.requirementRepository = requirementRepository;
@@ -79,7 +80,6 @@ public class TodoService {
         this.generationTaskRepository = generationTaskRepository;
         this.phaseRecordRepository = phaseRecordRepository;
         this.featureRepository = featureRepository;
-        this.pipelineService = pipelineService;
         this.stageRolePolicy = stageRolePolicy;
         this.rbacService = rbacService;
     }
@@ -89,15 +89,48 @@ public class TodoService {
         Set<String> roleCodes = rbacService.roleCodesOf(user.getId());
         List<Map<String, Object>> todos = new ArrayList<>();
         List<Requirement> active = requirementRepository.findByArchived(false);
+        List<Long> activeIds = active.stream().map(Requirement::getId).toList();
+
+        // 处方 4（4994 → ≤12）：进入循环前一次性预取四张表并按需求建 Map，
+        // 循环体内不再出现任何「按需求/按记录」的单条查询。
+        Map<Long, StageApproval> lastRejectByReq = new HashMap<>();
+        if (!activeIds.isEmpty()) {
+            for (StageApproval approval : stageApprovalRepository
+                    .findByRequirementIdInAndActionOrderByOperateTimeDesc(activeIds, StageAction.REJECT)) {
+                // 已按 operateTime 倒序：每个需求的第一条即「最近一条打回」
+                lastRejectByReq.putIfAbsent(approval.getRequirementId(), approval);
+            }
+        }
+        Map<Long, List<GenerationTask>> runningByReq = new HashMap<>();
+        if (!activeIds.isEmpty()) {
+            for (GenerationTask task : generationTaskRepository.findByRequirementIdInAndStateIn(activeIds,
+                    Set.of(GenerationState.PENDING, GenerationState.RUNNING))) {
+                runningByReq.computeIfAbsent(task.getRequirementId(), k -> new ArrayList<>()).add(task);
+            }
+        }
+        Map<Long, StageBlockRecord> pendingBlockByReq = new HashMap<>();
+        for (StageBlockRecord block : blockRecordRepository.findByActionIsNullOrderByCreatedAtDesc()) {
+            // 已按 createdAt 倒序：每个需求的第一条即「当前待处置阻断」（未处置记录应为个位数）
+            pendingBlockByReq.putIfAbsent(block.getRequirementId(), block);
+        }
+        // STAGE_CONFIRM 文案里的「第 M 版」：打回记录关联的生成任务同样批量取
+        List<Long> rejectTaskIds = lastRejectByReq.values().stream()
+                .map(StageApproval::getGenerationTaskId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, GenerationTask> taskById = rejectTaskIds.isEmpty() ? Map.of()
+                : generationTaskRepository.findAllById(rejectTaskIds).stream()
+                .collect(Collectors.toMap(GenerationTask::getId, t -> t));
+        Map<Long, Requirement> requirementById = active.stream()
+                .collect(Collectors.toMap(Requirement::getId, r -> r));
+
         for (Requirement req : active) {
             RequirementStatus status = req.getStatus();
-            StageApproval lastReject = lastRejectOf(req.getId());
+            StageApproval lastReject = lastRejectByReq.get(req.getId());
             // 4 个人工确认卡点
             if (status.isWaitingConfirm()) {
                 MergedStageEnum stage = status.getStage();
                 if (stage != null && stageRolePolicy.canConfirm(stage, roleCodes)) {
                     todos.add(todo(req, "STAGE_CONFIRM", stage.getLabel() + "待确认",
-                            confirmDescription(stage, lastReject), stage.name()));
+                            confirmDescription(stage, lastReject, taskById), stage.name()));
                 }
             }
             // 打回升级：达上限且意见未闭环 → 提示改用人工出口
@@ -112,10 +145,11 @@ public class TodoService {
                 }
             }
             // 重做中：生成任务进行中，待办落给重做方角色
-            todos.addAll(stageReworkTodos(req, roleCodes));
+            todos.addAll(stageReworkTodos(req, roleCodes,
+                    runningByReq.getOrDefault(req.getId(), List.of())));
             // 阻断处置
             if (status == RequirementStatus.BLOCKED) {
-                StageBlockRecord block = pipelineService.currentBlock(req.getId());
+                StageBlockRecord block = pendingBlockByReq.get(req.getId());
                 if (block != null) {
                     boolean canForce = stageRolePolicy.canBlockAction(
                             com.bank.aird.enums.BlockActionEnum.FORCE_PASS, roleCodes);
@@ -139,17 +173,18 @@ public class TodoService {
         // 卡点⑥ 代码评审 approve 认领待办（牵头人视角，模式A/B 共用；对齐 07 §18.2）
         todos.addAll(claimTodosOf(user));
         // ⑫⑬ 特性级返工待办
-        todos.addAll(featurePhaseReworkTodos(roleCodes));
+        todos.addAll(featurePhaseReworkTodos(roleCodes, requirementById));
         return todos;
     }
 
     /**
      * 重做中待办：存在 PENDING/RUNNING 生成任务，且当前角色是该阶段的重做方。
+     *
+     * @param running 该需求进行中的生成任务（调用方批量预取后传入，避免逐需求查询）
      */
-    private List<Map<String, Object>> stageReworkTodos(Requirement req, Set<String> roleCodes) {
+    private List<Map<String, Object>> stageReworkTodos(Requirement req, Set<String> roleCodes,
+                                                       List<GenerationTask> running) {
         List<Map<String, Object>> result = new ArrayList<>();
-        List<GenerationTask> running = generationTaskRepository.findByRequirementIdAndStateIn(req.getId(),
-                Set.of(GenerationState.PENDING, GenerationState.RUNNING));
         if (running.isEmpty()) {
             return result;
         }
@@ -170,7 +205,8 @@ public class TodoService {
     }
 
     /** ⑫⑬ 特性级返工：退回态特性，返工方 = 开发 + 需求管理员 + QA（管理员放行）。 */
-    private List<Map<String, Object>> featurePhaseReworkTodos(Set<String> roleCodes) {
+    private List<Map<String, Object>> featurePhaseReworkTodos(Set<String> roleCodes,
+                                                              Map<Long, Requirement> requirementById) {
         List<Map<String, Object>> result = new ArrayList<>();
         boolean isRedoOwner = roleCodes.contains("PLATFORM_ADMIN")
                 || roleCodes.contains("DEVELOPER")
@@ -186,12 +222,31 @@ public class TodoService {
                 rejected.add(rec);
             }
         }
+        if (rejected.isEmpty()) {
+            return result;
+        }
+        // 批量取特性 + 需求（已归档需求不在 active 预取 Map 内时补一次 IN 查询，通常为 0）
+        Map<Long, Feature> featureById = featureRepository.findAllById(
+                        rejected.stream().map(FeaturePhaseRecord::getFeatureId).distinct().toList())
+                .stream().collect(Collectors.toMap(Feature::getId, f -> f));
+        List<Long> missingRequirementIds = rejected.stream()
+                .map(FeaturePhaseRecord::getRequirementId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .filter(id -> !requirementById.containsKey(id))
+                .toList();
+        Map<Long, Requirement> reqMap = requirementById;
+        if (!missingRequirementIds.isEmpty()) {
+            Map<Long, Requirement> merged = new HashMap<>(requirementById);
+            requirementRepository.findAllById(missingRequirementIds).forEach(r -> merged.put(r.getId(), r));
+            reqMap = merged;
+        }
         for (FeaturePhaseRecord rec : rejected) {
-            Feature feature = featureRepository.findById(rec.getFeatureId()).orElse(null);
+            Feature feature = featureById.get(rec.getFeatureId());
             if (feature == null || !feature.isActiveVersion()) {
                 continue;
             }
-            Requirement req = requirementRepository.findById(rec.getRequirementId()).orElse(null);
+            Requirement req = rec.getRequirementId() == null ? null : reqMap.get(rec.getRequirementId());
             boolean submitRejected = rec.getSubmitTestStatus() == SubmitTestStatus.SUBMIT_TEST_REJECTED;
             String title = feature.getCode() + " " + (submitRejected ? "提测退回" : "UAT 不通过");
             String reasonText = submitRejected ? rec.getSubmitTestRejectReason() : rec.getUatRejectReason();
@@ -249,23 +304,19 @@ public class TodoService {
         return todosOf(user).size();
     }
 
-    /** 最近一条打回记录（用于 STAGE_CONFIRM 文案动态化与升级判定）。 */
-    private StageApproval lastRejectOf(Long requirementId) {
-        return stageApprovalRepository
-                .findTopByRequirementIdAndActionOrderByOperateTimeDesc(requirementId, StageAction.REJECT)
-                .orElse(null);
-    }
-
     /**
      * 卡点待确认文案：有打回上下文时说明「第几版、响应了第几次意见」，否则用默认按钮文案。
+     *
+     * @param taskById 打回记录关联的生成任务（调用方批量预取，避免逐条 findById）
      */
-    private String confirmDescription(MergedStageEnum stage, StageApproval lastReject) {
+    private String confirmDescription(MergedStageEnum stage, StageApproval lastReject,
+                                      Map<Long, GenerationTask> taskById) {
         if (lastReject == null || lastReject.getRejectTarget() == null
                 || !stage.name().equals(lastReject.getStage()) || lastReject.getRespondedAt() == null) {
             return "请点击「" + stage.getConfirmButtonText() + "」完成确认推进";
         }
         GenerationTask task = lastReject.getGenerationTaskId() == null ? null
-                : generationTaskRepository.findById(lastReject.getGenerationTaskId()).orElse(null);
+                : taskById.get(lastReject.getGenerationTaskId());
         String versionText = task == null || task.getVersionTo() == null
                 ? "" : "第 " + task.getVersionTo() + " 版";
         return "已按第 " + lastReject.getRejectSeq() + " 次打回意见生成" + versionText

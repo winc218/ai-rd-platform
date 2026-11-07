@@ -34,5 +34,9 @@ public interface StageApprovalRepository extends JpaRepository<StageApproval, Lo
     List<StageApproval> findByRequirementIdAndActionOrderByOperateTimeDesc(
             Long requirementId, StageAction action);
 
+    /** 批量打回记录（处方 4：待办一次查回后按需求取最近一条，替代逐需求 N+1）。 */
+    List<StageApproval> findByRequirementIdInAndActionOrderByOperateTimeDesc(
+            java.util.Collection<Long> requirementIds, StageAction action);
+
     long countByRequirementIdAndStageAndAction(Long requirementId, String stage, StageAction action);
 }

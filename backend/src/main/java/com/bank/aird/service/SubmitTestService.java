@@ -124,13 +124,17 @@ public class SubmitTestService {
         }
         boolean canOperate = operatorId != null
                 && stageRolePolicy.canOperateFeaturePhase(rbacService.roleCodesOf(operatorId));
+        // 处方 4（9008 → ≤6）：先批量取特性，再批量取需求/故事，最后按行装配
+        Map<Long, Feature> featureById = featureRepository.findAllById(
+                        records.stream().map(FeaturePhaseRecord::getFeatureId).distinct().toList())
+                .stream().collect(Collectors.toMap(Feature::getId, f -> f));
         // 先收集「特性 + 提测记录」对，按「最新在前」排序后再转 VO（避免新特性落在最后一页）
         List<FeaturePhaseRow> rows = new ArrayList<>();
         for (FeaturePhaseRecord rec : records) {
             if (requirementId != null && !requirementId.equals(rec.getRequirementId())) {
                 continue;
             }
-            Feature feature = featureRepository.findById(rec.getFeatureId()).orElse(null);
+            Feature feature = featureById.get(rec.getFeatureId());
             if (feature == null) {
                 continue;
             }
@@ -145,9 +149,18 @@ public class SubmitTestService {
             rows.add(new FeaturePhaseRow(feature, rec));
         }
         rows.sort((a, b) -> compareNewestFirst(a.feature(), b.feature()));
+        List<Long> requirementIds = rows.stream()
+                .map(row -> row.feature().getRequirementId()).filter(Objects::nonNull).distinct().toList();
+        Map<Long, Requirement> requirementById = requirementIds.isEmpty() ? Map.of()
+                : requirementRepository.findAllById(requirementIds).stream()
+                .collect(Collectors.toMap(Requirement::getId, r -> r));
+        List<Long> featureIds = rows.stream().map(row -> row.feature().getId()).distinct().toList();
+        Map<Long, List<UserStory>> storiesByFeature = featureIds.isEmpty() ? Map.of()
+                : userStoryRepository.findByFeatureIdInAndActiveTrue(featureIds).stream()
+                .collect(Collectors.groupingBy(UserStory::getFeatureId));
         List<Map<String, Object>> result = new ArrayList<>();
         for (FeaturePhaseRow row : rows) {
-            result.add(toItemVO(row.feature(), row.record(), canOperate));
+            result.add(toItemVO(row.feature(), row.record(), canOperate, requirementById, storiesByFeature));
         }
         return result;
     }
@@ -181,9 +194,26 @@ public class SubmitTestService {
         return Long.compare(rightId, leftId);
     }
 
+    /** 单条装配（提测/UAT 完成后的单特性响应）：内部只查本条，行为与改造前一致。 */
     private Map<String, Object> toItemVO(Feature feature, FeaturePhaseRecord rec, boolean canOperate) {
-        Requirement requirement = requirementRepository.findById(feature.getRequirementId()).orElse(null);
-        List<UserStory> stories = userStoryRepository.findByFeatureId(feature.getId());
+        Requirement requirement = feature.getRequirementId() == null ? null
+                : requirementRepository.findById(feature.getRequirementId()).orElse(null);
+        Map<Long, Requirement> requirementById = requirement == null
+                ? Map.of() : Map.of(requirement.getId(), requirement);
+        Map<Long, List<UserStory>> storiesByFeature = Map.of(feature.getId(),
+                userStoryRepository.findByFeatureId(feature.getId()));
+        return toItemVO(feature, rec, canOperate, requirementById, storiesByFeature);
+    }
+
+    /**
+     * 提测清单行装配（处方 4）：需求/故事走批量预取的 Map，不再逐行查询。
+     */
+    private Map<String, Object> toItemVO(Feature feature, FeaturePhaseRecord rec, boolean canOperate,
+                                         Map<Long, Requirement> requirementById,
+                                         Map<Long, List<UserStory>> storiesByFeature) {
+        Requirement requirement = feature.getRequirementId() == null
+                ? null : requirementById.get(feature.getRequirementId());
+        List<UserStory> stories = storiesByFeature.getOrDefault(feature.getId(), List.of());
         long passedCount = stories.stream()
                 .filter(s -> requirement != null && requirement.getStatus() == RequirementStatus.COMPLETED)
                 .count();

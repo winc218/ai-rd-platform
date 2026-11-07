@@ -29,6 +29,10 @@ public interface GenerationTaskRepository extends JpaRepository<GenerationTask, 
     /** 进行中（PENDING/RUNNING）任务——待办聚合与并发保护。 */
     List<GenerationTask> findByRequirementIdAndStateIn(Long requirementId, Collection<GenerationState> states);
 
+    /** 批量进行中任务（处方 4：待办一次查回后按需求分组，替代逐需求 N+1）。 */
+    List<GenerationTask> findByRequirementIdInAndStateIn(Collection<Long> requirementIds,
+                                                         Collection<GenerationState> states);
+
     /** 进行中任务（按阶段集合过滤，用于 STAGE_REWORK 待办）。 */
     List<GenerationTask> findByRequirementIdAndStageInAndStateIn(
             Long requirementId, Collection<MergedStageEnum> stages, Collection<GenerationState> states);
