@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 需求服务：上传/更新说明书（覆盖）/列表（分组+里程碑预警）/详情（瞬时状态视图）/8 阶段节点。
@@ -147,9 +148,26 @@ public class RequirementService {
 
     /** 列表（在办/已归档 + 按计划分组）。 */
     public List<Map<String, Object>> list(boolean archived) {
-        return requirementRepository.findByArchived(archived).stream()
+        List<Requirement> requirements = requirementRepository.findByArchived(archived).stream()
                 .sorted(Comparator.comparing(Requirement::getCreatedAt).reversed())
-                .map(this::toListVO).toList();
+                .toList();
+        // 处方 3（1003 → 2 条）：先批量预取 plan 建 Map，再逐行装配，避免逐行 findById
+        Map<Long, RequirementPlan> planMap = prefetchPlans(requirements);
+        return requirements.stream().map(req -> toListVO(req, planMap)).toList();
+    }
+
+    /** 批量预取计划（同一批需求去重后一次 {@code findAllById}）。 */
+    private Map<Long, RequirementPlan> prefetchPlans(List<Requirement> requirements) {
+        List<Long> planIds = requirements.stream()
+                .map(Requirement::getPlanId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (planIds.isEmpty()) {
+            return Map.of();
+        }
+        return planRepository.findAllById(planIds).stream()
+                .collect(Collectors.toMap(RequirementPlan::getId, p -> p));
     }
 
     /**
@@ -168,15 +186,24 @@ public class RequirementService {
     }
 
     public Map<String, Object> toListVO(Requirement req) {
+        return toListVO(req, prefetchPlans(List.of(req)));
+    }
+
+    /**
+     * 列表行 VO（plan 走预取 Map，缺失/历史空 planId 时不输出 planCode/planName——与改造前
+     * {@code findById().ifPresent()} 口径逐字一致）。
+     */
+    public Map<String, Object> toListVO(Requirement req, Map<Long, RequirementPlan> planMap) {
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("id", req.getId());
         vo.put("code", req.getCode());
         vo.put("title", req.getTitle());
         vo.put("planId", req.getPlanId());
-        planRepository.findById(req.getPlanId()).ifPresent(p -> {
-            vo.put("planCode", p.getPlanCode());
-            vo.put("planName", p.getName());
-        });
+        RequirementPlan plan = req.getPlanId() == null ? null : planMap.get(req.getPlanId());
+        if (plan != null) {
+            vo.put("planCode", plan.getPlanCode());
+            vo.put("planName", plan.getName());
+        }
         vo.put("status", req.getStatus());
         vo.put("statusLabel", req.getStatus().getLabel());
         vo.put("archived", req.getArchived());
