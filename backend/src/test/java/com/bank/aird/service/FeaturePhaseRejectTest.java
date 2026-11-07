@@ -1,15 +1,22 @@
 package com.bank.aird.service;
 
 import com.bank.aird.common.BusinessException;
+import com.bank.aird.common.IdGenerator;
 import com.bank.aird.entity.Feature;
 import com.bank.aird.entity.FeaturePhaseRecord;
+import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.User;
+import com.bank.aird.enums.LinkSource;
+import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.enums.SubmitTestStatus;
 import com.bank.aird.enums.UatStatus;
 import com.bank.aird.repository.FeaturePhaseRecordRepository;
 import com.bank.aird.repository.FeatureRepository;
+import com.bank.aird.repository.GenerationTaskRepository;
+import com.bank.aird.repository.ReqRepoLinkRepository;
+import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.repository.UserStoryRepository;
@@ -18,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -52,9 +60,38 @@ class FeaturePhaseRejectTest {
     private UserStoryRepository userStoryRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ReqRepoLinkRepository reqRepoLinkRepository;
+    @Autowired
+    private RepoRepository repoRepository;
+    @Autowired
+    private GenerationTaskRepository generationTaskRepository;
+    @Autowired
+    private IdGenerator idGenerator;
 
     private User user(String username) {
         return userRepository.findByUsername(username).orElseThrow();
+    }
+
+    /**
+     * 补一条「人工指定」的 ReqRepoLink。
+     *
+     * <p>⑫⑬ 退回重跑与 P0#3 阻断放行共用同一道 ④ 门禁（方案 §3.3.4）：
+     * 门禁只放行 {@code source=MANUAL/humanOverridden=true} 或已写
+     * {@code REPO_LINK_CONFIRM} 审计留痕的关联，种子数据里的已完成需求原本没有仓库关联，
+     * 故这里按人工指定口径补齐。</p>
+     */
+    private void addManualRepoLink(Long requirementId) {
+        ReqRepoLink link = new ReqRepoLink();
+        link.setId(idGenerator.nextId());
+        link.setRequirementId(requirementId);
+        link.setRepoId(repoRepository.findAll().get(0).getId());
+        link.setSource(LinkSource.MANUAL);
+        link.setReason("门禁用例夹具");
+        link.setHumanOverridden(true);
+        link.setCreatedAt(Instant.now());
+        link.setUpdatedAt(Instant.now());
+        reqRepoLinkRepository.save(link);
     }
 
     private BusinessException assertThrowsWithCode(int code, org.junit.jupiter.api.function.Executable ex) {
@@ -156,6 +193,8 @@ class FeaturePhaseRejectTest {
         Feature feature = eligibleFeature();
         Long requirementId = feature.getRequirementId();
         assertEquals(RequirementStatus.COMPLETED, requirementRepository.findById(requirementId).orElseThrow().getStatus());
+        // ⑫⑬ 退回重跑须先过 ④ 门禁：这里补人工指定关联，让本用例只验「放行后的回退行为」
+        addManualRepoLink(requirementId);
 
         submitTestService.submitTest(feature.getId(), user("reqm"), null);
         Map<String, Object> vo = submitTestService.rejectSubmitTest(feature.getId(), user("qa"),
@@ -167,5 +206,39 @@ class FeaturePhaseRejectTest {
         // SYNC 下重跑在调用方事务内完成，最终应回到 ⑧ 待确认
         assertEquals(RequirementStatus.REPORT_PENDING_CONFIRM, vo.get("requirementStatus"));
         assertFalse(requirementRepository.findById(requirementId).orElseThrow().getStatus().isTerminal());
+    }
+
+    /**
+     * 反向用例（方案 §3.3.4）：无任何 ReqRepoLink 时 {@code BACK_TO_SPEC_GEN} → 409，
+     * 需求仍为「已完成」、不新增 generation_task。
+     *
+     * <p>断言的是「先校验、后写库」：门禁在 {@code stateMachine.transition} 与建任务之前，
+     * 被拒时用户补齐仓库后可原地重试。</p>
+     */
+    @Test
+    void backToSpecGenBlockedWhenNoRepoLinkAndKeepsCompleted() {
+        Feature feature = eligibleFeature();
+        Long requirementId = feature.getRequirementId();
+        assertEquals(0L, reqRepoLinkRepository.countByRequirementId(requirementId),
+                "前置条件：该种子已完成需求应无任何 ReqRepoLink（有链接则本用例失去意义）");
+        int tasksBefore = generationTaskRepository
+                .findByRequirementIdAndStageOrderByCreatedAtDesc(requirementId, MergedStageEnum.TEST_REPORT).size();
+
+        submitTestService.submitTest(feature.getId(), user("reqm"), null);
+        BusinessException e = assertThrowsWithCode(409, () ->
+                submitTestService.rejectSubmitTest(feature.getId(), user("qa"),
+                        "未关联仓库时不得退回开发重跑", "BACK_TO_SPEC_GEN", null));
+
+        // 文案中性并给出动作指引
+        assertTrue(e.getMessage().contains("仓库与交付设定"), "文案必须指引用户动作：" + e.getMessage());
+        assertTrue(e.getMessage().contains("0 个仓库"), "文案必须说明当前关联数：" + e.getMessage());
+
+        // 状态未推进、无生成任务 —— 证明门禁在 transition 与建任务之前（铁律 5）
+        assertEquals(RequirementStatus.COMPLETED,
+                requirementRepository.findById(requirementId).orElseThrow().getStatus(),
+                "被门禁拒绝时需求必须仍为「已完成」");
+        assertEquals(tasksBefore, generationTaskRepository
+                        .findByRequirementIdAndStageOrderByCreatedAtDesc(requirementId, MergedStageEnum.TEST_REPORT).size(),
+                "被门禁拒绝时不得新建 generation_task");
     }
 }
