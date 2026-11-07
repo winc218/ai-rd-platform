@@ -1,6 +1,8 @@
 package com.bank.aird.service;
 
 import com.bank.aird.common.BusinessException;
+import com.bank.aird.dto.report.TestReportVO;
+import com.bank.aird.entity.GenerationTask;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.StageBlockRecord;
 import com.bank.aird.entity.TestReport;
@@ -8,6 +10,7 @@ import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.common.IdGenerator;
+import com.bank.aird.repository.GenerationTaskRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.StageBlockRecordRepository;
 import com.bank.aird.repository.TestReportRepository;
@@ -41,6 +44,7 @@ public class PipelineService {
     private final UserStoryRepository userStoryRepository;
     private final StageBlockRecordRepository blockRecordRepository;
     private final TestReportRepository testReportRepository;
+    private final GenerationTaskRepository generationTaskRepository;
     private final IdGenerator idGenerator;
 
     public PipelineService(StateMachineService stateMachine, ReviewService reviewService,
@@ -51,6 +55,7 @@ public class PipelineService {
                            UserStoryRepository userStoryRepository,
                            StageBlockRecordRepository blockRecordRepository,
                            TestReportRepository testReportRepository,
+                           GenerationTaskRepository generationTaskRepository,
                            IdGenerator idGenerator) {
         this.stateMachine = stateMachine;
         this.reviewService = reviewService;
@@ -63,6 +68,7 @@ public class PipelineService {
         this.userStoryRepository = userStoryRepository;
         this.blockRecordRepository = blockRecordRepository;
         this.testReportRepository = testReportRepository;
+        this.generationTaskRepository = generationTaskRepository;
         this.idGenerator = idGenerator;
     }
 
@@ -217,6 +223,25 @@ public class PipelineService {
         return testReportRepository.findTopByRequirementIdOrderByVersionDesc(requirementId)
                 .map(TestReport::getContentMarkdown)
                 .orElseThrow(() -> BusinessException.notFound("该需求暂未生成测试报告"));
+    }
+
+    /**
+     * ⑧ 测试报告详情（P1#8）：在原有 markdown 之上补齐 {@code version / generatedAt / generationTaskId /
+     * revisionNote}，供前端显示「生成时间」与版本横幅。
+     *
+     * <p>{@code generatedAt} 取报告落库的 {@code createdAt}，<b>不使用当前时间兜底</b>：
+     * 刷新页面时间不变，重跑后自然更新为新版本的落库时刻。</p>
+     */
+    public TestReportVO testReportDetail(Long requirementId) {
+        TestReport report = testReportRepository.findTopByRequirementIdOrderByVersionDesc(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("该需求暂未生成测试报告"));
+        String revisionNote = report.getGenerationTaskId() == null ? null
+                : generationTaskRepository.findById(report.getGenerationTaskId())
+                .map(GenerationTask::getRevisionNote)
+                .orElse(null);
+        return new TestReportVO(report.getId(), report.getRequirementId(), report.getVersion(),
+                report.getCreatedAt(), report.getGenerationTaskId(), revisionNote,
+                report.getContentMarkdown());
     }
 
     /** 最新测试报告版本号（⑧ 打回重跑完成后回写 generation_task.version_to）。 */

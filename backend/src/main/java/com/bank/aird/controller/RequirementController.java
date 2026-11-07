@@ -2,6 +2,7 @@ package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
 import com.bank.aird.common.BusinessException;
+import com.bank.aird.dto.report.TestReportVO;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.ReviewRecord;
 import com.bank.aird.entity.SpecDocument;
@@ -373,8 +374,9 @@ public class RequirementController extends BaseController {
     // ---------- ⑧ 测试报告 ----------
 
     @GetMapping("/{id}/test-report")
-    public ApiResponse<Map<String, Object>> testReport(@PathVariable Long id) {
-        return ApiResponse.ok(Map.of("markdown", pipelineService.getTestReport(id)));
+    public ApiResponse<TestReportVO> testReport(@PathVariable Long id) {
+        // 叠加式变更：markdown 保留，新增 version/generatedAt/generationTaskId/revisionNote
+        return ApiResponse.ok(pipelineService.testReportDetail(id));
     }
 
     // ---------- ⑤⑥⑦ 文件级结果 ----------
