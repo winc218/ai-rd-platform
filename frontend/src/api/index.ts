@@ -300,9 +300,62 @@ export const modelApi = {
   save: (data: any) => client.post('/model-configs', data),
   remove: (id: number) => client.delete(`/model-configs/${id}`),
 };
+/**
+ * 通用分页响应（对齐后端 `com.bank.aird.dto.repo.PageVO`：`records/total/page/size`）。
+ *
+ * <p>`page` 1 起（与 AntD Table `current` 一致）；`size` 由后端钳制在 1..100。</p>
+ */
+export interface PageVO<T> {
+  records: T[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+/**
+ * 审计日志行（`GET /api/v1/audit-logs` 的 `records` 项，契约见 ARCH §5.1）。
+ *
+ * <p>`stageFrom/stageTo` 是原始枚举名（可能为 null）；页面展示用服务端解析好的
+ * `stageFromLabel/stageToLabel`，前端不维护枚举映射。`detailJson` 仅保留在响应里，
+ * 页面<b>不展示、不展开</b>（审计页只读列表）。</p>
+ */
+export interface AuditLogVO {
+  id: number;
+  requirementId: number | null;
+  actorId: number | null;
+  actorName: string | null;
+  action: string;
+  stageFrom: string | null;
+  stageTo: string | null;
+  stageFromLabel: string | null;
+  stageToLabel: string | null;
+  detailJson: string | null;
+  createdAt: string;
+}
+
+/** 审计日志分页查询参数（全部可选；不传时后端取第 1 页 20 条）。 */
+export interface AuditLogQuery {
+  page?: number;
+  size?: number;
+  requirementId?: number;
+}
+
+/**
+ * 审计日志（只读 + 服务端分页）。
+ *
+ * <p>请求带 `silent`：失败由审计页自己渲染「加载失败 + 重试」，不弹全局英文原文；
+ * 30 万行场景下前端不做全量拉取，也不做二次过滤。</p>
+ */
 export const auditApi = {
-  list: (requirementId?: number) =>
-    client.get('/audit-logs', { params: requirementId ? { requirementId } : {} }),
+  list: (params?: AuditLogQuery) =>
+    client.get<{ code: number; message: string; data: PageVO<AuditLogVO> }>('/audit-logs', {
+      ...SILENT,
+      params: {
+        ...(params?.page != null ? { page: params.page } : {}),
+        ...(params?.size != null ? { size: params.size } : {}),
+        ...(params?.requirementId != null ? { requirementId: params.requirementId } : {}),
+      },
+    }),
 };
 
 // ---------- 系统运行状态（只读：数据库状态） ----------

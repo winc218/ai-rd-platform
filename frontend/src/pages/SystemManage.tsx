@@ -10,10 +10,11 @@ import type { DbStatusVO } from '../api';
 import { identityApi } from '../api/identity';
 import { useAuthStore, usePermission } from '../stores/auth';
 import CodeGenConfigPage from './CodeGenConfigPage';
+import AuditLogPanel from './system/AuditLogPanel';
 import DataPurgePanel from './system/DataPurgePanel';
 
 /** 全部合法页签 key（顺序即页签展示顺序）。 */
-const TAB_KEYS = ['users', 'roles', 'model', 'codegen', 'datapurge', 'dbstatus'] as const;
+const TAB_KEYS = ['users', 'roles', 'model', 'audit', 'codegen', 'datapurge', 'dbstatus'] as const;
 
 /** 需要 `system:config` 权限点才能访问的页签（无权限时直接回落 `users`，防止 URL 绕过）。 */
 const RESTRICTED_TAB_KEYS: readonly string[] = ['codegen', 'dbstatus'];
@@ -69,7 +70,7 @@ function isBareRoot(pathname: string): boolean {
   return (ROUTE_PREFIXES as readonly string[]).some((p) => normalized === p);
 }
 
-/** 系统管理（仅平台管理员）：用户管理 / 角色管理 / AI 模型配置 / 代码生成配置 / 数据库状态。 */
+/** 系统管理（仅平台管理员）：用户管理 / 角色管理 / AI 模型配置 / 审计日志 / 代码生成配置 / 数据维护 / 数据库状态。 */
 export default function SystemManage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -117,6 +118,8 @@ export default function SystemManage() {
     { key: 'users', label: '用户管理', children: <UserManage /> },
     { key: 'roles', label: '角色管理', children: <RoleManage /> },
     { key: 'model', label: 'AI 模型配置', children: <ModelConfig /> },
+    // 审计日志（只读，服务端分页）：放在「AI 模型配置」之后、「代码生成配置」之前（ARCH §5.3）
+    { key: 'audit', label: '审计日志', children: <AuditLogPanel /> },
   ];
   // 原型 page-system 第 5 个页签（仅平台管理员可见）：装下「代码生成配置」全部卡片
   if (canConfig) {
@@ -145,8 +148,8 @@ export default function SystemManage() {
     <div className="page-card">
       <div className="page-title">系统管理</div>
       <div className="page-sub">
-        用户 / 角色 / AI 模型配置 / 代码生成配置 / 数据库状态
-        （平台接入与策略为只读，源自 application.yml 与环境变量）
+        用户 / 角色 / AI 模型配置 / 审计日志 / 代码生成配置 / 数据库状态
+        （平台接入与策略为只读，源自 application.yml 与环境变量；审计日志只追加不可改）
       </div>
       <Tabs
         activeKey={activeKey}
