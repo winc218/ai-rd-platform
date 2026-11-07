@@ -1,0 +1,100 @@
+{
+  "_meta": {
+    "direction": "B",
+    "name": "中度重构",
+    "workload": "23 人日",
+    "risk": "中",
+    "generatedAt": "2026-11-07",
+    "note": "A + 设计系统 + 浅色导航 + 详情竖向阶段轨 + 工作台分组 + 筛选条模板"
+  },
+  "token": {
+    "colorPrimary": "#1b4a8b",
+    "colorLink": "#1b4a8b",
+    "colorLinkHover": "#163e75",
+    "colorLinkActive": "#123258",
+    "colorInfo": "#1d4ed8",
+    "colorSuccess": "#15803d",
+    "colorWarning": "#b45309",
+    "colorError": "#b91c1c",
+    "colorTextBase": "#0f172a",
+    "colorText": "#0f172a",
+    "colorTextSecondary": "#5f7183",
+    "colorTextTertiary": "#7b8a9b",
+    "colorBorder": "#e4e9f0",
+    "colorBorderSecondary": "#eef2f7",
+    "colorBgLayout": "#f6f8fb",
+    "colorBgContainer": "#ffffff",
+    "colorFillAlter": "#f4f7fb",
+    "colorPrimaryBg": "#eef4fb",
+    "fontSize": 14,
+    "fontSizeSM": 12,
+    "fontSizeLG": 16,
+    "fontSizeXL": 20,
+    "lineHeight": 1.6,
+    "borderRadius": 6,
+    "borderRadiusSM": 4,
+    "borderRadiusLG": 12,
+    "controlHeight": 32,
+    "controlHeightSM": 24,
+    "controlHeightLG": 40,
+    "boxShadow": "0 1px 2px rgba(16,24,40,0.06)",
+    "boxShadowSecondary": "0 8px 24px rgba(16,24,40,0.12)",
+    "wireframe": false
+  },
+  "components": {
+    "Layout": {
+      "headerBg": "#ffffff",
+      "siderBg": "#ffffff",
+      "headerHeight": 56,
+      "bodyBg": "#f6f8fb"
+    },
+    "Menu": {
+      "itemBg": "#ffffff",
+      "itemSelectedBg": "#eef4fb",
+      "itemSelectedColor": "#1b4a8b",
+      "itemColor": "#334155",
+      "itemHeight": 40,
+      "itemBorderRadius": 6
+    },
+    "Table": {
+      "headerBg": "#f7f9fc",
+      "headerColor": "#5f7183",
+      "borderColor": "#eef2f7",
+      "rowHoverBg": "#f7fafd",
+      "cellPaddingBlockSM": 10,
+      "cellPaddingInlineSM": 12,
+      "stickyScrollBarBg": "#cbd5e1"
+    },
+    "Card": {
+      "borderRadiusLG": 12,
+      "paddingLG": 20,
+      "boxShadowTertiary": "0 1px 2px rgba(16,24,40,0.06)"
+    },
+    "Button": {
+      "controlHeight": 32,
+      "borderRadius": 6,
+      "primaryShadow": "none",
+      "defaultBorderColor": "#d5dbe4"
+    },
+    "Tag": {
+      "borderRadiusSM": 999,
+      "defaultBg": "#f1f5f9"
+    },
+    "Tabs": {
+      "inkBarColor": "#1b4a8b",
+      "itemSelectedColor": "#1b4a8b",
+      "itemColor": "#5f7183",
+      "horizontalItemGutter": 24
+    },
+    "Pagination": {
+      "itemActiveBg": "#eef4fb"
+    },
+    "Steps": {
+      "colorPrimary": "#1b4a8b",
+      "navArrowColor": "#94a3b8"
+    },
+    "Drawer": {
+      "paddingLG": 24
+    }
+  }
+}
