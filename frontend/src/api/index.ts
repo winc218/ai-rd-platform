@@ -62,7 +62,7 @@ export const planApi = {
 export const requirementApi = {
   list: (archived: boolean) => client.get('/requirements', { params: { archived } }),
   /** 需求管理页 Tab 计数（`{doing, archived}`，服务端 COUNT 权威口径，与 `list` 筛选条件一致）。 */
-  counts: () => client.get('/requirements/counts'),
+  counts: () => client.get('/requirements/counts', SILENT),
   upload: (planId: number, title: string, file: File) => {
     const form = new FormData();
     form.append('planId', String(planId));
@@ -372,6 +372,7 @@ export {
   consecutiveRejects,
   latestReject,
   formatTime,
+  formatTimeSeconds,
 } from './reject';
 export type {
   EscalationLevel,
