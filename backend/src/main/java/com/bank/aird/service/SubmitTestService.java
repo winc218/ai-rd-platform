@@ -21,6 +21,7 @@ import com.bank.aird.repository.FeatureRepository;
 import com.bank.aird.repository.GenerationTaskRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.UserStoryRepository;
+import com.bank.aird.service.repo.RepoScopeResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +70,7 @@ public class SubmitTestService {
     private final StateMachineService stateMachine;
     private final GenerationDispatcher generationDispatcher;
     private final IdGenerator idGenerator;
+    private final RepoScopeResolver repoScopeResolver;
 
     public SubmitTestService(FeatureRepository featureRepository,
                              FeaturePhaseRecordRepository phaseRecordRepository,
@@ -82,7 +84,8 @@ public class SubmitTestService {
                              ReleaseGuardService releaseGuardService,
                              StateMachineService stateMachine,
                              GenerationDispatcher generationDispatcher,
-                             IdGenerator idGenerator) {
+                             IdGenerator idGenerator,
+                             RepoScopeResolver repoScopeResolver) {
         this.featureRepository = featureRepository;
         this.phaseRecordRepository = phaseRecordRepository;
         this.userStoryRepository = userStoryRepository;
@@ -96,6 +99,7 @@ public class SubmitTestService {
         this.stateMachine = stateMachine;
         this.generationDispatcher = generationDispatcher;
         this.idGenerator = idGenerator;
+        this.repoScopeResolver = repoScopeResolver;
     }
 
     /**
@@ -421,6 +425,9 @@ public class SubmitTestService {
             throw BusinessException.conflict("需求当前状态为「" + requirement.getStatus().getLabel()
                     + "」，只有「已完成」需求可退回开发重跑");
         }
+        // ⑫⑬ 与 P0#3 同源：退回重跑同样进入 ⑤，必须过 ④ 门禁；放在建 generation_task 与
+        // stateMachine.transition 之前（铁律 5）。被拒时事务回滚，需求仍为「已完成」。
+        repoScopeResolver.assertRepoScopeConfirmed(requirementId, "退回开发重跑");
         GenerationTask task = new GenerationTask();
         task.setId(idGenerator.nextId());
         task.setRequirementId(requirementId);

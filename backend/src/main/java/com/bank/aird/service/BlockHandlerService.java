@@ -8,6 +8,7 @@ import com.bank.aird.enums.BlockActionEnum;
 import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.StageBlockRecordRepository;
+import com.bank.aird.service.repo.RepoScopeResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,19 +27,22 @@ public class BlockHandlerService {
     private final StageRolePolicy stageRolePolicy;
     private final PipelineService pipelineService;
     private final RbacService rbacService;
+    private final RepoScopeResolver repoScopeResolver;
 
     public BlockHandlerService(RequirementRepository requirementRepository,
                                StageBlockRecordRepository blockRecordRepository,
                                StateMachineService stateMachine,
                                StageRolePolicy stageRolePolicy,
                                PipelineService pipelineService,
-                               RbacService rbacService) {
+                               RbacService rbacService,
+                               RepoScopeResolver repoScopeResolver) {
         this.requirementRepository = requirementRepository;
         this.blockRecordRepository = blockRecordRepository;
         this.stateMachine = stateMachine;
         this.stageRolePolicy = stageRolePolicy;
         this.pipelineService = pipelineService;
         this.rbacService = rbacService;
+        this.repoScopeResolver = repoScopeResolver;
     }
 
     /**
@@ -70,6 +74,12 @@ public class BlockHandlerService {
         }
         if (action == BlockActionEnum.FORCE_PASS && (reason == null || reason.isBlank())) {
             throw new BusinessException(400, "放行原因必填");
+        }
+        // ④ 门禁（P0#3）：阻断放行与「④ 确认」同一判据，必须放在写 stage_block_record 与任何
+        // stateMachine.transition 之前（铁律 5）。被拒时需求仍是 BLOCKED、blockRecord.action 仍为 null，
+        // 用户补齐仓库后可原地重试，不会留下「已处置但没推进」的脏记录。
+        if (action == BlockActionEnum.FORCE_PASS) {
+            repoScopeResolver.assertRepoScopeConfirmed(requirementId, "阻断放行");
         }
 
         record.setAction(action);
