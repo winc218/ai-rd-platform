@@ -12,6 +12,12 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
+    # 处方 5：连接池 10 → 20（M/L 档并发 10 时原默认池 10 出现等待/500）。
+    # 生产 GoldenDB/DBA 对单应用连接数有配额，用环境变量覆盖（部署手册写明默认 20、按库配额调整）。
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 10000
   jpa:
     hibernate:
       ddl-auto: none
