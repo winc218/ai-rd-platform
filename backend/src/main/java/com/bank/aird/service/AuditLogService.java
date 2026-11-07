@@ -55,6 +55,11 @@ public class AuditLogService {
         return auditLogRepository.findByRequirementIdOrderByCreatedAtDesc(requirementId);
     }
 
+    /** 该需求是否留有指定动作的审计（门禁判定用，避免全量扫描审计行）。 */
+    public boolean existsAction(Long requirementId, String action) {
+        return auditLogRepository.existsByRequirementIdAndAction(requirementId, action);
+    }
+
     public List<AuditLog> listAll() {
         return auditLogRepository.findAllByOrderByCreatedAtDesc();
     }

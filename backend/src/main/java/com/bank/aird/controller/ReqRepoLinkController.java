@@ -5,6 +5,7 @@ import com.bank.aird.dto.repo.InferResultVO;
 import com.bank.aird.dto.repo.RepoLinkOverrideRequest;
 import com.bank.aird.dto.repo.RepoLinkRequest;
 import com.bank.aird.dto.repo.RepoLinkVO;
+import com.bank.aird.dto.repo.RepoScopeVO;
 import com.bank.aird.entity.User;
 import com.bank.aird.service.repo.RepoScopeResolver;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,6 +40,16 @@ public class ReqRepoLinkController extends BaseController {
     @GetMapping("/requirements/{id}/repo-links")
     public ApiResponse<List<RepoLinkVO>> listReqLinks(@PathVariable Long id) {
         return ApiResponse.ok(scopeResolver.listReqLinks(id));
+    }
+
+    /**
+     * ④ 门禁状态（只读真源）：前端页头摘要 / ④ 面板 / ⑤ 模式选择 / 交付设定页统一读取。
+     *
+     * <p>权限与 {@code GET /requirements/{id}/repo-links} 一致（登录即可）；需求不存在 → 404。</p>
+     */
+    @GetMapping("/requirements/{id}/repo-scope")
+    public ApiResponse<RepoScopeVO> repoScope(@PathVariable Long id) {
+        return ApiResponse.ok(scopeResolver.scopeOf(id));
     }
 
     /** AI 自动推测需求级仓库（落库 ≥ 阈值，低于阈值仅建议）。 */

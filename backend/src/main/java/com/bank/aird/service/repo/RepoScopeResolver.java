@@ -6,6 +6,7 @@ import com.bank.aird.common.JsonUtil;
 import com.bank.aird.config.RepoRetrievalConfig;
 import com.bank.aird.dto.repo.InferResultVO;
 import com.bank.aird.dto.repo.RepoLinkVO;
+import com.bank.aird.dto.repo.RepoScopeVO;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoModule;
 import com.bank.aird.entity.RepoProfile;
@@ -373,9 +374,37 @@ public class RepoScopeResolver {
         }
         boolean manual = links.stream().anyMatch(l -> l.getSource() == LinkSource.MANUAL
                 || Boolean.TRUE.equals(l.getHumanOverridden()));
-        boolean confirmLogged = auditLogService.listByRequirement(requirementId).stream()
-                .anyMatch(log -> REPO_LINK_CONFIRM_ACTION.equals(log.getAction()));
+        // 只查「有没有 REPO_LINK_CONFIRM 留痕」，不拉全量审计行：门禁现在也会在阻断放行时执行
+        boolean confirmLogged = auditLogService.existsAction(requirementId, REPO_LINK_CONFIRM_ACTION);
         return new RepoScopeGate(links.size(), manual || confirmLogged, manual || confirmLogged);
+    }
+
+    /** ④ 门禁状态只读视图（给前端 4 处展示统一读取；需求不存在 → 404）。 */
+    public RepoScopeVO scopeOf(Long requirementId) {
+        requireRequirement(requirementId);
+        RepoScopeGate gate = inspectRepoScope(requirementId);
+        return new RepoScopeVO(requirementId, gate.linkCount(), gate.manuallyConfirmed(), gate.confirmed());
+    }
+
+    /**
+     * ④ 门禁通用强校验（④ 确认 / 阻断放行 / ⑫⑬ 退回重跑共用同一判据，409 文案中性化）。
+     *
+     * <p>必须在任何 {@code stateMachine.transition} 与业务写库之前调用（见 AGENTS.md 铁律 5）：
+     * 抛异常时调用方事务回滚，需求状态不推进、阻断记录仍为待处置态，用户补齐仓库后可原地重试。</p>
+     *
+     * @param operation 触发门禁的业务动作（写进文案，如「确认特性与故事」「阻断放行」）
+     */
+    public void assertRepoScopeConfirmed(Long requirementId, String operation) {
+        RepoScopeGate gate = inspectRepoScope(requirementId);
+        if (gate.confirmed()) {
+            return;
+        }
+        if (gate.linkCount() == 0) {
+            throw BusinessException.conflict("「" + operation + "」前请先在「仓库与交付设定」关联本需求涉及仓库"
+                    + "（当前 0 个仓库）。");
+        }
+        throw BusinessException.conflict("本需求涉及仓库待确认（当前关联 " + gate.linkCount()
+                + " 个仓库）。判断口径：至少 1 个手工指定的仓库，或已执行「确认交付设定」。");
     }
 
     /**
@@ -386,17 +415,8 @@ public class RepoScopeResolver {
      * ④ 待确认态、可重试，⑤⑥⑦ 自闭环不会产生任何产物。</p>
      */
     public void assertRepoScopeConfirmedBeforeFeatureConfirm(Long requirementId) {
-        RepoScopeGate gate = inspectRepoScope(requirementId);
-        if (gate.confirmed()) {
-            return;
-        }
-        if (gate.linkCount() == 0) {
-            throw BusinessException.conflict("请先在「仓库与交付设定」中确认本需求涉及仓库，再确认特性与故事"
-                    + "（当前关联 0 个仓库）");
-        }
-        throw BusinessException.conflict("请先在「仓库与交付设定」中确认本需求涉及仓库，再确认特性与故事"
-                + "（当前关联 " + gate.linkCount() + " 个仓库，但均未人工确认；"
-                + "判断口径：至少 1 条人工指定（source=MANUAL）记录，或已执行「确认交付设定」）");
+        // 保留原签名，内部委派通用门禁（既有调用点与测试零改动）
+        assertRepoScopeConfirmed(requirementId, "确认特性与故事");
     }
 
     /**
