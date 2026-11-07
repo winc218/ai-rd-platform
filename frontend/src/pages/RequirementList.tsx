@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Button, Card, Collapse, DatePicker, Form, Input, Modal, Segmented, Select,
+  Button, Card, Collapse, DatePicker, Empty, Form, Input, Modal, Segmented, Select,
   Space, Table, Tabs, Tag, Tooltip, Upload, message,
 } from 'antd';
 import {
@@ -53,6 +53,13 @@ function currentStageOf(r: any): string {
 /** 需求管理：在办/已归档标签页 + 按计划分组/平铺视图切换（记忆）+ 上传需求 + 里程碑设定。 */
 export default function RequirementList() {
   const [tab, setTab] = useState<'doing' | 'archived'>('doing');
+  /**
+   * P0#1：「已完成」筛选（仅「在办」页签显示，默认「全部」）。
+   *
+   * <p>已完成的需求在**手动归档前仍留在在办**，默认隐藏会让用户以为需求丢了；
+   * 因此默认展示全部，只提供可选过滤。列表本轮无服务端分页，故内存过滤（不新增接口）。</p>
+   */
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed'>('all');
   const [view, setView] = useState<string>(() => localStorage.getItem('req_list_view') || 'group');
   const [list, setList] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
@@ -220,9 +227,20 @@ export default function RequirementList() {
     );
   }
 
+  const completedCount = useMemo(
+    () => list.filter((r: any) => String(r.status || '').toUpperCase() === 'COMPLETED').length,
+    [list],
+  );
+  const visibleList = useMemo(
+    () => (statusFilter === 'completed'
+      ? list.filter((r: any) => String(r.status || '').toUpperCase() === 'COMPLETED')
+      : list),
+    [list, statusFilter],
+  );
+
   const grouped = useMemo(() => {
     const map = new Map<string, any[]>();
-    for (const r of list) {
+    for (const r of visibleList) {
       const key = r.planCode || '未分配计划';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(r);
@@ -236,7 +254,7 @@ export default function RequirementList() {
           / items.filter((i: any) => i.totalScore != null).length).toFixed(1)
         : '-',
     }));
-  }, [list]);
+  }, [visibleList]);
 
   return (
     <div className="page-card">
@@ -267,16 +285,43 @@ export default function RequirementList() {
       </div>
       <Tabs
         activeKey={tab}
-        onChange={(k) => setTab(k as any)}
+        onChange={(k) => {
+          setTab(k as any);
+          // 切页签重置筛选（「已归档」不显示该筛选，「在办」回到「全部」）
+          setStatusFilter('all');
+        }}
+        tabBarExtraContent={tab === 'doing' ? (
+          <Segmented
+            size="small"
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v as 'all' | 'completed')}
+            options={[
+              { label: '全部', value: 'all' },
+              { label: `只看已完成（${completedCount}）`, value: 'completed' },
+            ]}
+          />
+        ) : undefined}
         items={[
           // 两个 tab 的数字同源、恒定同时显示；首次加载完成前才省略括号（绝不出现空括号）
           { key: 'doing', label: counts ? `在办（${counts.doing}）` : '在办' },
           { key: 'archived', label: counts ? `已归档（${counts.archived}）` : '已归档' },
         ]}
       />
-      {view === 'flat' ? (
+      {statusFilter === 'completed' && visibleList.length === 0 ? (
+        <Card size="small">
+          <Empty
+            description={
+              <span>
+                暂无已完成需求。⑧ 测试报告确认完成后，需求状态变为「已完成」；归档后才会移到「已归档」。
+              </span>
+            }
+          >
+            <Button size="small" onClick={() => setStatusFilter('all')}>查看全部</Button>
+          </Empty>
+        </Card>
+      ) : view === 'flat' ? (
         <Table
-          rowKey="id" loading={loading} columns={columns} dataSource={list}
+          rowKey="id" loading={loading} columns={columns} dataSource={visibleList}
           pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
         />
       ) : (
