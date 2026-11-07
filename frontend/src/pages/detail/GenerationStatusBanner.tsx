@@ -20,6 +20,19 @@ import type { DetailContext } from '../RequirementDetail';
  * @param revisionNote 生成说明（可空）
  * @param triggerType  生成任务触发来源（`GenerationTask.triggerType`，可空）
  */
+/**
+ * 哪些 trigger_type 表示「这是一次重新生成」。
+ *
+ * <p>P1#4 根因：旧实现只要拿到 task 就无条件拼「本次为返工触发的重新生成」，
+ * 首次生成（或历史任务没有 trigger_type）也被误标成返工。现在以
+ * **触发来源 + 打回序号** 判定，两者都没有就按「首次生成」只报版本号。</p>
+ */
+const REGEN_TRIGGER_TYPES = new Set(['REJECT_REGENERATE', 'REJECT_RETEST', 'MANUAL_RETRY']);
+
+export function isRegenTrigger(triggerType?: string | null): boolean {
+  return REGEN_TRIGGER_TYPES.has(String(triggerType || '').toUpperCase());
+}
+
 export function buildGeneratedText(
   version: number | null,
   rejectSeq: number | null,
@@ -27,11 +40,16 @@ export function buildGeneratedText(
   triggerType?: string | null,
 ): string {
   const base = version != null ? `已生成第 ${version} 版` : '已生成新版本';
+  const note = revisionNote ? `，本次说明：${revisionNote}` : '';
+  const isRegen = isRegenTrigger(triggerType) || (rejectSeq != null && rejectSeq > 0);
+  if (!isRegen) {
+    // 首次生成：只报版本号与说明，不臆断「返工 / 打回 / 退回 / 重新生成」。
+    return `${base}${note}`;
+  }
   const word = triggerWordOf(triggerType);
   const trigger = rejectSeq != null && rejectSeq > 0
     ? `（本次为第 ${rejectSeq} 次${word}触发的重新生成）`
     : `（本次为${word}触发的重新生成）`;
-  const note = revisionNote ? `，本次说明：${revisionNote}` : '';
   return `${base}${trigger}${note}`;
 }
 
@@ -101,6 +119,8 @@ export default function GenerationStatusBanner({ ctx }: { ctx: DetailContext }) 
 
   // ---- 生成中 ----
   if (task.state === 'PENDING' || task.state === 'RUNNING' || generation.running) {
+    const runningVersion = task.versionTo ?? (task.versionFrom != null ? task.versionFrom + 1 : '-');
+    const runningIsRegen = isRegenTrigger(task.triggerType);
     return (
       <Alert
         type="info"
@@ -109,9 +129,13 @@ export default function GenerationStatusBanner({ ctx }: { ctx: DetailContext }) 
         icon={<Spin size="small" />}
         message={
           <Space size={8}>
-            {/* 用词跟随 trigger_type：RUNNING 态后端已下发该字段（GenerationStatusService#taskVO 无条件 put）；
-                缺失时（历史任务 / AUTO_ADVANCE 未落库）triggerWordOf 返回中性词「返工」，不臆断为「打回」。 */}
-            <b>AI 正在按{triggerOpinionLabel(task.triggerType)}重新生成（第 {task.versionTo ?? (task.versionFrom != null ? task.versionFrom + 1 : '-')} 版），请稍候…</b>
+            {/* 用词跟随 trigger_type：只有确认是重生成时才说「按X重新生成」，
+                首次生成 / 历史任务缺失该字段时只说「正在生成第 N 版」（P1#4）。 */}
+            <b>
+              {runningIsRegen
+                ? `AI 正在按${triggerOpinionLabel(task.triggerType)}重新生成（第 ${runningVersion} 版），请稍候…`
+                : `AI 正在生成第 ${runningVersion} 版，请稍候…`}
+            </b>
             <Tag color="processing">{GENERATION_STATE_LABEL[task.state] || task.state}</Tag>
             {typeof generation.status?.pollAfterMs === 'number' && (
               <span style={{ fontSize: 11, color: '#8a9bb0' }}>
@@ -124,7 +148,9 @@ export default function GenerationStatusBanner({ ctx }: { ctx: DetailContext }) 
           <div style={{ fontSize: 12 }}>
             <div>
               {task.progressText
-                || `${triggerOpinionLabel(task.triggerType)}：${task.reason || '—'}；生成完成后本页将自动刷新。`}
+                || (runningIsRegen
+                  ? `${triggerOpinionLabel(task.triggerType)}：${task.reason || '—'}；生成完成后本页将自动刷新。`
+                  : '生成完成后本页将自动刷新。')}
             </div>
             {honesty && <div style={{ color: '#8a9bb0', marginTop: 4 }}>{honesty}</div>}
           </div>
@@ -199,10 +225,10 @@ export default function GenerationStatusBanner({ ctx }: { ctx: DetailContext }) 
                 <span>（v{task.versionFrom} → v{task.versionTo}）</span>
               )}
             </div>
-            {task.reason && (
+            {task.reason && isRegenTrigger(task.triggerType) && (
               <div style={{ color: '#8a9bb0', marginTop: 2 }}>
-                {/* 与「生成中」横幅同源取词：退回场景不得写成「打回意见」。
-                    去掉了原「响应的」前缀——`重试原因` 前加「响应的」不成句，且上半句已说明本次是何种触发。 */}
+                {/* 与「生成中」横幅同源取词：退回场景不得写成「打回意见」；
+                    首次生成没有触发来源，不展示「返工意见：—」这类无意义行（P1#4）。 */}
                 {triggerOpinionLabel(task.triggerType)}：{task.reason}
               </div>
             )}
