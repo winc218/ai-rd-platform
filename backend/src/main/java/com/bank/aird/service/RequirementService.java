@@ -7,6 +7,7 @@ import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.enums.StageAction;
 import com.bank.aird.repository.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -154,6 +155,35 @@ public class RequirementService {
         // 处方 3（1003 → 2 条）：先批量预取 plan 建 Map，再逐行装配，避免逐行 findById
         Map<Long, RequirementPlan> planMap = prefetchPlans(requirements);
         return requirements.stream().map(req -> toListVO(req, planMap)).toList();
+    }
+
+    /**
+     * 全局搜索（v1.1 TopBar）：编号/标题模糊、大小写不敏感、按 {@code updatedAt DESC}。
+     *
+     * <p>轻量返回 {@code id/code/title/status/statusLabel/updatedAt}；{@code keyword} trim 后为空
+     * 返回空列表，长度 &gt; 100 返回 400；{@code limit} 钳制到 1..20（默认 8 由 Controller 传）。</p>
+     */
+    public List<Map<String, Object>> search(String keyword, int limit) {
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (trimmed.isEmpty()) {
+            return List.of();
+        }
+        if (trimmed.length() > 100) {
+            throw new BusinessException(400, "搜索关键字长度不能超过 100");
+        }
+        int safeLimit = Math.min(20, Math.max(1, limit));
+        return requirementRepository.searchByKeyword(trimmed, PageRequest.of(0, safeLimit)).stream()
+                .map(req -> {
+                    Map<String, Object> vo = new LinkedHashMap<>();
+                    vo.put("id", req.getId());
+                    vo.put("code", req.getCode());
+                    vo.put("title", req.getTitle());
+                    vo.put("status", req.getStatus());
+                    vo.put("statusLabel", req.getStatus().getLabel());
+                    vo.put("updatedAt", req.getUpdatedAt());
+                    return vo;
+                })
+                .toList();
     }
 
     /** 批量预取计划（同一批需求去重后一次 {@code findAllById}）。 */

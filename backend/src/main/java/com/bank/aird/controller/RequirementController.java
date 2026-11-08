@@ -133,6 +133,19 @@ public class RequirementController extends BaseController {
         return ApiResponse.ok(requirementService.milestoneWarnings());
     }
 
+    /**
+     * 全局搜索（v1.1 TopBar）：编号/标题模糊、大小写不敏感，返回轻量列表。
+     *
+     * <p>{@code keyword} trim 后为空 → 空数组；{@code limit} 1..20、默认 8；
+     * 结果按 {@code updatedAt DESC}；登录即可（与需求列表一致，无新增权限点）。</p>
+     */
+    @GetMapping("/search")
+    public ApiResponse<List<Map<String, Object>>> search(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "8") int limit) {
+        return ApiResponse.ok(requirementService.search(keyword, limit));
+    }
+
     /** 需求详情（瞬时状态视图 + 8 阶段节点）。 */
     @GetMapping("/{id}/detail")
     public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {

@@ -31,4 +31,13 @@ public interface RequirementRepository extends JpaRepository<Requirement, Long> 
     @Query("select r.id from Requirement r where lower(r.code) like lower(concat('%', :kw, '%')) "
             + "or lower(r.title) like lower(concat('%', :kw, '%'))")
     List<Long> findIdsByCodeOrTitle(@Param("kw") String keyword);
+
+    /**
+     * 全局搜索（v1.1 TopBar）：编号/标题模糊、大小写不敏感，按 {@code updatedAt} 倒序；
+     * 轻量返回由服务层裁剪，{@code Pageable} 只用于 limit。
+     */
+    @Query("select r from Requirement r where lower(r.code) like lower(concat('%', :kw, '%')) "
+            + "or lower(r.title) like lower(concat('%', :kw, '%')) order by r.updatedAt desc")
+    List<Requirement> searchByKeyword(@Param("kw") String keyword,
+                                      org.springframework.data.domain.Pageable pageable);
 }
