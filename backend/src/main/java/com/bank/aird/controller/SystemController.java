@@ -1,6 +1,7 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.Constants;
 import com.bank.aird.dto.audit.AuditLogVO;
 import com.bank.aird.dto.repo.PageVO;
@@ -15,6 +16,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -69,21 +73,41 @@ public class SystemController extends BaseController {
         return ApiResponse.ok();
     }
 
-    // ---------- 审计日志（只读 + 分页 + 按需求筛选；导出封顶） ----------
+    // ---------- 审计日志（只读 + 分页 + 检索；导出封顶） ----------
 
     /**
-     * 审计日志分页（契约见方案 §5.1）。
+     * 审计日志分页（契约见方案 §5.1 / v1.1 §8.1）。
      *
-     * <p>参数全部可选：{@code page} 1 起、{@code size} 默认 20 上限 100（越界钳制不报错）、
-     * {@code requirementId} 为空 = 全局；需求不存在/非法 ID 返回空页，不 404。</p>
+     * <p>参数全部可选：{@code page} 1 起、{@code size} 默认 20 上限 100（越界钳制不报错）；
+     * {@code requirementId} 精确匹配；{@code requirementKeyword} 编号/标题模糊（纯数字同时精确匹配 ID）；
+     * {@code action} 动作码精确匹配；{@code from}/{@code to} 为 ISO-8601（带偏移，闭区间）。
+     * 需求不存在/非法 ID 返回空页，不 404。</p>
      */
     @GetMapping("/audit-logs")
     @PreAuthorize("hasAuthority('menu:system')")
     public ApiResponse<PageVO<AuditLogVO>> auditLogs(
             @RequestParam(required = false) Long requirementId,
+            @RequestParam(required = false) String requirementKeyword,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(auditLogService.page(page, size, requirementId));
+        return ApiResponse.ok(auditLogService.page(page, size, requirementId,
+                requirementKeyword, action, parseInstant(from, "from"), parseInstant(to, "to")));
+    }
+
+    /** ISO-8601（带偏移，如 2026-11-08T10:00:00+08:00 / ...Z）→ Instant；空串视为未传。 */
+    private Instant parseInstant(String text, String field) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text.trim()).toInstant();
+        } catch (DateTimeParseException ex) {
+            throw new BusinessException(400,
+                    "时间参数 " + field + " 非法，需 ISO-8601（如 2026-11-08T10:00:00+08:00）");
+        }
     }
 
     /** 导出审计日志（JSON 附件）；支持按需求筛选，超 5 万条返回 400 要求分批导出。 */
