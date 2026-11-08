@@ -626,8 +626,9 @@ body {
    ============================================================ */
 @media (min-width: 1920px) {
   .layout-content { padding-left: 32px; padding-right: 32px; }
-  /* 表格页卡片横向 padding 归零，表格宽度 = 内容 inner（同档三表同宽） */
-  .page-card:has(.ant-table) { padding-left: 0; padding-right: 0; }
+  /* 表格页卡片横向 padding 归零，表格宽度 = 内容 inner（同档三表同宽）。
+     需求管理卡片是行内 style padding:12，必须 !important 才能覆盖。 */
+  .page-card:has(.ant-table) { padding-left: 0 !important; padding-right: 0 !important; }
   .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
   .ant-form { max-width: 1400px; margin-inline: auto; }
   .rd-main .ant-card:not(:has(.ant-table)) { max-width: 1400px; margin-inline: auto; }
