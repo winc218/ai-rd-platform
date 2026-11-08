@@ -146,11 +146,15 @@ export default function SystemManage() {
   }
   return (
     <div className="page-card">
-      <div className="page-title">系统管理</div>
-      <div className="page-sub">
-        用户 / 角色 / AI 模型配置 / 审计日志 / 代码生成配置 / 数据库状态
-        （平台接入与策略为只读，源自 application.yml 与环境变量；审计日志只追加不可改）
-      </div>
+      {activeKey !== 'audit' && (
+        <>
+          <div className="page-title">系统管理</div>
+          <div className="page-sub">
+            用户 / 角色 / AI 模型配置 / 审计日志 / 代码生成配置 / 数据库状态
+            （平台接入与策略为只读，源自 application.yml 与环境变量；审计日志只追加不可改）
+          </div>
+        </>
+      )}
       <Tabs
         activeKey={activeKey}
         onChange={(k) => navigate('/system-manage/' + k)}

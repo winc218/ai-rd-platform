@@ -257,7 +257,7 @@ export default function AuditLogPanel() {
     {
       title: '时间', dataIndex: 'createdAt', width: 160,
       render: (v: string) => (
-        <span style={{ fontSize: 12, color: '#5a6b7f', whiteSpace: 'nowrap' }}>{formatTimeSeconds(v)}</span>
+        <span style={{ fontSize: 12, color: 'var(--aird-text-secondary)', whiteSpace: 'nowrap' }}>{formatTimeSeconds(v)}</span>
       ),
     },
     {
@@ -284,14 +284,14 @@ export default function AuditLogPanel() {
         const from = r.stageFromLabel;
         const to = r.stageToLabel;
         if (!from || !to) {
-          return <span style={{ color: '#8a9bb0' }}>—</span>;
+          return <span style={{ color: 'var(--aird-text-tertiary)' }}>—</span>;
         }
         if (from === to) {
           return <span style={{ fontSize: 12.5 }}>{from}（未变）</span>;
         }
         return (
           <span style={{ fontSize: 12.5 }}>
-            {from} <span style={{ color: '#8a9bb0' }}>→</span> {to}
+            {from} <span style={{ color: 'var(--aird-text-tertiary)' }}>→</span> {to}
           </span>
         );
       },
@@ -300,16 +300,16 @@ export default function AuditLogPanel() {
       title: '需求', width: 220,
       render: (_: any, r: AuditLogVO) => {
         if (r.requirementId == null) {
-          return <span style={{ color: '#8a9bb0' }}>系统级</span>;
+          return <span style={{ color: 'var(--aird-text-tertiary)' }}>系统级</span>;
         }
         return (
           <Tooltip title={`需求 ID ${r.requirementId}`}>
             <Link to={`/requirements/${r.requirementId}`} style={{ display: 'block', lineHeight: 1.35 }}>
-              <div style={{ fontSize: 12, color: '#1b4a8b' }}>{r.requirementCode || `#${r.requirementId}`}</div>
+              <div style={{ fontSize: 12, color: 'var(--aird-primary)' }}>{r.requirementCode || `#${r.requirementId}`}</div>
               {r.requirementTitle && (
                 <div
                   style={{
-                    fontSize: 11.5, color: '#8a9bb0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    fontSize: 11.5, color: 'var(--aird-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}
                 >
                   {r.requirementTitle}
@@ -336,9 +336,9 @@ export default function AuditLogPanel() {
   }
 
   const emptyText = loading ? (
-    <span style={{ color: '#8a9bb0' }}>加载中…</span>
+    <span style={{ color: 'var(--aird-text-tertiary)' }}>加载中…</span>
   ) : error ? (
-    <span style={{ color: '#8a9bb0' }}>加载失败，请重试</span>
+    <span style={{ color: 'var(--aird-text-tertiary)' }}>加载失败，请重试</span>
   ) : (
     <Empty description="没有符合条件的审计记录">
       <Button size="small" onClick={resetFilters}>清除筛选</Button>
@@ -358,7 +358,7 @@ export default function AuditLogPanel() {
           </Button>
         }
       >
-      <Space wrap style={{ marginBottom: 12 }}>
+      <Space wrap className="req-filter-bar" data-testid="audit-filters">
         <Input
           data-testid="audit-req"
           allowClear
@@ -406,7 +406,7 @@ export default function AuditLogPanel() {
       ) : null}
 
       <Table<AuditLogVO>
-        className="b-table"
+        className="b-table audit-table"
         rowKey="id"
         size="small"
         loading={loading}

@@ -51,14 +51,14 @@ const SYSTEM_TAB_LABEL: Record<string, string> = {
  * @param pathname 当前路径
  * @returns 面包屑层级（最后一项为当前页）
  */
-function breadcrumbOf(pathname: string): string[] {
+function breadcrumbOf(pathname: string, reqCode?: string): string[] {
   const segs = pathname.split('/').filter(Boolean);
   if (segs.length === 0) {
     return ['我的待办'];
   }
   const root = SEGMENT_LABEL[segs[0]] || segs[0];
   if (segs[0] === 'requirements' && segs[1]) {
-    const detail: string[] = [root, `#${segs[1]}`];
+    const detail: string[] = [root, reqCode || '需求详情'];
     if (segs[2] === 'delivery-setting') {
       detail.push('仓库与交付设定');
     }
@@ -145,7 +145,23 @@ export default function TopBar({ user, onLogout }: { user: UserInfo | null; onLo
     }
   };
 
-  const crumbs = breadcrumbOf(location.pathname);
+  const [reqCode, setReqCode] = useState('');
+
+  // 详情页面包屑显示真实需求编号（P2-7）：从路径取 id，静默拉详情，失败退回「需求详情」
+  useEffect(() => {
+    const m = location.pathname.match(/^\/requirements\/(\d+)/);
+    if (!m) {
+      setReqCode('');
+      return undefined;
+    }
+    let alive = true;
+    requirementApi.detail(Number(m[1]))
+      .then((resp) => { if (alive) setReqCode(resp.data?.data?.code || ''); })
+      .catch(() => { /* silent：失败显示「需求详情」 */ });
+    return () => { alive = false; };
+  }, [location.pathname]);
+
+  const crumbs = ['工作台', ...breadcrumbOf(location.pathname, reqCode)];
 
   return (
     <div className="layout-header" data-testid="topbar">
