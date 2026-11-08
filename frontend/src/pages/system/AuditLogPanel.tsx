@@ -346,15 +346,18 @@ export default function AuditLogPanel() {
   );
 
   return (
-    <Card
-      size="small"
-      title="审计日志（只读 · 全量留存 · 只追加不可改）"
-      extra={
-        <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={refresh}>
-          刷新
-        </Button>
-      }
-    >
+    <div>
+      <div className="page-title">审计日志</div>
+      <div className="page-sub">只读 · 全量留存 · 只追加不可改 · 支持需求 / 动作 / 时间三条件检索</div>
+      <Card
+        size="small"
+        title="审计记录"
+        extra={
+          <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={refresh}>
+            刷新
+          </Button>
+        }
+      >
       <Space wrap style={{ marginBottom: 12 }}>
         <Input
           data-testid="audit-req"
@@ -403,6 +406,7 @@ export default function AuditLogPanel() {
       ) : null}
 
       <Table<AuditLogVO>
+        className="b-table"
         rowKey="id"
         size="small"
         loading={loading}
@@ -425,5 +429,6 @@ export default function AuditLogPanel() {
         }}
       />
     </Card>
+    </div>
   );
 }
