@@ -1,0 +1,155 @@
+{
+  "generatedAt": "2026-11-08T06:45:55.681Z",
+  "base": "http://127.0.0.1:8080",
+  "cases": [
+    "A1"
+  ],
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case": "0 登录",
+      "pass": true,
+      "detail": {
+        "url": "http://127.0.0.1:8080/todos"
+      }
+    },
+    {
+      "case": "A1@1440 操作表头存在",
+      "pass": true,
+      "detail": {
+        "opHead": {
+          "left": 1224,
+          "right": 1400,
+          "top": 271,
+          "width": 176,
+          "height": 55
+        },
+        "text": "操作"
+      }
+    },
+    {
+      "case": "A1@1440 行内操作控件全部在视口内",
+      "pass": true,
+      "detail": {
+        "rows": 10,
+        "allButtonsInViewport": true,
+        "allRowsInViewport": true
+      }
+    },
+    {
+      "case": "A1@1440 body 无横向溢出",
+      "pass": true,
+      "detail": {
+        "bodyScrollWidth": 1440,
+        "docScrollWidth": 1440
+      }
+    },
+    {
+      "case": "A1@1440 按钮左沿对齐(极差≤1px)",
+      "pass": true,
+      "detail": {
+        "spread": 0
+      }
+    },
+    {
+      "case": "A1@1440 提测常显",
+      "pass": true,
+      "detail": {
+        "labels": [
+          "提 测",
+          "更多"
+        ]
+      }
+    },
+    {
+      "case": "A1@1440 「更多」展开后三个动作可达",
+      "pass": true,
+      "detail": {
+        "items": [
+          "标记 UAT 完成",
+          "提测退回",
+          "UAT 退回"
+        ]
+      }
+    },
+    {
+      "case": "A1@1440 横滚时固定列 x 不变",
+      "pass": true,
+      "detail": {
+        "scrollable": true,
+        "maxDrift": 0
+      }
+    },
+    {
+      "case": "A1@1280 操作表头存在",
+      "pass": true,
+      "detail": {
+        "opHead": {
+          "left": 1064,
+          "right": 1240,
+          "top": 309.5,
+          "width": 176,
+          "height": 55
+        },
+        "text": "操作"
+      }
+    },
+    {
+      "case": "A1@1280 行内操作控件全部在视口内",
+      "pass": true,
+      "detail": {
+        "rows": 10,
+        "allButtonsInViewport": true,
+        "allRowsInViewport": true
+      }
+    },
+    {
+      "case": "A1@1280 body 无横向溢出",
+      "pass": true,
+      "detail": {
+        "bodyScrollWidth": 1280,
+        "docScrollWidth": 1280
+      }
+    },
+    {
+      "case": "A1@1280 按钮左沿对齐(极差≤1px)",
+      "pass": true,
+      "detail": {
+        "spread": 0
+      }
+    },
+    {
+      "case": "A1@1280 提测常显",
+      "pass": true,
+      "detail": {
+        "labels": [
+          "提 测",
+          "更多"
+        ]
+      }
+    },
+    {
+      "case": "A1@1280 「更多」展开后三个动作可达",
+      "pass": true,
+      "detail": {
+        "items": [
+          "标记 UAT 完成",
+          "提测退回",
+          "UAT 退回"
+        ]
+      }
+    },
+    {
+      "case": "A1@1280 横滚时固定列 x 不变",
+      "pass": true,
+      "detail": {
+        "scrollable": true,
+        "maxDrift": 0
+      }
+    }
+  ]
+}

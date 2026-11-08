@@ -1,0 +1,293 @@
+{
+  "viewport": {
+    "w": 1280,
+    "h": 720
+  },
+  "siderRight": 220,
+  "bodyScrollWidth": 1280,
+  "docScrollWidth": 1280,
+  "table": {
+    "left": 260,
+    "right": 1240,
+    "top": 309.5,
+    "width": 980,
+    "height": 785.6
+  },
+  "opHead": {
+    "left": 1064,
+    "right": 1240,
+    "top": 309.5,
+    "width": 176,
+    "height": 55
+  },
+  "opHeadText": "操作",
+  "rowCount": 10,
+  "opCells": [
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 364.5,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 388.5,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 388.5,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 437.6,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 461.6,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 461.6,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 510.6,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 534.7,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 534.7,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 583.7,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 607.7,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 607.7,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 656.8,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 680.8,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 680.8,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 729.8,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": false,
+          "left": 1088,
+          "right": 1152,
+          "top": 753.8,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 753.8,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 802.9,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": true,
+          "left": 1088,
+          "right": 1152,
+          "top": 826.9,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 826.9,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    },
+    {
+      "cell": {
+        "left": 1064,
+        "right": 1240,
+        "top": 875.9,
+        "width": 176,
+        "height": 73.1
+      },
+      "text": "提 测 更多",
+      "clipped": false,
+      "buttons": [
+        {
+          "label": "提 测",
+          "disabled": true,
+          "left": 1088,
+          "right": 1152,
+          "top": 900,
+          "width": 64,
+          "height": 24
+        },
+        {
+          "label": "更多",
+          "disabled": false,
+          "left": 1160,
+          "right": 1224,
+          "top": 900,
+          "width": 64,
+          "height": 24
+        }
+      ],
+      "rowButtons": 2
+    }
+  ],
+  "allRowsInViewport": true,
+  "allButtonsInViewport": true,
+  "clippedCells": 0,
+  "firstBtnLeftSpread": 0,
+  "scroller": {
+    "tag": "ant-table-content",
+    "scrollWidth": 1176,
+    "clientWidth": 980,
+    "scrollLeft": 0
+  }
+}
