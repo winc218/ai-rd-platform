@@ -1,0 +1,951 @@
+{
+  "base": "http://127.0.0.1:8080",
+  "auditInfo": {
+    "total": 3,
+    "records": 3
+  },
+  "measurements": {
+    "expanded-list": {
+      "url": "/requirements",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "expanded",
+      "storage": "0",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 224,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1216,
+        "h": 847,
+        "x": 224,
+        "y": 53,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1216,
+        "h": 53,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "crumb": "需求管理",
+      "filterBar": {
+        "w": 1216,
+        "h": 53,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "pageTitle": {
+        "w": 216,
+        "h": 22,
+        "x": 244,
+        "y": 69,
+        "right": 460,
+        "bottom": 91
+      },
+      "tables": 2,
+      "table0": {
+        "client": 1118,
+        "scroll": 1120,
+        "overflow": 2,
+        "fixedRight": 4
+      },
+      "groupHeaders": 2,
+      "cards": 0,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": {
+        "w": 1176,
+        "h": 738,
+        "x": 244,
+        "y": 189,
+        "right": 1420,
+        "bottom": 927
+      },
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "需求管理"
+      ],
+      "dateRange": [],
+      "rows": 8
+    },
+    "expanded-detail": {
+      "url": "/requirements/368880906788864",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "expanded",
+      "storage": "0",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 224,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "crumb": "需求管理/#368880906788864",
+      "filterBar": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "pageTitle": {
+        "w": 170,
+        "h": 22,
+        "x": 304,
+        "y": 93,
+        "right": 474,
+        "bottom": 115
+      },
+      "tables": 0,
+      "table0": null,
+      "groupHeaders": 0,
+      "cards": 4,
+      "pageHeaderCount": 1,
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 244,
+        "y": 225,
+        "right": 454,
+        "bottom": 767
+      },
+      "contextRail": {
+        "w": 234,
+        "h": 22,
+        "x": 1173,
+        "y": 234,
+        "right": 1407,
+        "bottom": 256
+      },
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": {
+        "w": 152,
+        "h": 32,
+        "x": 886,
+        "y": 241,
+        "right": 1038,
+        "bottom": 273
+      },
+      "updateBtn": {
+        "w": 124,
+        "h": 32,
+        "x": 1276,
+        "y": 88,
+        "right": 1400,
+        "bottom": 120
+      },
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "个人理财产品线上申购"
+      ],
+      "dateRange": [],
+      "rows": 0
+    },
+    "expanded-todos": {
+      "url": "/todos",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "expanded",
+      "storage": "0",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 224,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "crumb": "我的待办",
+      "filterBar": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "pageTitle": {
+        "w": 1176,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "right": 1420,
+        "bottom": 94
+      },
+      "tables": 0,
+      "table0": null,
+      "groupHeaders": 0,
+      "cards": 2,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 2,
+      "groupTitles": [
+        "待我确认",
+        "阻断处置",
+        "补充材料",
+        "返工与升级",
+        "认领",
+        "待我确认",
+        "阻断处置",
+        "阻断处置"
+      ],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "我的待办"
+      ],
+      "dateRange": [],
+      "rows": 0
+    },
+    "expanded-submit": {
+      "url": "/submit-test",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "expanded",
+      "storage": "0",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 224,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1216,
+        "h": 847,
+        "x": 224,
+        "y": 53,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1216,
+        "h": 53,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "crumb": "提测管理",
+      "filterBar": {
+        "w": 1216,
+        "h": 53,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "pageTitle": {
+        "w": 452,
+        "h": 22,
+        "x": 264,
+        "y": 85,
+        "right": 716,
+        "bottom": 107
+      },
+      "tables": 1,
+      "table0": {
+        "client": 1136,
+        "scroll": 1208,
+        "overflow": 72,
+        "fixedRight": 11
+      },
+      "groupHeaders": 0,
+      "cards": 0,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "提测管理"
+      ],
+      "dateRange": [],
+      "rows": 10
+    },
+    "expanded-audit": {
+      "url": "/system-manage/audit",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "expanded",
+      "storage": "0",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 224,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "crumb": "系统管理/审计日志",
+      "filterBar": {
+        "w": 1216,
+        "h": 56,
+        "x": 224,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "pageTitle": {
+        "w": 1136,
+        "h": 22,
+        "x": 264,
+        "y": 88,
+        "right": 1400,
+        "bottom": 110
+      },
+      "tables": 1,
+      "table0": {
+        "client": 1110,
+        "scroll": 1110,
+        "overflow": 0,
+        "fixedRight": 0
+      },
+      "groupHeaders": 0,
+      "cards": 1,
+      "pageHeaderCount": 2,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 7,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "系统管理",
+        "审计日志"
+      ],
+      "dateRange": [
+        "2026-10-10",
+        "2026-11-08"
+      ],
+      "rows": 3
+    },
+    "collapsed-list": {
+      "url": "/requirements",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 847,
+        "x": 64,
+        "y": 53,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 53,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "crumb": "需求管理",
+      "filterBar": {
+        "w": 1376,
+        "h": 53,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "pageTitle": {
+        "w": 216,
+        "h": 22,
+        "x": 84,
+        "y": 69,
+        "right": 300,
+        "bottom": 91
+      },
+      "tables": 2,
+      "table0": {
+        "client": 1278,
+        "scroll": 1278,
+        "overflow": 0,
+        "fixedRight": 4
+      },
+      "groupHeaders": 2,
+      "cards": 0,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": {
+        "w": 1336,
+        "h": 738,
+        "x": 84,
+        "y": 189,
+        "right": 1420,
+        "bottom": 927
+      },
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "需求管理"
+      ],
+      "dateRange": [],
+      "rows": 8
+    },
+    "collapsed-detail": {
+      "url": "/requirements/368880906788864",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 865,
+        "x": 64,
+        "y": 35,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 35,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 35
+      },
+      "crumb": "需求管理/#368880906788864",
+      "filterBar": {
+        "w": 1376,
+        "h": 900,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 900
+      },
+      "pageTitle": {
+        "w": 170,
+        "h": 22,
+        "x": 144,
+        "y": 72,
+        "right": 314,
+        "bottom": 94
+      },
+      "tables": 1,
+      "table0": {
+        "client": 471,
+        "scroll": 1232,
+        "overflow": 761,
+        "fixedRight": 0
+      },
+      "groupHeaders": 0,
+      "cards": 6,
+      "pageHeaderCount": 1,
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 204,
+        "right": 294,
+        "bottom": 746
+      },
+      "contextRail": {
+        "w": 234,
+        "h": 22,
+        "x": 1173,
+        "y": 213,
+        "right": 1407,
+        "bottom": 235
+      },
+      "storyCard": {
+        "w": 215,
+        "h": 22,
+        "x": 644,
+        "y": 544,
+        "right": 859,
+        "bottom": 566
+      },
+      "storyTable": {
+        "client": 471,
+        "scroll": 1232,
+        "overflow": 761,
+        "fixedRight": 0
+      },
+      "tabs": 0,
+      "confirmBtn": {
+        "w": 152,
+        "h": 32,
+        "x": 886,
+        "y": 220,
+        "right": 1038,
+        "bottom": 252
+      },
+      "updateBtn": {
+        "w": 124,
+        "h": 32,
+        "x": 1276,
+        "y": 67,
+        "right": 1400,
+        "bottom": 99
+      },
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "个人理财产品线上申购"
+      ],
+      "dateRange": [],
+      "rows": 7
+    },
+    "collapsed-todos": {
+      "url": "/todos",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 844,
+        "x": 64,
+        "y": 56,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 56,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "crumb": "我的待办",
+      "filterBar": {
+        "w": 1376,
+        "h": 56,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "pageTitle": {
+        "w": 1336,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "right": 1420,
+        "bottom": 94
+      },
+      "tables": 0,
+      "table0": null,
+      "groupHeaders": 0,
+      "cards": 2,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 2,
+      "groupTitles": [
+        "待我确认",
+        "阻断处置",
+        "补充材料",
+        "返工与升级",
+        "认领",
+        "待我确认",
+        "阻断处置",
+        "阻断处置"
+      ],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "我的待办"
+      ],
+      "dateRange": [],
+      "rows": 0
+    },
+    "collapsed-submit": {
+      "url": "/submit-test",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 847,
+        "x": 64,
+        "y": 53,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 53,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "crumb": "提测管理",
+      "filterBar": {
+        "w": 1376,
+        "h": 53,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 53
+      },
+      "pageTitle": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 85,
+        "right": 556,
+        "bottom": 107
+      },
+      "tables": 1,
+      "table0": {
+        "client": 1296,
+        "scroll": 1296,
+        "overflow": 0,
+        "fixedRight": 11
+      },
+      "groupHeaders": 0,
+      "cards": 0,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "提测管理"
+      ],
+      "dateRange": [],
+      "rows": 10
+    },
+    "collapsed-audit": {
+      "url": "/system-manage/audit",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 844,
+        "x": 64,
+        "y": 56,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 56,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "crumb": "系统管理/审计日志",
+      "filterBar": {
+        "w": 1376,
+        "h": 56,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 56
+      },
+      "pageTitle": {
+        "w": 1296,
+        "h": 22,
+        "x": 104,
+        "y": 88,
+        "right": 1400,
+        "bottom": 110
+      },
+      "tables": 1,
+      "table0": {
+        "client": 1270,
+        "scroll": 1270,
+        "overflow": 0,
+        "fixedRight": 0
+      },
+      "groupHeaders": 0,
+      "cards": 1,
+      "pageHeaderCount": 2,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 7,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": false,
+      "auditHeaders": [
+        "系统管理",
+        "审计日志"
+      ],
+      "dateRange": [
+        "2026-10-10",
+        "2026-11-08"
+      ],
+      "rows": 3
+    },
+    "submit-batch-after": {
+      "url": "/submit-test",
+      "vw": 1440,
+      "vh": 900,
+      "dataSider": "collapsed",
+      "storage": "1",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "right": 64,
+        "bottom": 900
+      },
+      "content": {
+        "w": 1376,
+        "h": 850,
+        "x": 64,
+        "y": 50,
+        "right": 1440,
+        "bottom": 900
+      },
+      "header": {
+        "w": 1376,
+        "h": 50,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 50
+      },
+      "crumb": "提测管理",
+      "filterBar": {
+        "w": 1376,
+        "h": 50,
+        "x": 64,
+        "y": 0,
+        "right": 1440,
+        "bottom": 50
+      },
+      "pageTitle": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 82,
+        "right": 556,
+        "bottom": 104
+      },
+      "tables": 1,
+      "table0": {
+        "client": 1296,
+        "scroll": 1296,
+        "overflow": 0,
+        "fixedRight": 11
+      },
+      "groupHeaders": 0,
+      "cards": 0,
+      "pageHeaderCount": 1,
+      "stageRail": null,
+      "contextRail": null,
+      "storyCard": null,
+      "storyTable": null,
+      "tabs": 0,
+      "confirmBtn": null,
+      "updateBtn": null,
+      "statCards": 0,
+      "groupTitles": [],
+      "batchBarBefore": true,
+      "auditHeaders": [
+        "提测管理"
+      ],
+      "dateRange": [],
+      "rows": 10
+    }
+  },
+  "firstFrame": {
+    "samples": 16,
+    "widths": [
+      64
+    ],
+    "first": [
+      {
+        "t": 28,
+        "w": null
+      },
+      {
+        "t": 51,
+        "w": null
+      },
+      {
+        "t": 76,
+        "w": null
+      },
+      {
+        "t": 102,
+        "w": null
+      },
+      {
+        "t": 126,
+        "w": null
+      },
+      {
+        "t": 152,
+        "w": null
+      }
+    ],
+    "last": [
+      {
+        "t": 353,
+        "w": null
+      },
+      {
+        "t": 423,
+        "w": null
+      },
+      {
+        "t": 922,
+        "w": 64
+      }
+    ]
+  }
+}

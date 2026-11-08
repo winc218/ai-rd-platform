@@ -1,7 +1,7 @@
 # B 方案逐屏走查 · 基线与方法
 
 > 目的：前端交付 B 版构建后，用真实页面 1440/1280 截图与 `docs/design/v1.1` 定稿逐屏对比，输出偏差清单。
-> 状态：**已完成首轮走查**（`main @ eda9935`，8080 真实构建）；结论见 `../走查偏差-v1.1-B.md`（1 个 P0 / 4 个 P1 / 13 个 P2）。
+> 状态：**复检完成**（`main @ b0968fa`，8080 真实构建）：首轮 1 P0 / 4 P1 / 13 P2 → **P0/P1 清零**，剩余 P3 打磨；结论见 `../走查偏差-v1.1-B.md` §8。
 
 ## 1. 定稿基线（`tools/walkthrough/design-baseline.json`）
 
@@ -52,8 +52,9 @@
 | `tools/walkthrough/design-baseline.json` | 定稿 10 个状态的实测基线 |
 | `walkthrough/before-p1/` | 改造前（P1 构建）20 张 1440/1280 截图 |
 | `walkthrough/before-p1-measurements.json` | 改造前测量（侧栏 220 / 内容区 1220，作为对照） |
-| `walkthrough/real/` | 交付后 20 张真实截图（`eda9935`） |
-| `walkthrough/real-measurements.json` | 交付后测量（侧栏 224/64、内容 1216/1376） |
-| `walkthrough/element-measurements.json` | 页面元素测量（故事表 371/1232、统计卡 6、双层页头等） |
-| `walkthrough/hardcoded-colors.json` | 全量与 diff 新增硬编码颜色（新增行仅 index.css 兜底变量） |
-| `走查偏差-v1.1-B.md` | 最终偏差清单（P0~P2 + token 结论） |
+| `walkthrough/real/` | 复检 20 张 + 3 张故事表滚动图（`b0968fa`） |
+| `walkthrough/round1-eda9935/` | 首轮 20 张 + 测量（问题现场，供对照） |
+| `walkthrough/real-measurements.json` | 复检测量（侧栏 224/64、内容 1216/1376，故事表 616/616） |
+| `walkthrough/element-measurements.json` | 首轮页面元素测量（问题定位用） |
+| `walkthrough/hardcoded-colors.json` | 全量与 diff 新增硬编码颜色（新增行仅 index.css 兜底变量，463 处存量） |
+| `走查偏差-v1.1-B.md` | 首轮偏差清单 + §8 二轮复检结论 |
