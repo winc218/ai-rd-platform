@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert, Button, Divider, Input, Modal, Progress, Radio, Segmented, Select, Space, Table, Tag, Tooltip, message,
+  Alert, Button, Divider, Dropdown, Input, Modal, Progress, Radio, Segmented, Select, Space, Table, Tag, Tooltip, message,
 } from 'antd';
-import { ReloadOutlined, RollbackOutlined } from '@ant-design/icons';
+import { DownOutlined, ReloadOutlined, RollbackOutlined } from '@ant-design/icons';
 import { requirementApi, REJECT_TO_LABEL, formatTime, submitTestApi } from '../api';
 import type { PhaseRejectRequest, RejectTo } from '../api';
 import { FeaturePhaseStatusTag } from '../components/Common';
@@ -134,7 +134,7 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: '特性名称', dataIndex: 'featureName', width: 186, ellipsis: true,
+      title: '特性名称', dataIndex: 'featureName', width: 172, ellipsis: true,
       render: (n: string) => <Tooltip title={n}><span style={{ fontWeight: 600 }}>{n || '-'}</span></Tooltip>,
     },
     {
@@ -205,7 +205,10 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: '操作', width: 300,
+      // A1：固定右列 176px，主操作「提测」常显，「更多」收纳其余三个动作。
+      // 列宽合计 178+172+176+138+168+168+176 = 1176（1440/1280 内容区宽度）；
+      // 中间数据列在表格内部横向滚动，页面 body 不横向滚动。
+      title: '操作', width: 176, fixed: 'right',
       render: (_: any, r: any) => {
         // ⑫ 提测退回：仅「已提交」的行可用；⑬ UAT 退回：仅「已完成」的行可用
         const submitRejectable = r.submitTestStatus === 'SUBMITTED';
@@ -216,11 +219,48 @@ export default function SubmitTestManage() {
         const uatRejectReason = !canRejectUat
           ? '无 UAT 退回权限（需需求管理员 / QA）'
           : uatRejectable ? '' : '仅「UAT 已完成」的特性可退回';
+        // 「更多」里的三项：复用原按钮的 disabled 与 Tooltip 原因（A1 只改收纳形态，不改行为）
+        const moreItems = [
+          {
+            key: 'uat-complete',
+            disabled: !canUat || !r.canUatComplete,
+            label: (
+              <Tooltip title={!canUat ? '无 UAT 操作权限' : r.uatDisabledReason || ''}>
+                <span>标记 UAT 完成</span>
+              </Tooltip>
+            ),
+            onClick: async () => {
+              await submitTestApi.uatComplete(r.featureId);
+              message.success('已标记 UAT 完成');
+              load();
+            },
+          },
+          {
+            key: 'reject-submit-test',
+            disabled: !canRejectSubmitTest || !submitRejectable,
+            label: (
+              <Tooltip title={submitRejectReason}>
+                <span><RollbackOutlined /> 提测退回</span>
+              </Tooltip>
+            ),
+            onClick: () => openReject('SUBMIT_TEST', r),
+          },
+          {
+            key: 'reject-uat',
+            disabled: !canRejectUat || !uatRejectable,
+            label: (
+              <Tooltip title={uatRejectReason}>
+                <span><RollbackOutlined /> UAT 退回</span>
+              </Tooltip>
+            ),
+            onClick: () => openReject('UAT', r),
+          },
+        ];
         return (
-          <Space wrap>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Tooltip title={!canSubmit ? '无提测权限' : r.submitDisabledReason || ''}>
               <Button
-                size="small" type="primary"
+                size="small" type="primary" style={{ width: 64, paddingInline: 0 }}
                 disabled={!canSubmit || !r.canSubmitTest}
                 onClick={async () => {
                   await submitTestApi.submit(r.featureId);
@@ -231,38 +271,12 @@ export default function SubmitTestManage() {
                 提测
               </Button>
             </Tooltip>
-            <Tooltip title={!canUat ? '无 UAT 操作权限' : r.uatDisabledReason || ''}>
-              <Button
-                size="small"
-                disabled={!canUat || !r.canUatComplete}
-                onClick={async () => {
-                  await submitTestApi.uatComplete(r.featureId);
-                  message.success('已标记 UAT 完成');
-                  load();
-                }}
-              >
-                标记 UAT 完成
+            <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
+              <Button size="small" style={{ width: 64, paddingInline: 0 }}>
+                更多 <DownOutlined style={{ fontSize: 10 }} />
               </Button>
-            </Tooltip>
-            <Tooltip title={submitRejectReason}>
-              <Button
-                size="small" danger icon={<RollbackOutlined />}
-                disabled={!canRejectSubmitTest || !submitRejectable}
-                onClick={() => openReject('SUBMIT_TEST', r)}
-              >
-                提测退回
-              </Button>
-            </Tooltip>
-            <Tooltip title={uatRejectReason}>
-              <Button
-                size="small" danger icon={<RollbackOutlined />}
-                disabled={!canRejectUat || !uatRejectable}
-                onClick={() => openReject('UAT', r)}
-              >
-                UAT 退回
-              </Button>
-            </Tooltip>
-          </Space>
+            </Dropdown>
+          </div>
         );
       },
     },
@@ -305,7 +319,7 @@ export default function SubmitTestManage() {
       </div>
       <Table
         rowKey="featureId" loading={loading} columns={columns} dataSource={list}
-        pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
+        pagination={{ pageSize: 10 }} tableLayout="fixed" scroll={{ x: 1176 }}
       />
 
       {/* ⑫⑬ 退回弹窗：去向 + 原因 + 指定不合格故事 */}
