@@ -1,0 +1,47 @@
+{
+  "reqId": 368958143303680,
+  "btnBefore": {
+    "count": 1,
+    "text": "确认特性与故事",
+    "disabled": false
+  },
+  "drawerOpened": 1,
+  "toast": [
+    "已关联并确认（人工指定即视为确认）"
+  ],
+  "drawerAfter": 0,
+  "scopeAfterLink": {
+    "requirementId": 368958143303680,
+    "linkCount": 1,
+    "manuallyConfirmed": true,
+    "confirmed": true,
+    "confirmedAt": "2026-11-08T13:34:51.874638Z",
+    "confirmedByName": "安平台"
+  },
+  "btnAfter": {
+    "count": 1,
+    "text": "确认特性与故事",
+    "disabled": false
+  },
+  "toastAfterConfirm": [
+    "确认成功，流程已推进"
+  ],
+  "statusAfterUiConfirm": "REPORT_PENDING_CONFIRM",
+  "b2": {
+    "code": "REQ-PLAN2026001-003",
+    "hasMockTitle": true,
+    "hasBlockingWord": false,
+    "hasNeutralBody": true
+  },
+  "b1": {
+    "rows": 20,
+    "rawCount": 14,
+    "rawSample": [
+      "TEST_REPORT_GENERATED",
+      "AUTOLOOP_PASS",
+      "AUTO_ADVANCE",
+      "FEATURE_STORY_GENERATED",
+      "SPEC_GENERATED"
+    ]
+  }
+}

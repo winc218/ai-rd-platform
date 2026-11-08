@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-11-08T15:18:30.339Z",
+  "base": "http://127.0.0.1:18093",
+  "cases": [
+    "M1"
+  ],
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case": "0 登录 + 取计划",
+      "pass": true,
+      "detail": {
+        "planId": 368982724952064
+      }
+    },
+    {
+      "case": "0 浏览器登录",
+      "pass": true,
+      "detail": {
+        "url": "http://127.0.0.1:18093/todos"
+      }
+    },
+    {
+      "case": "M1 默认展开宽度",
+      "pass": true,
+      "detail": {
+        "width": 224,
+        "expect": 224
+      }
+    },
+    {
+      "case": "M1 收起宽度",
+      "pass": true,
+      "detail": {
+        "width": 64,
+        "expect": 64
+      }
+    },
+    {
+      "case": "M1 记忆键存在",
+      "pass": true,
+      "detail": {
+        "keys": [
+          {
+            "k": "aird_sider_collapsed",
+            "v": "1"
+          }
+        ]
+      }
+    },
+    {
+      "case": "M1 刷新保持收起",
+      "pass": true,
+      "detail": {
+        "width": 64
+      }
+    },
+    {
+      "case": "M1 键盘 Enter 可切换",
+      "pass": true,
+      "detail": {
+        "width": 224
+      }
+    },
+    {
+      "case": "M1 1280 自动收起",
+      "pass": true,
+      "detail": {
+        "width": 64,
+        "memory": {
+          "aird_sider_collapsed": "0"
+        }
+      }
+    }
+  ]
+}

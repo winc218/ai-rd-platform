@@ -1,0 +1,45 @@
+{
+    "meta":  {
+                 "generatedAt":  "2026-11-08 22:02:18",
+                 "baseUrl":  "http://127.0.0.1:18091",
+                 "dataTier":  "M: 200 需求 / 775 特性 / 4000 故事 / 50000 审计",
+                 "concurrency":  10,
+                 "auditRounds":  20,
+                 "mixedRounds":  5,
+                 "baseline":  "审计日志页单次 13.5 MB、并发 10 时 P95 1.8s 并出现 500（PROGRESS 第五节）",
+                 "appHeap":  "default（未调堆参数）",
+                 "workingSetMB":  {
+                                      "before":  246,
+                                      "after":  301
+                                  },
+                 "scenarioAsec":  31.3,
+                 "scenarioBsec":  0,
+                 "rawFile":  "C:\\Users\\ll\\Documents\\deepseek-harness\\default-workspace\\ai-rd-platform\\docs\\evidence\\v1.0\\P4-tier-raw_v11M_a2.jsonl"
+             },
+    "endpoints":  [
+                      {
+                          "name":  "audit_page1",
+                          "count":  200,
+                          "errors":  0,
+                          "min":  13.3,
+                          "p50":  57.7,
+                          "p95":  819,
+                          "p99":  1630.6,
+                          "max":  3614.9,
+                          "avgKB":  7,
+                          "maxKB":  7
+                      },
+                      {
+                          "name":  "ALL",
+                          "count":  200,
+                          "errors":  0,
+                          "min":  13.3,
+                          "p50":  57.7,
+                          "p95":  819,
+                          "p99":  1630.6,
+                          "max":  3614.9,
+                          "avgKB":  7,
+                          "maxKB":  7
+                      }
+                  ]
+}

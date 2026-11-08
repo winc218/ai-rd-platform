@@ -1,0 +1,74 @@
+{
+  "pending": [
+    {
+      "id": 368956940595200,
+      "code": "REQ-PLAN2026001-003",
+      "status": "FEATURE_STORY_PENDING_CONFIRM"
+    }
+  ],
+  "scope": {
+    "requirementId": 368956940595200,
+    "linkCount": 2,
+    "manuallyConfirmed": true,
+    "confirmed": true,
+    "confirmedAt": null,
+    "confirmedByName": null
+  },
+  "confirmApi": {
+    "code": 200,
+    "message": "success"
+  },
+  "statusAfterApiConfirm": "REPORT_PENDING_CONFIRM",
+  "reqId": 368956940595200,
+  "auditActions": [
+    "TEST_REPORT_GENERATED",
+    "AUTOLOOP_PASS",
+    "CLAIM_GATE_EMPTY_SET",
+    "AUTO_ADVANCE",
+    "STAGE_CONFIRM",
+    "REPO_LINK_CONFIRM",
+    "FEATURE_STORY_GENERATED",
+    "SPEC_GENERATED"
+  ],
+  "auditTotal": 21,
+  "auditHeaders": [
+    "时间",
+    "操作人",
+    "动作",
+    "阶段变化",
+    "需求"
+  ],
+  "auditFirstRows": [
+    [
+      "2026-11-08 21:33:30",
+      "AI",
+      "TEST_REPORT_GENERATED",
+      "测试报告生成中 → 测试报告待确认",
+      "REQ-PLAN2026001-003\n个人理财产品线上申购"
+    ],
+    [
+      "2026-11-08 21:33:30",
+      "AI",
+      "AUTOLOOP_PASS",
+      "接口案例测试中 → 测试报告生成中",
+      "REQ-PLAN2026001-003\n个人理财产品线上申购"
+    ],
+    [
+      "2026-11-08 21:33:29",
+      "AI",
+      "AUTOLOOP_PASS",
+      "单测生成验证中 → 接口案例测试中",
+      "REQ-PLAN2026001-003\n个人理财产品线上申购"
+    ]
+  ],
+  "deliveryText": "AI\nAI 研发交付平台\n需求端到端 · 内网版\n我的待办\n需求计划\n需求管理\n迭代管理\n提测管理\n投产计划\nSkill 管理\n模板管理\n仓库管理\n我的 Git 凭据\n系统管理\n«\n收起菜单\n内网部署 · 私有模型接入\n© 2026 需求交付平台\n工作台\n/\n需求管理\n/\nREQ-PLAN2026001-003\n/\n仓库与交付设定\n安平台\n平台管理员\n返回需求详情\n仓库与交付设定 · 个人理财产品线上申购（REQ-PLAN2026001-003）\n已确认 · 只读\n交付契约已确认（只读展示）。\n已自动确认（人工指定即视为确认）\n本页为需求初期一次性设定的「交付契约」（涉及仓库 / 提交身份 / 跨仓库协调），低频变更； 如需修改请点击下方「重新设定」（需二次确认并留痕）。\n需求：个人理财产品线上申购\n涉及仓库：2 个\n跨仓库依赖：0 处\n提交身份链：故事级 → 仓库级 → 需求级\n1\n涉及仓库\n仓库清单 · AI 推测来源与置信度 · 人工指定入口 · 关联依据 · 确认状态\nAI 推测\n人工指定\n需求级粗定（ReqRepoLink）· 一需求可涉多仓库\n关联粒度（PRD §4H.1）：需求级粗定（本需求涉及哪些仓库）→ 故事级精调（精确到模块 modulePath）。AI 推测必须可解释（推测理由 + 置信度）；人工可指定/覆盖并保留 aiSuggestedRepoJson 留痕。\n仓库\t来源 / 置信度\t推测理由 / 关联依据\t操作\n\n仓库\n\t\n来源 / 置信度\n\t\n推测理由 / 关联依据\n\t\n操作\n\n\n手机银行 App（移动端）\nmb-app\n\t\n人工指定\n\t\n演示数据\n⚑ 已被人工覆盖（humanOverridden=true）｜AI 原建议快照：—\n\t只读\n\n信贷与理财服务（后端）\ncredit-loan-backend\n\t\n人工指定\n\t\n演示数据\n⚑ 已被人工覆盖（humanOverridden=true）｜AI 原建议快照：—\n\t只读\n2\n提交身份\n牵头人解析结果（故事级 → 仓库级 → 需求级）· Git 身份（姓名/邮箱）· 凭据绑定状态\n牵头人个人凭据绑定状态：暂无牵头人\n提交身份主路径 = 牵头人本人凭据 push（push 账号 = author = committer = 牵头人本人）。请牵头人到「个人中心 · 我的 Git 凭据」自助绑定。\nMock 演示模式：提交身份未就绪不会真正阻断代码生成\n• 手机银行 App（移动端）：牵头人未绑定 Git 个人凭据，无法以本人身份提交；请先在『我的 Git 凭据』绑定 PAT/OAuth\n• 信贷与理财服务（后端）：牵头人未绑定 Git 个人凭据，无法以本人身份提交；请先在『我的 Git 凭据』绑定 PAT/OAuth\n接入真实 GitLab 后将按此规则阻断；演示环境可继续。\n仓库\t牵头人（解析来源）\tGit 身份（author = committer）\t采用路径 / 凭据\n\n仓库\n\t\n牵头人（解析来源）\n\t\nGit 身份（author = committer）\n\t\n采用路径 / 凭据\n\n\n手机银行 App（移动端）\nmb-app\n\t\n张开发\n仓库级 REPO\n\t未就绪（Mock 演示环境不阻断）：牵头人未维护 Git 身份\t\n未绑定个人凭据\n\n\n信贷与理财服务（后端）\ncredit-loan-backend\n\t\n张开发\n仓库级 REPO\n\t未就绪（Mock 演示环境不阻断）：牵头人未维护 Git 身份\t\n未绑定个人凭据\n3\n跨仓库变更协调\n跨仓库依赖关系 · 统一提交策略 · 放行门槛\n统一提交策略（可配 · xrepo-strategy）\n严格 STRICT\n提交策略\n严格（统一提交组内全部仓库齐步提交，任一未就绪则整体阻断）\n放行门槛\n严格：跨仓库依赖全部 SYNCED + 统一提交组内全部仓库 MR 均 approve 认领，方可放行\n统一提交组：XRG-REQ-368956940595200　同一需求的跨仓库变更成为「一组」，MR 描述自动关联相关仓库与相关 MR。\n跨仓库变更依赖（RepoChangeDependency）\n依赖流向\t类型\t说明 / 契约引用\t状态\t操作\n\n依赖流向\n\t\n类型\n\t\n说明 / 契约引用\n\t\n状态\n\t\n操作\n\n\n本需求为单仓库，无跨仓库变更依赖。\n交付契约已确认 · 变更需点「重新设定」并二次确认\n返回需求详情\n刷新\n重新设定",
+  "detailButtons": [
+    "«\n收起菜单",
+    "确认完成全流程",
+    "打回",
+    "更新说明书",
+    "设 定",
+    "人工校验 / 补录",
+    "解析详情"
+  ]
+}

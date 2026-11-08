@@ -1,12 +1,13 @@
 {
-  "generatedAt": "2026-11-08T06:45:55.681Z",
-  "base": "http://127.0.0.1:8080",
+  "generatedAt": "2026-11-08T15:17:18.591Z",
+  "base": "http://127.0.0.1:18093",
   "cases": [
-    "A1"
+    "A1",
+    "A2"
   ],
   "summary": {
-    "total": 15,
-    "passed": 15,
+    "total": 18,
+    "passed": 18,
     "failed": 0
   },
   "results": [
@@ -14,7 +15,7 @@
       "case": "0 登录",
       "pass": true,
       "detail": {
-        "url": "http://127.0.0.1:8080/todos"
+        "url": "http://127.0.0.1:18093/todos"
       }
     },
     {
@@ -22,11 +23,11 @@
       "pass": true,
       "detail": {
         "opHead": {
-          "left": 1224,
+          "left": 1221.5,
           "right": 1400,
-          "top": 271,
-          "width": 176,
-          "height": 55
+          "top": 307.3,
+          "width": 178.5,
+          "height": 37
         },
         "text": "操作"
       }
@@ -80,8 +81,7 @@
       "case": "A1@1440 横滚时固定列 x 不变",
       "pass": true,
       "detail": {
-        "scrollable": true,
-        "maxDrift": 0
+        "scrollable": false
       }
     },
     {
@@ -89,11 +89,11 @@
       "pass": true,
       "detail": {
         "opHead": {
-          "left": 1064,
+          "left": 1061.5,
           "right": 1240,
-          "top": 309.5,
-          "width": 176,
-          "height": 55
+          "top": 297.5,
+          "width": 178.5,
+          "height": 37
         },
         "text": "操作"
       }
@@ -147,8 +147,33 @@
       "case": "A1@1280 横滚时固定列 x 不变",
       "pass": true,
       "detail": {
-        "scrollable": true,
-        "maxDrift": 0
+        "scrollable": false
+      }
+    },
+    {
+      "case": "A2 详情页渲染 stepper",
+      "pass": true,
+      "detail": {
+        "steps": 8,
+        "active": "测试报告生成 安平台 · 2026-11-08",
+        "status": "COMPLETED"
+      }
+    },
+    {
+      "case": "A2 手点 stepper 出现锁定提示",
+      "pass": true,
+      "detail": {
+        "hint": "查看历史阶段（当前阶段：测试报告生成） 你正在查看历史阶段；需求再次推进时会自动跟随到新阶段",
+        "active": "需求评审查看中 安平台 · 2026-11-08"
+      }
+    },
+    {
+      "case": "A2 刷新后不保留锁定",
+      "pass": true,
+      "detail": {
+        "beforeReload": "需求评审查看中 安平台 · 2026-11-08",
+        "afterReload": "测试报告生成 安平台 · 2026-11-08",
+        "hint": false
       }
     }
   ]

@@ -3,33 +3,33 @@
     "w": 1280,
     "h": 720
   },
-  "siderRight": 220,
+  "siderRight": 64,
   "bodyScrollWidth": 1280,
   "docScrollWidth": 1280,
   "table": {
-    "left": 260,
+    "left": 104,
     "right": 1240,
-    "top": 309.5,
-    "width": 980,
-    "height": 785.6
+    "top": 297.5,
+    "width": 1136,
+    "height": 630.8
   },
   "opHead": {
-    "left": 1064,
+    "left": 1061.5,
     "right": 1240,
-    "top": 309.5,
-    "width": 176,
-    "height": 55
+    "top": 297.5,
+    "width": 178.5,
+    "height": 37
   },
   "opHeadText": "操作",
   "rowCount": 10,
   "opCells": [
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 364.5,
-        "width": 176,
-        "height": 73.1
+        "top": 334.5,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -39,7 +39,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 388.5,
+          "top": 349.8,
           "width": 64,
           "height": 24
         },
@@ -48,7 +48,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 388.5,
+          "top": 349.8,
           "width": 64,
           "height": 24
         }
@@ -57,11 +57,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 437.6,
-        "width": 176,
-        "height": 73.1
+        "top": 390.2,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -71,7 +71,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 461.6,
+          "top": 405.6,
           "width": 64,
           "height": 24
         },
@@ -80,7 +80,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 461.6,
+          "top": 405.6,
           "width": 64,
           "height": 24
         }
@@ -89,11 +89,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 510.6,
-        "width": 176,
-        "height": 73.1
+        "top": 446,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -103,7 +103,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 534.7,
+          "top": 461.4,
           "width": 64,
           "height": 24
         },
@@ -112,7 +112,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 534.7,
+          "top": 461.4,
           "width": 64,
           "height": 24
         }
@@ -121,11 +121,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 583.7,
-        "width": 176,
-        "height": 73.1
+        "top": 501.8,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -135,7 +135,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 607.7,
+          "top": 517.2,
           "width": 64,
           "height": 24
         },
@@ -144,7 +144,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 607.7,
+          "top": 517.2,
           "width": 64,
           "height": 24
         }
@@ -153,11 +153,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 656.8,
-        "width": 176,
-        "height": 73.1
+        "top": 557.6,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -167,7 +167,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 680.8,
+          "top": 573,
           "width": 64,
           "height": 24
         },
@@ -176,7 +176,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 680.8,
+          "top": 573,
           "width": 64,
           "height": 24
         }
@@ -185,11 +185,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 729.8,
-        "width": 176,
-        "height": 73.1
+        "top": 613.4,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -199,7 +199,7 @@
           "disabled": false,
           "left": 1088,
           "right": 1152,
-          "top": 753.8,
+          "top": 628.8,
           "width": 64,
           "height": 24
         },
@@ -208,7 +208,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 753.8,
+          "top": 628.8,
           "width": 64,
           "height": 24
         }
@@ -217,11 +217,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 802.9,
-        "width": 176,
-        "height": 73.1
+        "top": 669.1,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -231,7 +231,7 @@
           "disabled": true,
           "left": 1088,
           "right": 1152,
-          "top": 826.9,
+          "top": 684.5,
           "width": 64,
           "height": 24
         },
@@ -240,7 +240,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 826.9,
+          "top": 684.5,
           "width": 64,
           "height": 24
         }
@@ -249,11 +249,11 @@
     },
     {
       "cell": {
-        "left": 1064,
+        "left": 1061.5,
         "right": 1240,
-        "top": 875.9,
-        "width": 176,
-        "height": 73.1
+        "top": 724.9,
+        "width": 178.5,
+        "height": 55.8
       },
       "text": "提 测 更多",
       "clipped": false,
@@ -263,7 +263,7 @@
           "disabled": true,
           "left": 1088,
           "right": 1152,
-          "top": 900,
+          "top": 740.3,
           "width": 64,
           "height": 24
         },
@@ -272,7 +272,7 @@
           "disabled": false,
           "left": 1160,
           "right": 1224,
-          "top": 900,
+          "top": 740.3,
           "width": 64,
           "height": 24
         }
@@ -284,10 +284,5 @@
   "allButtonsInViewport": true,
   "clippedCells": 0,
   "firstBtnLeftSpread": 0,
-  "scroller": {
-    "tag": "ant-table-content",
-    "scrollWidth": 1176,
-    "clientWidth": 980,
-    "scrollLeft": 0
-  }
+  "scroller": null
 }
