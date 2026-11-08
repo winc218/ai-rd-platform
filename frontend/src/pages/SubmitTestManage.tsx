@@ -37,6 +37,9 @@ export default function SubmitTestManage() {
   const [storiesLoading, setStoriesLoading] = useState(false);
   const [storiesUnavailable, setStoriesUnavailable] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // B：批量选择条
+  const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -282,6 +285,36 @@ export default function SubmitTestManage() {
     },
   ];
 
+  const selectedRows = list.filter((r: any) => selectedKeys.includes(r.featureId));
+  const batchSubmittable = selectedRows.filter((r: any) => r.canSubmitTest);
+
+  /** 批量提测：逐条调用既有提测接口，汇总成功/失败数（失败行由全局提示，不中断）。 */
+  const batchSubmit = async () => {
+    if (!canSubmit) {
+      message.warning('无提测权限');
+      return;
+    }
+    if (batchSubmittable.length === 0) {
+      message.warning('所选特性均不满足提测前提（需该特性下全部故事完成 8 阶段）');
+      return;
+    }
+    setBatchBusy(true);
+    let ok = 0;
+    let fail = 0;
+    for (const row of batchSubmittable) {
+      try {
+        await submitTestApi.submit(row.featureId);
+        ok += 1;
+      } catch {
+        fail += 1;
+      }
+    }
+    setBatchBusy(false);
+    setSelectedKeys([]);
+    message.success(`批量提测完成：成功 ${ok} 项${fail ? `，失败 ${fail} 项` : ''}`);
+    load();
+  };
+
   return (
     <div className="page-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -317,8 +350,30 @@ export default function SubmitTestManage() {
       <div className="alert-purple-note">
         <b>操作前提：</b>「提测」需该特性下<b>所有用户故事均完成前 8 阶段</b>，否则按钮置灰并提示「该特性下尚有用户故事未完成 8 阶段」；「标记UAT完成」需<b>该特性已提测</b>，否则置灰并提示「请先完成提测」。
       </div>
+      {selectedKeys.length > 0 && (
+        <div className="batch-bar" data-testid="submit-batch-bar">
+          <span>
+            已选 <b>{selectedKeys.length}</b> 项{selectedRows.length !== selectedKeys.length ? '（当前页）' : ''}
+            ，满足提测条件 {batchSubmittable.length} 项
+          </span>
+          <Space>
+            <Button
+              size="small"
+              type="primary"
+              loading={batchBusy}
+              disabled={!canSubmit || batchSubmittable.length === 0}
+              onClick={batchSubmit}
+            >
+              批量提测
+            </Button>
+            <Button size="small" onClick={() => setSelectedKeys([])}>清空选择</Button>
+          </Space>
+        </div>
+      )}
       <Table
+        className="b-table"
         rowKey="featureId" loading={loading} columns={columns} dataSource={list}
+        rowSelection={{ selectedRowKeys: selectedKeys, onChange: (keys) => setSelectedKeys(keys) }}
         pagination={{ pageSize: 10 }} tableLayout="fixed" scroll={{ x: 1176 }}
       />
 
