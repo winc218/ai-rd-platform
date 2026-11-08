@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Empty, Input, Space, Table, Tag, Tooltip, message,
+  Alert, Button, Card, DatePicker, Empty, Input, Select, Space, Table, Tag, Tooltip, message,
 } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import { auditApi } from '../../api';
 import type { AuditLogQuery, AuditLogVO } from '../../api';
 import { formatTimeSeconds } from '../../api/reject';
@@ -83,12 +85,33 @@ const ACTION_LABEL: Record<string, string> = {
   CLAIM_CONFIG_UPDATE: '认领配置更新',
 };
 
+/** 动作下拉选项（全中文，按标签排序；未登记动作码不进下拉，但表格仍原文兜底）。 */
+const ACTION_OPTIONS = Object.entries(ACTION_LABEL)
+  .map(([value, label]) => ({ value, label }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+
 /** 默认每页条数（契约默认 20；审计行单行紧凑、量大）。 */
 const DEFAULT_PAGE_SIZE = 20;
 /** 可选每页条数（契约 `size` 上限 100，越界由后端钳制不报错）。 */
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-/** 5 列宽度之和：160 + 120 + 170 + 220 + 120 = 790（窄屏横向滚动，不折行）。 */
-const TABLE_WIDTH = 790;
+/** 5 列宽度之和：160 + 120 + 170 + 220 + 220 = 890（窄屏横向滚动，不折行）。 */
+const TABLE_WIDTH = 890;
+
+/** 默认时间范围：近 30 天（含今天），对齐 PROGRESS §9.4。 */
+function defaultRange(): [Dayjs, Dayjs] {
+  const end = dayjs().startOf('day');
+  return [end.subtract(29, 'day'), end];
+}
+
+/** 起始日 00:00:00（含），带北京时间偏移。 */
+function fromIso(d: Dayjs): string {
+  return `${d.format('YYYY-MM-DD')}T00:00:00+08:00`;
+}
+
+/** 结束日 23:59:59.999（含），等价于「不含结束日次日 00:00」。 */
+function toIso(d: Dayjs): string {
+  return `${d.format('YYYY-MM-DD')}T23:59:59.999+08:00`;
+}
 
 /**
  * 操作人展示：`SYSTEM` / `system` / 空值统一显示「系统」；`AI` 原样。
@@ -105,14 +128,15 @@ function actorText(name?: string | null): string {
 }
 
 /**
- * 审计日志（系统管理页签 · 只读 · 服务端分页）。
+ * 审计日志（系统管理页签 · 只读 · 服务端分页 + 三条件检索）。
  *
- * <p>范围硬约束（ARCH §5.3 / UI A 节）：只做「列表 + 分页 + 按需求筛选」，
- * <b>不提供</b>详情展开、编辑、删除、导出入口；`detailJson` 留在接口里但页面不展示。</p>
+ * <p>范围（ARCH-v1.1 §6 / PROGRESS §9.4）：需求（编号/名称/数字 ID）、动作、时间范围三条件；
+ * 默认时间近 30 天；重置回默认并回第 1 页。<b>不提供</b>详情展开、编辑、删除、导出入口；
+ * `detailJson` 留在接口里但页面不展示。</p>
  *
- * <p>数据流：请求 `page`（1 起）/`size`/可选 `requirementId`，响应 `PageVO{records,total,page,size}`；
- * 前端不缓存全量、不做二次过滤。接口带 `silent`，失败由本页渲染「加载失败 + 重试」，
- * 不弹全局英文原文。</p>
+ * <p>数据流：请求 `page`（1 起）/`size`/`requirementKeyword`/`action`/`from`/`to`，
+ * 响应 `PageVO{records,total,page,size}`；前端不缓存全量、不做二次过滤。接口带 `silent`，
+ * 失败由本页渲染「加载失败 + 重试」，不弹全局英文原文。</p>
  */
 export default function AuditLogPanel() {
   const navigate = useNavigate();
@@ -120,13 +144,18 @@ export default function AuditLogPanel() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
-  // 初始即为加载态：避免首帧（useEffect 触发拉取前）先渲染「暂无审计记录」造成闪空
+  // 初始即为加载态：避免首帧（useEffect 触发拉取前）先渲染空态造成闪空
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [forbidden, setForbidden] = useState(false);
-  // 输入框草稿值 vs 已生效的筛选值：回车/点「查询」才生效，并回第 1 页
+  // 输入草稿 vs 已生效条件：点「查询」/回车才生效，并回第 1 页
   const [reqInput, setReqInput] = useState('');
-  const [appliedReq, setAppliedReq] = useState<number | undefined>(undefined);
+  const [actionInput, setActionInput] = useState<string | undefined>(undefined);
+  const [rangeInput, setRangeInput] = useState<[Dayjs, Dayjs]>(defaultRange);
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [appliedAction, setAppliedAction] = useState<string | undefined>(undefined);
+  const [appliedFrom, setAppliedFrom] = useState<string>(() => fromIso(defaultRange()[0]));
+  const [appliedTo, setAppliedTo] = useState<string>(() => toIso(defaultRange()[1]));
   // 手动刷新 / 筛选同值时强制拉取一次
   const [reloadToken, setReloadToken] = useState(0);
   // 请求竞态：快速连点/连改筛选时，只采纳最后一次请求的响应
@@ -163,34 +192,53 @@ export default function AuditLogPanel() {
   }, []);
 
   useEffect(() => {
-    load({ page, size, requirementId: appliedReq });
+    load({
+      page,
+      size,
+      requirementKeyword: appliedKeyword || undefined,
+      action: appliedAction || undefined,
+      from: appliedFrom,
+      to: appliedTo,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, size, appliedReq, reloadToken]);
+  }, [page, size, appliedKeyword, appliedAction, appliedFrom, appliedTo, reloadToken]);
 
-  /** 应用需求 ID 筛选：非正整数就地提示、不发请求；生效即回第 1 页。 */
-  const applyFilter = () => {
-    const raw = reqInput.trim();
-    let next: number | undefined;
-    if (raw) {
-      const parsed = Number(raw);
-      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(parsed) || parsed <= 0) {
-        message.warning('请输入数字需求 ID');
-        return;
-      }
-      next = parsed;
+  /** 应用三条件：时间非法就地提示、不发请求；生效即回第 1 页。 */
+  const applyFilters = () => {
+    const [start, end] = rangeInput;
+    if (!start || !end) {
+      message.warning('请选择时间范围');
+      return;
     }
-    setAppliedReq(next);
+    if (end.isBefore(start, 'day')) {
+      message.warning('开始日期不能晚于结束日期');
+      return;
+    }
+    if (end.isAfter(dayjs(), 'day')) {
+      message.warning('结束日期不能晚于今天');
+      return;
+    }
+    setAppliedKeyword(reqInput.trim());
+    setAppliedAction(actionInput);
+    setAppliedFrom(fromIso(start));
+    setAppliedTo(toIso(end));
     setPage(1);
     setReloadToken((t) => t + 1);
   };
 
-  /** 刷新：保留当前筛选与页码，不白屏、不清空旧数据。 */
+  /** 刷新：保留当前条件与页码，不白屏、不清空旧数据。 */
   const refresh = () => setReloadToken((t) => t + 1);
 
-  /** 清除筛选：回全量第 1 页。 */
-  const clearFilter = () => {
+  /** 重置/清除筛选：恢复默认（近 30 天、需求空、动作全部）并回第 1 页。 */
+  const resetFilters = () => {
+    const [start, end] = defaultRange();
     setReqInput('');
-    setAppliedReq(undefined);
+    setActionInput(undefined);
+    setRangeInput([start, end]);
+    setAppliedKeyword('');
+    setAppliedAction(undefined);
+    setAppliedFrom(fromIso(start));
+    setAppliedTo(toIso(end));
     setPage(1);
     setReloadToken((t) => t + 1);
   };
@@ -249,13 +297,28 @@ export default function AuditLogPanel() {
       },
     },
     {
-      title: '需求', dataIndex: 'requirementId', width: 120,
-      render: (v: number | null) =>
-        v == null ? (
-          <span style={{ color: '#8a9bb0' }}>—</span>
-        ) : (
-          <Link to={`/requirements/${v}`}>#{v}</Link>
-        ),
+      title: '需求', width: 220,
+      render: (_: any, r: AuditLogVO) => {
+        if (r.requirementId == null) {
+          return <span style={{ color: '#8a9bb0' }}>系统级</span>;
+        }
+        return (
+          <Tooltip title={`需求 ID ${r.requirementId}`}>
+            <Link to={`/requirements/${r.requirementId}`} style={{ display: 'block', lineHeight: 1.35 }}>
+              <div style={{ fontSize: 12, color: '#1b4a8b' }}>{r.requirementCode || `#${r.requirementId}`}</div>
+              {r.requirementTitle && (
+                <div
+                  style={{
+                    fontSize: 11.5, color: '#8a9bb0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  }}
+                >
+                  {r.requirementTitle}
+                </div>
+              )}
+            </Link>
+          </Tooltip>
+        );
+      },
     },
   ];
 
@@ -276,12 +339,10 @@ export default function AuditLogPanel() {
     <span style={{ color: '#8a9bb0' }}>加载中…</span>
   ) : error ? (
     <span style={{ color: '#8a9bb0' }}>加载失败，请重试</span>
-  ) : appliedReq != null ? (
-    <Empty description="该需求暂无审计记录">
-      <Button size="small" onClick={clearFilter}>清除筛选</Button>
-    </Empty>
   ) : (
-    <Empty description="暂无审计记录" />
+    <Empty description="没有符合条件的审计记录">
+      <Button size="small" onClick={resetFilters}>清除筛选</Button>
+    </Empty>
   );
 
   return (
@@ -295,16 +356,39 @@ export default function AuditLogPanel() {
       }
     >
       <Space wrap style={{ marginBottom: 12 }}>
-        <span style={{ fontSize: 12.5, color: '#5a6b7f' }}>需求 ID</span>
         <Input
+          data-testid="audit-req"
           allowClear
-          style={{ width: 220 }}
-          placeholder="按需求 ID 筛选（回车查询）"
+          style={{ width: 240 }}
+          placeholder="需求编号 / 名称 / 数字 ID（回车查询）"
           value={reqInput}
           onChange={(e) => setReqInput(e.target.value)}
-          onPressEnter={applyFilter}
+          onPressEnter={applyFilters}
         />
-        <Button size="small" type="primary" onClick={applyFilter}>查询</Button>
+        <Select
+          data-testid="audit-action"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          style={{ width: 200 }}
+          placeholder="全部动作"
+          value={actionInput}
+          onChange={(v) => setActionInput(v)}
+          options={ACTION_OPTIONS}
+        />
+        <DatePicker.RangePicker
+          data-testid="audit-range"
+          value={rangeInput}
+          allowClear={false}
+          format="YYYY-MM-DD"
+          onChange={(v) => {
+            if (v && v[0] && v[1]) {
+              setRangeInput([v[0], v[1]]);
+            }
+          }}
+        />
+        <Button size="small" type="primary" onClick={applyFilters}>查询</Button>
+        <Button size="small" onClick={resetFilters}>重置</Button>
       </Space>
 
       {error ? (

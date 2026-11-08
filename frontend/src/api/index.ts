@@ -322,6 +322,9 @@ export interface PageVO<T> {
 export interface AuditLogVO {
   id: number;
   requirementId: number | null;
+  /** 需求编号 / 标题（后端批量补齐；null = 系统级或需求已删除）。 */
+  requirementCode: string | null;
+  requirementTitle: string | null;
   actorId: number | null;
   actorName: string | null;
   action: string;
@@ -337,7 +340,16 @@ export interface AuditLogVO {
 export interface AuditLogQuery {
   page?: number;
   size?: number;
+  /** 精确需求 ID（旧参数保留）。 */
   requirementId?: number;
+  /** 需求编号 / 标题模糊（纯数字同时精确匹配 ID）。 */
+  requirementKeyword?: string;
+  /** 动作码精确匹配。 */
+  action?: string;
+  /** 时间下界（含），ISO-8601 带偏移。 */
+  from?: string;
+  /** 时间上界（含），ISO-8601 带偏移。 */
+  to?: string;
 }
 
 /**
@@ -354,6 +366,10 @@ export const auditApi = {
         ...(params?.page != null ? { page: params.page } : {}),
         ...(params?.size != null ? { size: params.size } : {}),
         ...(params?.requirementId != null ? { requirementId: params.requirementId } : {}),
+        ...(params?.requirementKeyword ? { requirementKeyword: params.requirementKeyword } : {}),
+        ...(params?.action ? { action: params.action } : {}),
+        ...(params?.from ? { from: params.from } : {}),
+        ...(params?.to ? { to: params.to } : {}),
       },
     }),
 };
