@@ -71,7 +71,7 @@ export default function RepoQuickLinkDrawer({
     setBusy(true);
     try {
       await repoLinkApi.addReq(requirementId, { repoId, reason: reason.trim() || undefined });
-      message.success('已关联并确认（人工指定即视为确认）');
+      message.success('已自动确认（人工指定即视为确认）');
       await onLinked();
       onClose();
     } catch {
@@ -152,9 +152,9 @@ export default function RepoQuickLinkDrawer({
               确认这些仓库
             </Button>
             {!canConfirm && (
-              <span style={{ marginLeft: 8, fontSize: 12, color: '#8a9bb0' }}>需权限点 repo:link-confirm</span>
+              <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--aird-text-tertiary)' }}>需权限点 repo:link-confirm</span>
             )}
-            <div style={{ fontSize: 11.5, color: '#8a9bb0', marginTop: 6 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--aird-text-tertiary)', marginTop: 6 }}>
               确认后写入审计留痕（操作人 + 时间），清单变为「已确认」。
             </div>
           </div>
@@ -181,7 +181,7 @@ export default function RepoQuickLinkDrawer({
             >
               关联并确认
             </Button>
-            <div style={{ fontSize: 11.5, color: '#8a9bb0', marginTop: 6 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--aird-text-tertiary)', marginTop: 6 }}>
               关联后抽屉自动关闭；随后点「确认特性与故事」继续流程。
             </div>
           </div>
