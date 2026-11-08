@@ -100,6 +100,25 @@ body {
 .page-title { font-size: 17px; font-weight: 700; color: var(--aird-text); margin: 0 0 4px; }
 .page-sub { font-size: 12px; color: var(--aird-text-secondary); margin-bottom: 16px; }
 
+/* 需求管理 B：单行筛选 + 48/44 表格 */
+.req-page-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.req-filter-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--aird-bg-container); border: 1px solid var(--aird-border);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+}
+.req-filter-bar .ant-segmented { background: var(--aird-bg-layout); }
+.req-warn-summary { font-size: 12px; color: var(--aird-text-secondary); }
+.req-table-head { display: flex; align-items: baseline; gap: 8px; margin: 2px 4px 8px; }
+.req-table-head b { font-size: 14px; color: var(--aird-text); }
+.req-table-head span { font-size: 12px; color: var(--aird-text-secondary); }
+.b-table .ant-table-thead > tr > th {
+  height: 40px; padding-top: 8px !important; padding-bottom: 8px !important; font-size: 12px;
+}
+.b-table .ant-table-tbody > tr > td {
+  height: 44px; padding-top: 8px !important; padding-bottom: 8px !important; font-size: 12.5px;
+}
+
 /* 需求详情 · 阶段步骤条 */
 .stage-steps { background: #fff; border-radius: 8px; padding: 16px 16px 4px; margin-bottom: 12px; }
 .stage-panel { background: #fff; border-radius: 8px; padding: 16px 20px; min-height: 420px; }

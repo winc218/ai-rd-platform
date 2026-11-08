@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import {
   ApartmentOutlined, CalendarOutlined, UnorderedListOutlined,
-  UploadOutlined, WarningOutlined,
+  SearchOutlined, UploadOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -60,6 +60,9 @@ export default function RequirementList() {
    * 因此默认展示全部，只提供可选过滤。列表本轮无服务端分页，故内存过滤（不新增接口）。</p>
    */
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed'>('all');
+  // B：单行筛选（计划 / 状态 / 关键字）；列表仍全量返回，本轮内存过滤
+  const [keyword, setKeyword] = useState('');
+  const [planFilter, setPlanFilter] = useState<string>('all');
   const [view, setView] = useState<string>(() => localStorage.getItem('req_list_view') || 'group');
   const [list, setList] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
@@ -135,11 +138,10 @@ export default function RequirementList() {
     load();
   };
 
-  // 列对齐 03-交互原型「需求列表 · 平铺视图」（原型 1629-1632 行）：
-  // 需求名称 / 需求计划 / 当前阶段 / 状态 / 总分 / 计划开发 / 计划提测 / 计划投产 / 结论（+ 操作列保留行内动作入口）
+  // B 稿列：需求名称 / 计划 / 当前阶段 / 状态 / 总分 / 计划投产 / 操作（右固定）
   const columns: any[] = [
     {
-      title: '需求名称', dataIndex: 'title', width: 200, ellipsis: { showTitle: true },
+      title: '需求名称', dataIndex: 'title', width: 340, ellipsis: { showTitle: true },
       render: (title: string, r: any) => (
         <div>
           <Space size={4}>
@@ -150,68 +152,47 @@ export default function RequirementList() {
               </Tooltip>
             )}
           </Space>
-          {/* 原型：名称下方小字为「编号 · 日期」，此处保留编号（后端无创建日期可选展示） */}
-          <div style={{ fontSize: 11.5, color: '#8a9bb0' }}>{r.code}</div>
+          <div style={{ fontSize: 11.5, color: 'var(--aird-text-tertiary)' }}>{r.code}</div>
         </div>
       ),
     },
     {
-      title: '需求计划', dataIndex: 'planCode', width: 118, ellipsis: { showTitle: true },
-      render: (code: string) => <span style={{ fontSize: 12, color: '#5a6b7f' }}>{code || '-'}</span>,
+      title: '计划', dataIndex: 'planCode', width: 170, ellipsis: { showTitle: true },
+      render: (code: string) => <span style={{ fontSize: 12, color: 'var(--aird-text-secondary)' }}>{code || '-'}</span>,
     },
     {
-      title: '当前阶段', width: 148,
+      title: '当前阶段', width: 170,
       render: (_: any, r: any) => (
-        <span style={{ fontSize: 12, color: '#5a6b7f' }}>{currentStageOf(r)}</span>
+        <span style={{ fontSize: 12, color: 'var(--aird-text-secondary)' }}>{currentStageOf(r)}</span>
       ),
     },
-    { title: '状态', dataIndex: 'status', width: 104, render: (s: string, r: any) => <StatusTag status={s} label={r.statusLabel} /> },
+    { title: '状态', dataIndex: 'status', width: 110, render: (s: string, r: any) => <StatusTag status={s} label={r.statusLabel} /> },
     {
-      title: '总分', dataIndex: 'totalScore', width: 78,
-      render: (score: number, r: any) => (
-        <div>
-          <span style={{ fontWeight: 600 }}>{score ?? '-'}</span>
-          {/* 保留 P0/P1 未闭环信息（原型置于评审卡，此处作总分下方小字，不额外占列） */}
-          <div style={{ fontSize: 11, color: '#8a9bb0' }}>P0/P1 {r.p0Unclosed ?? 0}/{r.p1Unclosed ?? 0}</div>
-        </div>
-      ),
+      title: '总分', dataIndex: 'totalScore', width: 80,
+      render: (score: number) => <span style={{ fontWeight: 600 }}>{score ?? '-'}</span>,
     },
     {
-      title: '计划开发', dataIndex: 'planDevDate', width: 94,
-      render: (d: string, r: any) => milestoneCell(d, r, '计划开发'),
-    },
-    {
-      title: '计划提测', dataIndex: 'planTestDate', width: 94,
-      render: (d: string, r: any) => milestoneCell(d, r, '计划提测'),
-    },
-    {
-      title: '计划投产', dataIndex: 'planReleaseDate', width: 94,
+      title: '计划投产', dataIndex: 'planReleaseDate', width: 130,
       render: (d: string, r: any) => milestoneCell(d, r, '计划投产'),
     },
     {
-      title: '结论', dataIndex: 'decision', width: 98,
-      render: (d: string, r: any) => <DecisionTag decision={d} label={r.decisionLabel} />,
-    },
-    {
-      title: '操作', width: 64, render: (_: any, r: any) => (
-        <Space size={0}>
-          {canMilestone && tab === 'doing' && (
-            <Tooltip title="开发里程碑设定">
-              <Button
-                type="link" size="small" icon={<CalendarOutlined />}
-                onClick={() => {
-                  setMilestoneTarget(r);
-                  msForm.setFieldsValue({
-                    planDevDate: r.planDevDate ? dayjs(r.planDevDate) : null,
-                    planTestDate: r.planTestDate ? dayjs(r.planTestDate) : null,
-                    planReleaseDate: r.planReleaseDate ? dayjs(r.planReleaseDate) : null,
-                  });
-                }}
-              />
-            </Tooltip>
-          )}
-        </Space>
-      ),
+      title: '操作', width: 120, fixed: 'right',
+      render: (_: any, r: any) => (canMilestone && tab === 'doing' ? (
+        <Button
+          type="link"
+          size="small"
+          onClick={() => {
+            setMilestoneTarget(r);
+            msForm.setFieldsValue({
+              planDevDate: r.planDevDate ? dayjs(r.planDevDate) : null,
+              planTestDate: r.planTestDate ? dayjs(r.planTestDate) : null,
+              planReleaseDate: r.planReleaseDate ? dayjs(r.planReleaseDate) : null,
+            });
+          }}
+        >
+          设定里程碑
+        </Button>
+      ) : <span style={{ color: 'var(--aird-text-tertiary)' }}>—</span>),
     },
   ];
 
@@ -231,12 +212,25 @@ export default function RequirementList() {
     () => list.filter((r: any) => String(r.status || '').toUpperCase() === 'COMPLETED').length,
     [list],
   );
-  const visibleList = useMemo(
-    () => (statusFilter === 'completed'
-      ? list.filter((r: any) => String(r.status || '').toUpperCase() === 'COMPLETED')
-      : list),
-    [list, statusFilter],
-  );
+  /** B 单行筛选：计划 / 状态（只看已完成）/ 关键字 内存过滤。 */
+  const visibleList = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    return list.filter((r: any) => {
+      if (statusFilter === 'completed' && String(r.status || '').toUpperCase() !== 'COMPLETED') {
+        return false;
+      }
+      if (planFilter !== 'all' && String(r.planId ?? r.planCode ?? '') !== planFilter) {
+        return false;
+      }
+      if (kw) {
+        const hit = String(r.title || '').toLowerCase().includes(kw)
+          || String(r.code || '').toLowerCase().includes(kw);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [list, statusFilter, planFilter, keyword]);
+  const warnCount = useMemo(() => list.filter((r: any) => r.milestoneWarning).length, [list]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, any[]>();
@@ -257,21 +251,26 @@ export default function RequirementList() {
   }, [visibleList]);
 
   return (
-    <div className="page-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+    <div>
+      <div className="req-page-head">
         <div>
           <div className="page-title">需求管理</div>
-          <div className="page-sub">需求列表 · 按需求计划分组 · 里程碑预警（距最近未完成里程碑 &lt; 5 天高亮）</div>
+          <div className="page-sub" style={{ marginBottom: 0 }}>
+            {counts ? `${counts.doing} 条在办 · ` : ''}
+            <a
+              onClick={() => {
+                setTab(tab === 'doing' ? 'archived' : 'doing');
+                setStatusFilter('all');
+                setKeyword('');
+                setPlanFilter('all');
+              }}
+            >
+              {tab === 'doing' ? `${counts ? `${counts.archived} 条` : ''}已归档` : '返回在办'}
+            </a>
+            {tab === 'doing' ? ` · ${completedCount} 条已完成待归档` : ''}
+          </div>
         </div>
         <Space>
-          <Segmented
-            value={view}
-            onChange={switchView}
-            options={[
-              { label: '按计划分组', value: 'group', icon: <ApartmentOutlined /> },
-              { label: '平铺视图', value: 'flat', icon: <UnorderedListOutlined /> },
-            ]}
-          />
           <HasPermission code="req:upload">
             <Button type="primary" icon={<UploadOutlined />} onClick={() => setUploadOpen(true)}>
               上传需求
@@ -279,76 +278,106 @@ export default function RequirementList() {
           </HasPermission>
         </Space>
       </div>
-      {/* 说明条（对齐原型 1569 行：距最近里程碑 < 5 天的需求整行高亮） */}
-      <div className="alert-red-note">
-        <b>⚠ 里程碑预警：</b>距最近<b>未完成里程碑 &lt; 5 天</b>的需求整行高亮，并在「计划开发 / 计划提测 / 计划投产」列以 ⚠ 标记；点击行内「里程碑」可维护三个节点日期。
+
+      {/* B：单行筛选（关键字 / 计划 / 状态）+ 视图切换 + 里程碑预警计数 */}
+      <div className="req-filter-bar">
+        <Input
+          allowClear
+          prefix={<SearchOutlined />}
+          placeholder="搜索需求 / 编号"
+          style={{ width: 240 }}
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <Select
+          style={{ width: 170 }}
+          value={planFilter}
+          onChange={(v) => setPlanFilter(v)}
+          options={[
+            { value: 'all', label: '全部计划' },
+            ...plans.map((p) => ({ value: String(p.id), label: `${p.planCode} ${p.name}` })),
+          ]}
+        />
+        <Segmented
+          value={statusFilter}
+          onChange={(v) => setStatusFilter(v as 'all' | 'completed')}
+          options={[
+            { label: '全部', value: 'all' },
+            { label: `只看已完成（${completedCount}）`, value: 'completed' },
+          ]}
+        />
+        <span style={{ marginLeft: 'auto' }} />
+        <span className="req-warn-summary">
+          <span style={{ color: '#e6a23c' }}>●</span> 距里程碑 &lt;5 天 <b>{warnCount}</b>
+        </span>
+        <Segmented
+          value={view}
+          onChange={switchView}
+          options={[
+            { label: '分组', value: 'group', icon: <ApartmentOutlined /> },
+            { label: '平铺', value: 'flat', icon: <UnorderedListOutlined /> },
+          ]}
+        />
       </div>
-      <Tabs
-        activeKey={tab}
-        onChange={(k) => {
-          setTab(k as any);
-          // 切页签重置筛选（「已归档」不显示该筛选，「在办」回到「全部」）
-          setStatusFilter('all');
-        }}
-        tabBarExtraContent={tab === 'doing' ? (
-          <Segmented
-            size="small"
-            value={statusFilter}
-            onChange={(v) => setStatusFilter(v as 'all' | 'completed')}
-            options={[
-              { label: '全部', value: 'all' },
-              { label: `只看已完成（${completedCount}）`, value: 'completed' },
-            ]}
-          />
-        ) : undefined}
-        items={[
-          // 两个 tab 的数字同源、恒定同时显示；首次加载完成前才省略括号（绝不出现空括号）
-          { key: 'doing', label: counts ? `在办（${counts.doing}）` : '在办' },
-          { key: 'archived', label: counts ? `已归档（${counts.archived}）` : '已归档' },
-        ]}
-      />
-      {statusFilter === 'completed' && visibleList.length === 0 ? (
-        <Card size="small">
+
+      <div className="page-card" style={{ padding: 12 }}>
+        <div className="req-table-head">
+          <b>{tab === 'doing' ? '全部需求' : '已归档需求'}</b>
+          <span>共 {visibleList.length} 条 · 按创建时间倒序</span>
+        </div>
+        {visibleList.length === 0 ? (
           <Empty
-            description={
-              <span>
-                暂无已完成需求。⑧ 测试报告确认完成后，需求状态变为「已完成」；归档后才会移到「已归档」。
-              </span>
-            }
+            description={statusFilter === 'completed'
+              ? '暂无已完成需求。⑧ 测试报告确认完成后，需求状态变为「已完成」；归档后才会移到「已归档」。'
+              : '暂无需求，点击右上角「上传需求」新建'}
           >
-            <Button size="small" onClick={() => setStatusFilter('all')}>查看全部</Button>
+            {(statusFilter === 'completed' || keyword || planFilter !== 'all') && (
+              <Button size="small" onClick={() => { setStatusFilter('all'); setKeyword(''); setPlanFilter('all'); }}>
+                查看全部
+              </Button>
+            )}
           </Empty>
-        </Card>
-      ) : view === 'flat' ? (
-        <Table
-          rowKey="id" loading={loading} columns={columns} dataSource={visibleList}
-          pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
-        />
-      ) : (
-        <Collapse
-          // 数据异步到达后重新挂载，保证首次渲染即为展开态（否则 defaultActiveKey 在空数据时已消费）
-          key={grouped.map((g) => g.planCode).join('|') || 'empty'}
-          defaultActiveKey={grouped.map((g) => g.planCode)}
-          items={grouped.map((g) => ({
-            key: g.planCode,
-            label: (
-              <Space>
-                <Tag color="blue">{g.planCode}</Tag>
-                <b>{g.planName}</b>
-                <span style={{ color: '#8a9bb0', fontSize: 12 }}>
-                  共 {g.items.length} 条 · 平均评分 {g.avgScore}
-                </span>
-              </Space>
-            ),
-            children: (
-              <Table
-                rowKey="id" loading={loading} columns={columns} dataSource={g.items}
-                pagination={false} size="small" scroll={{ x: 'max-content' }}
-              />
-            ),
-          }))}
-        />
-      )}
+        ) : view === 'flat' ? (
+          <Table
+            className="b-table"
+            rowKey="id"
+            loading={loading}
+            columns={columns}
+            dataSource={visibleList}
+            tableLayout="fixed"
+            scroll={{ x: 1120 }}
+            pagination={{
+              pageSize: 10,
+              showTotal: (t, range) => `第 ${range[0]}-${range[1]} 条 / 共 ${t} 条`,
+            }}
+          />
+        ) : (
+          <Collapse
+            // 数据异步到达后重新挂载，保证首次渲染即为展开态（否则 defaultActiveKey 在空数据时已消费）
+            key={grouped.map((g) => g.planCode).join('|') || 'empty'}
+            defaultActiveKey={grouped.map((g) => g.planCode)}
+            items={grouped.map((g) => ({
+              key: g.planCode,
+              label: (
+                <Space>
+                  <Tag color="blue">{g.planCode}</Tag>
+                  <b>{g.planName}</b>
+                  <span style={{ color: 'var(--aird-text-tertiary)', fontSize: 12 }}>
+                    共 {g.items.length} 条 · 平均评分 {g.avgScore}
+                  </span>
+                </Space>
+              ),
+              children: (
+                <Table
+                  className="b-table"
+                  rowKey="id" loading={loading} columns={columns} dataSource={g.items}
+                  pagination={false} size="small" tableLayout="fixed" scroll={{ x: 1120 }}
+                />
+              ),
+            }))}
+          />
+        )}
+      </div>
 
       {/* 上传需求 */}
       <Modal
