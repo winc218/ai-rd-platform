@@ -7,6 +7,7 @@ import com.bank.aird.config.RepoRetrievalConfig;
 import com.bank.aird.dto.repo.InferResultVO;
 import com.bank.aird.dto.repo.RepoLinkVO;
 import com.bank.aird.dto.repo.RepoScopeVO;
+import com.bank.aird.entity.AuditLog;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoModule;
 import com.bank.aird.entity.RepoProfile;
@@ -218,7 +219,14 @@ public class RepoScopeResolver {
         link.setHumanOverridden(true);
         link.setCreatedBy(operatorId);
         link.setUpdatedAt(Instant.now());
-        return reqRepoLinkRepository.save(link);
+        ReqRepoLink saved = reqRepoLinkRepository.save(link);
+        // v1.1 B1：人工指定即视为确认，必须落 REPO_LINK_CONFIRM 真实留痕（与 confirmLinks 同一动作、
+        // detail 不同），前端「已自动确认（人工指定即视为确认）」的时间/操作人由此而来。
+        long linkCount = reqRepoLinkRepository.countByRequirementId(requirementId);
+        auditLogService.log(requirementId, operatorId, userService.nameOf(operatorId),
+                REPO_LINK_CONFIRM_ACTION, null, null,
+                Map.of("source", "MANUAL", "repoId", repoId, "linkCount", linkCount));
+        return saved;
     }
 
     @Transactional
@@ -348,8 +356,11 @@ public class RepoScopeResolver {
      * @param linkCount          当前需求级关联条数（{@code req_repo_link} 行数）
      * @param manuallyConfirmed  是否已人工确认（口径见 {@link #inspectRepoScope}）
      * @param confirmed          门禁是否放行（{@code linkCount > 0 && manuallyConfirmed}）
+     * @param confirmedAt        最近一条 {@code REPO_LINK_CONFIRM} 审计的落库时间（无记录 = null）
+     * @param confirmedByName    最近一条 {@code REPO_LINK_CONFIRM} 审计的操作人（无记录 = null）
      */
-    public record RepoScopeGate(long linkCount, boolean manuallyConfirmed, boolean confirmed) {
+    public record RepoScopeGate(long linkCount, boolean manuallyConfirmed, boolean confirmed,
+                                Instant confirmedAt, String confirmedByName) {
     }
 
     /**
@@ -370,20 +381,25 @@ public class RepoScopeResolver {
     public RepoScopeGate inspectRepoScope(Long requirementId) {
         List<ReqRepoLink> links = reqRepoLinkRepository.findByRequirementId(requirementId);
         if (links.isEmpty()) {
-            return new RepoScopeGate(0, false, false);
+            return new RepoScopeGate(0, false, false, null, null);
         }
         boolean manual = links.stream().anyMatch(l -> l.getSource() == LinkSource.MANUAL
                 || Boolean.TRUE.equals(l.getHumanOverridden()));
-        // 只查「有没有 REPO_LINK_CONFIRM 留痕」，不拉全量审计行：门禁现在也会在阻断放行时执行
-        boolean confirmLogged = auditLogService.existsAction(requirementId, REPO_LINK_CONFIRM_ACTION);
-        return new RepoScopeGate(links.size(), manual || confirmLogged, manual || confirmLogged);
+        // 只查「最近一条 REPO_LINK_CONFIRM 留痕」：既判「是否已确认」，也取 B1 要展示的时间/操作人；
+        // 不拉全量审计行（门禁现在也会在阻断放行时执行）。
+        AuditLog confirmLog = auditLogService.latestAction(requirementId, REPO_LINK_CONFIRM_ACTION);
+        boolean confirmed = manual || confirmLog != null;
+        return new RepoScopeGate(links.size(), confirmed, confirmed,
+                confirmLog == null ? null : confirmLog.getCreatedAt(),
+                confirmLog == null ? null : confirmLog.getActorName());
     }
 
     /** ④ 门禁状态只读视图（给前端 4 处展示统一读取；需求不存在 → 404）。 */
     public RepoScopeVO scopeOf(Long requirementId) {
         requireRequirement(requirementId);
         RepoScopeGate gate = inspectRepoScope(requirementId);
-        return new RepoScopeVO(requirementId, gate.linkCount(), gate.manuallyConfirmed(), gate.confirmed());
+        return new RepoScopeVO(requirementId, gate.linkCount(), gate.manuallyConfirmed(), gate.confirmed(),
+                gate.confirmedAt(), gate.confirmedByName());
     }
 
     /**
