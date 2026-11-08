@@ -7,6 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { requirementApi } from '../api';
 import { crossRepoApi, identityApi, repoLinkApi, repoScopeApi } from '../api/repo';
 import { formatTime } from '../api/reject';
+import { codeGenApi } from '../api/codeGen';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import { blockingTitleOf, isAllCredentialBlocked } from './detail/CommitIdentityPreview';
 import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
@@ -99,6 +100,8 @@ export default function DeliverySetting() {
   });
   const [reqLinks, setReqLinks] = useState<any[]>([]);
   const [repoDrawerOpen, setRepoDrawerOpen] = useState(false);
+  // B2：代码生成运行模式（只认后端任务返回的 PLATFORM/LOCAL，不硬编码）
+  const [codegenMode, setCodegenMode] = useState<string | null>(null);
 
   const readOnly = backendScope.known ? backendScope.confirmed : contract.confirmed;
   const linkCount = backendScope.known ? backendScope.linkCount : reqLinks.length;
@@ -107,17 +110,19 @@ export default function DeliverySetting() {
   const autoConfirmAuditKnown = !!backendScope.confirmedByName && !!backendScope.confirmedAt;
 
   const load = useCallback(async () => {
-    const [r, p, d, s, l] = await Promise.all([
+    const [r, p, d, s, l, t] = await Promise.all([
       requirementApi.detail(reqId).catch(() => null),
       identityApi.commitIdentityPreview(reqId, true).catch(() => null),
       crossRepoApi.dependencies(reqId).catch(() => null),
       repoScopeApi.get(reqId).catch(() => null),
       repoLinkApi.listReq(reqId).catch(() => null),
+      codeGenApi.tasksOfRequirement(reqId).catch(() => null),
     ]);
     setReq(r?.data?.data || null);
     setPreview(p?.data?.data || { repos: [] });
     setDeps(d?.data?.data || []);
     setReqLinks(l?.data?.data || []);
+    setCodegenMode((t?.data?.data || [])[0]?.mode || null);
     setContract(getDeliveryContract(reqId));
     const scope: any = s?.data?.data;
     setBackendScope(scope
@@ -210,6 +215,9 @@ export default function DeliverySetting() {
 
   const repoRows: any[] = preview.repos || [];
   const blockedRepos = repoRows.filter((r) => r.blocked);
+  // B2：预警分级只认后端 gitlabMock（代码生成运行模式），缺失时中性「模式未知」，不硬编码红色
+  const gitlabMock: boolean | undefined = preview?.gitlabMock;
+  const mockSoft = gitlabMock === true && codegenMode !== 'LOCAL';
   const leaderNames = Array.from(
     new Set(repoRows.filter((r) => !r.blocked && r.leaderName).map((r) => r.leaderName)),
   );
@@ -296,6 +304,7 @@ export default function DeliverySetting() {
 
       {/* ② 提交身份 */}
       <SectionHead no="2" title="提交身份" sub="牵头人解析结果（故事级 → 仓库级 → 需求级）· Git 身份（姓名/邮箱）· 凭据绑定状态" />
+      <div data-testid="delivery-identity-zone">
       <Card size="small" style={{ marginBottom: 12 }}>
         <Alert
           type="info"
@@ -323,25 +332,64 @@ export default function DeliverySetting() {
           }
         />
         {blockedRepos.length > 0 && (
-          <Alert
-            type="error"
-            showIcon
-            style={{ marginBottom: 10 }}
-            message={
-              <span>
-                <b>{blockingTitleOf(blockedRepos)}：</b>
-                <br />
-                {blockedRepos.map((r) => (
-                  <span key={r.repoId}>
-                    • <b>{r.repoName}</b>：{r.blockReason || '该仓库未指定牵头人'}
-                    {r.leaderSource === 'NONE' ? '（三级皆空：故事级/仓库级/需求级均无牵头人）' : ''}
-                    <br />
-                  </span>
-                ))}
-                {blockingGuideOf(blockedRepos)}
-              </span>
-            }
-          />
+          mockSoft ? (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message="Mock 演示模式：提交身份未就绪不会真正阻断代码生成"
+              description={
+                <span>
+                  {blockedRepos.map((r) => (
+                    <span key={r.repoId}>
+                      • <b>{r.repoName}</b>：{r.blockReason || '该仓库未指定牵头人'}
+                      {r.leaderSource === 'NONE' ? '（三级皆空：故事级/仓库级/需求级均无牵头人）' : ''}
+                      <br />
+                    </span>
+                  ))}
+                  接入真实 GitLab 后将按此规则阻断；演示环境可继续。
+                </span>
+              }
+            />
+          ) : gitlabMock === undefined ? (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message="运行模式未知（接口未返回 gitlabMock）"
+              description={
+                <span>
+                  {blockedRepos.map((r) => (
+                    <span key={r.repoId}>
+                      • <b>{r.repoName}</b>：{r.blockReason || '该仓库未指定牵头人'}
+                      <br />
+                    </span>
+                  ))}
+                  当前无法确认是否为 Mock 环境，以下仅作明细展示；接入真实 GitLab 前请人工核对。
+                </span>
+              }
+            />
+          ) : (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message={
+                <span>
+                  <b>{codegenMode === 'LOCAL' ? '本地 Agent 模式（LOCAL）：' : ''}{blockingTitleOf(blockedRepos)}：</b>
+                  <br />
+                  {blockedRepos.map((r) => (
+                    <span key={r.repoId}>
+                      • <b>{r.repoName}</b>：{r.blockReason || '该仓库未指定牵头人'}
+                      {r.leaderSource === 'NONE' ? '（三级皆空：故事级/仓库级/需求级均无牵头人）' : ''}
+                      <br />
+                    </span>
+                  ))}
+                  {blockingGuideOf(blockedRepos)}
+                </span>
+              }
+            />
+          )
         )}
         <Table
           rowKey="repoId"
@@ -375,7 +423,13 @@ export default function DeliverySetting() {
               ellipsis: { showTitle: true },
               render: (_: any, r: any) =>
                 r.blocked ? (
-                  <span style={{ color: '#d9363e' }}>⛔ {r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}</span>
+                  mockSoft ? (
+                    <span style={{ color: '#5a6b7f' }}>
+                      未就绪（Mock 演示环境不阻断）：{r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}
+                    </span>
+                  ) : (
+                    <span style={{ color: '#d9363e' }}>⛔ {r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}</span>
+                  )
                 ) : (
                   <span>
                     <code style={{ fontSize: 12 }}>
@@ -403,6 +457,7 @@ export default function DeliverySetting() {
           ]}
         />
       </Card>
+      </div>
 
       {/* ③ 跨仓库变更协调 */}
       <SectionHead no="3" title="跨仓库变更协调" sub="跨仓库依赖关系 · 统一提交策略 · 放行门槛" />
