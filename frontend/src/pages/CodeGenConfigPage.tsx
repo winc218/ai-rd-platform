@@ -535,7 +535,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
   }
 
   return (
-    <div className="page-card">
+    <div className="page-card codegen-config-page">
       <div className="page-title">代码生成配置</div>
       <div className="page-sub">
         对齐 PRD §6.6 / §6.7D · 架构 §7 / §8 / §16 / §18 / §19；仅平台管理员（system:config）可见与修改。

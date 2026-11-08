@@ -632,6 +632,8 @@ body {
   .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
   .ant-form { max-width: 1400px; margin-inline: auto; }
   .rd-main .ant-card:not(:has(.ant-table)) { max-width: 1400px; margin-inline: auto; }
+  /* 代码生成配置页：页面没有 .ant-form（Form.Item 直排），按容器卡片限宽 1400 居中 */
+  .codegen-config-page { max-width: 1400px; margin-left: auto; margin-right: auto; }
 }
 @media (min-width: 1920px) and (min-height: 1100px) {
   /* 现有样式 th height:37 / td height:44 带 !important，
