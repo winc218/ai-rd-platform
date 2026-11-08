@@ -146,7 +146,10 @@ export default function BasicLayout() {
       <Layout>
         <TopBar user={user} onLogout={logout} />
         <Content className="layout-content" data-testid="app-content">
-          <Outlet />
+          {/* 2K：≥2560 时内层壳限宽 1920 居中；padding 统一由 .layout-content 承担 */}
+          <div className="content-shell">
+            <Outlet />
+          </div>
         </Content>
       </Layout>
     </Layout>

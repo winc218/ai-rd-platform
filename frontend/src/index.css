@@ -32,6 +32,10 @@ body {
   --aird-border-secondary: #eef2f7;
   --aird-primary: #1b4a8b;
   --aird-primary-bg: #eef4fb;
+  /* 与 ThemeBridge 的 12 个变量对齐；补上语义色，避免首帧/降级时 var() 失效 */
+  --aird-success: #15803d;
+  --aird-warning: #b45309;
+  --aird-error: #b91c1c;
 }
 
 /* 布局（B：浅色导航 + 可折叠侧栏） */
@@ -609,3 +613,40 @@ body {
    全仓 <Table> 均已加 scroll={{ x: 'max-content' }}，由表格自身承担横向滚动；
    此处仅兜住极端窄屏下仍落到换行分支的中文长串，避免被逐字竖排挤压（不改变列宽与视觉风格）。 */
 .ant-table-tbody > tr > td { word-break: break-word; }
+
+/* ============================================================
+   2K 适配（Chief 2026-11-08 定稿宽度账 + UI 2K 规格）
+   - 横向 padding：1440/1280 保持 20；≥1920 `.layout-content` 32；
+     ≥2560 `.layout-content` 归 0，padding 40 放进 `.content-shell`（border-box）
+   - 表格页：≥1920 起 .page-card / 卡片 body 的横向 padding 归零，
+     表格 = 内容 inner（1920 档 1632 / 2048 档 1760 / 2560 档 1840）
+   - 表头 44 / 行高 60 / 详情右栏 300 仅在 (min-width:1920px) and (min-height:1100px)；
+     1920×1080 保持 55/37/260
+   - 正文/表单 max-width 1400 居中；表格保留数字 scroll.x；字号不放大
+   ============================================================ */
+@media (min-width: 1920px) {
+  .layout-content { padding-left: 32px; padding-right: 32px; }
+  /* 表格页卡片横向 padding 归零，表格宽度 = 内容 inner（同档三表同宽） */
+  .page-card:has(.ant-table) { padding-left: 0; padding-right: 0; }
+  .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
+  .ant-form { max-width: 1400px; margin-inline: auto; }
+  .rd-main .ant-card:not(:has(.ant-table)) { max-width: 1400px; margin-inline: auto; }
+}
+@media (min-width: 1920px) and (min-height: 1100px) {
+  /* 现有样式 th height:37 / td height:44 带 !important，
+     这里必须用 .b-table 作用域 + !important 才能压过 */
+  .b-table .ant-table-thead > tr > th { height: 44px !important; }
+  .b-table .ant-table-tbody > tr > td { height: 60px !important; }
+  .rd-body { grid-template-columns: 210px minmax(0, 1fr) 300px; }
+}
+@media (min-width: 2560px) {
+  /* 40px 在壳内：border-box 下 1920 - 80 = 1840 为表格宽度 */
+  .layout-content { padding-left: 0; padding-right: 0; }
+  .content-shell {
+    max-width: 1920px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+}
