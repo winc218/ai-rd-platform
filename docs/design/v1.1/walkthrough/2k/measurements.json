@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8080",
-  "generatedAt": "2026-11-08T13:55:15.614Z",
+  "generatedAt": "2026-11-08T14:41:06.614Z",
   "errors": [],
   "measurements": [
     {
@@ -26,40 +26,86 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 755,
+        "x": 432,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2296,
-        "h": 183,
-        "x": 244,
+        "w": 1840,
+        "h": 641,
+        "x": 472,
         "y": 186,
         "font": "14px",
         "radius": "12px"
       },
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
+      "tables": 1,
+      "tableWrap": {
+        "w": 1840,
+        "client": 1840,
+        "scroll": 1840
+      },
+      "tableHead": {
+        "w": 535,
+        "h": 44,
+        "x": 472,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 535,
+        "h": 60,
+        "x": 472,
+        "y": 271,
+        "font": "12.5px",
+        "radius": "0px"
+      },
       "title": {
-        "w": 139,
+        "w": 216,
         "h": 22,
-        "x": 244,
+        "x": 472,
         "y": 72,
         "font": "17px",
         "radius": "0px"
       },
       "bodyFont": "16px",
       "stageRail": null,
-      "contextRail": null,
+      "contextRail": {
+        "w": 1840,
+        "h": 44,
+        "x": 472,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2296,
-          "h": 297
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 755
         }
       ]
     },
@@ -70,7 +116,7 @@
       "store": "0",
       "screen": "02-需求详情",
       "file": "2560x1440-02-需求详情-expanded.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "expanded",
       "sider": {
         "w": 224,
@@ -86,26 +132,93 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 1323,
+        "x": 432,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
-      "firstCard": null,
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
-      "title": null,
+      "firstCard": {
+        "w": 1840,
+        "h": 87,
+        "x": 472,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1264,
+        "client": 1264,
+        "scroll": 1264
+      },
+      "tableHead": {
+        "w": 206,
+        "h": 44,
+        "x": 715,
+        "y": 846,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 206,
+        "h": 60,
+        "x": 715,
+        "y": 890,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 532,
+        "y": 93,
+        "font": "17px",
+        "radius": "0px"
+      },
       "bodyFont": "16px",
-      "stageRail": null,
-      "contextRail": null,
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 472,
+        "y": 225,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 300,
+        "h": 735,
+        "x": 2012,
+        "y": 225,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 1306px 300px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1266
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2296,
-          "h": 99
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 1323
         }
       ]
     },
@@ -132,16 +245,30 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 662,
+        "x": 432,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 1984,
-        "h": 505,
-        "x": 244,
+        "w": 1528,
+        "h": 358,
+        "x": 472,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -151,9 +278,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 2296,
+        "w": 1840,
         "h": 22,
-        "x": 244,
+        "x": 472,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -161,11 +288,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1840
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2296,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 662
         }
       ]
     },
@@ -192,46 +326,60 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 967,
+        "x": 432,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2296,
-        "h": 447,
-        "x": 244,
+        "w": 1840,
+        "h": 967,
+        "x": 472,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 2256,
-        "client": 2256,
-        "scroll": 2256
+        "w": 1840,
+        "client": 1840,
+        "scroll": 1840
       },
       "tableHead": {
-        "w": 64,
-        "h": 37,
-        "x": 264,
+        "w": 53,
+        "h": 44,
+        "x": 472,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 2256,
-        "h": 151,
-        "x": 264,
-        "y": 352,
+        "w": 53,
+        "h": 60,
+        "x": 472,
+        "y": 359,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
         "w": 452,
         "h": 22,
-        "x": 264,
+        "x": 472,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -239,11 +387,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 2296,
-          "h": 447
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 967
         }
       ]
     },
@@ -270,46 +425,60 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 533,
+        "x": 432,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2296,
-        "h": 378,
-        "x": 244,
+        "w": 1840,
+        "h": 533,
+        "x": 472,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 2230,
-        "client": 2230,
-        "scroll": 2230
+        "w": 1838,
+        "client": 1838,
+        "scroll": 1838
       },
       "tableHead": {
-        "w": 401,
-        "h": 37,
-        "x": 277,
+        "w": 330,
+        "h": 44,
+        "x": 473,
         "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 2230,
-        "h": 57,
-        "x": 277,
-        "y": 364,
+        "w": 1838,
+        "h": 204,
+        "x": 473,
+        "y": 371,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 2256,
+        "w": 1840,
         "h": 27,
-        "x": 264,
+        "x": 472,
         "y": 150,
         "font": "17px",
         "radius": "0px"
@@ -317,11 +486,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1840
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 2296,
-          "h": 378
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 533
         }
       ]
     },
@@ -348,46 +524,60 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2496,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 755,
+        "x": 352,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2456,
-        "h": 708,
-        "x": 84,
+        "w": 1840,
+        "h": 641,
+        "x": 392,
         "y": 186,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 2432,
-        "client": 2432,
-        "scroll": 2432
+        "w": 1840,
+        "client": 1840,
+        "scroll": 1840
       },
       "tableHead": {
-        "w": 707,
-        "h": 37,
-        "x": 96,
+        "w": 535,
+        "h": 44,
+        "x": 392,
         "y": 227,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 707,
-        "h": 55,
-        "x": 96,
-        "y": 264,
+        "w": 535,
+        "h": 60,
+        "x": 392,
+        "y": 271,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 222,
+        "w": 216,
         "h": 22,
-        "x": 84,
+        "x": 392,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -395,18 +585,25 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": {
-        "w": 2432,
-        "h": 37,
-        "x": 96,
+        "w": 1840,
+        "h": 44,
+        "x": 392,
         "y": 227,
         "font": "14px",
         "radius": "0px"
       },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2456,
-          "h": 822
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 755
         }
       ]
     },
@@ -417,7 +614,7 @@
       "store": "1",
       "screen": "02-需求详情",
       "file": "2560x1440-02-需求详情-collapsed.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "collapsed",
       "sider": {
         "w": 64,
@@ -433,26 +630,93 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2496,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 1323,
+        "x": 352,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
-      "firstCard": null,
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
-      "title": null,
+      "firstCard": {
+        "w": 1840,
+        "h": 87,
+        "x": 392,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1264,
+        "client": 1264,
+        "scroll": 1264
+      },
+      "tableHead": {
+        "w": 206,
+        "h": 44,
+        "x": 635,
+        "y": 846,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 206,
+        "h": 60,
+        "x": 635,
+        "y": 890,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 452,
+        "y": 93,
+        "font": "17px",
+        "radius": "0px"
+      },
       "bodyFont": "16px",
-      "stageRail": null,
-      "contextRail": null,
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 392,
+        "y": 225,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 300,
+        "h": 735,
+        "x": 1932,
+        "y": 225,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 1306px 300px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1266
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2456,
-          "h": 99
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 1323
         }
       ]
     },
@@ -479,16 +743,30 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2496,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 662,
+        "x": 352,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2144,
-        "h": 505,
-        "x": 84,
+        "w": 1528,
+        "h": 358,
+        "x": 392,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -498,9 +776,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 2456,
+        "w": 1840,
         "h": 22,
-        "x": 84,
+        "x": 392,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -508,11 +786,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1840
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 2456,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 662
         }
       ]
     },
@@ -539,46 +824,60 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2496,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 967,
+        "x": 352,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2456,
-        "h": 918,
-        "x": 84,
+        "w": 1840,
+        "h": 967,
+        "x": 392,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 2416,
-        "client": 2416,
-        "scroll": 2416
+        "w": 1840,
+        "client": 1840,
+        "scroll": 1840
       },
       "tableHead": {
-        "w": 69,
-        "h": 37,
-        "x": 104,
+        "w": 53,
+        "h": 44,
+        "x": 392,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 69,
-        "h": 56,
-        "x": 104,
-        "y": 352,
+        "w": 53,
+        "h": 60,
+        "x": 392,
+        "y": 359,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
         "w": 452,
         "h": 22,
-        "x": 104,
+        "x": 392,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -586,11 +885,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 2456,
-          "h": 918
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 967
         }
       ]
     },
@@ -613,62 +919,83 @@
       },
       "content": {
         "w": 2496,
-        "h": 1390,
+        "h": 1384,
         "x": 64,
-        "y": 50,
+        "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 2496,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 533,
+        "x": 352,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "40px",
+        "padR": "40px"
       },
       "doc": {
         "scrollW": 2560,
         "clientW": 2560
       },
       "firstCard": {
-        "w": 2456,
-        "h": 1511,
-        "x": 84,
-        "y": 66,
+        "w": 1840,
+        "h": 533,
+        "x": 392,
+        "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 2390,
-        "client": 2390,
-        "scroll": 2390
+        "w": 1838,
+        "client": 1838,
+        "scroll": 1838
       },
       "tableHead": {
-        "w": 430,
-        "h": 37,
-        "x": 117,
-        "y": 322,
+        "w": 330,
+        "h": 44,
+        "x": 393,
+        "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 430,
-        "h": 57,
-        "x": 117,
-        "y": 359,
+        "w": 1838,
+        "h": 204,
+        "x": 393,
+        "y": 371,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 2416,
+        "w": 1840,
         "h": 27,
-        "x": 104,
-        "y": 145,
+        "x": 392,
+        "y": 150,
         "font": "17px",
         "radius": "0px"
       },
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1840
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 2456,
-          "h": 1511
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 533
         }
       ]
     },
@@ -695,16 +1022,30 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1824,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1760,
+        "h": 755,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1760,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1784,
-        "h": 708,
-        "x": 244,
+        "w": 1760,
+        "h": 641,
+        "x": 256,
         "y": 186,
         "font": "14px",
         "radius": "12px"
@@ -717,7 +1058,7 @@
       },
       "tableHead": {
         "w": 512,
-        "h": 37,
+        "h": 44,
         "x": 256,
         "y": 227,
         "font": "12px",
@@ -725,16 +1066,16 @@
       },
       "tableCell": {
         "w": 512,
-        "h": 55,
+        "h": 60,
         "x": 256,
-        "y": 264,
+        "y": 271,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 222,
+        "w": 216,
         "h": 22,
-        "x": 244,
+        "x": 256,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -743,17 +1084,24 @@
       "stageRail": null,
       "contextRail": {
         "w": 1760,
-        "h": 37,
+        "h": 44,
         "x": 256,
         "y": 227,
         "font": "14px",
         "radius": "0px"
       },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1784,
-          "h": 822
+          "cls": "content-shell",
+          "w": 1760,
+          "h": 755
         }
       ]
     },
@@ -764,7 +1112,7 @@
       "store": "0",
       "screen": "02-需求详情",
       "file": "2048x1152-02-需求详情-expanded.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "expanded",
       "sider": {
         "w": 224,
@@ -776,33 +1124,65 @@
       },
       "content": {
         "w": 1824,
-        "h": 1096,
+        "h": 1106,
         "x": 224,
-        "y": 56,
+        "y": 46,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1824,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1760,
+        "h": 1323,
+        "x": 256,
+        "y": 62,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1760,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1784,
+        "w": 1760,
         "h": 87,
-        "x": 244,
-        "y": 72,
+        "x": 256,
+        "y": 62,
         "font": "14px",
         "radius": "12px"
       },
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
+      "tables": 1,
+      "tableWrap": {
+        "w": 1184,
+        "client": 1184,
+        "scroll": 1184
+      },
+      "tableHead": {
+        "w": 193,
+        "h": 44,
+        "x": 499,
+        "y": 835,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 193,
+        "h": 60,
+        "x": 499,
+        "y": 879,
+        "font": "12.5px",
+        "radius": "0px"
+      },
       "title": {
-        "w": 190,
+        "w": 170,
         "h": 22,
-        "x": 304,
-        "y": 93,
+        "x": 316,
+        "y": 83,
         "font": "17px",
         "radius": "0px"
       },
@@ -810,24 +1190,31 @@
       "stageRail": {
         "w": 210,
         "h": 542,
-        "x": 244,
-        "y": 225,
+        "x": 256,
+        "y": 215,
         "font": "14px",
         "radius": "12px"
       },
       "contextRail": {
-        "w": 260,
-        "h": 164,
-        "x": 1768,
-        "y": 376,
+        "w": 300,
+        "h": 735,
+        "x": 1716,
+        "y": 215,
         "font": "14px",
-        "radius": "12px"
+        "radius": "0px"
       },
+      "rdBody": "210px 1226px 300px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1186
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1784,
-          "h": 888
+          "cls": "content-shell",
+          "w": 1760,
+          "h": 1323
         }
       ]
     },
@@ -854,16 +1241,30 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1824,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1760,
+        "h": 662,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1760,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1472,
-        "h": 505,
-        "x": 244,
+        "w": 1448,
+        "h": 358,
+        "x": 256,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -873,9 +1274,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 1784,
+        "w": 1760,
         "h": 22,
-        "x": 244,
+        "x": 256,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -883,11 +1284,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1760
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1784,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1760,
+          "h": 662
         }
       ]
     },
@@ -914,46 +1322,60 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1824,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1760,
+        "h": 967,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1760,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1784,
-        "h": 918,
-        "x": 244,
+        "w": 1760,
+        "h": 967,
+        "x": 256,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1744,
-        "client": 1744,
-        "scroll": 1744
+        "w": 1760,
+        "client": 1760,
+        "scroll": 1760
       },
       "tableHead": {
         "w": 50,
-        "h": 37,
-        "x": 264,
+        "h": 44,
+        "x": 256,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
         "w": 50,
-        "h": 56,
-        "x": 264,
-        "y": 352,
+        "h": 60,
+        "x": 256,
+        "y": 359,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
         "w": 452,
         "h": 22,
-        "x": 264,
+        "x": 256,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -961,11 +1383,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1784,
-          "h": 918
+          "cls": "content-shell",
+          "w": 1760,
+          "h": 967
         }
       ]
     },
@@ -992,46 +1421,60 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1824,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1760,
+        "h": 533,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1760,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1784,
-        "h": 378,
-        "x": 244,
+        "w": 1760,
+        "h": 533,
+        "x": 256,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1718,
-        "client": 1718,
-        "scroll": 1718
+        "w": 1758,
+        "client": 1758,
+        "scroll": 1758
       },
       "tableHead": {
-        "w": 309,
-        "h": 37,
-        "x": 277,
+        "w": 316,
+        "h": 44,
+        "x": 257,
         "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 1718,
-        "h": 57,
-        "x": 277,
-        "y": 364,
+        "w": 1758,
+        "h": 204,
+        "x": 257,
+        "y": 371,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 1744,
+        "w": 1760,
         "h": 27,
-        "x": 264,
+        "x": 256,
         "y": 150,
         "font": "17px",
         "radius": "0px"
@@ -1039,11 +1482,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1760
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1784,
-          "h": 378
+          "cls": "content-shell",
+          "w": 1760,
+          "h": 533
         }
       ]
     },
@@ -1070,16 +1520,30 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1984,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 755,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1944,
-        "h": 708,
-        "x": 84,
+        "w": 1920,
+        "h": 641,
+        "x": 96,
         "y": 186,
         "font": "14px",
         "radius": "12px"
@@ -1092,7 +1556,7 @@
       },
       "tableHead": {
         "w": 559,
-        "h": 37,
+        "h": 44,
         "x": 96,
         "y": 227,
         "font": "12px",
@@ -1100,16 +1564,16 @@
       },
       "tableCell": {
         "w": 559,
-        "h": 55,
+        "h": 60,
         "x": 96,
-        "y": 264,
+        "y": 271,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 222,
+        "w": 216,
         "h": 22,
-        "x": 84,
+        "x": 96,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -1118,17 +1582,24 @@
       "stageRail": null,
       "contextRail": {
         "w": 1920,
-        "h": 37,
+        "h": 44,
         "x": 96,
         "y": 227,
         "font": "14px",
         "radius": "0px"
       },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1944,
-          "h": 822
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 755
         }
       ]
     },
@@ -1139,7 +1610,7 @@
       "store": "1",
       "screen": "02-需求详情",
       "file": "2048x1152-02-需求详情-collapsed.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "collapsed",
       "sider": {
         "w": 64,
@@ -1151,33 +1622,65 @@
       },
       "content": {
         "w": 1984,
-        "h": 1096,
+        "h": 1106,
         "x": 64,
-        "y": 56,
+        "y": 46,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1984,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 1323,
+        "x": 96,
+        "y": 62,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1944,
+        "w": 1920,
         "h": 87,
-        "x": 84,
-        "y": 72,
+        "x": 96,
+        "y": 62,
         "font": "14px",
         "radius": "12px"
       },
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
+      "tables": 1,
+      "tableWrap": {
+        "w": 1344,
+        "client": 1344,
+        "scroll": 1344
+      },
+      "tableHead": {
+        "w": 219,
+        "h": 44,
+        "x": 339,
+        "y": 835,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 219,
+        "h": 60,
+        "x": 339,
+        "y": 879,
+        "font": "12.5px",
+        "radius": "0px"
+      },
       "title": {
-        "w": 190,
+        "w": 170,
         "h": 22,
-        "x": 144,
-        "y": 93,
+        "x": 156,
+        "y": 83,
         "font": "17px",
         "radius": "0px"
       },
@@ -1185,24 +1688,31 @@
       "stageRail": {
         "w": 210,
         "h": 542,
-        "x": 84,
-        "y": 225,
+        "x": 96,
+        "y": 215,
         "font": "14px",
         "radius": "12px"
       },
       "contextRail": {
-        "w": 260,
-        "h": 164,
-        "x": 1768,
-        "y": 376,
+        "w": 300,
+        "h": 735,
+        "x": 1716,
+        "y": 215,
         "font": "14px",
-        "radius": "12px"
+        "radius": "0px"
       },
+      "rdBody": "210px 1386px 300px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1346
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1944,
-          "h": 1007
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 1323
         }
       ]
     },
@@ -1229,16 +1739,30 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1984,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 662,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1632,
-        "h": 505,
-        "x": 84,
+        "w": 1608,
+        "h": 358,
+        "x": 96,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -1248,9 +1772,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 1944,
+        "w": 1920,
         "h": 22,
-        "x": 84,
+        "x": 96,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -1258,11 +1782,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1920
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1944,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 662
         }
       ]
     },
@@ -1289,46 +1820,60 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1984,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 967,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1944,
-        "h": 918,
-        "x": 84,
+        "w": 1920,
+        "h": 967,
+        "x": 96,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1904,
-        "client": 1904,
-        "scroll": 1904
+        "w": 1920,
+        "client": 1920,
+        "scroll": 1920
       },
       "tableHead": {
-        "w": 54,
-        "h": 37,
-        "x": 104,
+        "w": 55,
+        "h": 44,
+        "x": 96,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 54,
-        "h": 56,
-        "x": 104,
-        "y": 352,
+        "w": 55,
+        "h": 60,
+        "x": 96,
+        "y": 359,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
         "w": 452,
         "h": 22,
-        "x": 104,
+        "x": 96,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -1336,11 +1881,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1944,
-          "h": 918
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 967
         }
       ]
     },
@@ -1363,62 +1915,83 @@
       },
       "content": {
         "w": 1984,
-        "h": 1112,
+        "h": 1096,
         "x": 64,
-        "y": 40,
+        "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1984,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1920,
+        "h": 533,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1920,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 2048,
         "clientW": 2048
       },
       "firstCard": {
-        "w": 1944,
-        "h": 1511,
-        "x": 84,
-        "y": 56,
+        "w": 1920,
+        "h": 533,
+        "x": 96,
+        "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1878,
-        "client": 1878,
-        "scroll": 1878
+        "w": 1918,
+        "client": 1918,
+        "scroll": 1918
       },
       "tableHead": {
-        "w": 338,
-        "h": 37,
-        "x": 117,
-        "y": 311,
+        "w": 345,
+        "h": 44,
+        "x": 97,
+        "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 338,
-        "h": 57,
-        "x": 117,
-        "y": 348,
+        "w": 1918,
+        "h": 204,
+        "x": 97,
+        "y": 371,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 1904,
+        "w": 1920,
         "h": 27,
-        "x": 104,
-        "y": 135,
+        "x": 96,
+        "y": 150,
         "font": "17px",
         "radius": "0px"
       },
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1920
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1944,
-          "h": 1511
+          "cls": "content-shell",
+          "w": 1920,
+          "h": 533
         }
       ]
     },
@@ -1445,16 +2018,30 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1696,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1632,
+        "h": 711,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1632,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1656,
-        "h": 708,
-        "x": 244,
+        "w": 1632,
+        "h": 597,
+        "x": 256,
         "y": 186,
         "font": "14px",
         "radius": "12px"
@@ -1482,9 +2069,9 @@
         "radius": "0px"
       },
       "title": {
-        "w": 222,
+        "w": 216,
         "h": 22,
-        "x": 244,
+        "x": 256,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -1499,11 +2086,18 @@
         "font": "14px",
         "radius": "0px"
       },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1656,
-          "h": 822
+          "cls": "content-shell",
+          "w": 1632,
+          "h": 711
         }
       ]
     },
@@ -1514,7 +2108,7 @@
       "store": "0",
       "screen": "02-需求详情",
       "file": "1920x1080-02-需求详情-expanded.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "expanded",
       "sider": {
         "w": 224,
@@ -1526,33 +2120,65 @@
       },
       "content": {
         "w": 1696,
-        "h": 1025,
+        "h": 1033,
         "x": 224,
-        "y": 55,
+        "y": 47,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1696,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1632,
+        "h": 1204,
+        "x": 256,
+        "y": 63,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1632,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1656,
+        "w": 1632,
         "h": 87,
-        "x": 244,
-        "y": 71,
+        "x": 256,
+        "y": 63,
         "font": "14px",
         "radius": "12px"
       },
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
+      "tables": 1,
+      "tableWrap": {
+        "w": 1096,
+        "client": 1096,
+        "scroll": 1096
+      },
+      "tableHead": {
+        "w": 178,
+        "h": 37,
+        "x": 499,
+        "y": 836,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 178,
+        "h": 44,
+        "x": 499,
+        "y": 873,
+        "font": "12.5px",
+        "radius": "0px"
+      },
       "title": {
-        "w": 190,
+        "w": 170,
         "h": 22,
-        "x": 304,
-        "y": 92,
+        "x": 316,
+        "y": 84,
         "font": "17px",
         "radius": "0px"
       },
@@ -1560,24 +2186,31 @@
       "stageRail": {
         "w": 210,
         "h": 542,
-        "x": 244,
-        "y": 224,
+        "x": 256,
+        "y": 216,
         "font": "14px",
         "radius": "12px"
       },
       "contextRail": {
         "w": 260,
-        "h": 164,
-        "x": 1640,
-        "y": 375,
+        "h": 735,
+        "x": 1628,
+        "y": 216,
         "font": "14px",
-        "radius": "12px"
+        "radius": "0px"
       },
+      "rdBody": "210px 1138px 260px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1098
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1656,
-          "h": 1007
+          "cls": "content-shell",
+          "w": 1632,
+          "h": 1204
         }
       ]
     },
@@ -1604,16 +2237,30 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1696,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1632,
+        "h": 662,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1632,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1344,
-        "h": 505,
-        "x": 244,
+        "w": 1320,
+        "h": 358,
+        "x": 256,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -1623,9 +2270,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 1656,
+        "w": 1632,
         "h": 22,
-        "x": 244,
+        "x": 256,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -1633,11 +2280,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1632
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1656,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1632,
+          "h": 662
         }
       ]
     },
@@ -1664,38 +2318,52 @@
         "x": 224,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1696,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1632,
+        "h": 918,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1632,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1656,
+        "w": 1632,
         "h": 918,
-        "x": 244,
+        "x": 256,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1616,
-        "client": 1616,
-        "scroll": 1616
+        "w": 1632,
+        "client": 1632,
+        "scroll": 1632
       },
       "tableHead": {
-        "w": 46,
+        "w": 47,
         "h": 37,
-        "x": 264,
+        "x": 256,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 46,
+        "w": 47,
         "h": 56,
-        "x": 264,
+        "x": 256,
         "y": 352,
         "font": "12.5px",
         "radius": "0px"
@@ -1703,7 +2371,7 @@
       "title": {
         "w": 452,
         "h": 22,
-        "x": 264,
+        "x": 256,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -1711,10 +2379,17 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1656,
+          "cls": "content-shell",
+          "w": 1632,
           "h": 918
         }
       ]
@@ -1738,62 +2413,83 @@
       },
       "content": {
         "w": 1696,
-        "h": 1042,
+        "h": 1024,
         "x": 224,
-        "y": 38,
+        "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1696,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1632,
+        "h": 526,
+        "x": 256,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1632,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1656,
-        "h": 1511,
-        "x": 244,
-        "y": 54,
+        "w": 1632,
+        "h": 526,
+        "x": 256,
+        "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1590,
-        "client": 1590,
-        "scroll": 1590
+        "w": 1630,
+        "client": 1630,
+        "scroll": 1630
       },
       "tableHead": {
-        "w": 286,
+        "w": 293,
         "h": 37,
-        "x": 277,
-        "y": 309,
+        "x": 257,
+        "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 286,
-        "h": 57,
-        "x": 277,
-        "y": 346,
+        "w": 1630,
+        "h": 204,
+        "x": 257,
+        "y": 364,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 1616,
+        "w": 1632,
         "h": 27,
-        "x": 264,
-        "y": 132,
+        "x": 256,
+        "y": 150,
         "font": "17px",
         "radius": "0px"
       },
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1632
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1656,
-          "h": 1511
+          "cls": "content-shell",
+          "w": 1632,
+          "h": 526
         }
       ]
     },
@@ -1820,16 +2516,30 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1856,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1792,
+        "h": 711,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1792,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1816,
-        "h": 708,
-        "x": 84,
+        "w": 1792,
+        "h": 597,
+        "x": 96,
         "y": 186,
         "font": "14px",
         "radius": "12px"
@@ -1857,9 +2567,9 @@
         "radius": "0px"
       },
       "title": {
-        "w": 222,
+        "w": 216,
         "h": 22,
-        "x": 84,
+        "x": 96,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -1874,11 +2584,18 @@
         "font": "14px",
         "radius": "0px"
       },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1816,
-          "h": 822
+          "cls": "content-shell",
+          "w": 1792,
+          "h": 711
         }
       ]
     },
@@ -1889,7 +2606,7 @@
       "store": "1",
       "screen": "02-需求详情",
       "file": "1920x1080-02-需求详情-collapsed.png",
-      "url": "/requirements/368958143303680",
+      "url": "/requirements/368972048211968",
       "dataSider": "collapsed",
       "sider": {
         "w": 64,
@@ -1901,33 +2618,65 @@
       },
       "content": {
         "w": 1856,
-        "h": 1024,
+        "h": 1033,
         "x": 64,
-        "y": 56,
+        "y": 47,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1856,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1792,
+        "h": 1204,
+        "x": 96,
+        "y": 63,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1792,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1816,
+        "w": 1792,
         "h": 87,
-        "x": 84,
-        "y": 72,
+        "x": 96,
+        "y": 63,
         "font": "14px",
         "radius": "12px"
       },
-      "tables": 0,
-      "tableWrap": null,
-      "tableHead": null,
-      "tableCell": null,
+      "tables": 1,
+      "tableWrap": {
+        "w": 1256,
+        "client": 1256,
+        "scroll": 1256
+      },
+      "tableHead": {
+        "w": 204,
+        "h": 37,
+        "x": 339,
+        "y": 836,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 204,
+        "h": 44,
+        "x": 339,
+        "y": 873,
+        "font": "12.5px",
+        "radius": "0px"
+      },
       "title": {
-        "w": 190,
+        "w": 170,
         "h": 22,
-        "x": 144,
-        "y": 93,
+        "x": 156,
+        "y": 84,
         "font": "17px",
         "radius": "0px"
       },
@@ -1935,24 +2684,31 @@
       "stageRail": {
         "w": 210,
         "h": 542,
-        "x": 84,
-        "y": 225,
+        "x": 96,
+        "y": 216,
         "font": "14px",
         "radius": "12px"
       },
       "contextRail": {
         "w": 260,
-        "h": 164,
-        "x": 1640,
-        "y": 376,
+        "h": 735,
+        "x": 1628,
+        "y": 216,
         "font": "14px",
-        "radius": "12px"
+        "radius": "0px"
       },
+      "rdBody": "210px 1298px 260px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 1258
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1816,
-          "h": 888
+          "cls": "content-shell",
+          "w": 1792,
+          "h": 1204
         }
       ]
     },
@@ -1979,16 +2735,30 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1856,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1792,
+        "h": 662,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1792,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1504,
-        "h": 505,
-        "x": 84,
+        "w": 1480,
+        "h": 358,
+        "x": 96,
         "y": 216,
         "font": "14px",
         "radius": "12px"
@@ -1998,9 +2768,9 @@
       "tableHead": null,
       "tableCell": null,
       "title": {
-        "w": 1816,
+        "w": 1792,
         "h": 22,
-        "x": 84,
+        "x": 96,
         "y": 72,
         "font": "17px",
         "radius": "0px"
@@ -2008,11 +2778,18 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1792
+        }
+      ],
       "topLevel": [
         {
-          "cls": "",
-          "w": 1816,
-          "h": 809
+          "cls": "content-shell",
+          "w": 1792,
+          "h": 662
         }
       ]
     },
@@ -2039,30 +2816,44 @@
         "x": 64,
         "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1856,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1792,
+        "h": 918,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1792,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1816,
+        "w": 1792,
         "h": 918,
-        "x": 84,
+        "x": 96,
         "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1776,
-        "client": 1776,
-        "scroll": 1776
+        "w": 1792,
+        "client": 1792,
+        "scroll": 1792
       },
       "tableHead": {
         "w": 51,
         "h": 37,
-        "x": 104,
+        "x": 96,
         "y": 315,
         "font": "12px",
         "radius": "12px 0px 0px"
@@ -2070,7 +2861,7 @@
       "tableCell": {
         "w": 51,
         "h": 56,
-        "x": 104,
+        "x": 96,
         "y": 352,
         "font": "12.5px",
         "radius": "0px"
@@ -2078,7 +2869,7 @@
       "title": {
         "w": 452,
         "h": 22,
-        "x": 104,
+        "x": 96,
         "y": 88,
         "font": "17px",
         "radius": "0px"
@@ -2086,10 +2877,17 @@
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1816,
+          "cls": "content-shell",
+          "w": 1792,
           "h": 918
         }
       ]
@@ -2113,62 +2911,2052 @@
       },
       "content": {
         "w": 1856,
-        "h": 1042,
+        "h": 1024,
         "x": 64,
-        "y": 38,
+        "y": 56,
         "font": "14px",
-        "radius": "0px"
+        "radius": "0px",
+        "clientW": 1856,
+        "padL": "32px",
+        "padR": "32px"
+      },
+      "shell": {
+        "w": 1792,
+        "h": 526,
+        "x": 96,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1792,
+        "padL": "0px",
+        "padR": "0px"
       },
       "doc": {
         "scrollW": 1920,
         "clientW": 1920
       },
       "firstCard": {
-        "w": 1816,
-        "h": 1511,
-        "x": 84,
-        "y": 54,
+        "w": 1792,
+        "h": 526,
+        "x": 96,
+        "y": 72,
         "font": "14px",
         "radius": "12px"
       },
       "tables": 1,
       "tableWrap": {
-        "w": 1750,
-        "client": 1750,
-        "scroll": 1750
+        "w": 1790,
+        "client": 1790,
+        "scroll": 1790
       },
       "tableHead": {
-        "w": 315,
+        "w": 322,
         "h": 37,
-        "x": 117,
-        "y": 309,
+        "x": 97,
+        "y": 327,
         "font": "12px",
         "radius": "12px 0px 0px"
       },
       "tableCell": {
-        "w": 315,
-        "h": 57,
-        "x": 117,
-        "y": 346,
+        "w": 1790,
+        "h": 204,
+        "x": 97,
+        "y": 364,
         "font": "12.5px",
         "radius": "0px"
       },
       "title": {
-        "w": 1776,
+        "w": 1792,
         "h": 27,
-        "x": 104,
-        "y": 132,
+        "x": 96,
+        "y": 150,
         "font": "17px",
         "radius": "0px"
       },
       "bodyFont": "16px",
       "stageRail": null,
       "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1792
+        }
+      ],
       "topLevel": [
         {
-          "cls": "page-card",
-          "w": 1816,
-          "h": 1511
+          "cls": "content-shell",
+          "w": 1792,
+          "h": 526
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "expanded",
+      "store": "0",
+      "screen": "01-需求管理",
+      "file": "1440x900-01-需求管理-expanded.png",
+      "url": "/requirements",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 711,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 597,
+        "x": 244,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1152,
+        "client": 1152,
+        "scroll": 1152
+      },
+      "tableHead": {
+        "w": 335,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 335,
+        "h": 55,
+        "x": 256,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 216,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1152,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 711
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "expanded",
+      "store": "0",
+      "screen": "02-需求详情",
+      "file": "1440x900-02-需求详情-expanded.png",
+      "url": "/requirements/368972048211968",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 849,
+        "x": 224,
+        "y": 51,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 903,
+        "x": 244,
+        "y": 67,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 102,
+        "x": 244,
+        "y": 67,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 304,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 244,
+        "y": 235,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 735,
+        "x": 1160,
+        "y": 235,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 682px 260px",
+      "prose": [],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 903
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "expanded",
+      "store": "0",
+      "screen": "03-我的待办",
+      "file": "1440x900-03-我的待办-expanded.png",
+      "url": "/todos",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 662,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 864,
+        "h": 358,
+        "x": 244,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1176,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1176
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 662
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "expanded",
+      "store": "0",
+      "screen": "04-提测管理",
+      "file": "1440x900-04-提测管理-expanded.png",
+      "url": "/submit-test",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 850,
+        "x": 224,
+        "y": 50,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 918,
+        "x": 244,
+        "y": 66,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 918,
+        "x": 244,
+        "y": 66,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1136,
+        "client": 1136,
+        "scroll": 1136
+      },
+      "tableHead": {
+        "w": 32,
+        "h": 37,
+        "x": 264,
+        "y": 309,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 32,
+        "h": 56,
+        "x": 264,
+        "y": 346,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 264,
+        "y": 82,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "expanded",
+      "store": "0",
+      "screen": "05-审计日志",
+      "file": "1440x900-05-审计日志-expanded.png",
+      "url": "/system-manage/audit",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 844,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 526,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 526,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1110,
+        "client": 1110,
+        "scroll": 1110
+      },
+      "tableHead": {
+        "w": 200,
+        "h": 37,
+        "x": 277,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 1110,
+        "h": 204,
+        "x": 277,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1136,
+        "h": 27,
+        "x": 264,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1136
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 526
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "01-需求管理",
+      "file": "1440x900-01-需求管理-collapsed.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1376,
+        "h": 844,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1376,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1336,
+        "h": 711,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1336,
+        "h": 597,
+        "x": 84,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1312,
+        "client": 1312,
+        "scroll": 1312
+      },
+      "tableHead": {
+        "w": 382,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 382,
+        "h": 55,
+        "x": 96,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 216,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1312,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1336,
+          "h": 711
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "02-需求详情",
+      "file": "1440x900-02-需求详情-collapsed.png",
+      "url": "/requirements/368972048211968",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1376,
+        "h": 863,
+        "x": 64,
+        "y": 37,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1376,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1336,
+        "h": 1254,
+        "x": 84,
+        "y": 53,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1336,
+        "h": 87,
+        "x": 84,
+        "y": 53,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 776,
+        "client": 776,
+        "scroll": 776
+      },
+      "tableHead": {
+        "w": 126,
+        "h": 37,
+        "x": 339,
+        "y": 878,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 126,
+        "h": 44,
+        "x": 339,
+        "y": 915,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 144,
+        "y": 74,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 206,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 735,
+        "x": 1160,
+        "y": 206,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 842px 260px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 802
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1336,
+          "h": 1254
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "03-我的待办",
+      "file": "1440x900-03-我的待办-collapsed.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1376,
+        "h": 844,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1376,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1336,
+        "h": 662,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1024,
+        "h": 358,
+        "x": 84,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1336,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1336
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1336,
+          "h": 662
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "04-提测管理",
+      "file": "1440x900-04-提测管理-collapsed.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1376,
+        "h": 850,
+        "x": 64,
+        "y": 50,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1376,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1336,
+        "h": 918,
+        "x": 84,
+        "y": 66,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1336,
+        "h": 918,
+        "x": 84,
+        "y": 66,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1296,
+        "client": 1296,
+        "scroll": 1296
+      },
+      "tableHead": {
+        "w": 37,
+        "h": 37,
+        "x": 104,
+        "y": 309,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 37,
+        "h": 56,
+        "x": 104,
+        "y": 346,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 82,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1336,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1440,
+      "vh": 900,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "05-审计日志",
+      "file": "1440x900-05-审计日志-collapsed.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 900,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1376,
+        "h": 844,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1376,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1336,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1336,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1440,
+        "clientW": 1440
+      },
+      "firstCard": {
+        "w": 1336,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1270,
+        "client": 1270,
+        "scroll": 1270
+      },
+      "tableHead": {
+        "w": 228,
+        "h": 37,
+        "x": 117,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 1270,
+        "h": 204,
+        "x": 117,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1296,
+        "h": 27,
+        "x": 104,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1296
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1336,
+          "h": 526
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "expanded",
+      "store": "0",
+      "screen": "01-需求管理",
+      "file": "1280x720-01-需求管理-expanded.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 670,
+        "x": 64,
+        "y": 50,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 711,
+        "x": 84,
+        "y": 66,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 597,
+        "x": 84,
+        "y": 180,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1152,
+        "client": 1152,
+        "scroll": 1152
+      },
+      "tableHead": {
+        "w": 335,
+        "h": 37,
+        "x": 96,
+        "y": 221,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 335,
+        "h": 55,
+        "x": 96,
+        "y": 258,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 216,
+        "h": 22,
+        "x": 84,
+        "y": 66,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1152,
+        "h": 37,
+        "x": 96,
+        "y": 221,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 711
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "expanded",
+      "store": "0",
+      "screen": "02-需求详情",
+      "file": "1280x720-02-需求详情-expanded.png",
+      "url": "/requirements/368972048211968",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 687,
+        "x": 64,
+        "y": 33,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 1449,
+        "x": 84,
+        "y": 49,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 102,
+        "x": 84,
+        "y": 49,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 616,
+        "client": 616,
+        "scroll": 616
+      },
+      "tableHead": {
+        "w": 100,
+        "h": 37,
+        "x": 339,
+        "y": 961,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 100,
+        "h": 59,
+        "x": 339,
+        "y": 998,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 144,
+        "y": 70,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 217,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 735,
+        "x": 1000,
+        "y": 217,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 682px 260px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 642
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 1449
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "expanded",
+      "store": "0",
+      "screen": "03-我的待办",
+      "file": "1280x720-03-我的待办-expanded.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 666,
+        "x": 64,
+        "y": 54,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 662,
+        "x": 84,
+        "y": 70,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 864,
+        "h": 358,
+        "x": 84,
+        "y": 214,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1176,
+        "h": 22,
+        "x": 84,
+        "y": 70,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1176
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 662
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "expanded",
+      "store": "0",
+      "screen": "04-提测管理",
+      "file": "1280x720-04-提测管理-expanded.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 680,
+        "x": 64,
+        "y": 40,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 918,
+        "x": 84,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 918,
+        "x": 84,
+        "y": 56,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1136,
+        "client": 1136,
+        "scroll": 1136
+      },
+      "tableHead": {
+        "w": 32,
+        "h": 37,
+        "x": 104,
+        "y": 299,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 32,
+        "h": 56,
+        "x": 104,
+        "y": 336,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "expanded",
+      "store": "0",
+      "screen": "05-审计日志",
+      "file": "1280x720-05-审计日志-expanded.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 664,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1110,
+        "client": 1110,
+        "scroll": 1110
+      },
+      "tableHead": {
+        "w": 200,
+        "h": 37,
+        "x": 117,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 1110,
+        "h": 204,
+        "x": 117,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1136,
+        "h": 27,
+        "x": 104,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1136
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 526
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "01-需求管理",
+      "file": "1280x720-01-需求管理-collapsed.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 670,
+        "x": 64,
+        "y": 50,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 711,
+        "x": 84,
+        "y": 66,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 597,
+        "x": 84,
+        "y": 180,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1152,
+        "client": 1152,
+        "scroll": 1152
+      },
+      "tableHead": {
+        "w": 335,
+        "h": 37,
+        "x": 96,
+        "y": 221,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 335,
+        "h": 55,
+        "x": 96,
+        "y": 258,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 216,
+        "h": 22,
+        "x": 84,
+        "y": 66,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1152,
+        "h": 37,
+        "x": 96,
+        "y": 221,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 216
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 711
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "02-需求详情",
+      "file": "1280x720-02-需求详情-collapsed.png",
+      "url": "/requirements/368972048211968",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 687,
+        "x": 64,
+        "y": 33,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 1449,
+        "x": 84,
+        "y": 49,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 102,
+        "x": 84,
+        "y": 49,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 616,
+        "client": 616,
+        "scroll": 616
+      },
+      "tableHead": {
+        "w": 100,
+        "h": 37,
+        "x": 339,
+        "y": 961,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 100,
+        "h": 59,
+        "x": 339,
+        "y": 998,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 170,
+        "h": 22,
+        "x": 144,
+        "y": 70,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 217,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 735,
+        "x": 1000,
+        "y": 217,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "rdBody": "210px 682px 260px",
+      "prose": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "w": 642
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 1449
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "03-我的待办",
+      "file": "1280x720-03-我的待办-collapsed.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 666,
+        "x": 64,
+        "y": 54,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 662,
+        "x": 84,
+        "y": 70,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 864,
+        "h": 358,
+        "x": 84,
+        "y": 214,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1176,
+        "h": 22,
+        "x": 84,
+        "y": 70,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1176
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 662
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "04-提测管理",
+      "file": "1280x720-04-提测管理-collapsed.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 680,
+        "x": 64,
+        "y": 40,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 918,
+        "x": 84,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 918,
+        "x": 84,
+        "y": 56,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1136,
+        "client": 1136,
+        "scroll": 1136
+      },
+      "tableHead": {
+        "w": 32,
+        "h": 37,
+        "x": 104,
+        "y": 299,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 32,
+        "h": 56,
+        "x": 104,
+        "y": 336,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 452
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1280,
+      "vh": 720,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "05-审计日志",
+      "file": "1280x720-05-审计日志-collapsed.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 720,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1216,
+        "h": 664,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1216,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "shell": {
+        "w": 1176,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "0px",
+        "clientW": 1176,
+        "padL": "0px",
+        "padR": "0px"
+      },
+      "doc": {
+        "scrollW": 1280,
+        "clientW": 1280
+      },
+      "firstCard": {
+        "w": 1176,
+        "h": 526,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1110,
+        "client": 1110,
+        "scroll": 1110
+      },
+      "tableHead": {
+        "w": 200,
+        "h": 37,
+        "x": 117,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 1110,
+        "h": 204,
+        "x": 117,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1136,
+        "h": 27,
+        "x": 104,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "rdBody": null,
+      "prose": [
+        {
+          "cls": "page-sub",
+          "w": 1136
+        }
+      ],
+      "topLevel": [
+        {
+          "cls": "content-shell",
+          "w": 1176,
+          "h": 526
         }
       ]
     }

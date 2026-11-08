@@ -1,0 +1,2176 @@
+{
+  "base": "http://127.0.0.1:8080",
+  "generatedAt": "2026-11-08T13:55:15.614Z",
+  "errors": [],
+  "measurements": [
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "expanded",
+      "store": "0",
+      "screen": "01-需求管理",
+      "file": "2560x1440-01-需求管理-expanded.png",
+      "url": "/requirements",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2336,
+        "h": 1384,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2296,
+        "h": 183,
+        "x": 244,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 139,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2296,
+          "h": 297
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "expanded",
+      "store": "0",
+      "screen": "02-需求详情",
+      "file": "2560x1440-02-需求详情-expanded.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2336,
+        "h": 1384,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": null,
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": null,
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2296,
+          "h": 99
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "expanded",
+      "store": "0",
+      "screen": "03-我的待办",
+      "file": "2560x1440-03-我的待办-expanded.png",
+      "url": "/todos",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2336,
+        "h": 1384,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 1984,
+        "h": 505,
+        "x": 244,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 2296,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2296,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "expanded",
+      "store": "0",
+      "screen": "04-提测管理",
+      "file": "2560x1440-04-提测管理-expanded.png",
+      "url": "/submit-test",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2336,
+        "h": 1384,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2296,
+        "h": 447,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 2256,
+        "client": 2256,
+        "scroll": 2256
+      },
+      "tableHead": {
+        "w": 64,
+        "h": 37,
+        "x": 264,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 2256,
+        "h": 151,
+        "x": 264,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 264,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 2296,
+          "h": 447
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "expanded",
+      "store": "0",
+      "screen": "05-审计日志",
+      "file": "2560x1440-05-审计日志-expanded.png",
+      "url": "/system-manage/audit",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2336,
+        "h": 1384,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2296,
+        "h": 378,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 2230,
+        "client": 2230,
+        "scroll": 2230
+      },
+      "tableHead": {
+        "w": 401,
+        "h": 37,
+        "x": 277,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 2230,
+        "h": 57,
+        "x": 277,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 2256,
+        "h": 27,
+        "x": 264,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 2296,
+          "h": 378
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "01-需求管理",
+      "file": "2560x1440-01-需求管理-collapsed.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2496,
+        "h": 1384,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2456,
+        "h": 708,
+        "x": 84,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 2432,
+        "client": 2432,
+        "scroll": 2432
+      },
+      "tableHead": {
+        "w": 707,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 707,
+        "h": 55,
+        "x": 96,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 222,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 2432,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2456,
+          "h": 822
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "02-需求详情",
+      "file": "2560x1440-02-需求详情-collapsed.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2496,
+        "h": 1384,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": null,
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": null,
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2456,
+          "h": 99
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "03-我的待办",
+      "file": "2560x1440-03-我的待办-collapsed.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2496,
+        "h": 1384,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2144,
+        "h": 505,
+        "x": 84,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 2456,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 2456,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "04-提测管理",
+      "file": "2560x1440-04-提测管理-collapsed.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2496,
+        "h": 1384,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2456,
+        "h": 918,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 2416,
+        "client": 2416,
+        "scroll": 2416
+      },
+      "tableHead": {
+        "w": 69,
+        "h": 37,
+        "x": 104,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 69,
+        "h": 56,
+        "x": 104,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 2456,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 2560,
+      "vh": 1440,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "05-审计日志",
+      "file": "2560x1440-05-审计日志-collapsed.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1440,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 2496,
+        "h": 1390,
+        "x": 64,
+        "y": 50,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2560,
+        "clientW": 2560
+      },
+      "firstCard": {
+        "w": 2456,
+        "h": 1511,
+        "x": 84,
+        "y": 66,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 2390,
+        "client": 2390,
+        "scroll": 2390
+      },
+      "tableHead": {
+        "w": 430,
+        "h": 37,
+        "x": 117,
+        "y": 322,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 430,
+        "h": 57,
+        "x": 117,
+        "y": 359,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 2416,
+        "h": 27,
+        "x": 104,
+        "y": 145,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 2456,
+          "h": 1511
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "expanded",
+      "store": "0",
+      "screen": "01-需求管理",
+      "file": "2048x1152-01-需求管理-expanded.png",
+      "url": "/requirements",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1824,
+        "h": 1096,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1784,
+        "h": 708,
+        "x": 244,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1760,
+        "client": 1760,
+        "scroll": 1760
+      },
+      "tableHead": {
+        "w": 512,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 512,
+        "h": 55,
+        "x": 256,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 222,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1760,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1784,
+          "h": 822
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "expanded",
+      "store": "0",
+      "screen": "02-需求详情",
+      "file": "2048x1152-02-需求详情-expanded.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1824,
+        "h": 1096,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1784,
+        "h": 87,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 190,
+        "h": 22,
+        "x": 304,
+        "y": 93,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 244,
+        "y": 225,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 164,
+        "x": 1768,
+        "y": 376,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1784,
+          "h": 888
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "expanded",
+      "store": "0",
+      "screen": "03-我的待办",
+      "file": "2048x1152-03-我的待办-expanded.png",
+      "url": "/todos",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1824,
+        "h": 1096,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1472,
+        "h": 505,
+        "x": 244,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1784,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1784,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "expanded",
+      "store": "0",
+      "screen": "04-提测管理",
+      "file": "2048x1152-04-提测管理-expanded.png",
+      "url": "/submit-test",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1824,
+        "h": 1096,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1784,
+        "h": 918,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1744,
+        "client": 1744,
+        "scroll": 1744
+      },
+      "tableHead": {
+        "w": 50,
+        "h": 37,
+        "x": 264,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 50,
+        "h": 56,
+        "x": 264,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 264,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1784,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "expanded",
+      "store": "0",
+      "screen": "05-审计日志",
+      "file": "2048x1152-05-审计日志-expanded.png",
+      "url": "/system-manage/audit",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1824,
+        "h": 1096,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1784,
+        "h": 378,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1718,
+        "client": 1718,
+        "scroll": 1718
+      },
+      "tableHead": {
+        "w": 309,
+        "h": 37,
+        "x": 277,
+        "y": 327,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 1718,
+        "h": 57,
+        "x": 277,
+        "y": 364,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1744,
+        "h": 27,
+        "x": 264,
+        "y": 150,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1784,
+          "h": 378
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "01-需求管理",
+      "file": "2048x1152-01-需求管理-collapsed.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1984,
+        "h": 1096,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1944,
+        "h": 708,
+        "x": 84,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1920,
+        "client": 1920,
+        "scroll": 1920
+      },
+      "tableHead": {
+        "w": 559,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 559,
+        "h": 55,
+        "x": 96,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 222,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1920,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1944,
+          "h": 822
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "02-需求详情",
+      "file": "2048x1152-02-需求详情-collapsed.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1984,
+        "h": 1096,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1944,
+        "h": 87,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 190,
+        "h": 22,
+        "x": 144,
+        "y": 93,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 225,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 164,
+        "x": 1768,
+        "y": 376,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1944,
+          "h": 1007
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "03-我的待办",
+      "file": "2048x1152-03-我的待办-collapsed.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1984,
+        "h": 1096,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1632,
+        "h": 505,
+        "x": 84,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1944,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1944,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "04-提测管理",
+      "file": "2048x1152-04-提测管理-collapsed.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1984,
+        "h": 1096,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1944,
+        "h": 918,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1904,
+        "client": 1904,
+        "scroll": 1904
+      },
+      "tableHead": {
+        "w": 54,
+        "h": 37,
+        "x": 104,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 54,
+        "h": 56,
+        "x": 104,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1944,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 2048,
+      "vh": 1152,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "05-审计日志",
+      "file": "2048x1152-05-审计日志-collapsed.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1152,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1984,
+        "h": 1112,
+        "x": 64,
+        "y": 40,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 2048,
+        "clientW": 2048
+      },
+      "firstCard": {
+        "w": 1944,
+        "h": 1511,
+        "x": 84,
+        "y": 56,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1878,
+        "client": 1878,
+        "scroll": 1878
+      },
+      "tableHead": {
+        "w": 338,
+        "h": 37,
+        "x": 117,
+        "y": 311,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 338,
+        "h": 57,
+        "x": 117,
+        "y": 348,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1904,
+        "h": 27,
+        "x": 104,
+        "y": 135,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1944,
+          "h": 1511
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "expanded",
+      "store": "0",
+      "screen": "01-需求管理",
+      "file": "1920x1080-01-需求管理-expanded.png",
+      "url": "/requirements",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1696,
+        "h": 1024,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1656,
+        "h": 708,
+        "x": 244,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1632,
+        "client": 1632,
+        "scroll": 1632
+      },
+      "tableHead": {
+        "w": 475,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 475,
+        "h": 55,
+        "x": 256,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 222,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1632,
+        "h": 37,
+        "x": 256,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1656,
+          "h": 822
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "expanded",
+      "store": "0",
+      "screen": "02-需求详情",
+      "file": "1920x1080-02-需求详情-expanded.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1696,
+        "h": 1025,
+        "x": 224,
+        "y": 55,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1656,
+        "h": 87,
+        "x": 244,
+        "y": 71,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 190,
+        "h": 22,
+        "x": 304,
+        "y": 92,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 244,
+        "y": 224,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 164,
+        "x": 1640,
+        "y": 375,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1656,
+          "h": 1007
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "expanded",
+      "store": "0",
+      "screen": "03-我的待办",
+      "file": "1920x1080-03-我的待办-expanded.png",
+      "url": "/todos",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1696,
+        "h": 1024,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1344,
+        "h": 505,
+        "x": 244,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1656,
+        "h": 22,
+        "x": 244,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1656,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "expanded",
+      "store": "0",
+      "screen": "04-提测管理",
+      "file": "1920x1080-04-提测管理-expanded.png",
+      "url": "/submit-test",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1696,
+        "h": 1024,
+        "x": 224,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1656,
+        "h": 918,
+        "x": 244,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1616,
+        "client": 1616,
+        "scroll": 1616
+      },
+      "tableHead": {
+        "w": 46,
+        "h": 37,
+        "x": 264,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 46,
+        "h": 56,
+        "x": 264,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 264,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1656,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "expanded",
+      "store": "0",
+      "screen": "05-审计日志",
+      "file": "1920x1080-05-审计日志-expanded.png",
+      "url": "/system-manage/audit",
+      "dataSider": "expanded",
+      "sider": {
+        "w": 224,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1696,
+        "h": 1042,
+        "x": 224,
+        "y": 38,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1656,
+        "h": 1511,
+        "x": 244,
+        "y": 54,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1590,
+        "client": 1590,
+        "scroll": 1590
+      },
+      "tableHead": {
+        "w": 286,
+        "h": 37,
+        "x": 277,
+        "y": 309,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 286,
+        "h": 57,
+        "x": 277,
+        "y": 346,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1616,
+        "h": 27,
+        "x": 264,
+        "y": 132,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1656,
+          "h": 1511
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "01-需求管理",
+      "file": "1920x1080-01-需求管理-collapsed.png",
+      "url": "/requirements",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1856,
+        "h": 1024,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1816,
+        "h": 708,
+        "x": 84,
+        "y": 186,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1792,
+        "client": 1792,
+        "scroll": 1792
+      },
+      "tableHead": {
+        "w": 521,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 521,
+        "h": 55,
+        "x": 96,
+        "y": 264,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 222,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": {
+        "w": 1792,
+        "h": 37,
+        "x": 96,
+        "y": 227,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1816,
+          "h": 822
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "02-需求详情",
+      "file": "1920x1080-02-需求详情-collapsed.png",
+      "url": "/requirements/368958143303680",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1856,
+        "h": 1024,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1816,
+        "h": 87,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 190,
+        "h": 22,
+        "x": 144,
+        "y": 93,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": {
+        "w": 210,
+        "h": 542,
+        "x": 84,
+        "y": 225,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "contextRail": {
+        "w": 260,
+        "h": 164,
+        "x": 1640,
+        "y": 376,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1816,
+          "h": 888
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "03-我的待办",
+      "file": "1920x1080-03-我的待办-collapsed.png",
+      "url": "/todos",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1856,
+        "h": 1024,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1504,
+        "h": 505,
+        "x": 84,
+        "y": 216,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 0,
+      "tableWrap": null,
+      "tableHead": null,
+      "tableCell": null,
+      "title": {
+        "w": 1816,
+        "h": 22,
+        "x": 84,
+        "y": 72,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "",
+          "w": 1816,
+          "h": 809
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "04-提测管理",
+      "file": "1920x1080-04-提测管理-collapsed.png",
+      "url": "/submit-test",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1856,
+        "h": 1024,
+        "x": 64,
+        "y": 56,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1816,
+        "h": 918,
+        "x": 84,
+        "y": 72,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1776,
+        "client": 1776,
+        "scroll": 1776
+      },
+      "tableHead": {
+        "w": 51,
+        "h": 37,
+        "x": 104,
+        "y": 315,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 51,
+        "h": 56,
+        "x": 104,
+        "y": 352,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 452,
+        "h": 22,
+        "x": 104,
+        "y": 88,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1816,
+          "h": 918
+        }
+      ]
+    },
+    {
+      "vw": 1920,
+      "vh": 1080,
+      "state": "collapsed",
+      "store": "1",
+      "screen": "05-审计日志",
+      "file": "1920x1080-05-审计日志-collapsed.png",
+      "url": "/system-manage/audit",
+      "dataSider": "collapsed",
+      "sider": {
+        "w": 64,
+        "h": 1080,
+        "x": 0,
+        "y": 0,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "content": {
+        "w": 1856,
+        "h": 1042,
+        "x": 64,
+        "y": 38,
+        "font": "14px",
+        "radius": "0px"
+      },
+      "doc": {
+        "scrollW": 1920,
+        "clientW": 1920
+      },
+      "firstCard": {
+        "w": 1816,
+        "h": 1511,
+        "x": 84,
+        "y": 54,
+        "font": "14px",
+        "radius": "12px"
+      },
+      "tables": 1,
+      "tableWrap": {
+        "w": 1750,
+        "client": 1750,
+        "scroll": 1750
+      },
+      "tableHead": {
+        "w": 315,
+        "h": 37,
+        "x": 117,
+        "y": 309,
+        "font": "12px",
+        "radius": "12px 0px 0px"
+      },
+      "tableCell": {
+        "w": 315,
+        "h": 57,
+        "x": 117,
+        "y": 346,
+        "font": "12.5px",
+        "radius": "0px"
+      },
+      "title": {
+        "w": 1776,
+        "h": 27,
+        "x": 104,
+        "y": 132,
+        "font": "17px",
+        "radius": "0px"
+      },
+      "bodyFont": "16px",
+      "stageRail": null,
+      "contextRail": null,
+      "topLevel": [
+        {
+          "cls": "page-card",
+          "w": 1816,
+          "h": 1511
+        }
+      ]
+    }
+  ]
+}
