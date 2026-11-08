@@ -105,6 +105,15 @@ export function useStageFollow({ status, stages, focusStage }: StageFollowOption
   derivedRef.current = derivedStage;
   const initialisedRef = useRef(false);
   const lastStatusRef = useRef<string | null>(null);
+  /**
+   * 上一次「已处理过」的推导阶段。
+   *
+   * <p>只比较 `detail.status` 不够：`RequirementStatus` 有多个状态同属一个阶段
+   * （如 ④ 内 `FEATURE_STORY_GENERATING → FEATURE_STORY_PENDING_CONFIRM`），
+   * 同阶段 status 变化不应解锁历史查看、不应弹「阶段已推进」假提示。因此这里
+   * 记录 derivedStage 的上次值，只有它**真变了**才跟随。</p>
+   */
+  const lastDerivedRef = useRef('');
 
   // 首次进入：focusStage（旧链接）优先，否则落当前阶段；初始化后不再被 reload 覆盖
   useEffect(() => {
@@ -113,11 +122,12 @@ export function useStageFollow({ status, stages, focusStage }: StageFollowOption
     }
     initialisedRef.current = true;
     lastStatusRef.current = status ?? null;
+    lastDerivedRef.current = derivedStage;
     const target = focusStage && stages.some((x) => x.stage === focusStage) ? focusStage : derivedStage;
     setActiveStage(target);
   }, [stages, derivedStage, focusStage, status]);
 
-  // 自动跟随：只认 detail.status 的「跨阶段流转」；同阶段数据更新不切
+  // 自动跟随：只认「cross-stage 流转」；同阶段 status 变化不切、不解锁、不提示
   useEffect(() => {
     if (!initialisedRef.current || stages.length === 0) {
       return;
@@ -131,7 +141,12 @@ export function useStageFollow({ status, stages, focusStage }: StageFollowOption
     if (!derivedStage) {
       return;
     }
-    // 一次锁定只挡当前停留：状态流转即解锁并跟随
+    // 同阶段数据/状态更新（derivedStage 未变）：不动锁定、面板与提示
+    if (lastDerivedRef.current === derivedStage) {
+      return;
+    }
+    lastDerivedRef.current = derivedStage;
+    // 一次锁定只挡当前停留：跨阶段流转即解锁并跟随
     if (locked) {
       setLocked(false);
     }

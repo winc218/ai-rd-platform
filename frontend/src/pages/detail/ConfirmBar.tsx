@@ -19,7 +19,10 @@ import type { DetailContext } from '../RequirementDetail';
  * 「按意见重新生成」置灰，只能转人工或退回上一节点。</p>
  */
 export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
-  const { currentStage, requirement } = ctx;
+  const { requirement } = ctx;
+  // A2 #2：确认/打回用「真实当前阶段」（derivedStageNode），不用内容区正在查看的历史阶段，
+  // 否则用户点 stepper 回看历史时页头主行动会消失。
+  const stage = ctx.derivedStageNode || ctx.currentStage;
   const navigate = useNavigate();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -36,11 +39,11 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     return () => ctx.registerStageDirty(false);
   }, [rejectOpen, ctx.registerStageDirty]);
 
-  const stageKey = currentStage ? STAGE_API_KEY[currentStage.stage] : undefined;
-  const permission = !currentStage ? 'req:confirm'
-    : currentStage.stage === 'REQUIREMENT_REVIEW' ? 'req:confirm'
-    : currentStage.stage === 'SPEC_REVIEW' ? 'spec:confirm'
-    : currentStage.stage === 'FEATURE_STORY' ? 'feature:confirm' : 'report:confirm';
+  const stageKey = stage ? STAGE_API_KEY[stage.stage] : undefined;
+  const permission = !stage ? 'req:confirm'
+    : stage.stage === 'REQUIREMENT_REVIEW' ? 'req:confirm'
+    : stage.stage === 'SPEC_REVIEW' ? 'spec:confirm'
+    : stage.stage === 'FEATURE_STORY' ? 'feature:confirm' : 'report:confirm';
   const allowed = usePermission(permission);
   const options = rejectOptionsOf(stageKey);
   const { rejectInfo } = ctx;
@@ -55,11 +58,11 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     }
   }, [rejectOpen]);
 
-  if (!currentStage || !currentStage.confirmGate) {
+  if (!stage || !stage.confirmGate) {
     return null;
   }
 
-  const waiting = currentStage.status === 'WAITING_CONFIRM';
+  const waiting = stage.status === 'WAITING_CONFIRM';
   if (!waiting) {
     return null;
   }
@@ -96,7 +99,7 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
   const doConfirm = async () => {
     // B1：④ 需要补仓库时先开内联抽屉（0 关联不发请求、不弹 409，也在抽屉里完成人工确认）
     const linkCount = ctx.repoScope ? Number(ctx.repoScope.linkCount || 0) : null;
-    if (currentStage?.stage === 'FEATURE_STORY' && linkCount === 0) {
+    if (stage?.stage === 'FEATURE_STORY' && linkCount === 0) {
       ctx.openRepoDrawer();
       return;
     }
@@ -105,7 +108,7 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
       await requirementApi.confirm(requirement.id, stageKey as string, '');
       message.success('确认成功，流程已推进');
       // ⑧ 确认完成 = 全流程完成 → 自动跳提测管理页
-      if (currentStage.stage === 'TEST_REPORT') {
+      if (stage.stage === 'TEST_REPORT') {
         message.success('全流程已完成，即将进入提测管理页');
         setTimeout(() => navigate('/submit-test'), 600);
       } else {
@@ -163,7 +166,7 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     }
   };
 
-  const disabled = !allowed || !currentStage.canConfirm;
+  const disabled = !allowed || !stage.canConfirm;
   const button = (
     <Button
       type="primary"
@@ -172,7 +175,7 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
       loading={loading}
       onClick={doConfirm}
     >
-      {currentStage.confirmButtonText}
+      {stage.confirmButtonText}
     </Button>
   );
 
@@ -189,13 +192,13 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
         {disabled ? (
           <Tooltip title="当前角色无权确认该阶段（按钮已置灰）">{button}</Tooltip>
         ) : button}
-        {allowed && currentStage.canConfirm && (
+        {allowed && stage.canConfirm && (
           <Button danger icon={<RollbackOutlined />} onClick={openReject}>
             打回
           </Button>
         )}
         <Modal
-          title={`打回 — ${currentStage.label}`}
+          title={`打回 — ${stage.label}`}
           open={rejectOpen}
           onCancel={() => setRejectOpen(false)}
           onOk={doReject}

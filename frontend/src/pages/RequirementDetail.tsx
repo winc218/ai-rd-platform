@@ -57,7 +57,13 @@ export interface RejectInfo {
 export interface DetailContext {
   requirement: any;
   stages: any[];
+  /** 内容区当前展示的阶段节点（用户可手动切到历史阶段）。 */
   currentStage: any | null;
+  /**
+   * 当前**真实**阶段节点（由 `detail.status + stages` 推导，不受手动查看历史影响）。
+   * 页头的确认/打回用它，避免用户点 stepper 看历史时主行动消失。
+   */
+  derivedStageNode: any | null;
   reload: () => void;
   /** 生成状态轮询结果（§3.3）。 */
   generation: GenerationPollingResult;
@@ -110,6 +116,10 @@ export default function RequirementDetail() {
   const [approvalsLoading, setApprovalsLoading] = useState(false);
   const [approvalsUnavailable, setApprovalsUnavailable] = useState(false);
   const [approvalsNonce, setApprovalsNonce] = useState(0);
+  // A2 #2：页头「确认 / 打回」的统计（打回次数、阈值、最近打回）按**真实当前阶段**单独取一份；
+  // 「操作记录」页签仍用 activeStage 的时间线（用户看历史时该页签要显示历史阶段记录）。
+  const [headApprovals, setHeadApprovals] = useState<StageApprovalRecord[]>([]);
+  const [headApprovalsUnavailable, setHeadApprovalsUnavailable] = useState(false);
   const [pendingRejectSeq, setPendingRejectSeq] = useState<number | null>(null);
   const [dataEpoch, setDataEpoch] = useState(0);
   // B1：④ 门禁真值 + 内联关联仓库抽屉
@@ -216,24 +226,68 @@ export default function RequirementDetail() {
   }, [reqId, stageKey, autoLoopStage, detailUpdatedAt, approvalsNonce]);
 
   const currentNode = stages.find((s) => s.stage === activeStage) || null;
+  // A2 #2：页头主行动（确认/打回）跟随「真实当前阶段」，手动查看历史阶段时仍可用
+  const derivedStageNode = stages.find((s) => s.stage === derivedStage) || null;
+
+  // 页头主行动的阶段键/自闭环标记（⑤⑥⑦ 无人工打回，不走 stage-approvals）
+  const headStageKey = STAGE_API_KEY[derivedStage];
+  const headAutoLoopStage = Boolean(
+    (stages.find((s) => s.stage === derivedStage) as { autoLoop?: boolean } | undefined)?.autoLoop,
+  );
+  const headHasRecordApi = Boolean(headStageKey && !headAutoLoopStage);
+  // 仅当「查看的历史阶段」与「真实当前阶段」不同时，才需要为页头单独取一份记录
+  const headNeedsOwnApprovals = Boolean(headHasRecordApi && headStageKey !== stageKey);
+
+  useEffect(() => {
+    if (!headNeedsOwnApprovals || !headStageKey) {
+      setHeadApprovals([]);
+      setHeadApprovalsUnavailable(false);
+      return undefined;
+    }
+    let cancelled = false;
+    requirementApi.stageApprovals(reqId, headStageKey, undefined, 50)
+      .then((resp) => {
+        if (cancelled) return;
+        setHeadApprovals((resp.data?.data || []) as StageApprovalRecord[]);
+        setHeadApprovalsUnavailable(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // 接口不可用时由 rejectInfo 退回 stages[].rejectCount，不猜数字
+        setHeadApprovals([]);
+        setHeadApprovalsUnavailable(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [headNeedsOwnApprovals, headStageKey, reqId, detailUpdatedAt, approvalsNonce]);
 
   // ---- 打回统计（连续打回次数 / 阈值） ----
   const rejectInfo: RejectInfo = useMemo(() => {
-    const fallbackCount = typeof currentNode?.rejectCount === 'number' ? currentNode.rejectCount : null;
-    const hasRecords = !approvalsUnavailable;
-    const consecutive = hasRecords ? consecutiveRejects(approvals) : (fallbackCount ?? 0);
+    const fallbackCount = typeof derivedStageNode?.rejectCount === 'number' ? derivedStageNode.rejectCount : null;
+    // 页头统计的数据源：能取真实当前阶段记录时用 headApprovals；
+    // 同阶段直接复用时间线；⑤⑥⑦ 无记录接口时退回 stages[].rejectCount。
+    const recordApprovals = headNeedsOwnApprovals ? headApprovals : approvals;
+    const recordUnavailable = headNeedsOwnApprovals
+      ? headApprovalsUnavailable
+      : (!headHasRecordApi ? true : approvalsUnavailable);
+    const hasRecords = !recordUnavailable;
+    const consecutive = hasRecords ? consecutiveRejects(recordApprovals) : (fallbackCount ?? 0);
     const source: RejectInfo['source'] = hasRecords ? 'record' : fallbackCount !== null ? 'stage' : 'none';
     return {
       consecutive,
       nextSeq: consecutive + 1,
       maxRounds: MAX_REJECT_ROUNDS,
       forcedManual: isForcedManualRound(consecutive, MAX_REJECT_ROUNDS),
-      lastReject: latestReject(approvals),
+      lastReject: latestReject(recordApprovals),
       source,
       unavailable: !hasRecords && fallbackCount === null,
       refresh: refreshApprovals,
     };
-  }, [approvals, approvalsUnavailable, currentNode, refreshApprovals]);
+  }, [
+    approvals, approvalsUnavailable, headApprovals, headApprovalsUnavailable,
+    headNeedsOwnApprovals, headHasRecordApi, derivedStageNode, refreshApprovals,
+  ]);
 
   const reportRejectResult = useCallback((resp: RejectResponse) => {
     if (resp && typeof resp.rejectSeq === 'number') {
@@ -299,6 +353,7 @@ export default function RequirementDetail() {
     requirement: detail,
     stages,
     currentStage: currentNode,
+    derivedStageNode,
     reload,
     generation,
     refreshGeneration: generationRefresh,
