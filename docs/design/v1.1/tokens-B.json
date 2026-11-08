@@ -150,8 +150,7 @@
       "headerHeightLarge": 44,
       "rowHeightLarge": 60,
       "rowHeightSingle": 48,
-      "densityMinHeight": 1200,
-      "tableCardPaddingLarge": 0
+      "densityMinHeight": 1200
     },
     "detail": {
       "rightRailLarge": 300,
