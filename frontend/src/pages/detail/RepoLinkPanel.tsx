@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Empty, Form, Input, Modal, Space, Table, Tag, message } from 'antd';
+import { Alert, Button, Card, Empty, Form, Input, Modal, Space, Table, Tag, Tooltip, message } from 'antd';
 import { PlusOutlined, ReloadOutlined, SwapOutlined, DeleteOutlined } from '@ant-design/icons';
 import { repoLinkApi } from '../../api/repo';
 import RepoSelect from '../../components/RepoSelect';
@@ -19,10 +19,13 @@ export default function RepoLinkPanel({
   requirementId,
   readOnly = false,
   onChanged,
+  compact = false,
 }: {
   requirementId: number;
   readOnly?: boolean;
   onChanged?: () => void;
+  /** 详情页「交付设定」页签内嵌用：中列仅 ~616px，表格改固定布局按百分比分配，避免横向滚动 */
+  compact?: boolean;
 }) {
   const [links, setLinks] = useState<any[]>([]);
   const canRun = usePermission('codegen:run');
@@ -121,18 +124,24 @@ export default function RepoLinkPanel({
     {
       title: '仓库',
       dataIndex: 'repoName',
-      width: 220,
+      width: compact ? '30%' : 220,
       ellipsis: { showTitle: true },
-      render: (n: string, r: any) => (
-        <Space size={6}>
-          <b>{n}</b>
-          {r.repoKey && <code style={{ fontSize: 11 }}>{r.repoKey}</code>}
-        </Space>
-      ),
+      render: (n: string, r: any) =>
+        compact ? (
+          <div>
+            <b>{n}</b>
+            {r.repoKey && <div><code style={{ fontSize: 11 }}>{r.repoKey}</code></div>}
+          </div>
+        ) : (
+          <Space size={6}>
+            <b>{n}</b>
+            {r.repoKey && <code style={{ fontSize: 11 }}>{r.repoKey}</code>}
+          </Space>
+        ),
     },
     {
       title: '来源 / 置信度',
-      width: 220,
+      width: compact ? '20%' : 220,
       render: (_: any, r: any) => (
         <Space size={4} wrap>
           <LinkSourceTag source={r.source} />
@@ -144,7 +153,7 @@ export default function RepoLinkPanel({
     {
       title: '推测理由 / 关联依据',
       dataIndex: 'reason',
-      width: 360,
+      width: compact ? '34%' : 360,
       ellipsis: { showTitle: true },
       render: (v: string, r: any) => (
         <div>
@@ -166,10 +175,32 @@ export default function RepoLinkPanel({
     },
     {
       title: '操作',
-      width: 180,
+      width: compact ? '16%' : 180,
       render: (_: any, r: any) =>
         readOnly ? (
           <span style={{ fontSize: 12, color: '#8a9bb0' }}>只读</span>
+        ) : compact ? (
+          <Space size={4}>
+            <Tooltip title="覆盖 AI 建议">
+              <Button
+                type="link" size="small" icon={<SwapOutlined />}
+                disabled={!canRun}
+                aria-label="覆盖 AI 建议"
+                onClick={() => {
+                  setOverrideLink(r);
+                  setOverrideRepoId(r.repoId);
+                }}
+              />
+            </Tooltip>
+            <Tooltip title="移除关联">
+              <Button
+                type="link" size="small" danger icon={<DeleteOutlined />}
+                disabled={!canRun}
+                aria-label="移除关联"
+                onClick={() => doRemove(r)}
+              />
+            </Tooltip>
+          </Space>
         ) : (
           <Space size={0}>
             <Button
@@ -231,7 +262,15 @@ export default function RepoLinkPanel({
       {links.length === 0 ? (
         <Empty style={{ padding: '20px 0' }} description="暂无涉及仓库。请点击「AI 重新推测」或「手工添加仓库」。" />
       ) : (
-        <Table rowKey="id" size="small" pagination={false} columns={columns} dataSource={links} scroll={{ x: 'max-content' }} />
+        <Table
+          rowKey="id"
+          size="small"
+          pagination={false}
+          columns={columns}
+          dataSource={links}
+          tableLayout={compact ? 'fixed' : undefined}
+          scroll={compact ? undefined : { x: 'max-content' }}
+        />
       )}
 
       {/* 手工添加 */}

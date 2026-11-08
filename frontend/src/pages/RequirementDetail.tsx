@@ -466,7 +466,7 @@ export default function RequirementDetail() {
                       message="交付设定（需求级）：涉及仓库 / 提交身份 / 跨仓库协调"
                       action={<Button size="small" onClick={() => navigate(`/requirements/${reqId}/delivery-setting`)}>打开完整设定</Button>}
                     />
-                    <RepoLinkPanel requirementId={reqId} onChanged={reload} />
+                    <RepoLinkPanel requirementId={reqId} onChanged={reload} compact />
                   </div>
                 ),
               },
