@@ -70,16 +70,24 @@ export default function Workbench() {
       <div className="page-sub">按卡点类型分组 · {user?.name} · 当前角色聚合（数据源 GET /todos）</div>
       <div className="summary-strip">
         <div className="stat">
+          <div className="num">{countByGroup('confirm')}</div>
+          <div className="label">待我确认</div>
+        </div>
+        <div className="stat">
+          <div className="num">{countByGroup('block')}</div>
+          <div className="label">阻断处置</div>
+        </div>
+        <div className="stat">
+          <div className="num">{countByGroup('rework')}</div>
+          <div className="label">返工与升级</div>
+        </div>
+        <div className="stat">
           <div className="num">{todos.length}</div>
           <div className="label">全部待办</div>
         </div>
-        {GROUP_DEFS.map((g) => (
-          <div className="stat" key={g.key}>
-            <div className="num">{countByGroup(g.key)}</div>
-            <div className="label">{g.label}</div>
-          </div>
-        ))}
       </div>
+      <div className="wb-body">
+        <div className="wb-main">
       {todos.length === 0 ? (
         <Card size="small"><Empty description="当前没有待办事项" /></Card>
       ) : GROUP_DEFS.map((g) => {
@@ -135,6 +143,24 @@ export default function Workbench() {
           </Card>
         );
       })}
+        </div>
+        <aside className="wb-side">
+          <Card size="small" title="卡点角色">
+            <div className="rd-ctx-row"><span>当前账号</span><b>{user?.name || '—'}</b></div>
+            <div className="rd-ctx-row"><span>角色</span><span>{({ PLATFORM_ADMIN: '平台管理员', REQ_MANAGER: '需求管理员', DEVELOPER: '开发人员', QA: 'QA', BUSINESS_OWNER: '业务需求提出人' } as Record<string, string>)[user?.role || ''] || user?.role || '—'}</span></div>
+          </Card>
+          <Card size="small" title="处理顺序">
+            <div style={{ fontSize: 12, color: 'var(--aird-text-secondary)', lineHeight: 1.9 }}>
+              阻断处置 → 补充材料 → 返工与升级 → 卡点确认
+            </div>
+          </Card>
+          <Card size="small" title="待办来源">
+            <div style={{ fontSize: 12, color: 'var(--aird-text-secondary)', lineHeight: 1.9 }}>
+              数据来自 <code>GET /todos</code>，按当前角色聚合；刷新按钮在分组卡内不重复提供，页面切换自动重拉。
+            </div>
+          </Card>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Empty, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
+import { Alert, Button, Card, Empty, Space, Steps, Tabs, Tag, Tooltip, Upload, message } from 'antd';
 import {
   ArrowLeftOutlined, CheckCircleFilled, ClockCircleOutlined,
   CloseCircleFilled, UploadOutlined, WarningOutlined,
@@ -25,6 +25,7 @@ import ConfirmBar from './detail/ConfirmBar';
 import CodeGenStagePanel from './detail/CodeGenStagePanel';
 import GenerationStatusBanner, { buildGeneratedText } from './detail/GenerationStatusBanner';
 import StageHistoryCard from './detail/StageHistoryCard';
+import RepoLinkPanel from './detail/RepoLinkPanel';
 import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
 
@@ -341,7 +342,9 @@ export default function RequirementDetail() {
               <span>提测进度：{detail.submitTestProgress?.progressText || '-'}</span>
             </Space>
           </Space>
-          <Space>
+          <Space align="center">
+            {/* P1-2：主行动（确认 / 打回）放页头右侧 */}
+            <ConfirmBar ctx={ctx} />
             {canUpdateDoc && (
               <Upload
                 showUploadList={false}
@@ -353,7 +356,7 @@ export default function RequirementDetail() {
                   return false;
                 }}
               >
-                <Button icon={<UploadOutlined />}>更新说明书</Button>
+                <Button size="small" icon={<UploadOutlined />}>更新说明书</Button>
               </Upload>
             )}
           </Space>
@@ -408,6 +411,14 @@ export default function RequirementDetail() {
         </aside>
 
         <main className="stage-panel rd-main">
+          <Tabs
+            defaultActiveKey="stage"
+            items={[
+              {
+                key: 'stage',
+                label: currentNode?.stage === 'FEATURE_STORY' ? '特性与故事' : '阶段内容',
+                children: (
+                  <>
           {/* A2：手动查看历史阶段 / 有未提交内容暂缓跟随（不静默丢输入） */}
           {stageLocked && derivedStage && (
             <Alert
@@ -431,7 +442,6 @@ export default function RequirementDetail() {
           )}
           {/* 生成中可观测：生成中 Spin / 失败重试 / 完成后版本提示 */}
           <GenerationStatusBanner ctx={ctx} />
-          <ConfirmBar ctx={ctx} />
           {activeStage === 'REQUIREMENT_REVIEW' && <ReviewPanel ctx={ctx} />}
           {activeStage === 'SPEC_GENERATE' && <SpecPanel ctx={ctx} readOnlyHint="② 需规生成为 AI 自动阶段，生成完成后自动进入需规评审。" />}
           {activeStage === 'SPEC_REVIEW' && <SpecPanel ctx={ctx} />}
@@ -441,11 +451,40 @@ export default function RequirementDetail() {
             <AutoLoopPanel ctx={ctx} stage={activeStage} />
           )}
           {activeStage === 'TEST_REPORT' && <ReportPanel ctx={ctx} />}
-          {/* 操作记录（打回/确认/退回时间线） */}
-          <StageHistoryCard ctx={ctx} />
+                  </>
+                ),
+              },
+              {
+                key: 'delivery',
+                label: '交付设定',
+                children: (
+                  <div>
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      message="交付设定（需求级）：涉及仓库 / 提交身份 / 跨仓库协调"
+                      action={<Button size="small" onClick={() => navigate(`/requirements/${reqId}/delivery-setting`)}>打开完整设定</Button>}
+                    />
+                    <RepoLinkPanel requirementId={reqId} onChanged={reload} />
+                  </div>
+                ),
+              },
+              {
+                key: 'history',
+                label: '操作记录',
+                children: <StageHistoryCard ctx={ctx} />,
+              },
+            ]}
+          />
         </main>
 
         <aside className="rd-context" data-testid="detail-context">
+          <Card size="small" title="交付状态">
+            <div className="rd-ctx-row"><span>涉及仓库</span><b>{repoScope ? Number(repoScope.linkCount || 0) : '—'}</b></div>
+            <div className="rd-ctx-row"><span>人工确认</span><span>{repoScope ? (repoScope.confirmed ? '已确认' : '待确认') : '状态未知'}</span></div>
+            <div className="rd-ctx-row"><span>交付设定</span><a onClick={() => navigate(`/requirements/${reqId}/delivery-setting`)}>查看</a></div>
+          </Card>
           <Card size="small" title="当前阶段">
             <div className="rd-ctx-row"><span>阶段</span><b>{currentNode?.label || '—'}</b></div>
             <div className="rd-ctx-row"><span>状态</span><span>{currentNode?.status || '—'}</span></div>

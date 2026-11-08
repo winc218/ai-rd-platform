@@ -270,7 +270,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
   const versionBar = (
     <Row gutter={12} style={{ marginBottom: 12 }}>
       <Col span={24}>
-        <Space size={8} wrap>
+        <Space size={8} wrap={false}>
           <Tag icon={<HistoryOutlined />} color="blue">特性与用户故事版本</Tag>
           {versions.length > 0 ? (
             <>
@@ -407,7 +407,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
 
   const storyColumns: any[] = [
     {
-      title: '故事编号', dataIndex: 'code', width: 240,
+      title: '故事编号', dataIndex: 'code', width: 108,
       ellipsis: { showTitle: true },
       render: (c: string, s: any) => (
         <Space size={4}>
@@ -417,27 +417,15 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '故事名称', dataIndex: 'title', width: 220,
+      title: '故事名称', dataIndex: 'title', width: 194,
       ellipsis: { showTitle: true },
       render: (t: string, s: any) => <a onClick={() => openAcs(s)}>{t}</a>,
     },
     {
-      title: '故事点', dataIndex: 'storyPoint', width: 100,
-      render: (p: number, s: any) => (
-        <Tag color={s.storyPointSource === 'AI_ESTIMATED' ? 'geekblue' : 'purple'}>
-          {p ?? '-'} 点{s.storyPointSource === 'AI_ESTIMATED' ? '·AI' : '·人工'}
-        </Tag>
-      ),
-    },
-    {
-      title: '任务模板ID', dataIndex: 'taskTemplateId', width: 100,
-      render: (v: number) => <code>{v ?? 0}</code>,
-    },
-    {
-      title: '故事牵头人', dataIndex: 'leaderId', width: 150,
+      title: '负责人', dataIndex: 'leaderId', width: 116,
       render: (_: any, s: any) => (
         <Select
-          size="small" style={{ width: '100%' }} allowClear placeholder="选择故事牵头人"
+          size="small" style={{ width: '100%' }} allowClear placeholder="选择负责人"
           value={s.leaderId ?? undefined} options={userOptions} showSearch optionFilterProp="label"
           disabled={isHistorical}
           onChange={(v) => setStoryLeader(s, v)}
@@ -445,24 +433,24 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: 'AC 状态', width: 110,
+      title: '故事点', dataIndex: 'storyPoint', width: 72,
+      render: (p: number, s: any) => (
+        <Tag color={s.storyPointSource === 'AI_ESTIMATED' ? 'geekblue' : 'purple'}>
+          {p ?? '-'} 点{s.storyPointSource === 'AI_ESTIMATED' ? '·AI' : '·人工'}
+        </Tag>
+      ),
+    },
+    {
+      title: 'AC 状态', width: 100,
       render: (_: any, s: any) => (
         <a onClick={() => openAcs(s)}>
           <Tag color={s.clarifyStatus === '已澄清确认' ? 'green' : 'orange'}>{s.clarifyStatus}</Tag>
-          <span style={{ fontSize: 12, color: '#8a9bb0' }}>{s.acClarified}/{s.acTotal}</span>
+          <span style={{ fontSize: 12, color: 'var(--aird-text-tertiary)' }}>{s.acClarified}/{s.acTotal}</span>
         </a>
       ),
     },
     {
-      title: '仓库 / 模块', width: 110,
-      render: (_: any, s: any) => (
-        <Button type="link" size="small" disabled={isHistorical} onClick={() => openStoryLinks(s)}>
-          关联仓库/模块
-        </Button>
-      ),
-    },
-    {
-      title: '操作', width: 90,
+      title: '操作', width: 60,
       render: (_: any, s: any) => (
         <Space size={0}>
           {canEdit && (
@@ -525,7 +513,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
           onConfirm={(values) => message.success(`已人工校验并补录「特性与用户故事」· 采用人工修正值（已留痕${Object.keys(values).length} 项）`)}
         />
       </Col>
-      <Col span={9}>
+      <Col span={24} style={{ marginBottom: 12 }}>
         <Card
           size="small"
           title="特性清单"
@@ -594,7 +582,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
           )}
         </Card>
       </Col>
-      <Col span={15}>
+      <Col span={24}>
         <Card
           size="small"
           title={`用户故事清单（${shownStories.length} 条${selectedFeature ? ' · 已按特性过滤' : ''}${isHistorical ? ` · 历史版 v${viewingVersion} 只读` : ''}）`}
@@ -628,9 +616,11 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
           }
         >
           <Table
+            className="b-table story-table"
             rowKey="id" size="small" columns={storyColumns}
             dataSource={shownStories} pagination={{ pageSize: 8 }}
-            scroll={{ x: 'max-content' }}
+            tableLayout="fixed"
+            scroll={{ x: 650 }}
             rowClassName={(s: any) => (s.id === focusStoryId ? 'ant-table-row-selected' : '')}
             onRow={(s: any) => ({
               id: s.id === focusStoryId ? 'focused-story-row' : undefined,

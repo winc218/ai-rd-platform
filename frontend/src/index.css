@@ -105,7 +105,7 @@ body {
 .req-filter-bar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   background: var(--aird-bg-container); border: 1px solid var(--aird-border);
-  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+  border-radius: 8px; padding: 6px 12px; margin-bottom: 12px; min-height: 48px;
 }
 .req-filter-bar .ant-segmented { background: var(--aird-bg-layout); }
 .req-warn-summary { font-size: 12px; color: var(--aird-text-secondary); }
@@ -113,10 +113,16 @@ body {
 .req-table-head b { font-size: 14px; color: var(--aird-text); }
 .req-table-head span { font-size: 12px; color: var(--aird-text-secondary); }
 .b-table .ant-table-thead > tr > th {
-  height: 40px; padding-top: 8px !important; padding-bottom: 8px !important; font-size: 12px;
+  height: 37px; padding-top: 6px !important; padding-bottom: 6px !important; font-size: 12px;
 }
 .b-table .ant-table-tbody > tr > td {
   height: 44px; padding-top: 8px !important; padding-bottom: 8px !important; font-size: 12.5px;
+}
+.story-table .ant-table-thead > tr > th {
+  padding-top: 8px !important; padding-bottom: 8px !important;
+}
+.audit-table .ant-table-tbody > tr > td {
+  padding-top: 12px !important; padding-bottom: 12px !important;
 }
 .batch-bar {
   display: flex; justify-content: space-between; align-items: center;
@@ -126,9 +132,14 @@ body {
 }
 .batch-bar b { color: var(--aird-primary); }
 
+/* 我的待办 B：左分组 + 右 300px 上下文栏 */
+.wb-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+.wb-side { display: flex; flex-direction: column; gap: 12px; }
+.wb-side .ant-card-body { padding: 12px; }
+
 /* 需求详情 · 阶段步骤条 */
 .stage-steps { background: #fff; border-radius: 8px; padding: 16px 16px 4px; margin-bottom: 12px; }
-.stage-panel { background: #fff; border-radius: 8px; padding: 16px 20px; min-height: 420px; }
+.stage-panel { background: var(--aird-bg-container); border-radius: 8px; padding: 16px 20px; min-height: 420px; }
 .stage-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .stage-panel-title { font-size: 15px; font-weight: 700; color: #0d2b45; }
 
@@ -148,6 +159,7 @@ body {
 .rd-rail .ant-steps-item-description { font-size: 11px !important; }
 .rd-rail .ant-steps-item { padding-bottom: 14px !important; }
 .rd-main { min-height: 420px; }
+.rd-main .ant-tabs-nav { margin-bottom: 12px; }
 .rd-context { display: flex; flex-direction: column; gap: 12px; }
 .rd-context .ant-card-body { padding: 12px; }
 .rd-ctx-row {

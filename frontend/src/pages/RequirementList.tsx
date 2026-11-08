@@ -63,7 +63,7 @@ export default function RequirementList() {
   // B：单行筛选（计划 / 状态 / 关键字）；列表仍全量返回，本轮内存过滤
   const [keyword, setKeyword] = useState('');
   const [planFilter, setPlanFilter] = useState<string>('all');
-  const [view, setView] = useState<string>(() => localStorage.getItem('req_list_view') || 'group');
+  const [view, setView] = useState<string>(() => localStorage.getItem('req_list_view_v2') || 'flat');
   const [list, setList] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
   // Tab 计数：服务端 COUNT 权威口径，与「当前激活哪个 tab」解耦（null = 首次加载未完成）
@@ -109,7 +109,7 @@ export default function RequirementList() {
   const switchView = (v: string | number) => {
     const value = String(v);
     setView(value);
-    localStorage.setItem('req_list_view', value); // 视图记忆
+    localStorage.setItem('req_list_view_v2', value); // 视图记忆
   };
 
   const doUpload = async (values: any) => {
@@ -141,7 +141,7 @@ export default function RequirementList() {
   // B 稿列：需求名称 / 计划 / 当前阶段 / 状态 / 总分 / 计划投产 / 操作（右固定）
   const columns: any[] = [
     {
-      title: '需求名称', dataIndex: 'title', width: 340, ellipsis: { showTitle: true },
+      title: '需求名称', dataIndex: 'title', width: 320, ellipsis: { showTitle: true },
       render: (title: string, r: any) => (
         <div>
           <Space size={4}>
@@ -345,7 +345,7 @@ export default function RequirementList() {
             columns={columns}
             dataSource={visibleList}
             tableLayout="fixed"
-            scroll={{ x: 1120 }}
+            scroll={{ x: 1100 }}
             pagination={{
               pageSize: 10,
               showTotal: (t, range) => `第 ${range[0]}-${range[1]} 条 / 共 ${t} 条`,
@@ -371,7 +371,7 @@ export default function RequirementList() {
                 <Table
                   className="b-table"
                   rowKey="id" loading={loading} columns={columns} dataSource={g.items}
-                  pagination={false} size="small" tableLayout="fixed" scroll={{ x: 1120 }}
+                  pagination={false} size="small" tableLayout="fixed" scroll={{ x: 1100 }}
                 />
               ),
             }))}

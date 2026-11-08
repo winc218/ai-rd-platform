@@ -129,7 +129,7 @@ export default function SubmitTestManage() {
   // 特性编号 / 特性名称 / 所属需求 / 8 阶段完成情况 / 提测状态 / UAT 完成状态 / 操作
   const columns: any[] = [
     {
-      title: '特性编号', dataIndex: 'featureCode', width: 178,
+      title: '特性编号', dataIndex: 'featureCode', width: 150,
       render: (c: string) => (
         <span style={{ fontFamily: '"SFMono-Regular", Consolas, monospace', fontSize: 11.5, color: '#1b4a8b', whiteSpace: 'nowrap' }}>
           {c || '-'}
@@ -137,11 +137,11 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: '特性名称', dataIndex: 'featureName', width: 172, ellipsis: true,
+      title: '特性名称', dataIndex: 'featureName', width: 160, ellipsis: true,
       render: (n: string) => <Tooltip title={n}><span style={{ fontWeight: 600 }}>{n || '-'}</span></Tooltip>,
     },
     {
-      title: '所属需求', dataIndex: 'requirementCode', width: 176,
+      title: '所属需求', dataIndex: 'requirementCode', width: 150,
       render: (c: string, r: any) => (
         <span>
           <span style={{ fontSize: 11.5, color: '#1b4a8b', whiteSpace: 'nowrap' }}>{c || '-'}</span>
@@ -152,7 +152,7 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: '8 阶段完成情况', width: 138,
+      title: '8 阶段完成情况', width: 132,
       render: (_: any, r: any) => (
         <Tooltip title={`${r.passedStoryCount}/${r.totalStoryCount} 故事已完成 8 阶段`}>
           <Progress
@@ -163,12 +163,12 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: '提测状态', width: 168,
+      title: '提测状态', width: 160,
       render: (_: any, r: any) => (
         <div>
           <FeaturePhaseStatusTag status={r.submitTestStatus} label={r.submitTestStatusLabel} />
           {r.submitTestTime && (
-            <div style={{ fontSize: 11, color: '#8a9bb0' }}>
+            <div style={{ fontSize: 11, color: 'var(--aird-text-tertiary)' }}>
               {r.submitTestOperatorName} · {String(r.submitTestTime).slice(0, 10)}
             </div>
           )}
@@ -187,12 +187,12 @@ export default function SubmitTestManage() {
       ),
     },
     {
-      title: 'UAT 状态', width: 168,
+      title: 'UAT 状态', width: 160,
       render: (_: any, r: any) => (
         <div>
           <FeaturePhaseStatusTag status={r.uatStatus} label={r.uatStatusLabel} />
           {r.uatCompleteTime && (
-            <div style={{ fontSize: 11, color: '#8a9bb0' }}>
+            <div style={{ fontSize: 11, color: 'var(--aird-text-tertiary)' }}>
               {r.uatOperatorName} · {String(r.uatCompleteTime).slice(0, 10)}
             </div>
           )}
@@ -350,7 +350,7 @@ export default function SubmitTestManage() {
       <div className="alert-purple-note">
         <b>操作前提：</b>「提测」需该特性下<b>所有用户故事均完成前 8 阶段</b>，否则按钮置灰并提示「该特性下尚有用户故事未完成 8 阶段」；「标记UAT完成」需<b>该特性已提测</b>，否则置灰并提示「请先完成提测」。
       </div>
-      {selectedKeys.length > 0 && (
+      {true && (
         <div className="batch-bar" data-testid="submit-batch-bar">
           <span>
             已选 <b>{selectedKeys.length}</b> 项{selectedRows.length !== selectedKeys.length ? '（当前页）' : ''}
@@ -374,7 +374,7 @@ export default function SubmitTestManage() {
         className="b-table"
         rowKey="featureId" loading={loading} columns={columns} dataSource={list}
         rowSelection={{ selectedRowKeys: selectedKeys, onChange: (keys) => setSelectedKeys(keys) }}
-        pagination={{ pageSize: 10 }} tableLayout="fixed" scroll={{ x: 1176 }}
+        pagination={{ pageSize: 10 }} tableLayout="fixed" scroll={{ x: 1088 }}
       />
 
       {/* ⑫⑬ 退回弹窗：去向 + 原因 + 指定不合格故事 */}
