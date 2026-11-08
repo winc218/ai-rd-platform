@@ -128,5 +128,34 @@
     },
     "reducedMotionMs": 0,
     "contentWidthDelta": 160
+  },
+  "responsive": {
+    "note": "2K 适配参数（应用层非 AntD token）；媒体查询单位 CSS px；字号不随断点放大",
+    "breakpoints": {
+      "autoCollapse": 1280,
+      "large": 1920,
+      "wide": 2560
+    },
+    "padding": {
+      "large": 32,
+      "wide": 40
+    },
+    "content": {
+      "proseMax": 1400,
+      "shellMaxWide": 1600
+    },
+    "table": {
+      "headerHeightLarge": 44,
+      "rowHeightLarge": 60,
+      "rowHeightSingle": 48
+    },
+    "detail": {
+      "rightRailLarge": 300,
+      "stageRail": 210
+    },
+    "form": {
+      "maxWidth": 1400
+    },
+    "fontScale": 1
   }
 }

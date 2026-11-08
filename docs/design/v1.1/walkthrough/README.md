@@ -37,7 +37,14 @@
 | P1 | 标题字号 ±1px 以上；表头/行高偏差 >4px；阶段轨/上下文栏宽度偏差 >4px；切换按钮/ tooltip/aria 缺失；筛选条或分组结构缺失 |
 | P2 | 1~4px 间距/圆角/阴影偏差；非 token 色值；图标/文案细节 |
 
-## 4. Token 硬编码扫描
+## 4. 2K 档（2560 / 2048）
+
+- 规格：`../2K视觉规格-v1.1.md`，参数在 `tokens-B.json → responsive`。
+- 抓取：`tools/ui-audit/capture-2k.cjs` → `walkthrough/2k/`（20 张：2560×1440 与 2048×1152，5 屏 × 展开/收起）。
+- 当前基线（2K 未接入）：2560 内容 2336 / 表格 2272 / 右栏 260 / 表头 37 / 行高 55；2048 内容 1824 / 表格 1760 / 右栏 260；字体不变。
+- 偏差清单：`../2K走查偏差-v1.1.md`。
+
+## 5. Token 硬编码扫描
 
 脚本：`tools/ui-audit/scan-colors.cjs`
 
@@ -45,7 +52,7 @@
 - B 交付后：扫描 `git diff 681e5e5..HEAD -- frontend/src` 新增行；`theme/` 与 `index.css` 的 `var(--aird-*)` 白名单外出现新 hex/rgb → P1 及以上。
 - 运行期再扫一趟实际渲染颜色：与 `tokens-B.json` 的 `token`/`components` 色板比对，非灰阶且不在色板内 → 记 P2/P1。
 
-## 5. 产物
+## 6. 产物
 
 | 路径 | 内容 |
 |---|---|
@@ -58,3 +65,6 @@
 | `walkthrough/element-measurements.json` | 首轮页面元素测量（问题定位用） |
 | `walkthrough/hardcoded-colors.json` | 全量与 diff 新增硬编码颜色（新增行仅 index.css 兜底变量，463 处存量） |
 | `走查偏差-v1.1-B.md` | 首轮偏差清单 + §8 二轮复检结论 |
+| `walkthrough/2k/` | 2560/2048 两档 20 张 + `measurements.json`（2K 首轮基线） |
+| `../2K视觉规格-v1.1.md` | 2K 断点、max-width、行高、右栏宽与验收判据 |
+| `../2K走查偏差-v1.1.md` | 2K 首轮偏差（P1×3 + P2×4）与复检口径 |
