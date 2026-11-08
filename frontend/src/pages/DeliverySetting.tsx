@@ -253,7 +253,7 @@ export default function DeliverySetting() {
             <div style={{ marginTop: 4 }}>
               已自动确认（人工指定即视为确认）
               {autoConfirmAuditKnown && (
-                <div style={{ fontSize: 11.5, color: '#8a9bb0' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--aird-text-tertiary)' }}>
                   关联人：{backendScope.confirmedByName} · 时间：{formatTime(backendScope.confirmedAt)}
                 </div>
               )}
@@ -319,13 +319,13 @@ export default function DeliverySetting() {
                     const bound = !!row?.credentialBound;
                     return (
                       <span key={n} style={{ marginRight: 16, whiteSpace: 'nowrap' }}>
-                        {n}：{bound ? <span style={{ color: '#12a150' }}>✅ 已绑定个人凭据</span> : <span style={{ color: '#d9363e' }}>❌ 未绑定</span>}
+                        {n}：{bound ? <span style={{ color: '#12a150' }}>✅ 已绑定个人凭据</span> : <span style={{ color: 'var(--aird-error)' }}>❌ 未绑定</span>}
                       </span>
                     );
                   })
-                : <span style={{ color: '#8a9bb0' }}>暂无牵头人</span>}
+                : <span style={{ color: 'var(--aird-text-tertiary)' }}>暂无牵头人</span>}
               <br />
-              <span style={{ fontSize: 11.5, color: '#8a9bb0' }}>
+              <span style={{ fontSize: 11.5, color: 'var(--aird-text-tertiary)' }}>
                 提交身份主路径 = 牵头人本人凭据 push（push 账号 = author = committer = 牵头人本人）。请牵头人到「个人中心 · 我的 Git 凭据」自助绑定。
               </span>
             </span>
@@ -424,11 +424,11 @@ export default function DeliverySetting() {
               render: (_: any, r: any) =>
                 r.blocked ? (
                   mockSoft ? (
-                    <span style={{ color: '#5a6b7f' }}>
+                    <span style={{ color: 'var(--aird-text-secondary)' }}>
                       未就绪（Mock 演示环境不阻断）：{r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}
                     </span>
                   ) : (
-                    <span style={{ color: '#d9363e' }}>⛔ {r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}</span>
+                    <span style={{ color: 'var(--aird-error)' }}>⛔ {r.leaderSource === 'NONE' ? '未指定牵头人（三级皆空）' : '牵头人未维护 Git 身份'}</span>
                   )
                 ) : (
                   <span>
@@ -482,7 +482,7 @@ export default function DeliverySetting() {
           </div>
           <div>
             <div style={{ fontSize: 12, color: '#5d7894', marginBottom: 4 }}>放行门槛</div>
-            <span style={{ fontSize: 12, color: '#8a9bb0' }}>
+            <span style={{ fontSize: 12, color: 'var(--aird-text-tertiary)' }}>
               {strategy === 'STRICT'
                 ? '严格：跨仓库依赖全部 SYNCED + 统一提交组内全部仓库 MR 均 approve 认领，方可放行'
                 : '独立：各仓库 MR 均 approve 认领即可，不要求依赖先同步'}
@@ -536,7 +536,7 @@ export default function DeliverySetting() {
               render: (_: any, d: any) => (
                 <div>
                   <div style={{ fontSize: 12 }}>{d.description || '—'}</div>
-                  {d.contractRef && <code style={{ fontSize: 11, color: '#8a9bb0' }}>{d.contractRef}</code>}
+                  {d.contractRef && <code style={{ fontSize: 11, color: 'var(--aird-text-tertiary)' }}>{d.contractRef}</code>}
                 </div>
               ),
             },
@@ -550,7 +550,7 @@ export default function DeliverySetting() {
               title: '操作', width: 140,
               render: (_: any, d: any) =>
                 readOnly || d.status === 'SYNCED' ? (
-                  <span style={{ fontSize: 12, color: '#8a9bb0' }}>{d.status === 'SYNCED' ? '已同步' : '只读'}</span>
+                  <span style={{ fontSize: 12, color: 'var(--aird-text-tertiary)' }}>{d.status === 'SYNCED' ? '已同步' : '只读'}</span>
                 ) : (
                   <Tooltip title="标记依赖已同步（目标态 SYNCED）">
                     <Button
@@ -588,7 +588,7 @@ export default function DeliverySetting() {
       {/* 底部操作 */}
       <Card size="small">
         <Space style={{ width: '100%', justifyContent: 'flex-end' }} wrap>
-          <span style={{ marginRight: 'auto', fontSize: 12, color: '#8a9bb0' }}>
+          <span style={{ marginRight: 'auto', fontSize: 12, color: 'var(--aird-text-tertiary)' }}>
             {readOnly
               ? '交付契约已确认 · 变更需点「重新设定」并二次确认'
               : '确认后本页转只读；后续变更需「重新设定」并二次确认'}
