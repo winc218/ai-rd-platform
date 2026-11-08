@@ -1,12 +1,12 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>v1.1 UI 三方案视觉对比</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>v1.1 定稿 · B + 可折叠侧边栏</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;background:#eef1f5;color:#0f172a;font-size:14px;line-height:1.65}
-.wrap{max-width:1280px;margin:0 auto;padding:0 24px 60px}
-.hero{background:#0d2b45;color:#fff;padding:26px 0 30px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 24px 64px}
+.hero{background:#0d2b45;color:#fff;padding:28px 0 30px}
 .hero .wrap{padding-bottom:0}
 .hero h1{font-size:24px;margin-bottom:6px}
-.hero p{font-size:13px;color:#b9cbe0;max-width:900px}
+.hero p{font-size:13px;color:#b9cbe0;max-width:960px}
 .hero .links{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}
 .hero .links a{color:#dbe7f4;border:1px solid rgba(255,255,255,.24);border-radius:6px;padding:5px 11px;font-size:12px;text-decoration:none}
 .hero .links a:hover{background:rgba(255,255,255,.1)}
@@ -14,22 +14,27 @@ body{font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;backgr
 h2{font-size:18px;margin-bottom:8px;color:#0d2b45}
 h3{font-size:15px;color:#0d2b45;margin:16px 0 6px}
 p.lead{color:#475569;font-size:13px}
-table.tt{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0 4px}
-.tt th,.tt td{border-bottom:1px solid #eef2f7;padding:7px 8px;text-align:left;vertical-align:top}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.kpi{border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;background:#fafcff}
+.kpi .l{font-size:12px;color:#64748b}
+.kpi .v{font-size:22px;font-weight:700;color:#0d2b45;line-height:1.3}
+.kpi .d{font-size:11px;color:#94a3b8}
+.rec{background:#ecfdf3;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;margin-top:14px;color:#14532d;font-size:13px}
+.rec b{color:#0f3d2a}
+table.tt{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0 4px;table-layout:fixed}
+.tt th,.tt td{border-bottom:1px solid #eef2f7;padding:7px 9px;text-align:left;vertical-align:top}
 .tt th{background:#f7f9fc;color:#64748b;font-weight:600}
 .tt code{font-family:Consolas,monospace;font-size:11px;color:#1b4a8b}
-.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
-.sum{border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;background:#fafcff}
-.sum b{display:block;font-size:15px;color:#0d2b45}
-.sum .k{font-size:12px;color:#64748b;margin-top:4px}
-.sum .v{font-size:13px;color:#334155;font-weight:600}
+.tt td:first-child{width:33%}
+.tt td:nth-child(2){width:32%}
 .cmprow{margin-top:18px;border-top:1px solid #e8edf3;padding-top:12px}
 .rowhead{font-size:14px;font-weight:700;color:#0d2b45;display:flex;gap:8px;align-items:center}
 .rowhead span{background:#eef4fb;color:#1b4a8b;border-radius:4px;padding:1px 6px;font-size:11px}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.rowhead em{font-style:normal;font-size:12px;color:#94a3b8;font-weight:400;margin-left:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
 figure{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff}
 figure img{display:block;width:100%;height:auto}
-figcaption{padding:7px 10px;font-size:12px;color:#475569;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+figcaption{padding:8px 10px;font-size:12px;color:#475569;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 figcaption b{color:#1b4a8b}
 figcaption span{margin-left:auto;color:#94a3b8;font-size:11px}
 .layer{border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;margin-top:12px;background:#fbfcfe}
@@ -38,48 +43,100 @@ figcaption span{margin-left:auto;color:#94a3b8;font-size:11px}
 .layer li{margin:4px 0}
 .note{font-size:12px;color:#64748b;margin-top:10px}
 .warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:12px}
-.rec{background:#ecfdf3;border:1px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-top:14px;color:#14532d;font-size:13px}
-.rec b{color:#0f3d2a}
 </style></head><body>
-<header class="hero"><div class="wrap"><h1>v1.1 UI 三方案视觉对比</h1>
-<p>用平台真实数据（9 条需求、5 条待办、18 个特性、15 条审计记录）渲染；1440×900 逐屏截图。所有页面可直接点开原图对比。</p>
-<div class="links"><a href="#compare">逐屏对比</a><a href="#tokens">Token 表</a><a href="#changes">关键改动</a><a href="#choice">怎么选</a><a href="preview.html?dir=A&screen=1" target="_blank">交互预览（A）</a><a href="preview.html?dir=B&screen=1" target="_blank">交互预览（B）</a><a href="preview.html?dir=C&screen=1" target="_blank">交互预览（C）</a></div></div></header>
+<header class="hero"><div class="wrap"><h1>v1.1 定稿：B 方案 + 可折叠侧边栏</h1>
+<p>视觉以 B 为基础；导航采用 C 的可折叠形式——展开 224px 显示菜单文字，收起 64px 仅图标，把横向空间让给内容区。5 屏 × 展开/收起两态，全部 1440×900、平台真实数据渲染。</p>
+<div class="links"><a href="#compare">两态逐屏对照</a><a href="#spec">交互规格</a><a href="#tokens">Token 表</a><a href="#changes">关键改动</a><a href="#history">历史方案</a><a href="preview.html?dir=B&amp;screen=1&amp;state=expanded" target="_blank">可交互预览（B 展开）</a><a href="preview.html?dir=B&amp;screen=1&amp;state=collapsed" target="_blank">可交互预览（B 收起）</a></div></div></header>
 <div class="wrap">
-<div class="card"><h2>先看结论</h2><p class="lead">三套方案解决同一组问题（双主色、对比度、表格截断、阶段条裁字、红色滥用），差别在“改到哪一层”。A 一周内见效；B 才改变“产品气质”；C 是产品化长期目标，不建议本轮单独立项。</p>
-<div class="summary">
-<div class="sum"><b>A 保守提亮</b><div class="k">工作量</div><div class="v">8.5 人日 · 1.5 人 × 1 周</div><div class="k">风险 / 回退</div><div class="v">低 · 还原 1 个 token 文件</div></div>
-<div class="sum"><b>B 中度重构</b><div class="k">工作量</div><div class="v">23 人日 · 1.5 人 × 3.5 周</div><div class="k">风险 / 回退</div><div class="v">中 · 按页面灰度回退</div></div>
-<div class="sum"><b>C 深度重构</b><div class="k">工作量</div><div class="v">52 人日 · 2 人 × 5 周+</div><div class="k">风险 / 回退</div><div class="v">高 · 需双轨一版</div></div>
+<div class="card"><h2>这一版定的是什么</h2>
+<p class="lead">B 的页面模板（浅色导航、单行筛选、竖向阶段轨、上下文栏、分组待办）不变；唯一新增交互是侧栏可折叠。折叠不改变信息架构，也不引入 C 的 master-detail / 角色看板 / 审计活动流。</p>
+<div class="kpis">
+<div class="kpi"><div class="l">展开侧栏</div><div class="v">224px</div><div class="d">显示文字 + 分组</div></div>
+<div class="kpi"><div class="l">收起侧栏</div><div class="v">64px</div><div class="d">仅图标 + tooltip</div></div>
+<div class="kpi"><div class="l">内容区净增</div><div class="v">+160px</div><div class="d">1216 → 1376</div></div>
+<div class="kpi"><div class="l">默认状态</div><div class="v">展开</div><div class="d">记忆用户选择</div></div>
 </div>
-<div class="rec"><b>建议：</b>本轮先做 A（把 5 个 P0 修掉，1 周可见）；若目标是客户演示/对外交付，直接做 B，A 作为第一周里程碑。C 建议在 B 落地后按「队列 → master-detail → 全局搜索」三步演进。</div>
-<div class="warn">完成度说明：5 屏均为完整设计稿，无降级标注图。B/C 中的导航、上下文栏与看板是结构示意，开发时按 token JSON + 组件规范落地；A 与现有前端结构 1:1 对应，可直接替换 token。</div>
-</div>
-
-<div class="card" id="compare"><h2>逐屏对比（同一页面 A/B/C）</h2><p class="lead">点击任意图片查看 1440×900 原图；三列顺序固定为 A / B / C。</p><div class="cmprow"><div class="rowhead"><span>01</span>需求管理</div>
-<div class="three"><figure><a href="A/01-需求管理.png" target="_blank"><img src="A/01-需求管理.png" alt="A 需求管理"></a><figcaption><b>A</b> 保守提亮<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="B/01-需求管理.png" target="_blank"><img src="B/01-需求管理.png" alt="B 需求管理"></a><figcaption><b>B</b> 中度重构<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="C/01-需求管理.png" target="_blank"><img src="C/01-需求管理.png" alt="C 需求管理"></a><figcaption><b>C</b> 深度重构<span>点击看 1440×900 原图</span></figcaption></figure></div></div><div class="cmprow"><div class="rowhead"><span>02</span>需求详情</div>
-<div class="three"><figure><a href="A/02-需求详情.png" target="_blank"><img src="A/02-需求详情.png" alt="A 需求详情"></a><figcaption><b>A</b> 保守提亮<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="B/02-需求详情.png" target="_blank"><img src="B/02-需求详情.png" alt="B 需求详情"></a><figcaption><b>B</b> 中度重构<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="C/02-需求详情.png" target="_blank"><img src="C/02-需求详情.png" alt="C 需求详情"></a><figcaption><b>C</b> 深度重构<span>点击看 1440×900 原图</span></figcaption></figure></div></div><div class="cmprow"><div class="rowhead"><span>03</span>我的待办</div>
-<div class="three"><figure><a href="A/03-我的待办.png" target="_blank"><img src="A/03-我的待办.png" alt="A 我的待办"></a><figcaption><b>A</b> 保守提亮<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="B/03-我的待办.png" target="_blank"><img src="B/03-我的待办.png" alt="B 我的待办"></a><figcaption><b>B</b> 中度重构<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="C/03-我的待办.png" target="_blank"><img src="C/03-我的待办.png" alt="C 我的待办"></a><figcaption><b>C</b> 深度重构<span>点击看 1440×900 原图</span></figcaption></figure></div></div><div class="cmprow"><div class="rowhead"><span>04</span>提测管理</div>
-<div class="three"><figure><a href="A/04-提测管理.png" target="_blank"><img src="A/04-提测管理.png" alt="A 提测管理"></a><figcaption><b>A</b> 保守提亮<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="B/04-提测管理.png" target="_blank"><img src="B/04-提测管理.png" alt="B 提测管理"></a><figcaption><b>B</b> 中度重构<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="C/04-提测管理.png" target="_blank"><img src="C/04-提测管理.png" alt="C 提测管理"></a><figcaption><b>C</b> 深度重构<span>点击看 1440×900 原图</span></figcaption></figure></div></div><div class="cmprow"><div class="rowhead"><span>05</span>审计日志</div>
-<div class="three"><figure><a href="A/05-审计日志.png" target="_blank"><img src="A/05-审计日志.png" alt="A 审计日志"></a><figcaption><b>A</b> 保守提亮<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="B/05-审计日志.png" target="_blank"><img src="B/05-审计日志.png" alt="B 审计日志"></a><figcaption><b>B</b> 中度重构<span>点击看 1440×900 原图</span></figcaption></figure><figure><a href="C/05-审计日志.png" target="_blank"><img src="C/05-审计日志.png" alt="C 审计日志"></a><figcaption><b>C</b> 深度重构<span>点击看 1440×900 原图</span></figcaption></figure></div></div></div>
-
-<div class="card" id="tokens"><h2>Token 表</h2><p class="lead">字段按 AntD 5 <code>theme.token</code> / <code>theme.components</code> 命名，选定方案后前端可直接套用；完整文件见 <a href="tokens-A.json">tokens-A.json</a> / <a href="tokens-B.json">tokens-B.json</a> / <a href="tokens-C.json">tokens-C.json</a>。</p>
-<div class="layer"><h3>A 保守提亮</h3><table class="tt"><thead><tr><th>token</th><th>值</th><th>用途</th></tr></thead><tbody><tr><td><code>colorPrimary / colorLink</code></td><td>#1b4a8b</td><td>主按钮、链接、选中态（唯一主色）</td></tr><tr><td><code>colorSuccess / colorWarning / colorError</code></td><td>#15803d / #b45309 / #b91c1c</td><td>成功 / 警告 / 错误（文字加深，满足 AA）</td></tr><tr><td><code>colorText / colorTextSecondary</code></td><td>#0f172a / #5f7183</td><td>正文 / 次要文字（白底 14.7:1 / 5.5:1）</td></tr><tr><td><code>colorBgLayout / colorBgContainer</code></td><td>#f5f7fa / #ffffff</td><td>页面底 / 卡片底</td></tr><tr><td><code>fontSize / fontSizeSM / fontSizeLG</code></td><td>14 / 12 / 16</td><td>正文 / 辅助 / 卡片标题</td></tr><tr><td><code>borderRadius / borderRadiusLG</code></td><td>6 / 10</td><td>控件 / 卡片</td></tr><tr><td><code>boxShadow</code></td><td>0 1px 2px rgba(16,24,40,0.06)</td><td>卡片阴影（仅 1 级）</td></tr><tr><td><code>Table.headerBg / cellPaddingBlockSM</code></td><td>#f7f9fc / 10</td><td>表头底色 / 行内边距</td></tr><tr><td><code>Layout.siderBg / headerHeight</code></td><td>#0d2b45 / 64</td><td>导航底色 / 顶栏高度</td></tr></tbody></table></div><div class="layer"><h3>B 中度重构</h3><table class="tt"><thead><tr><th>token</th><th>值</th><th>用途</th></tr></thead><tbody><tr><td><code>colorPrimary / colorLink</code></td><td>#1b4a8b</td><td>主按钮、链接、选中态（唯一主色）</td></tr><tr><td><code>colorSuccess / colorWarning / colorError</code></td><td>#15803d / #b45309 / #b91c1c</td><td>成功 / 警告 / 错误（文字加深，满足 AA）</td></tr><tr><td><code>colorText / colorTextSecondary</code></td><td>#0f172a / #5f7183</td><td>正文 / 次要文字（白底 14.7:1 / 5.5:1）</td></tr><tr><td><code>colorBgLayout / colorBgContainer</code></td><td>#f6f8fb / #ffffff</td><td>页面底 / 卡片底</td></tr><tr><td><code>fontSize / fontSizeSM / fontSizeLG</code></td><td>14 / 12 / 16</td><td>正文 / 辅助 / 卡片标题</td></tr><tr><td><code>borderRadius / borderRadiusLG</code></td><td>6 / 12</td><td>控件 / 卡片</td></tr><tr><td><code>boxShadow</code></td><td>0 1px 2px rgba(16,24,40,0.06)</td><td>卡片阴影（仅 1 级）</td></tr><tr><td><code>Table.headerBg / cellPaddingBlockSM</code></td><td>#f7f9fc / 10</td><td>表头底色 / 行内边距</td></tr><tr><td><code>Layout.siderBg / headerHeight</code></td><td>#ffffff / 56</td><td>导航底色 / 顶栏高度</td></tr></tbody></table></div><div class="layer"><h3>C 深度重构</h3><table class="tt"><thead><tr><th>token</th><th>值</th><th>用途</th></tr></thead><tbody><tr><td><code>colorPrimary / colorLink</code></td><td>#0f3d73</td><td>主按钮、链接、选中态（唯一主色）</td></tr><tr><td><code>colorSuccess / colorWarning / colorError</code></td><td>#15803d / #b45309 / #b91c1c</td><td>成功 / 警告 / 错误（文字加深，满足 AA）</td></tr><tr><td><code>colorText / colorTextSecondary</code></td><td>#0f172a / #5f7183</td><td>正文 / 次要文字（白底 14.7:1 / 5.5:1）</td></tr><tr><td><code>colorBgLayout / colorBgContainer</code></td><td>#f4f6f9 / #ffffff</td><td>页面底 / 卡片底</td></tr><tr><td><code>fontSize / fontSizeSM / fontSizeLG</code></td><td>14 / 12 / 16</td><td>正文 / 辅助 / 卡片标题</td></tr><tr><td><code>borderRadius / borderRadiusLG</code></td><td>6 / 10</td><td>控件 / 卡片</td></tr><tr><td><code>boxShadow</code></td><td>0 1px 2px rgba(16,24,40,0.05)</td><td>卡片阴影（仅 1 级）</td></tr><tr><td><code>Table.headerBg / cellPaddingBlockSM</code></td><td>#ffffff / 8</td><td>表头底色 / 行内边距</td></tr><tr><td><code>Layout.siderBg / headerHeight</code></td><td>#0d2b45 / 52</td><td>导航底色 / 顶栏高度</td></tr></tbody></table></div>
+<div class="rec"><b>关键收益：</b>收起后详情页主内容多 160px，故事表少截断、阶段轨与上下文栏无需让步；1440 下始终无横向滚动。</div>
 </div>
 
-<div class="card" id="changes"><h2>关键改动清单</h2>
-<div class="layer"><h3>A 保守提亮</h3><ul><li>主色统一为藏青 `#1b4a8b`，链接/按钮/选中同色；去掉 AntD 默认蓝 `#1677ff`</li><li>辅助文字 `#8a9bb0` → `#5f7183`（2.84:1 → 5.5:1），Tag 文字加深</li><li>表格统一 40px 表头 / 44px 行高，操作列右固定并给横向滚动提示</li><li>阶段条 8 项允许两行、不裁字；1280 下折行</li><li>红色只留错误：里程碑改 amber chip，身份未维护改灰 + 图标</li><li>字号收敛到 12/14/16/20；圆角 4/6/10；卡片单级阴影</li></ul></div><div class="layer"><h3>B 中度重构</h3><ul><li>A 的全部 + 浅色导航（白底、藏青选中、左侧 3px 高亮）</li><li>顶栏换面包屑 + 全局搜索；页面模板固定为 列表/详情/管理 三类</li><li>需求列表：单行筛选条 + 表格 sticky 表头 / 操作列 + 列设置</li><li>需求详情：左侧竖向阶段轨 + 右侧上下文栏（交付/待办/最近操作）</li><li>工作台：4 个主 KPI + 按类型分组的待办，每行一个主行动</li><li>提测：批量选择 + 进度条 + 右侧固定操作；审计：按需求名称/动作/时间检索</li><li>Tag 统一「圆点 + 文字 + 极浅底」；空态带下一步动作</li></ul></div><div class="layer"><h3>C 深度重构</h3><ul><li>B 的全部 + 64px 图标栏 + 200px 上下文导航</li><li>需求管理改 master-detail：列表 + 预览，选中即读，不跳页</li><li>详情改阶段带 + 工作区 + 上下文/活动流三栏</li><li>我的待办改角色队列看板（待我确认 / 阻断 / 返工）</li><li>提测改「提测队列」：按需求聚合 + 单特性检查清单 + 历史</li><li>审计改活动流：动作、需求、阶段变化、操作人一屏可读</li><li>全局命令面板 ⌘K（跨需求/仓库/操作）</li></ul></div>
-</div>
+<div class="card" id="compare"><h2>两态逐屏对照（5 屏 × 展开 / 收起）</h2>
+<p class="lead">同一画面、同一数据，唯一变量是侧栏宽度。左：展开 224 / 内容区 1216；右：收起 64 / 内容区 1376。点击任意图片看 1440×900 原图。截图不展开 hover tooltip（避免遮挡内容），tooltip 行为见<a href="#spec">交互规格</a>第 5 节。</p>
 
-<div class="card" id="choice"><h2>怎么选</h2>
-<p class="lead">如果这轮的目标是“内部试用更顺 + 客户演示不露怯”，选 A；如果目标是“对外交付、投标演示、产品化”，选 B；C 不建议现在做。</p>
-<p class="lead">也可以组合，例如“A 的 token + B 的浅色导航和详情竖向阶段轨”，把 B 拆成 2 个迭代落地。</p>
-<h3>产物清单</h3>
+<div class="cmprow"><div class="rowhead"><span>01</span>需求管理<em>同一画面，唯一变量是侧栏宽度</em></div>
+<div class="two">
+<figure><a href="B/01-需求管理-展开.png" target="_blank"><img src="B/01-需求管理-展开.png" alt="B 需求管理 展开"></a>
+<figcaption><b>展开</b> 侧栏 224px · 内容区 1216px<span>点击看 1440×900 原图</span></figcaption></figure>
+<figure><a href="B/01-需求管理-收起.png" target="_blank"><img src="B/01-需求管理-收起.png" alt="B 需求管理 收起"></a>
+<figcaption><b>收起</b> 侧栏 64px · 内容区 1376px<span>+160px 给内容</span></figcaption></figure>
+</div></div>
+<div class="cmprow"><div class="rowhead"><span>02</span>需求详情<em>同一画面，唯一变量是侧栏宽度</em></div>
+<div class="two">
+<figure><a href="B/02-需求详情-展开.png" target="_blank"><img src="B/02-需求详情-展开.png" alt="B 需求详情 展开"></a>
+<figcaption><b>展开</b> 侧栏 224px · 内容区 1216px<span>点击看 1440×900 原图</span></figcaption></figure>
+<figure><a href="B/02-需求详情-收起.png" target="_blank"><img src="B/02-需求详情-收起.png" alt="B 需求详情 收起"></a>
+<figcaption><b>收起</b> 侧栏 64px · 内容区 1376px<span>+160px 给内容</span></figcaption></figure>
+</div></div>
+<div class="cmprow"><div class="rowhead"><span>03</span>我的待办<em>同一画面，唯一变量是侧栏宽度</em></div>
+<div class="two">
+<figure><a href="B/03-我的待办-展开.png" target="_blank"><img src="B/03-我的待办-展开.png" alt="B 我的待办 展开"></a>
+<figcaption><b>展开</b> 侧栏 224px · 内容区 1216px<span>点击看 1440×900 原图</span></figcaption></figure>
+<figure><a href="B/03-我的待办-收起.png" target="_blank"><img src="B/03-我的待办-收起.png" alt="B 我的待办 收起"></a>
+<figcaption><b>收起</b> 侧栏 64px · 内容区 1376px<span>+160px 给内容</span></figcaption></figure>
+</div></div>
+<div class="cmprow"><div class="rowhead"><span>04</span>提测管理<em>同一画面，唯一变量是侧栏宽度</em></div>
+<div class="two">
+<figure><a href="B/04-提测管理-展开.png" target="_blank"><img src="B/04-提测管理-展开.png" alt="B 提测管理 展开"></a>
+<figcaption><b>展开</b> 侧栏 224px · 内容区 1216px<span>点击看 1440×900 原图</span></figcaption></figure>
+<figure><a href="B/04-提测管理-收起.png" target="_blank"><img src="B/04-提测管理-收起.png" alt="B 提测管理 收起"></a>
+<figcaption><b>收起</b> 侧栏 64px · 内容区 1376px<span>+160px 给内容</span></figcaption></figure>
+</div></div>
+<div class="cmprow"><div class="rowhead"><span>05</span>审计日志<em>同一画面，唯一变量是侧栏宽度</em></div>
+<div class="two">
+<figure><a href="B/05-审计日志-展开.png" target="_blank"><img src="B/05-审计日志-展开.png" alt="B 审计日志 展开"></a>
+<figcaption><b>展开</b> 侧栏 224px · 内容区 1216px<span>点击看 1440×900 原图</span></figcaption></figure>
+<figure><a href="B/05-审计日志-收起.png" target="_blank"><img src="B/05-审计日志-收起.png" alt="B 审计日志 收起"></a>
+<figcaption><b>收起</b> 侧栏 64px · 内容区 1376px<span>+160px 给内容</span></figcaption></figure>
+</div></div></div>
+
+<div class="card" id="spec"><h2>交互规格</h2>
+<p class="lead">完整版见 <a href="交互规格-B可折叠侧边栏.md">交互规格-B可折叠侧边栏.md</a>；下面是开发实现需要的最小集。</p>
+<table class="tt"><thead><tr><th>项</th><th>规格</th><th>边界 / 说明</th></tr></thead><tbody>
+<tr><td>默认状态</td><td>展开（224px）</td><td>新用户能看懂菜单；用户手动收起后按记忆值恢复</td></tr><tr><td>记忆键</td><td>localStorage: <code>aird_sider_collapsed</code></td><td>值 <code>"1"</code> 收起 / <code>"0"</code> 展开；首帧前读取，无闪烁</td></tr><tr><td>切换按钮</td><td>侧栏底部固定一行；展开态显示「« 收起菜单」，收起态 64px 内仅图标「»」</td><td>按钮为真实 button，可 Tab 聚焦，Enter / Space 触发；tooltip「展开菜单 / 收起菜单」</td></tr><tr><td>收起态导航</td><td>64px 图标栏，仅图标；hover / focus 显示右侧 tooltip</td><td>tooltip 100ms 延迟、右侧 8px 偏移；图标仍可点击，键盘可聚焦</td></tr><tr><td>窄屏 <1280</td><td>自动收起为 64px，不覆盖用户记忆；回到 ≥1280 恢复用户选择</td><td>切换按钮在自动收起时隐藏并提示「窗口过窄，已自动收起」；避免窄屏进一步挤压内容</td></tr><tr><td>动画</td><td>宽度 150ms <code>cubic-bezier(.2,0,0,1)</code></td><td><code>prefers-reduced-motion</code> 时 0ms；内容区不做位移动画，避免表格抖动</td></tr><tr><td>内容区</td><td>1216 → 1376px（+160px）</td><td>详情页右侧上下文栏固定 260px，不随折叠隐藏；多出的 160px 全部给主内容/表格</td></tr><tr><td>路由切换</td><td>折叠状态在布局层，路由切换不重置</td><td>不在页面组件里读写 storage，避免每页初始化抖动</td></tr><tr><td>异常回退</td><td>storage 不可用 / 读取失败 → 展开</td><td>不阻塞渲染；未写入记忆时按默认展开</td></tr>
+</tbody></table></div>
+
+<div class="card" id="tokens"><h2>Token 表（tokens-B.json）</h2>
+<p class="lead">AntD 字段可直接传 <code>ConfigProvider theme</code>；<code>sidebar</code> 是应用层自定义块（AntD 无对应 token），由布局组件读取。完整文件：<a href="tokens-B.json">tokens-B.json</a>。</p>
+<table class="tt"><thead><tr><th>token</th><th>值</th><th>用途</th></tr></thead><tbody>
+<tr><td><code>colorPrimary / colorLink</code></td><td>#1b4a8b / #1b4a8b</td><td>唯一主色：按钮、链接、选中态</td></tr><tr><td><code>colorText / colorTextSecondary</code></td><td>#0f172a / #5f7183</td><td>正文 / 次要文字（5.5:1，AA 通过）</td></tr><tr><td><code>colorBgLayout / colorBgContainer</code></td><td>#f6f8fb / #ffffff</td><td>页面底 / 卡片底</td></tr><tr><td><code>fontSize / fontSizeSM / fontSizeLG</code></td><td>14 / 12 / 16</td><td>正文 / 辅助 / 卡片标题</td></tr><tr><td><code>borderRadius / borderRadiusLG</code></td><td>6 / 12</td><td>控件 / 卡片</td></tr><tr><td><code>Layout.headerBg / siderBg / headerHeight</code></td><td>#ffffff / #ffffff / 56</td><td>顶栏 / 侧栏 / 顶栏高度</td></tr><tr><td><code>Menu.itemHeight / itemSelectedBg / collapsedIconSize</code></td><td>40 / #eef4fb / 18</td><td>菜单行高 / 选中底 / 收起图标</td></tr><tr><td><code>Table.headerBg / cellPaddingBlockSM / cellPaddingInlineSM</code></td><td>#f7f9fc / 10 / 12</td><td>表头 / 行内边距（统一密度）</td></tr><tr><td><code>sidebar.expandedWidth / collapsedWidth</code></td><td>224 / 64</td><td>侧栏展开 / 收起宽度（非 AntD token）</td></tr><tr><td><code>sidebar.defaultCollapsed / storageKey</code></td><td>false / aird_sider_collapsed</td><td>默认展开 / 记忆键</td></tr><tr><td><code>sidebar.breakpoint / autoCollapseBelow</code></td><td>1280 / 1280</td><td>窄屏自动收起断点</td></tr><tr><td><code>sidebar.transitionMs / easing</code></td><td>150ms / cubic-bezier(0.2, 0, 0, 1)</td><td>宽度动画</td></tr><tr><td><code>sidebar.iconSize / tooltip</code></td><td>18px / right 100ms</td><td>图标尺寸 / tooltip 方位与延迟</td></tr><tr><td><code>sidebar.contentWidthDelta</code></td><td>160px</td><td>收起后内容区净增宽度</td></tr>
+</tbody></table></div>
+
+<div class="card" id="changes"><h2>关键改动</h2>
+<div class="layer"><h3>B 页面层（沿用）</h3><ul>
+<li>浅色导航 + 面包屑 + 全局搜索；页面模板固定为 列表 / 详情 / 管理 三类</li>
+<li>需求列表单行筛选条；表格 sticky 表头 + 操作列右固定 + 列设置</li>
+<li>详情页左侧竖向阶段轨 + 右侧上下文栏（交付 / 待办 / 最近操作）</li>
+<li>工作台 4 KPI + 按类型分组待办；每行一个主行动</li>
+<li>提测批量操作条；审计按需求名称 / 动作 / 时间检索</li>
+</ul></div>
+<div class="layer"><h3>可折叠侧栏（本次新增）</h3><ul>
+<li>展开 224 / 收起 64；宽度 150ms 过渡，内容区同步重排（+160px）</li>
+<li>默认展开；localStorage <code>aird_sider_collapsed</code> 记忆；首帧前读取，无闪烁</li>
+<li>切换按钮固定在侧栏底部，键盘可达；收起态图标带右侧 tooltip（100ms 延迟）</li>
+<li>&lt;1280 自动收起且不覆盖记忆；回到 ≥1280 恢复用户选择</li>
+<li>详情页右侧上下文栏固定 260px，不因折叠隐藏；收起时多出的空间全给主内容</li>
+</ul></div>
+<div class="layer"><h3>不做（边界）</h3><ul>
+<li>不做 C 的 master-detail、角色队列看板、审计活动流</li>
+<li>不隐藏上下文栏、不改页面信息架构；折叠只影响导航宽度</li>
+</ul></div></div>
+
+<div class="card" id="history"><h2>历史方案（参考）</h2>
+<p class="lead">A/C 仍保留在仓库，供对比与回溯；B 已按本轮拍板演进为「B + 可折叠侧边栏」。</p>
 <ul style="margin-left:18px;font-size:13px;color:#334155">
-<li>A/B/C 各 5 张 1440×900 PNG：<code>docs/design/v1.1/A|B|C/01-需求管理.png … 05-审计日志.png</code></li>
-<li>总览：<code>docs/design/v1.1/index.html</code>（本页）</li>
-<li>可交互预览：<code>docs/design/v1.1/preview.html?dir=A&amp;screen=1</code>（改 dir/screen 切换）</li>
-<li>Token：<code>docs/design/v1.1/tokens-A.json</code> / <code>-B.json</code> / <code>-C.json</code></li>
+<li>A 保守提亮（5 屏）：<a href="A/01-需求管理.png">A/01-需求管理.png</a> … <a href="A/05-审计日志.png">05-审计日志.png</a></li>
+<li>C 深度重构（5 屏）：<a href="C/01-需求管理.png">C/01-需求管理.png</a> … <a href="C/05-审计日志.png">05-审计日志.png</a></li>
+<li>三方案总览（旧版）：<a href="preview.html?dir=A&amp;screen=1" target="_blank">preview.html?dir=A</a>（dir 换 B/C，screen 1~5）</li>
 </ul>
-<p class="note">数据来源：http://127.0.0.1:8080 真实接口（需求/待办/提测/审计），截图时关闭动画、等待字体加载；未使用占位文案。</p>
+<p class="note">数据来源：http://127.0.0.1:8080 真实接口（9 条需求 / 5 条待办 / 18 个特性 / 15 条审计）；Playwright + Edge 渲染，截图前等待字体加载并关闭动画。</p>
 </div>
 </div></body></html>

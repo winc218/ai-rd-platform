@@ -1,11 +1,12 @@
 {
   "_meta": {
     "direction": "B",
-    "name": "中度重构",
-    "workload": "23 人日",
+    "name": "中度重构 + 可折叠侧边栏",
+    "version": "v1.1-final",
+    "workload": "23 人日 + 折叠 1.5 人日",
     "risk": "中",
-    "generatedAt": "2026-11-07",
-    "note": "A + 设计系统 + 浅色导航 + 详情竖向阶段轨 + 工作台分组 + 筛选条模板"
+    "generatedAt": "2026-11-08",
+    "note": "A + 设计系统 + 浅色导航 + 详情竖向阶段轨 + 工作台分组 + 筛选条模板；导航采用 C 的可折叠形式（224 ↔ 64），不做 master-detail/看板/活动流"
   },
   "token": {
     "colorPrimary": "#1b4a8b",
@@ -54,7 +55,10 @@
       "itemSelectedColor": "#1b4a8b",
       "itemColor": "#334155",
       "itemHeight": 40,
-      "itemBorderRadius": 6
+      "itemBorderRadius": 6,
+      "collapsedIconSize": 18,
+      "iconSize": 16,
+      "itemMarginInline": 8
     },
     "Table": {
       "headerBg": "#f7f9fc",
@@ -96,5 +100,33 @@
     "Drawer": {
       "paddingLG": 24
     }
+  },
+  "sidebar": {
+    "note": "非 AntD token：应用层 Layout.Sider 读取；展开 224 / 收起 64，内容区宽度 1216 → 1376（+160）",
+    "expandedWidth": 224,
+    "collapsedWidth": 64,
+    "defaultCollapsed": false,
+    "storageKey": "aird_sider_collapsed",
+    "breakpoint": 1280,
+    "autoCollapseBelow": 1280,
+    "transitionMs": 150,
+    "easing": "cubic-bezier(0.2, 0, 0, 1)",
+    "iconSize": 18,
+    "toggle": {
+      "width": 30,
+      "height": 30,
+      "placement": "sider-bottom",
+      "collapsedPlacement": "sider-bottom"
+    },
+    "tooltip": {
+      "placement": "right",
+      "delayMs": 100,
+      "offsetPx": 8,
+      "background": "#0f172a",
+      "color": "#ffffff",
+      "borderRadius": 4
+    },
+    "reducedMotionMs": 0,
+    "contentWidthDelta": 160
   }
 }

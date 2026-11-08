@@ -1,0 +1,131 @@
+{
+  "generatedAt": "2026-11-08T06:30:01.251Z",
+  "issues": [],
+  "errors": [],
+  "rows": [
+    {
+      "state": "expanded",
+      "screen": 1,
+      "name": "01-需求管理-展开.png",
+      "siderW": 224,
+      "contentW": 1216,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "expanded",
+      "screen": 2,
+      "name": "02-需求详情-展开.png",
+      "siderW": 224,
+      "contentW": 1216,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "expanded",
+      "screen": 3,
+      "name": "03-我的待办-展开.png",
+      "siderW": 224,
+      "contentW": 1216,
+      "iconTitleCount": 11,
+      "align": {
+        "btnSpread": 0,
+        "spanSpread": 0,
+        "btn": [
+          1019,
+          1019,
+          1019,
+          1019,
+          1019
+        ],
+        "span": [
+          1011,
+          1011,
+          1011,
+          1011,
+          1011
+        ]
+      }
+    },
+    {
+      "state": "expanded",
+      "screen": 4,
+      "name": "04-提测管理-展开.png",
+      "siderW": 224,
+      "contentW": 1216,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "expanded",
+      "screen": 5,
+      "name": "05-审计日志-展开.png",
+      "siderW": 224,
+      "contentW": 1216,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "collapsed",
+      "screen": 1,
+      "name": "01-需求管理-收起.png",
+      "siderW": 64,
+      "contentW": 1376,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "collapsed",
+      "screen": 2,
+      "name": "02-需求详情-收起.png",
+      "siderW": 64,
+      "contentW": 1376,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "collapsed",
+      "screen": 3,
+      "name": "03-我的待办-收起.png",
+      "siderW": 64,
+      "contentW": 1376,
+      "iconTitleCount": 11,
+      "align": {
+        "btnSpread": 0,
+        "spanSpread": 0,
+        "btn": [
+          1019,
+          1019,
+          1019,
+          1019,
+          1019
+        ],
+        "span": [
+          1011,
+          1011,
+          1011,
+          1011,
+          1011
+        ]
+      }
+    },
+    {
+      "state": "collapsed",
+      "screen": 4,
+      "name": "04-提测管理-收起.png",
+      "siderW": 64,
+      "contentW": 1376,
+      "iconTitleCount": 11,
+      "align": null
+    },
+    {
+      "state": "collapsed",
+      "screen": 5,
+      "name": "05-审计日志-收起.png",
+      "siderW": 64,
+      "contentW": 1376,
+      "iconTitleCount": 11,
+      "align": null
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+/* A/C 历史方案渲染（5 屏各 1 态）。B 已改为「展开/收起」两态，见 render-collapsible.cjs。 */
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 const path = require('path');
@@ -14,7 +15,7 @@ const NAMES = { 1: '需求管理', 2: '需求详情', 3: '我的待办', 4: '提
   p.on('console', (m) => { if (m.type() === 'error') errs.push('console:' + m.text().slice(0, 160)); });
   const file = 'file:///' + path.join(OUT, 'preview.html').replace(/\\/g, '/');
   const issues = [];
-  for (const dir of ['A', 'B', 'C']) {
+  for (const dir of ['A', 'C']) {
     for (let i = 1; i <= 5; i++) {
       await p.goto(`${file}?dir=${dir}&screen=${i}`);
       await p.evaluate(() => document.fonts.ready);
