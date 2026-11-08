@@ -1,0 +1,142 @@
+{
+  "generatedAt": "2026-11-08T08:23:34.272Z",
+  "baseRef": "681e5e5",
+  "full": {
+    "filesWithColors": 38,
+    "occurrences": 475,
+    "byFile": {
+      "frontend/src/components/ConflictReportCard.tsx": 2,
+      "frontend/src/components/DeliverySummaryBar.tsx": 3,
+      "frontend/src/components/LinkSourceTag.tsx": 2,
+      "frontend/src/components/PlatformConfigCards.tsx": 10,
+      "frontend/src/components/RepoQuickLinkDrawer.tsx": 3,
+      "frontend/src/index.css": 293,
+      "frontend/src/pages/CodeGenConfigPage.tsx": 7,
+      "frontend/src/pages/DeliverySetting.tsx": 14,
+      "frontend/src/pages/detail/AutoLoopPanel.tsx": 14,
+      "frontend/src/pages/detail/ClaimRemindAction.tsx": 1,
+      "frontend/src/pages/detail/ClaimStatusPanel.tsx": 5,
+      "frontend/src/pages/detail/CodeGenModePanel.tsx": 4,
+      "frontend/src/pages/detail/CommitIdentityPreview.tsx": 4,
+      "frontend/src/pages/detail/CommitMetaPreview.tsx": 1,
+      "frontend/src/pages/detail/ConfirmBar.tsx": 6,
+      "frontend/src/pages/detail/FeatureStoryPanel.tsx": 8,
+      "frontend/src/pages/detail/FeatureVersionCompareModal.tsx": 4,
+      "frontend/src/pages/detail/GenerationStatusBanner.tsx": 5,
+      "frontend/src/pages/detail/GitLabVerifyPanel.tsx": 1,
+      "frontend/src/pages/detail/LocalBranchRegisterPanel.tsx": 2,
+      "frontend/src/pages/detail/RepoLinkPanel.tsx": 3,
+      "frontend/src/pages/detail/ReviewPanel.tsx": 3,
+      "frontend/src/pages/detail/StageHistoryCard.tsx": 4,
+      "frontend/src/pages/ReleasePlanDetail.tsx": 13,
+      "frontend/src/pages/RepoDetail.tsx": 4,
+      "frontend/src/pages/RepoManage.tsx": 6,
+      "frontend/src/pages/RepoMemoryPanel.tsx": 1,
+      "frontend/src/pages/RepoProfileConfirm.tsx": 3,
+      "frontend/src/pages/RequirementDetail.tsx": 1,
+      "frontend/src/pages/SkillManage.tsx": 10,
+      "frontend/src/pages/SprintDetail.tsx": 3,
+      "frontend/src/pages/SprintManage.tsx": 6,
+      "frontend/src/pages/SubmitTestManage.tsx": 12,
+      "frontend/src/pages/system/AuditLogPanel.tsx": 8,
+      "frontend/src/pages/system/DataPurgePanel.tsx": 1,
+      "frontend/src/pages/system/GitCredentialPanel.tsx": 5,
+      "frontend/src/pages/SystemManage.tsx": 1,
+      "frontend/src/pages/TemplateManage.tsx": 2
+    }
+  },
+  "diffAdded": [
+    {
+      "file": "frontend/src/index.css",
+      "line": 26,
+      "colors": [
+        "#f6f8fb"
+      ],
+      "text": "--aird-bg-layout: #f6f8fb;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 27,
+      "colors": [
+        "#ffffff"
+      ],
+      "text": "--aird-bg-container: #ffffff;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 28,
+      "colors": [
+        "#0f172a"
+      ],
+      "text": "--aird-text: #0f172a;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 29,
+      "colors": [
+        "#5f7183"
+      ],
+      "text": "--aird-text-secondary: #5f7183;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 30,
+      "colors": [
+        "#7b8a9b"
+      ],
+      "text": "--aird-text-tertiary: #7b8a9b;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 31,
+      "colors": [
+        "#e4e9f0"
+      ],
+      "text": "--aird-border: #e4e9f0;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 32,
+      "colors": [
+        "#eef2f7"
+      ],
+      "text": "--aird-border-secondary: #eef2f7;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 33,
+      "colors": [
+        "#1b4a8b"
+      ],
+      "text": "--aird-primary: #1b4a8b;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 34,
+      "colors": [
+        "#eef4fb"
+      ],
+      "text": "--aird-primary-bg: #eef4fb;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 48,
+      "colors": [
+        "#fff"
+      ],
+      "text": "width: 28px; height: 28px; border-radius: 8px; background: var(--aird-primary); color: #fff;"
+    },
+    {
+      "file": "frontend/src/index.css",
+      "line": 85,
+      "colors": [
+        "rgba(16, 24, 40, .12)"
+      ],
+      "text": "box-shadow: 0 8px 24px rgba(16, 24, 40, .12); padding: 4px; max-height: 360px; overflow: auto;"
+    }
+  ],
+  "whitelistHint": [
+    "frontend/src/theme/",
+    "frontend/src/index.css 仅允许 var(--aird-*)"
+  ]
+}

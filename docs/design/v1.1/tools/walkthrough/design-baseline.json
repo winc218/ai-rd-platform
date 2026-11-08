@@ -1,0 +1,1152 @@
+{
+  "source": "docs/design/v1.1/preview.html",
+  "generatedAt": "2026-11-08T07:57:35.743Z",
+  "states": {
+    "expanded": {
+      "1": {
+        "name": "需求管理",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 224,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 12px 12px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1216,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1216,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 220,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 292,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 292,
+          "h": 57,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(30, 41, 59)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(30, 41, 59) rgb(30, 41, 59) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 80,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 35,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": {
+          "w": 1168,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(180, 83, 9)",
+          "rgb(30, 41, 59)",
+          "rgb(130, 145, 163)",
+          "rgb(21, 128, 61)",
+          "rgb(185, 28, 28)"
+        ]
+      },
+      "2": {
+        "name": "需求详情",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 224,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 12px 12px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1216,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1216,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 200,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 97,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 97,
+          "h": 44,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(100, 116, 139)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(100, 116, 139) rgb(100, 116, 139) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 119,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 112,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": null,
+        "vsteps": {
+          "w": 210,
+          "h": 804,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "contextRail": {
+          "w": 260,
+          "h": 130,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px 14px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(180, 83, 9)",
+          "rgb(185, 28, 28)",
+          "rgb(21, 128, 61)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)"
+        ]
+      },
+      "3": {
+        "name": "我的待办",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 224,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 12px 12px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1216,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1216,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 172,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": null,
+        "tableCell": null,
+        "primaryBtn": {
+          "w": 106,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 76,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": null,
+        "vsteps": null,
+        "contextRail": {
+          "w": 300,
+          "h": 130,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px 14px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(180, 83, 9)",
+          "rgb(185, 28, 28)"
+        ]
+      },
+      "4": {
+        "name": "提测管理",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 224,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 12px 12px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1216,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1216,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 198,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 47,
+          "h": 39,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 47,
+          "h": 57,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(30, 41, 59)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(30, 41, 59) rgb(30, 41, 59) rgb(241, 245, 249)"
+        },
+        "primaryBtn": null,
+        "tag": {
+          "w": 64,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(21, 128, 61)",
+          "bg": "rgb(236, 253, 243)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(21, 128, 61)"
+        },
+        "filterbar": {
+          "w": 1168,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)",
+          "rgb(130, 145, 163)",
+          "rgb(21, 128, 61)",
+          "rgb(226, 232, 240)",
+          "rgb(180, 83, 9)"
+        ]
+      },
+      "5": {
+        "name": "审计日志",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 224,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 12px 12px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1216,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1216,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 212,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 233,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 233,
+          "h": 54,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(100, 116, 139)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(100, 116, 139) rgb(100, 116, 139) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 44,
+          "h": 26,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "5px",
+          "pad": "0px 9px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 76,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(241, 245, 249)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(71, 85, 105)"
+        },
+        "filterbar": {
+          "w": 1168,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)"
+        ]
+      }
+    },
+    "collapsed": {
+      "1": {
+        "name": "需求管理",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 64,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 8px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1376,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1376,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 220,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 332,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 332,
+          "h": 57,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(30, 41, 59)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(30, 41, 59) rgb(30, 41, 59) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 80,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 35,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": {
+          "w": 1328,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(180, 83, 9)",
+          "rgb(30, 41, 59)",
+          "rgb(130, 145, 163)",
+          "rgb(21, 128, 61)",
+          "rgb(185, 28, 28)"
+        ]
+      },
+      "2": {
+        "name": "需求详情",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 64,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 8px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1376,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1376,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 200,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 121,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 121,
+          "h": 44,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(100, 116, 139)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(100, 116, 139) rgb(100, 116, 139) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 119,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 112,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": null,
+        "vsteps": {
+          "w": 210,
+          "h": 804,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "contextRail": {
+          "w": 260,
+          "h": 130,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px 14px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(180, 83, 9)",
+          "rgb(185, 28, 28)",
+          "rgb(21, 128, 61)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)"
+        ]
+      },
+      "3": {
+        "name": "我的待办",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 64,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 8px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1376,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1376,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 172,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": null,
+        "tableCell": null,
+        "primaryBtn": {
+          "w": 106,
+          "h": 32,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "6px",
+          "pad": "0px 13px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 76,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(180, 83, 9)",
+          "bg": "rgb(255, 251, 235)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(180, 83, 9)"
+        },
+        "filterbar": null,
+        "vsteps": null,
+        "contextRail": {
+          "w": 300,
+          "h": 130,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "12px 14px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(27, 74, 139)",
+          "rgb(148, 163, 184)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(180, 83, 9)",
+          "rgb(185, 28, 28)"
+        ]
+      },
+      "4": {
+        "name": "提测管理",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 64,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 8px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1376,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1376,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 198,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 53,
+          "h": 39,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 53,
+          "h": 57,
+          "font": "13px",
+          "weight": "400",
+          "color": "rgb(30, 41, 59)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(30, 41, 59) rgb(30, 41, 59) rgb(241, 245, 249)"
+        },
+        "primaryBtn": null,
+        "tag": {
+          "w": 64,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(21, 128, 61)",
+          "bg": "rgb(236, 253, 243)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(21, 128, 61)"
+        },
+        "filterbar": {
+          "w": 1328,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)",
+          "rgb(130, 145, 163)",
+          "rgb(21, 128, 61)",
+          "rgb(226, 232, 240)",
+          "rgb(180, 83, 9)"
+        ]
+      },
+      "5": {
+        "name": "审计日志",
+        "screen": {
+          "w": 1440,
+          "h": 900
+        },
+        "sider": {
+          "w": 64,
+          "h": 900,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(51, 65, 85)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "16px 8px",
+          "border": "rgb(51, 65, 85) rgb(230, 235, 242) rgb(51, 65, 85) rgb(51, 65, 85)"
+        },
+        "content": {
+          "w": 1376,
+          "h": 844
+        },
+        "topbar": {
+          "w": 1376,
+          "h": 56,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "0px",
+          "pad": "0px 24px",
+          "border": "rgb(15, 23, 42) rgb(15, 23, 42) rgb(230, 235, 242)"
+        },
+        "title": {
+          "w": 212,
+          "h": 26,
+          "font": "20px",
+          "weight": "700",
+          "color": "rgb(13, 43, 69)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "0px",
+          "border": "rgb(13, 43, 69)"
+        },
+        "tableHead": {
+          "w": 265,
+          "h": 37,
+          "font": "12px",
+          "weight": "600",
+          "color": "rgb(95, 113, 131)",
+          "bg": "rgb(247, 249, 252)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(95, 113, 131) rgb(95, 113, 131) rgb(238, 242, 247)"
+        },
+        "tableCell": {
+          "w": 265,
+          "h": 54,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(100, 116, 139)",
+          "bg": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "pad": "10px 12px",
+          "border": "rgb(100, 116, 139) rgb(100, 116, 139) rgb(241, 245, 249)"
+        },
+        "primaryBtn": {
+          "w": 44,
+          "h": 26,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(255, 255, 255)",
+          "bg": "rgb(27, 74, 139)",
+          "radius": "5px",
+          "pad": "0px 9px",
+          "border": "rgb(27, 74, 139)"
+        },
+        "tag": {
+          "w": 76,
+          "h": 22,
+          "font": "12px",
+          "weight": "400",
+          "color": "rgb(71, 85, 105)",
+          "bg": "rgb(241, 245, 249)",
+          "radius": "999px",
+          "pad": "0px 9px",
+          "border": "rgb(71, 85, 105)"
+        },
+        "filterbar": {
+          "w": 1328,
+          "h": 48,
+          "font": "16px",
+          "weight": "400",
+          "color": "rgb(15, 23, 42)",
+          "bg": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "pad": "8px 10px",
+          "border": "rgb(230, 235, 242)"
+        },
+        "vsteps": null,
+        "contextRail": null,
+        "ribbon": null,
+        "pageBg": "rgb(245, 247, 250)",
+        "palette": [
+          "rgb(15, 23, 42)",
+          "rgb(51, 65, 85)",
+          "rgb(13, 43, 69)",
+          "rgb(148, 163, 184)",
+          "rgb(27, 74, 139)",
+          "rgb(71, 85, 105)",
+          "rgb(100, 116, 139)",
+          "rgb(95, 113, 131)",
+          "rgb(255, 255, 255)",
+          "rgb(36, 48, 68)",
+          "rgb(30, 41, 59)"
+        ]
+      }
+    }
+  }
+}

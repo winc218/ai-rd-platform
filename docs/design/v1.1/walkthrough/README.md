@@ -1,0 +1,59 @@
+# B 方案逐屏走查 · 基线与方法
+
+> 目的：前端交付 B 版构建后，用真实页面 1440/1280 截图与 `docs/design/v1.1` 定稿逐屏对比，输出偏差清单。
+> 状态：**已完成首轮走查**（`main @ eda9935`，8080 真实构建）；结论见 `../走查偏差-v1.1-B.md`（1 个 P0 / 4 个 P1 / 13 个 P2）。
+
+## 1. 定稿基线（`tools/walkthrough/design-baseline.json`）
+
+从 `preview.html` 的 B 两态 5 屏实测提取：
+
+| 项 | 展开 | 收起 |
+|---|---|---|
+| 侧栏宽 | 224 | 64 |
+| 内容区宽（1440） | 1216 | 1376 |
+| 页面标题字号 | 20px | 20px |
+| 表头高度（列表/详情/审计） | 37 | 37 |
+| 表头高度（提测） | 39 | 39 |
+| 筛选条高度（列表/提测/审计） | 48 | 48 |
+| 详情阶段轨宽 | 210 | 210 |
+| 详情上下文栏宽 | 260 | 260 |
+| 待办右栏宽 | 300 | 300 |
+
+## 2. 抓取口径
+
+脚本：`tools/ui-audit/capture-real-b.cjs`（工作区工具，不随仓库提交）
+
+- 组合：1440×900 / 1280×800 × 展开 / 收起 × 5 屏 = 20 张。
+- 5 屏：`/requirements`、`/requirements/{id}`、`/todos`、`/submit-test`、`/system-manage/audit`。
+- 每个组合记录：侧栏宽、内容区宽、`html[data-sider]`、`data-testid=app-sider` 的 `data-collapsed`、切换按钮 `aria-label/aria-expanded/可见性`、自动收起提示、表格表头/行高、固定操作列单元格数、表格溢出、收起态 tooltip 文案、页面顶层结构。
+- 1280 期望：无论记忆值都收起为 64，且 `storage` 不被覆盖；按钮隐藏，显示「窗口过窄，已自动收起」。
+- 1440 期望：展开 224 / 收起 64；切换按钮在侧栏底部；收起态 tooltip 显示菜单名。
+
+## 3. 判定与等级
+
+| 等级 | 判据 |
+|---|---|
+| P0 | 侧栏/内容区宽度偏差 >2px；折叠态未生效或首帧跳动；1280 未自动收起；1440 表格仍需横向滚动才能看到操作列；页面溢出 |
+| P1 | 标题字号 ±1px 以上；表头/行高偏差 >4px；阶段轨/上下文栏宽度偏差 >4px；切换按钮/ tooltip/aria 缺失；筛选条或分组结构缺失 |
+| P2 | 1~4px 间距/圆角/阴影偏差；非 token 色值；图标/文案细节 |
+
+## 4. Token 硬编码扫描
+
+脚本：`tools/ui-audit/scan-colors.cjs`
+
+- 当前基线（`681e5e5`）：39 个文件、483 处颜色字面量（`index.css` 294 处）。
+- B 交付后：扫描 `git diff 681e5e5..HEAD -- frontend/src` 新增行；`theme/` 与 `index.css` 的 `var(--aird-*)` 白名单外出现新 hex/rgb → P1 及以上。
+- 运行期再扫一趟实际渲染颜色：与 `tokens-B.json` 的 `token`/`components` 色板比对，非灰阶且不在色板内 → 记 P2/P1。
+
+## 5. 产物
+
+| 路径 | 内容 |
+|---|---|
+| `tools/walkthrough/design-baseline.json` | 定稿 10 个状态的实测基线 |
+| `walkthrough/before-p1/` | 改造前（P1 构建）20 张 1440/1280 截图 |
+| `walkthrough/before-p1-measurements.json` | 改造前测量（侧栏 220 / 内容区 1220，作为对照） |
+| `walkthrough/real/` | 交付后 20 张真实截图（`eda9935`） |
+| `walkthrough/real-measurements.json` | 交付后测量（侧栏 224/64、内容 1216/1376） |
+| `walkthrough/element-measurements.json` | 页面元素测量（故事表 371/1232、统计卡 6、双层页头等） |
+| `walkthrough/hardcoded-colors.json` | 全量与 diff 新增硬编码颜色（新增行仅 index.css 兜底变量） |
+| `走查偏差-v1.1-B.md` | 最终偏差清单（P0~P2 + token 结论） |
