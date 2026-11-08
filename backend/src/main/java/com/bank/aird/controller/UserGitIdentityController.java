@@ -57,6 +57,7 @@ public class UserGitIdentityController extends BaseController {
     private final CommitIdentitySnapshotRepository snapshotRepository;
     private final SkillExecutionLogRepository skillExecutionLogRepository;
     private final CommitMessageMetaBuilder commitMessageMetaBuilder;
+    private final com.bank.aird.config.GitLabConfig gitLabConfig;
 
     public UserGitIdentityController(UserGitIdentityService userGitIdentityService,
                                      GitIdentityResolver gitIdentityResolver,
@@ -65,7 +66,8 @@ public class UserGitIdentityController extends BaseController {
                                      CodeGenTaskRepository codeGenTaskRepository,
                                      CommitIdentitySnapshotRepository snapshotRepository,
                                      SkillExecutionLogRepository skillExecutionLogRepository,
-                                     CommitMessageMetaBuilder commitMessageMetaBuilder) {
+                                     CommitMessageMetaBuilder commitMessageMetaBuilder,
+                                     com.bank.aird.config.GitLabConfig gitLabConfig) {
         this.userGitIdentityService = userGitIdentityService;
         this.gitIdentityResolver = gitIdentityResolver;
         this.reqRepoLinkRepository = reqRepoLinkRepository;
@@ -74,6 +76,7 @@ public class UserGitIdentityController extends BaseController {
         this.snapshotRepository = snapshotRepository;
         this.skillExecutionLogRepository = skillExecutionLogRepository;
         this.commitMessageMetaBuilder = commitMessageMetaBuilder;
+        this.gitLabConfig = gitLabConfig;
     }
 
     // ---------- 接口 45~48：用户 Git 身份（系统管理） ----------
@@ -125,7 +128,7 @@ public class UserGitIdentityController extends BaseController {
         for (ReqRepoLink link : reqRepoLinkRepository.findByRequirementId(id)) {
             repos.add(previewOne(link.getRepoId(), id));
         }
-        return ApiResponse.ok(new CommitIdentityPreviewVO(id, repos));
+        return ApiResponse.ok(new CommitIdentityPreviewVO(id, repos, gitLabConfig.isMock()));
     }
 
     private RepoIdentityPreviewVO previewOne(Long repoId, Long requirementId) {
