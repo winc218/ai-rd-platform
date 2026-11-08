@@ -130,17 +130,18 @@
     "contentWidthDelta": 160
   },
   "responsive": {
-    "note": "2K 适配参数（应用层非 AntD token）；媒体查询单位 CSS px；字号不随断点放大；行高/右栏密度仅在高度≥1200 生效",
+    "note": "2K 适配参数（应用层非 AntD token）；媒体查询单位 CSS px；字号不随断点放大；行高/右栏密度仅在高度≥1100 生效；≥1920 表格页卡片横向 padding 归 0；≥2560 layout-content padding 0、40 由 content-shell 承担",
     "breakpoints": {
       "autoCollapse": 1280,
       "large": 1920,
       "wide": 2560,
-      "densityMinHeight": 1200
+      "densityMinHeight": 1100
     },
     "padding": {
       "base": 20,
       "large": 32,
-      "wide": 40
+      "wide": 0,
+      "shellWide": 40
     },
     "content": {
       "proseMax": 1400,
@@ -149,13 +150,14 @@
     "table": {
       "headerHeightLarge": 44,
       "rowHeightLarge": 60,
-      "rowHeightSingle": 48,
-      "densityMinHeight": 1200
+      "rowHeightSingle": 60,
+      "rowHeightSingleNote": "单行同样 60，不做 48 过渡",
+      "densityMinHeight": 1100
     },
     "detail": {
       "rightRailLarge": 300,
       "stageRail": 210,
-      "densityMinHeight": 1200
+      "densityMinHeight": 1100
     },
     "form": {
       "maxWidth": 1400
