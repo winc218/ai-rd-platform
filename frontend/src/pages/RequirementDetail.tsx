@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
+import { Alert, Button, Card, Empty, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
 import {
   ArrowLeftOutlined, CheckCircleFilled, ClockCircleOutlined,
   CloseCircleFilled, UploadOutlined, WarningOutlined,
@@ -8,7 +8,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { requirementApi } from '../api';
 import { repoScopeApi } from '../api/repo';
 import {
-  MAX_REJECT_ROUNDS, STAGE_API_KEY, consecutiveRejects, isForcedManualRound, latestReject,
+  MAX_REJECT_ROUNDS, STAGE_API_KEY, consecutiveRejects, formatTime, isForcedManualRound, latestReject,
 } from '../api/reject';
 import type { RejectResponse, StageApprovalRecord } from '../api/reject';
 import { DecisionTag, StatusTag } from '../components/Common';
@@ -366,81 +366,117 @@ export default function RequirementDetail() {
         onOpen={() => navigate(`/requirements/${reqId}/delivery-setting`)}
       />
 
-      {/* 8 阶段紧凑步骤条（节点可点击联动） */}
-      <div className="stage-steps">
-        <Steps
-          size="small"
-          current={stepIndex}
-          items={stages.map((s: any, idx: number) => ({
-            title: (
-              <span
-                data-testid={`stage-step-${s.order ?? idx + 1}`}
-                onClick={() => selectStage(s.stage)}
-                style={{ cursor: 'pointer' }}
-              >
-                {s.label}
-                {stageLocked && activeStage === s.stage && (
-                  <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>查看中</Tag>
-                )}
-                {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: '#faad14', marginLeft: 4 }} /></Tooltip>}
-              </span>
-            ),
-            status: stepStatus(s) as any,
-            icon: s.status === 'DONE' ? <CheckCircleFilled /> :
-              s.status === 'BLOCKED' ? <CloseCircleFilled /> : undefined,
-            description: (
-              <span onClick={() => selectStage(s.stage)} style={{ cursor: 'pointer', fontSize: 11 }}>
-                {s.status === 'WAITING_CONFIRM' && <Tag color="gold" style={{ fontSize: 11 }}>待确认</Tag>}
-                {s.status === 'BLOCKED' && <Tag color="red" style={{ fontSize: 11 }}>已阻断</Tag>}
-                {s.status === 'IN_PROGRESS' && <Tag color="processing" style={{ fontSize: 11 }}>进行中</Tag>}
-                {s.approvedBy && (
-                  <div style={{ color: '#8a9bb0' }}>
-                    {s.approvedBy} · {String(s.approvedAt).slice(0, 10)}
-                  </div>
-                )}
-              </span>
-            ),
-          }))}
-        />
-      </div>
+      {/* B：左竖向阶段轨 + 中阶段内容 + 右 260px 上下文栏（ARCH §4.3） */}
+      <div className="rd-body">
+        <aside className="page-card rd-rail" data-testid="stage-rail">
+          <div className="rd-rail-title">流程阶段</div>
+          <Steps
+            direction="vertical"
+            size="small"
+            current={stepIndex}
+            items={stages.map((s: any, idx: number) => ({
+              title: (
+                <span
+                  data-testid={`stage-step-${s.order ?? idx + 1}`}
+                  onClick={() => selectStage(s.stage)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  {s.label}
+                  {stageLocked && activeStage === s.stage && (
+                    <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>查看中</Tag>
+                  )}
+                  {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: '#faad14', marginLeft: 4 }} /></Tooltip>}
+                </span>
+              ),
+              status: stepStatus(s) as any,
+              icon: s.status === 'DONE' ? <CheckCircleFilled /> :
+                s.status === 'BLOCKED' ? <CloseCircleFilled /> : undefined,
+              description: (
+                <span onClick={() => selectStage(s.stage)} style={{ cursor: 'pointer', fontSize: 11 }}>
+                  {s.status === 'WAITING_CONFIRM' && <Tag color="gold" style={{ fontSize: 11 }}>待确认</Tag>}
+                  {s.status === 'BLOCKED' && <Tag color="red" style={{ fontSize: 11 }}>已阻断</Tag>}
+                  {s.status === 'IN_PROGRESS' && <Tag color="processing" style={{ fontSize: 11 }}>进行中</Tag>}
+                  {s.approvedBy && (
+                    <div style={{ color: 'var(--aird-text-tertiary)' }}>
+                      {s.approvedBy} · {String(s.approvedAt).slice(0, 10)}
+                    </div>
+                  )}
+                </span>
+              ),
+            }))}
+          />
+        </aside>
 
-      {/* 阶段内容区（右上角统一确认按钮） */}
-      <div className="stage-panel">
-        {/* A2：手动查看历史阶段 / 有未提交内容暂缓跟随（不静默丢输入） */}
-        {stageLocked && derivedStage && (
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 12 }}
-            message={`查看历史阶段（当前阶段：${stageLabelOf(derivedStage)}）`}
-            description="你正在查看历史阶段；需求再次推进时会自动跟随到新阶段。"
-            action={<Button size="small" onClick={backToCurrent}>回到当前阶段</Button>}
-          />
-        )}
-        {pendingFollowStage && (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 12 }}
-            message={`阶段已推进到「${stageLabelOf(pendingFollowStage)}」`}
-            description="当前面板有未提交内容，已暂缓自动切换；保存或放弃后会自动跟随。"
-            action={<Button size="small" type="primary" onClick={followPending}>立即切换</Button>}
-          />
-        )}
-        {/* 生成中可观测：生成中 Spin / 失败重试 / 完成后版本提示 */}
-        <GenerationStatusBanner ctx={ctx} />
-        <ConfirmBar ctx={ctx} />
-        {activeStage === 'REQUIREMENT_REVIEW' && <ReviewPanel ctx={ctx} />}
-        {activeStage === 'SPEC_GENERATE' && <SpecPanel ctx={ctx} readOnlyHint="② 需规生成为 AI 自动阶段，生成完成后自动进入需规评审。" />}
-        {activeStage === 'SPEC_REVIEW' && <SpecPanel ctx={ctx} />}
-        {activeStage === 'FEATURE_STORY' && <FeatureStoryPanel ctx={ctx} />}
-        {activeStage === 'CODE_GEN_REVIEW' && <CodeGenStagePanel ctx={ctx} />}
-        {['CODE_GEN_REVIEW', 'UNIT_TEST_VERIFY', 'API_CASE_TEST'].includes(activeStage) && (
-          <AutoLoopPanel ctx={ctx} stage={activeStage} />
-        )}
-        {activeStage === 'TEST_REPORT' && <ReportPanel ctx={ctx} />}
-        {/* 操作记录（打回/确认/退回时间线） */}
-        <StageHistoryCard ctx={ctx} />
+        <main className="stage-panel rd-main">
+          {/* A2：手动查看历史阶段 / 有未提交内容暂缓跟随（不静默丢输入） */}
+          {stageLocked && derivedStage && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`查看历史阶段（当前阶段：${stageLabelOf(derivedStage)}）`}
+              description="你正在查看历史阶段；需求再次推进时会自动跟随到新阶段。"
+              action={<Button size="small" onClick={backToCurrent}>回到当前阶段</Button>}
+            />
+          )}
+          {pendingFollowStage && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={`阶段已推进到「${stageLabelOf(pendingFollowStage)}」`}
+              description="当前面板有未提交内容，已暂缓自动切换；保存或放弃后会自动跟随。"
+              action={<Button size="small" type="primary" onClick={followPending}>立即切换</Button>}
+            />
+          )}
+          {/* 生成中可观测：生成中 Spin / 失败重试 / 完成后版本提示 */}
+          <GenerationStatusBanner ctx={ctx} />
+          <ConfirmBar ctx={ctx} />
+          {activeStage === 'REQUIREMENT_REVIEW' && <ReviewPanel ctx={ctx} />}
+          {activeStage === 'SPEC_GENERATE' && <SpecPanel ctx={ctx} readOnlyHint="② 需规生成为 AI 自动阶段，生成完成后自动进入需规评审。" />}
+          {activeStage === 'SPEC_REVIEW' && <SpecPanel ctx={ctx} />}
+          {activeStage === 'FEATURE_STORY' && <FeatureStoryPanel ctx={ctx} />}
+          {activeStage === 'CODE_GEN_REVIEW' && <CodeGenStagePanel ctx={ctx} />}
+          {['CODE_GEN_REVIEW', 'UNIT_TEST_VERIFY', 'API_CASE_TEST'].includes(activeStage) && (
+            <AutoLoopPanel ctx={ctx} stage={activeStage} />
+          )}
+          {activeStage === 'TEST_REPORT' && <ReportPanel ctx={ctx} />}
+          {/* 操作记录（打回/确认/退回时间线） */}
+          <StageHistoryCard ctx={ctx} />
+        </main>
+
+        <aside className="rd-context" data-testid="detail-context">
+          <Card size="small" title="当前阶段">
+            <div className="rd-ctx-row"><span>阶段</span><b>{currentNode?.label || '—'}</b></div>
+            <div className="rd-ctx-row"><span>状态</span><span>{currentNode?.status || '—'}</span></div>
+            <div className="rd-ctx-row"><span>确认人</span><span>{currentNode?.approvedBy || '—'}</span></div>
+            <div className="rd-ctx-row"><span>打回次数</span><span>{typeof currentNode?.rejectCount === 'number' ? currentNode.rejectCount : '—'}</span></div>
+          </Card>
+          <Card size="small" title="生成任务">
+            {generation.status?.task ? (
+              <>
+                <div className="rd-ctx-row"><span>状态</span><b>{generation.status.task.state}</b></div>
+                <div className="rd-ctx-row"><span>版本</span><span>v{generation.status.task.versionFrom ?? '-'} → v{generation.status.task.versionTo ?? '-'}</span></div>
+                <div className="rd-ctx-row"><span>完成时间</span><span>{formatTime(generation.status.task.finishedAt)}</span></div>
+              </>
+            ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无生成任务" />}
+          </Card>
+          <Card size="small" title="最近打回">
+            {rejectInfo.lastReject ? (
+              <>
+                <div className="rd-ctx-row"><span>操作人</span><b>{rejectInfo.lastReject.operatorName || '—'}</b></div>
+                <div className="rd-ctx-row"><span>时间</span><span>{formatTime(rejectInfo.lastReject.operateTime)}</span></div>
+                <div style={{ fontSize: 12, color: 'var(--aird-text-secondary)' }}>{rejectInfo.lastReject.comment || '—'}</div>
+              </>
+            ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无打回记录" />}
+          </Card>
+          {detail.currentBlock && (
+            <Card size="small" title="当前阻断">
+              <div className="rd-ctx-row"><span>阶段</span><b>{detail.currentBlock.stageLabel || detail.currentBlock.stage}</b></div>
+              <div style={{ fontSize: 12, color: 'var(--aird-text-secondary)' }}>{detail.currentBlock.reason || '—'}</div>
+            </Card>
+          )}
+        </aside>
       </div>
 
       {/* B1：④ 内联补仓库抽屉（不离开详情页、不弹 409） */}

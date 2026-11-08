@@ -106,6 +106,30 @@ body {
 .stage-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .stage-panel-title { font-size: 15px; font-weight: 700; color: #0d2b45; }
 
+/* 需求详情 · B 布局：左竖向阶段轨 + 中内容 + 右 260px 上下文栏 */
+.rd-body {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 260px;
+  gap: 12px;
+  align-items: start;
+}
+.rd-rail { padding: 12px 12px 4px; }
+.rd-rail-title {
+  font-size: 12px; font-weight: 700; color: var(--aird-text-secondary);
+  margin: 0 0 10px 4px; letter-spacing: .5px;
+}
+.rd-rail .ant-steps-item-title { font-size: 12.5px !important; line-height: 1.4 !important; }
+.rd-rail .ant-steps-item-description { font-size: 11px !important; }
+.rd-rail .ant-steps-item { padding-bottom: 14px !important; }
+.rd-main { min-height: 420px; }
+.rd-context { display: flex; flex-direction: column; gap: 12px; }
+.rd-context .ant-card-body { padding: 12px; }
+.rd-ctx-row {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12px; color: var(--aird-text-secondary); margin-bottom: 6px;
+}
+.rd-ctx-row b { color: var(--aird-text); font-weight: 600; }
+
 /* 富文本编辑（contenteditable 简化版） */
 .rte-toolbar { display: flex; gap: 4px; padding: 6px; background: #f7f9fc; border: 1px solid #e4e9f0; border-bottom: none; border-radius: 6px 6px 0 0; }
 .rte-toolbar button {
