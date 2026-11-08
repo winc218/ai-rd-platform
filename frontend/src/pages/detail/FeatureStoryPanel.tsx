@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Checkbox, Col, Empty, Form, Input, InputNumber, List, Modal,
   Popconfirm, Row, Select, Space, Table, Tag, Tooltip, message,
@@ -407,7 +407,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
 
   const storyColumns: any[] = [
     {
-      title: '故事编号', dataIndex: 'code', width: 108,
+      title: '故事编号', dataIndex: 'code', width: 100,
       ellipsis: { showTitle: true },
       render: (c: string, s: any) => (
         <Space size={4}>
@@ -417,12 +417,12 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '故事名称', dataIndex: 'title', width: 194,
+      title: '故事名称', dataIndex: 'title', width: 180,
       ellipsis: { showTitle: true },
       render: (t: string, s: any) => <a onClick={() => openAcs(s)}>{t}</a>,
     },
     {
-      title: '负责人', dataIndex: 'leaderId', width: 116,
+      title: '负责人', dataIndex: 'leaderId', width: 110,
       render: (_: any, s: any) => (
         <Select
           size="small" style={{ width: '100%' }} allowClear placeholder="选择负责人"
@@ -433,7 +433,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '故事点', dataIndex: 'storyPoint', width: 72,
+      title: '故事点', dataIndex: 'storyPoint', width: 66,
       render: (p: number, s: any) => (
         <Tag color={s.storyPointSource === 'AI_ESTIMATED' ? 'geekblue' : 'purple'}>
           {p ?? '-'} 点{s.storyPointSource === 'AI_ESTIMATED' ? '·AI' : '·人工'}
@@ -450,7 +450,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '操作', width: 60,
+      title: '操作', width: 55,
       render: (_: any, s: any) => (
         <Space size={0}>
           {canEdit && (
@@ -620,7 +620,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
             rowKey="id" size="small" columns={storyColumns}
             dataSource={shownStories} pagination={{ pageSize: 8 }}
             tableLayout="fixed"
-            scroll={{ x: 650 }}
+            scroll={{ x: 611 }}
             rowClassName={(s: any) => (s.id === focusStoryId ? 'ant-table-row-selected' : '')}
             onRow={(s: any) => ({
               id: s.id === focusStoryId ? 'focused-story-row' : undefined,
