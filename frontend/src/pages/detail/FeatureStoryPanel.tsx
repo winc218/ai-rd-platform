@@ -433,7 +433,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '故事点', dataIndex: 'storyPoint', width: 66,
+      title: '故事点', dataIndex: 'storyPoint', width: 61,
       render: (p: number, s: any) => (
         <Tag color={s.storyPointSource === 'AI_ESTIMATED' ? 'geekblue' : 'purple'}>
           {p ?? '-'} 点{s.storyPointSource === 'AI_ESTIMATED' ? '·AI' : '·人工'}
@@ -450,7 +450,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       ),
     },
     {
-      title: '操作', width: 55,
+      title: '操作', width: 64,
       render: (_: any, s: any) => (
         <Space size={0}>
           {canEdit && (
