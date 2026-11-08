@@ -355,15 +355,11 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       description={
         <Space size={8} wrap>
           <span>
-            ④ 特性故事确认需要至少 1 个关联仓库且已完成人工确认，否则后端会拒绝（409）；
+            ④ 特性故事确认需要至少 1 个关联仓库且已完成人工确认；
             ⑤ 代码生成 / ⑥ 单测 / ⑦ 接口测试也会缺少输入。
           </span>
-          <Button
-            size="small"
-            type="primary"
-            onClick={() => navigate(`/requirements/${requirement.id}/delivery-setting`)}
-          >
-            前往「仓库与交付设定」
+          <Button size="small" type="primary" onClick={() => ctx.openRepoDrawer()}>
+            关联仓库
           </Button>
         </Space>
       }
@@ -377,14 +373,24 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       message="涉及仓库待确认"
       description={
         <Space size={8} wrap>
-          <span>④ 确认时后端会校验人工确认（点「前往仓库与交付设定」可完成确认）。</span>
-          <Button
-            size="small"
-            onClick={() => navigate(`/requirements/${requirement.id}/delivery-setting`)}
-          >
-            前往「仓库与交付设定」
+          <span>新增或调整关联后需人工确认；确认后会留下操作人与时间。</span>
+          <Button size="small" onClick={() => ctx.openRepoDrawer()}>
+            确认/关联仓库
           </Button>
         </Space>
+      }
+    />
+  ) : repoScope?.confirmed ? (
+    // S2：已确认——展示真实审计留痕（取不到操作人/时间则整段不显示，不兜底）
+    <Alert
+      type="success"
+      showIcon
+      style={{ marginBottom: 12 }}
+      message="已自动确认（人工指定即视为确认）"
+      description={
+        repoScope.confirmedByName && repoScope.confirmedAt
+          ? `关联人：${repoScope.confirmedByName} · 时间：${formatTime(repoScope.confirmedAt)}`
+          : undefined
       }
     />
   ) : null;

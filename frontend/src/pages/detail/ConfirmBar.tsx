@@ -94,6 +94,12 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
   };
 
   const doConfirm = async () => {
+    // B1：④ 需要补仓库时先开内联抽屉（0 关联不发请求、不弹 409，也在抽屉里完成人工确认）
+    const linkCount = ctx.repoScope ? Number(ctx.repoScope.linkCount || 0) : null;
+    if (currentStage?.stage === 'FEATURE_STORY' && linkCount === 0) {
+      ctx.openRepoDrawer();
+      return;
+    }
     setLoading(true);
     try {
       await requirementApi.confirm(requirement.id, stageKey as string, '');

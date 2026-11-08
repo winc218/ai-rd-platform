@@ -6,6 +6,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { requirementApi } from '../api';
+import { repoScopeApi } from '../api/repo';
 import {
   MAX_REJECT_ROUNDS, STAGE_API_KEY, consecutiveRejects, isForcedManualRound, latestReject,
 } from '../api/reject';
@@ -24,6 +25,7 @@ import ConfirmBar from './detail/ConfirmBar';
 import CodeGenStagePanel from './detail/CodeGenStagePanel';
 import GenerationStatusBanner, { buildGeneratedText } from './detail/GenerationStatusBanner';
 import StageHistoryCard from './detail/StageHistoryCard';
+import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
 
 /**
@@ -85,6 +87,12 @@ export interface DetailContext {
   bumpDataEpoch: () => void;
   /** 面板注册「有未提交内容」（A2 阶段跟随脏检查；true 时状态推进不自动切走）。 */
   registerStageDirty: (dirty: boolean) => void;
+  /** ④/⑤ 门禁真值（`GET /repo-scope`，含 confirmedAt/ByName）；null = 未取到。 */
+  repoScope: any | null;
+  /** 重新拉取 /repo-scope（抽屉关联/确认成功后调用）。 */
+  refreshRepoScope: () => void;
+  /** 打开「关联涉及仓库」抽屉（④ 内联补仓库，B1）。 */
+  openRepoDrawer: () => void;
 }
 
 /** 已提示过「打回记录接口不可用」的阶段（避免页面反复 refetch 时刷屏）。 */
@@ -103,6 +111,9 @@ export default function RequirementDetail() {
   const [approvalsNonce, setApprovalsNonce] = useState(0);
   const [pendingRejectSeq, setPendingRejectSeq] = useState<number | null>(null);
   const [dataEpoch, setDataEpoch] = useState(0);
+  // B1：④ 门禁真值 + 内联关联仓库抽屉
+  const [repoScope, setRepoScope] = useState<any>(null);
+  const [repoDrawerOpen, setRepoDrawerOpen] = useState(false);
   const notifiedTaskRef = useRef<string>('');
   const navigate = useNavigate();
   const canUpdateDoc = usePermission('req:update-doc');
@@ -123,12 +134,20 @@ export default function RequirementDetail() {
   /** 推进数据代：所有产物面板（需规/特性故事/测试报告）据此立即重拉。 */
   const bumpDataEpoch = useCallback(() => setDataEpoch((n) => n + 1), []);
 
+  /** 只刷 ④ 门禁真值（抽屉关联/确认成功后调用，避免整页重载闪烁）。 */
+  const refreshRepoScope = useCallback(async () => {
+    const resp = await repoScopeApi.get(reqId).catch(() => null);
+    setRepoScope(resp?.data?.data || null);
+  }, [reqId]);
+
   const reload = useCallback(async () => {
-    const [detailResp, stagesResp] = await Promise.all([
+    const [detailResp, stagesResp, scopeResp] = await Promise.all([
       requirementApi.detail(reqId),
       requirementApi.stages(reqId),
+      repoScopeApi.get(reqId).catch(() => null),
     ]);
     setDetail(detailResp.data.data);
+    setRepoScope(scopeResp?.data?.data || null);
     const stageList = stagesResp.data.data || [];
     setStages(stageList);
     // 阶段定位交由 useStageFollow 统一处理（A2）：首次进入落当前阶段，
@@ -292,6 +311,9 @@ export default function RequirementDetail() {
     dataEpoch,
     bumpDataEpoch,
     registerStageDirty,
+    repoScope,
+    refreshRepoScope,
+    openRepoDrawer: () => setRepoDrawerOpen(true),
   };
 
   return (
@@ -349,9 +371,13 @@ export default function RequirementDetail() {
         <Steps
           size="small"
           current={stepIndex}
-          items={stages.map((s: any) => ({
+          items={stages.map((s: any, idx: number) => ({
             title: (
-              <span onClick={() => selectStage(s.stage)} style={{ cursor: 'pointer' }}>
+              <span
+                data-testid={`stage-step-${s.order ?? idx + 1}`}
+                onClick={() => selectStage(s.stage)}
+                style={{ cursor: 'pointer' }}
+              >
                 {s.label}
                 {stageLocked && activeStage === s.stage && (
                   <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>查看中</Tag>
@@ -416,6 +442,18 @@ export default function RequirementDetail() {
         {/* 操作记录（打回/确认/退回时间线） */}
         <StageHistoryCard ctx={ctx} />
       </div>
+
+      {/* B1：④ 内联补仓库抽屉（不离开详情页、不弹 409） */}
+      <RepoQuickLinkDrawer
+        open={repoDrawerOpen}
+        requirementId={reqId}
+        scope={repoScope}
+        onClose={() => setRepoDrawerOpen(false)}
+        onLinked={async () => {
+          await refreshRepoScope();
+          reload();
+        }}
+      />
     </div>
   );
 }

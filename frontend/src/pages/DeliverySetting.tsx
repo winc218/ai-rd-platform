@@ -6,8 +6,10 @@ import { ArrowLeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined } from '@
 import { useNavigate, useParams } from 'react-router-dom';
 import { requirementApi } from '../api';
 import { crossRepoApi, identityApi, repoLinkApi, repoScopeApi } from '../api/repo';
+import { formatTime } from '../api/reject';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import { blockingTitleOf, isAllCredentialBlocked } from './detail/CommitIdentityPreview';
+import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import RepoSelect from '../components/RepoSelect';
 import { LeaderSourceTag, ReadonlyHint, SectionHead } from '../components/LinkSourceTag';
 import { usePermission, useAuthStore } from '../stores/auth';
@@ -84,28 +86,52 @@ export default function DeliverySetting() {
   const [depTo, setDepTo] = useState<number | undefined>();
   const [depForm] = Form.useForm();
 
-  // P0#2：只读与否以**后端门禁真值**为准（/repo-scope），localStorage 的 confirmed 只作降级兜底
-  const [backendScope, setBackendScope] = useState<{ known: boolean; confirmed: boolean; linkCount: number }>({
-    known: false, confirmed: false, linkCount: 0,
+  // P0#2/B1：只读与否以**后端门禁真值**为准（/repo-scope，含最近确认留痕）
+  const [backendScope, setBackendScope] = useState<{
+    known: boolean;
+    confirmed: boolean;
+    linkCount: number;
+    manuallyConfirmed: boolean;
+    confirmedAt: string | null;
+    confirmedByName: string | null;
+  }>({
+    known: false, confirmed: false, linkCount: 0, manuallyConfirmed: false, confirmedAt: null, confirmedByName: null,
   });
+  const [reqLinks, setReqLinks] = useState<any[]>([]);
+  const [repoDrawerOpen, setRepoDrawerOpen] = useState(false);
 
   const readOnly = backendScope.known ? backendScope.confirmed : contract.confirmed;
+  const linkCount = backendScope.known ? backendScope.linkCount : reqLinks.length;
+  const aiLinkCount = reqLinks.filter((l) => l.source === 'AI' && !l.humanOverridden).length;
+  // 「已自动确认」第二行只在能取到真实审计（操作人 + 时间）时显示
+  const autoConfirmAuditKnown = !!backendScope.confirmedByName && !!backendScope.confirmedAt;
 
   const load = useCallback(async () => {
-    const [r, p, d, s] = await Promise.all([
+    const [r, p, d, s, l] = await Promise.all([
       requirementApi.detail(reqId).catch(() => null),
       identityApi.commitIdentityPreview(reqId, true).catch(() => null),
       crossRepoApi.dependencies(reqId).catch(() => null),
       repoScopeApi.get(reqId).catch(() => null),
+      repoLinkApi.listReq(reqId).catch(() => null),
     ]);
     setReq(r?.data?.data || null);
     setPreview(p?.data?.data || { repos: [] });
     setDeps(d?.data?.data || []);
+    setReqLinks(l?.data?.data || []);
     setContract(getDeliveryContract(reqId));
     const scope: any = s?.data?.data;
     setBackendScope(scope
-      ? { known: true, confirmed: !!scope.confirmed, linkCount: Number(scope.linkCount || 0) }
-      : { known: false, confirmed: false, linkCount: 0 });
+      ? {
+          known: true,
+          confirmed: !!scope.confirmed,
+          linkCount: Number(scope.linkCount || 0),
+          manuallyConfirmed: !!scope.manuallyConfirmed,
+          confirmedAt: scope.confirmedAt ?? null,
+          confirmedByName: scope.confirmedByName ?? null,
+        }
+      : {
+          known: false, confirmed: false, linkCount: 0, manuallyConfirmed: false, confirmedAt: null, confirmedByName: null,
+        });
   }, [reqId]);
 
   useEffect(() => {
@@ -203,25 +229,53 @@ export default function DeliverySetting() {
           </Space>
           {readOnly ? (
             <Tag color="green"><span className="dot" />已确认 · 只读</Tag>
+          ) : linkCount === 0 ? (
+            <Tag><span className="dot" />未关联仓库 · 可编辑</Tag>
           ) : (
             <Tag><span className="dot" />待确认 · 可编辑</Tag>
           )}
         </Space>
       </div>
 
-      {/* 状态横幅 */}
+      {/* 状态横幅（S0 未关联 / S1 待确认 / S2 已确认） */}
       {readOnly ? (
         <ReadonlyHint>
           <b>交付契约已确认（只读展示）。</b>
+          {backendScope.known && (
+            <div style={{ marginTop: 4 }}>
+              已自动确认（人工指定即视为确认）
+              {autoConfirmAuditKnown && (
+                <div style={{ fontSize: 11.5, color: '#8a9bb0' }}>
+                  关联人：{backendScope.confirmedByName} · 时间：{formatTime(backendScope.confirmedAt)}
+                </div>
+              )}
+            </div>
+          )}
           本页为需求初期一次性设定的「交付契约」（涉及仓库 / 提交身份 / 跨仓库协调），低频变更；
           如需修改请点击下方「重新设定」（需二次确认并留痕）。
         </ReadonlyHint>
+      ) : linkCount === 0 ? (
+        <div className="deliv-readonly draft">
+          <LockOutlined />
+          <div style={{ marginLeft: 8 }}>
+            <b>尚未关联涉及仓库。</b> 请先在 ① 涉及仓库 区关联至少 1 个仓库，再确认交付设定。
+            <div style={{ marginTop: 8 }}>
+              <Button size="small" type="primary" onClick={() => setRepoDrawerOpen(true)}>关联仓库</Button>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="deliv-readonly draft">
           <LockOutlined />
           <div style={{ marginLeft: 8 }}>
             <b>交付契约待确认（可编辑）。</b>
-            核对下方 ①②③ 三个分区后可点「确认交付设定」，确认后本页转只读并留痕；未确认时 ④ 确认会被后端拒绝（409）。
+            核对下方 ①②③ 三个分区后可点「确认交付设定」，确认后本页转只读并留痕；未人工确认时 ④ 确认可能被服务端校验拦下。
+            {aiLinkCount > 0 && !backendScope.manuallyConfirmed && (
+              <div style={{ marginTop: 8 }}>
+                <span>待人工确认（AI 推测 {aiLinkCount} 个）</span>
+                <Button size="small" style={{ marginLeft: 8 }} onClick={() => setRepoDrawerOpen(true)}>确认这些仓库</Button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -560,6 +614,14 @@ export default function DeliverySetting() {
           </Form.Item>
         </Form>
       </Modal>
+      {/* B1：① 区「关联仓库 / 确认这些仓库」抽屉（不离开本页） */}
+      <RepoQuickLinkDrawer
+        open={repoDrawerOpen}
+        requirementId={reqId}
+        scope={backendScope.known ? backendScope : null}
+        onClose={() => setRepoDrawerOpen(false)}
+        onLinked={load}
+      />
     </div>
   );
 }
