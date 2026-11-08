@@ -620,7 +620,6 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
             rowKey="id" size="small" columns={storyColumns}
             dataSource={shownStories} pagination={{ pageSize: 8 }}
             tableLayout="fixed"
-            scroll={{ x: 611 }}
             rowClassName={(s: any) => (s.id === focusStoryId ? 'ant-table-row-selected' : '')}
             onRow={(s: any) => ({
               id: s.id === focusStoryId ? 'focused-story-row' : undefined,
