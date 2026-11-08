@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // 首帧折叠引导（UI 交互规格 §8）：挂载前写 data-sider，避免 224→64 可见跳动。
+      // 断点与 localStorage 键与 tokens-B.json sidebar 块一致；纯引导，不承担业务状态。
+      (function () {
+        try {
+          var collapsed = window.innerWidth <= 1280
+            || localStorage.getItem('aird_sider_collapsed') === '1';
+          document.documentElement.setAttribute('data-sider', collapsed ? 'collapsed' : 'expanded');
+        } catch (e) {
+          document.documentElement.setAttribute('data-sider', 'expanded');
+        }
+      })();
+    </script>
     <title>需求端到端 AI 研发交付平台</title>
   </head>
   <body>

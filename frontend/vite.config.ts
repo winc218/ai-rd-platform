@@ -8,6 +8,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // tokens-B.json 在仓库 docs/ 下（frontend 之外），dev 需显式允许读取上级目录
+    fs: {
+      allow: ['..'],
+    },
     proxy: {
       '/api': {
         target: apiTarget,

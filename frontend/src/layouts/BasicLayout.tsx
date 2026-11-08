@@ -1,14 +1,17 @@
-import React, { useEffect } from 'react';
-import { Layout, Menu, Dropdown, Avatar, Tag } from 'antd';
+import React, { useEffect, useMemo } from 'react';
+import { Layout } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   CheckSquareOutlined, FileTextOutlined, FolderOutlined, SendOutlined,
   ClockCircleOutlined, RocketOutlined, AppstoreOutlined, SnippetsOutlined,
-  SettingOutlined, UserOutlined, LogoutOutlined, DeploymentUnitOutlined,
+  SettingOutlined, DeploymentUnitOutlined,
 } from '@ant-design/icons';
 import { MenuNode, useAuthStore } from '../stores/auth';
+import SidebarNav from './SidebarNav';
+import TopBar from './TopBar';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 
-const { Sider, Header, Content } = Layout;
+const { Content } = Layout;
 
 const ICONS: Record<string, React.ReactNode> = {
   dashboard: <CheckSquareOutlined />,
@@ -21,14 +24,6 @@ const ICONS: Record<string, React.ReactNode> = {
   template: <SnippetsOutlined />,
   setting: <SettingOutlined />,
   repo: <DeploymentUnitOutlined />,
-};
-
-const ROLE_LABELS: Record<string, string> = {
-  PLATFORM_ADMIN: '平台管理员',
-  REQ_MANAGER: '需求管理员',
-  DEVELOPER: '开发人员',
-  QA: 'QA',
-  BUSINESS_OWNER: '业务需求提出人',
 };
 
 /**
@@ -115,10 +110,16 @@ function withRepoMenu(nodes: MenuNode[], canRepo: boolean): any[] {
   return [...items, repoItem];
 }
 
+/**
+ * 应用壳（ARCH-v1.1 §2.1）：只做组合 —— 折叠状态 + 菜单 + 顶栏 + `Outlet`。
+ *
+ * <p>不直接写菜单/品牌/用户下拉；路由切换不会卸载壳，折叠状态与页面状态均保留。</p>
+ */
 export default function BasicLayout() {
   const { user, menus, logout, loadPermissions, token, hasPermission } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
+  const { collapsed, autoCollapsed, toggle } = useSidebarCollapsed();
 
   useEffect(() => {
     if (token) {
@@ -127,50 +128,24 @@ export default function BasicLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  const canRepo = hasPermission('repo:manage');
+  const items = useMemo(() => withRepoMenu(menus, canRepo), [menus, canRepo]);
   const selectedKey = '/' + location.pathname.split('/').slice(1, 2).join('/');
+  const menuSelected = location.pathname.startsWith('/requirements/') ? '/requirements' : selectedKey;
 
   return (
-    <Layout style={{ height: '100vh' }}>
-      <Sider width={220} className="layout-sider">
-        <div className="layout-brand">
-          <div className="logo">AI</div>
-          <div>
-            <div className="t">AI 研发交付平台</div>
-            <div className="s">需求端到端 · 内网版</div>
-          </div>
-        </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={[location.pathname.startsWith('/requirements/') ? '/requirements' : selectedKey]}
-          items={withRepoMenu(menus, hasPermission('repo:manage'))}
-          onClick={({ key }) => {
-            if (String(key).startsWith('/')) {
-              navigate(String(key));
-            }
-          }}
-        />
-        <div style={{ padding: 14, fontSize: 11, color: '#5d7894', position: 'absolute', bottom: 0 }}>
-          内网部署 · 私有模型接入
-          <br />© 2026 需求交付平台 V2.0
-        </div>
-      </Sider>
+    <Layout style={{ height: '100vh' }} data-sider={collapsed ? 'collapsed' : 'expanded'}>
+      <SidebarNav
+        collapsed={collapsed}
+        autoCollapsed={autoCollapsed}
+        onToggle={toggle}
+        items={items}
+        selectedKey={menuSelected}
+        onSelect={(key) => navigate(key)}
+      />
       <Layout>
-        <Header className="layout-header">
-          <div style={{ fontSize: 14, color: '#5d7894' }}>需求端到端 AI 研发交付平台</div>
-          <Dropdown
-            menu={{
-              items: [{ key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: logout }],
-            }}
-          >
-            <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Avatar icon={<UserOutlined />} style={{ background: '#1b4a8b' }} />
-              <span>{user?.name}</span>
-              <Tag color="blue">{ROLE_LABELS[user?.role || ''] || user?.role}</Tag>
-            </div>
-          </Dropdown>
-        </Header>
-        <Content className="layout-content">
+        <TopBar user={user} onLogout={logout} />
+        <Content className="layout-content" data-testid="app-content">
           <Outlet />
         </Content>
       </Layout>

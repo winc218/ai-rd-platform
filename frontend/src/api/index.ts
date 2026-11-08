@@ -63,6 +63,12 @@ export const requirementApi = {
   list: (archived: boolean) => client.get('/requirements', { params: { archived } }),
   /** 需求管理页 Tab 计数（`{doing, archived}`，服务端 COUNT 权威口径，与 `list` 筛选条件一致）。 */
   counts: () => client.get('/requirements/counts', SILENT),
+  /** 顶栏全局搜索（编号/标题模糊；`silent`：失败不弹全局英文提示）。 */
+  search: (keyword: string, limit = 8) =>
+    client.get<{ code: number; message: string; data: any[] }>('/requirements/search', {
+      ...SILENT,
+      params: { keyword, limit },
+    }),
   upload: (planId: number, title: string, file: File) => {
     const form = new FormData();
     form.append('planId', String(planId));
