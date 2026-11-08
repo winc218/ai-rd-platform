@@ -54,6 +54,35 @@ const ACTION_LABEL: Record<string, string> = {
   STAGE_REJECT_BACK_TO_PREV: '打回上一节点',
   STAGE_REJECT_MANUAL_EDIT: '打回转人工编辑',
   STAGE_REJECT_RETEST: '打回重跑',
+  // 自动链 / 阻断（状态机写入，必须登记，否则审计页出现裸枚举）
+  AUTO_ADVANCE: '阶段自动流转',
+  AUTOLOOP_PASS: '自闭环通过',
+  AUTOLOOP_BLOCKED: '自闭环阻断',
+  BLOCK_RETRY: '阻断后重试',
+  BLOCK_FORCE_PASS: '阻断强制放行',
+  BLOCK_TERMINATE: '阻断终止',
+  FORCE_PASS_ADVANCE: '强制放行推进',
+  GENERATION_RETRY: '重试生成',
+  // 各阶段产物生成完成
+  SPEC_GENERATED: '需规生成完成',
+  FEATURE_STORY_GENERATED: '特性故事生成完成',
+  TEST_REPORT_GENERATED: '测试报告生成完成',
+  // 提测 / UAT / 特性返工
+  SUBMIT_TEST: '提交提测',
+  SUBMIT_TEST_REJECT: '提测退回',
+  UAT_COMPLETE: 'UAT 完成',
+  UAT_REJECT: 'UAT 退回',
+  FEATURE_PHASE_BACK_TO_SPEC: '特性退回需规',
+  FEATURE_VERSION_ROLLBACK: '特性版本回滚',
+  // 投产计划状态推进
+  RELEASE_PLAN_SUBMIT: '投产计划提交',
+  RELEASE_PLAN_CONFIRM: '投产计划确认',
+  RELEASE_PLAN_REJECT: '投产计划退回',
+  RELEASE_PLAN_RELEASE: '投产计划发布',
+  RELEASE_PLAN_ARCHIVE: '投产计划归档',
+  RELEASE_PLAN_CANCEL: '投产计划取消',
+  // 数据维护
+  DATA_PURGE: '数据清除',
   // 代码生成
   CODEGEN_CONFIG_UPDATE: '代码生成配置更新',
   CODEGEN_CONFIG_SENSITIVE_UPDATE: '代码生成敏感项更新',
