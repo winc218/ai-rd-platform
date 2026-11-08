@@ -530,8 +530,9 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
   );
 
   if (embedded) {
-    // 嵌入模式：直接输出卡片，不套页面标题 / page-card 内边距
-    return <div>{body}</div>;
+    // 嵌入模式：直接输出卡片，不套页面标题 / page-card 内边距；
+    // 仍需挂 codegen-config-page 以命中 ≥1920 的 1400 限宽（系统管理页签入口）
+    return <div className="codegen-config-page">{body}</div>;
   }
 
   return (
