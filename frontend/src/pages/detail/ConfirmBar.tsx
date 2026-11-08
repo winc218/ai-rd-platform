@@ -30,6 +30,12 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
   const [storiesUnavailable, setStoriesUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // A2 脏检查：打回弹窗打开期间视为有未提交内容，阶段推进不自动切走
+  useEffect(() => {
+    ctx.registerStageDirty(rejectOpen);
+    return () => ctx.registerStageDirty(false);
+  }, [rejectOpen, ctx.registerStageDirty]);
+
   const stageKey = currentStage ? STAGE_API_KEY[currentStage.stage] : undefined;
   const permission = !currentStage ? 'req:confirm'
     : currentStage.stage === 'REQUIREMENT_REVIEW' ? 'req:confirm'

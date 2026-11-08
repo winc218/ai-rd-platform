@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
+import { Alert, Button, Space, Steps, Tag, Tooltip, Upload, message } from 'antd';
 import {
   ArrowLeftOutlined, CheckCircleFilled, ClockCircleOutlined,
   CloseCircleFilled, UploadOutlined, WarningOutlined,
@@ -14,6 +14,7 @@ import { DecisionTag, StatusTag } from '../components/Common';
 import DeliverySummaryBar from '../components/DeliverySummaryBar';
 import { usePermission } from '../stores/auth';
 import { useGenerationPolling } from '../hooks/useGenerationPolling';
+import { useStageFollow } from '../hooks/useStageFollow';
 import ReviewPanel from './detail/ReviewPanel';
 import SpecPanel from './detail/SpecPanel';
 import FeatureStoryPanel from './detail/FeatureStoryPanel';
@@ -82,6 +83,8 @@ export interface DetailContext {
   dataEpoch: number;
   /** 手动推进数据代（保存撞 409 等场景由面板自行触发重拉）。 */
   bumpDataEpoch: () => void;
+  /** 面板注册「有未提交内容」（A2 阶段跟随脏检查；true 时状态推进不自动切走）。 */
+  registerStageDirty: (dirty: boolean) => void;
 }
 
 /** 已提示过「打回记录接口不可用」的阶段（避免页面反复 refetch 时刷屏）。 */
@@ -94,7 +97,6 @@ export default function RequirementDetail() {
   const [searchParams] = useSearchParams();
   const [detail, setDetail] = useState<any>(null);
   const [stages, setStages] = useState<any[]>([]);
-  const [activeStage, setActiveStage] = useState<string>('');
   const [approvals, setApprovals] = useState<StageApprovalRecord[]>([]);
   const [approvalsLoading, setApprovalsLoading] = useState(false);
   const [approvalsUnavailable, setApprovalsUnavailable] = useState(false);
@@ -104,6 +106,19 @@ export default function RequirementDetail() {
   const notifiedTaskRef = useRef<string>('');
   const navigate = useNavigate();
   const canUpdateDoc = usePermission('req:update-doc');
+
+  // A2：阶段跟随（status 跨阶段流转 → 自动跟随；手动点步骤条锁定；脏检查暂缓切换）
+  const focusStage = searchParams.get('focusStage');
+  const {
+    activeStage,
+    derivedStage,
+    locked: stageLocked,
+    pendingStage: pendingFollowStage,
+    selectStage,
+    backToCurrent,
+    followPending,
+    registerDirty: registerStageDirty,
+  } = useStageFollow({ status: detail?.status, stages, focusStage });
 
   /** 推进数据代：所有产物面板（需规/特性故事/测试报告）据此立即重拉。 */
   const bumpDataEpoch = useCallback(() => setDataEpoch((n) => n + 1), []);
@@ -116,19 +131,12 @@ export default function RequirementDetail() {
     setDetail(detailResp.data.data);
     const stageList = stagesResp.data.data || [];
     setStages(stageList);
-    // 定位：URL focusStage 优先；否则当前最新节点
-    const focus = searchParams.get('focusStage');
-    const current = stageList.find((s: any) =>
-      ['IN_PROGRESS', 'WAITING_CONFIRM', 'BLOCKED'].includes(s.status));
-    setActiveStage((prev) => {
-      if (prev && stageList.some((s: any) => s.stage === prev)) return prev;
-      if (focus && stageList.some((s: any) => s.stage === focus)) return focus;
-      return (current || stageList[stageList.length - 1])?.stage || '';
-    });
+    // 阶段定位交由 useStageFollow 统一处理（A2）：首次进入落当前阶段，
+    // 此后只在 detail.status 跨阶段流转时跟随；不再在这里保留旧 activeStage。
     // 兜底：任何一次 reload（打回成功 / 生成完成 / 用户手动刷新）都推进数据代，
     // 保证面板不依赖 `updatedAt` 是否真的变化（缺陷 P1-1 根因 A）。
     bumpDataEpoch();
-  }, [reqId, searchParams, bumpDataEpoch]);
+  }, [reqId, bumpDataEpoch]);
 
   useEffect(() => {
     reload();
@@ -256,16 +264,16 @@ export default function RequirementDetail() {
     return <div style={{ padding: 40, textAlign: 'center' }}>加载中…</div>;
   }
 
-  const stepIndex = Math.max(
-    stages.findIndex((s) => ['IN_PROGRESS', 'WAITING_CONFIRM', 'BLOCKED'].includes(s.status)),
-    0,
-  );
+  // stepper 高亮跟随内容区（手动查看历史阶段时两者保持一致）；无匹配时回退 0
+  const stepIndex = Math.max(stages.findIndex((s: any) => s.stage === (activeStage || derivedStage)), 0);
   const stepStatus = (s: any) => {
     if (s.status === 'DONE') return 'finish';
     if (s.status === 'BLOCKED') return 'error';
     if (s.status === 'WAITING_CONFIRM' || s.status === 'IN_PROGRESS') return 'process';
     return 'wait';
   };
+  /** 阶段 key → 中文标签（后端 `stages[].label`；缺失时退回 key）。 */
+  const stageLabelOf = (key: string) => (stages.find((s: any) => s.stage === key)?.label) || key;
 
   const ctx: DetailContext = {
     requirement: detail,
@@ -283,6 +291,7 @@ export default function RequirementDetail() {
     pendingRejectSeq,
     dataEpoch,
     bumpDataEpoch,
+    registerStageDirty,
   };
 
   return (
@@ -342,8 +351,11 @@ export default function RequirementDetail() {
           current={stepIndex}
           items={stages.map((s: any) => ({
             title: (
-              <span onClick={() => setActiveStage(s.stage)} style={{ cursor: 'pointer' }}>
+              <span onClick={() => selectStage(s.stage)} style={{ cursor: 'pointer' }}>
                 {s.label}
+                {stageLocked && activeStage === s.stage && (
+                  <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>查看中</Tag>
+                )}
                 {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: '#faad14', marginLeft: 4 }} /></Tooltip>}
               </span>
             ),
@@ -351,7 +363,7 @@ export default function RequirementDetail() {
             icon: s.status === 'DONE' ? <CheckCircleFilled /> :
               s.status === 'BLOCKED' ? <CloseCircleFilled /> : undefined,
             description: (
-              <span onClick={() => setActiveStage(s.stage)} style={{ cursor: 'pointer', fontSize: 11 }}>
+              <span onClick={() => selectStage(s.stage)} style={{ cursor: 'pointer', fontSize: 11 }}>
                 {s.status === 'WAITING_CONFIRM' && <Tag color="gold" style={{ fontSize: 11 }}>待确认</Tag>}
                 {s.status === 'BLOCKED' && <Tag color="red" style={{ fontSize: 11 }}>已阻断</Tag>}
                 {s.status === 'IN_PROGRESS' && <Tag color="processing" style={{ fontSize: 11 }}>进行中</Tag>}
@@ -368,6 +380,27 @@ export default function RequirementDetail() {
 
       {/* 阶段内容区（右上角统一确认按钮） */}
       <div className="stage-panel">
+        {/* A2：手动查看历史阶段 / 有未提交内容暂缓跟随（不静默丢输入） */}
+        {stageLocked && derivedStage && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`查看历史阶段（当前阶段：${stageLabelOf(derivedStage)}）`}
+            description="你正在查看历史阶段；需求再次推进时会自动跟随到新阶段。"
+            action={<Button size="small" onClick={backToCurrent}>回到当前阶段</Button>}
+          />
+        )}
+        {pendingFollowStage && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`阶段已推进到「${stageLabelOf(pendingFollowStage)}」`}
+            description="当前面板有未提交内容，已暂缓自动切换；保存或放弃后会自动跟随。"
+            action={<Button size="small" type="primary" onClick={followPending}>立即切换</Button>}
+          />
+        )}
         {/* 生成中可观测：生成中 Spin / 失败重试 / 完成后版本提示 */}
         <GenerationStatusBanner ctx={ctx} />
         <ConfirmBar ctx={ctx} />

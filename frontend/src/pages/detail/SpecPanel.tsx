@@ -23,6 +23,13 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
   const canExport = usePermission('spec:export');
   const running = ctx.generation.running;
 
+  // A2 脏检查：编辑器正文与已保存版本不一致 → 视为有未提交内容，状态推进不自动切走
+  const unsaved = Boolean(spec) && html !== (spec?.contentHtml || '');
+  useEffect(() => {
+    ctx.registerStageDirty(unsaved);
+    return () => ctx.registerStageDirty(false);
+  }, [unsaved, ctx.registerStageDirty]);
+
   // 依赖 `ctx.dataEpoch`（缺陷 P1-1 根因 A）：AI 重新生成出 v2 后，即使
   // `status`/`updatedAt` 未变（或两次渲染落在同一毫秒），数据代 +1 也一定会重拉，
   // 避免面板继续展示旧版 v1 正文（否则用户点保存就会覆盖掉 v2）。

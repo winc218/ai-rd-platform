@@ -85,6 +85,13 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
   const [newReason, setNewReason] = useState('');
   const [inferring, setInferring] = useState(false);
 
+  // A2 脏检查：任一编辑/澄清/仓库关联弹窗打开时视为有未提交内容，状态推进不自动切走
+  const unsavedEditing = Boolean(editingStory || editingFeature || acsOf || linkStory);
+  useEffect(() => {
+    ctx.registerStageDirty(unsavedEditing);
+    return () => ctx.registerStageDirty(false);
+  }, [unsavedEditing, ctx.registerStageDirty]);
+
   const activeVersion = useMemo(
     () => versions.find((v) => v.active)?.version ?? null,
     [versions],
