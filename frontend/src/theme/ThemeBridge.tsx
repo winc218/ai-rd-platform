@@ -21,6 +21,9 @@ export default function ThemeBridge({ children }: { children: React.ReactNode })
     style.setProperty('--aird-border-secondary', token.colorBorderSecondary);
     style.setProperty('--aird-primary', token.colorPrimary);
     style.setProperty('--aird-primary-bg', token.colorPrimaryBg);
+    style.setProperty('--aird-success', token.colorSuccess);
+    style.setProperty('--aird-warning', token.colorWarning);
+    style.setProperty('--aird-error', token.colorError);
   }, [token]);
 
   return <>{children}</>;

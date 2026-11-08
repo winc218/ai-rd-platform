@@ -60,7 +60,7 @@ body {
 }
 .sider-toggle {
   width: 100%; height: 30px; display: inline-flex; align-items: center; justify-content: center;
-  gap: 6px; border: 1px solid var(--aird-border); background: #f8fafc;
+  gap: 6px; border: 1px solid var(--aird-border); background: var(--aird-bg-layout);
   color: var(--aird-text-secondary); border-radius: 6px; cursor: pointer; font-size: 12px;
 }
 .sider-toggle:hover { color: var(--aird-primary); border-color: var(--aird-primary); }

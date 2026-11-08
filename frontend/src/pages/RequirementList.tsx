@@ -308,7 +308,7 @@ export default function RequirementList() {
         />
         <span style={{ marginLeft: 'auto' }} />
         <span className="req-warn-summary">
-          <span style={{ color: '#e6a23c' }}>●</span> 距里程碑 &lt;5 天 <b>{warnCount}</b>
+          <span style={{ color: 'var(--aird-warning)' }}>●</span> 距里程碑 &lt;5 天 <b>{warnCount}</b>
         </span>
         <Segmented
           value={view}

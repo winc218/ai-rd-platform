@@ -385,7 +385,7 @@ export default function RequirementDetail() {
                   {stageLocked && activeStage === s.stage && (
                     <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>查看中</Tag>
                   )}
-                  {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: '#faad14', marginLeft: 4 }} /></Tooltip>}
+                  {s.confirmGate && <Tooltip title="人工确认卡点"><ClockCircleOutlined style={{ color: 'var(--aird-warning)', marginLeft: 4 }} /></Tooltip>}
                 </span>
               ),
               status: stepStatus(s) as any,
