@@ -18,7 +18,30 @@ const TYPE_META: Record<string, { icon: React.ReactNode; color: string; label: s
   FEATURE_PHASE_REWORK: { icon: <RollbackOutlined />, color: 'volcano', label: '特性返工' },
 };
 
-/** 我的待办工作台：按当前登录角色聚合卡点待办。 */
+/** B 分组定义（ARCH §7.3：待我确认 / 阻断处置 / 补充材料 / 返工与升级 / 认领）。 */
+const GROUP_DEFS: Array<{ key: string; label: string; color: string; icon: React.ReactNode }> = [
+  { key: 'confirm', label: '待我确认', color: 'gold', icon: <AuditOutlined /> },
+  { key: 'block', label: '阻断处置', color: 'red', icon: <BlockOutlined /> },
+  { key: 'supplement', label: '补充材料', color: 'orange', icon: <EditOutlined /> },
+  { key: 'rework', label: '返工与升级', color: 'blue', icon: <RedoOutlined /> },
+  { key: 'claim', label: '认领', color: 'purple', icon: <RollbackOutlined /> },
+];
+
+/** 待办类型 → B 分组 key（未知类型归入「返工与升级」，不丢待办）。 */
+function groupKeyOf(type: string): string {
+  switch (type) {
+    case 'STAGE_CONFIRM': return 'confirm';
+    case 'BLOCK_HANDLE': return 'block';
+    case 'SUPPLEMENT': return 'supplement';
+    case 'STAGE_REWORK':
+    case 'FEATURE_PHASE_REWORK':
+    case 'STAGE_ESCALATION': return 'rework';
+    default:
+      return String(type || '').includes('CLAIM') ? 'claim' : 'rework';
+  }
+}
+
+/** 我的待办工作台：按卡点类型分组 + 统计条（B 版，数据仍用 GET /todos）。 */
 export default function Workbench() {
   const [todos, setTodos] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -39,84 +62,79 @@ export default function Workbench() {
     load();
   }, []);
 
-  const groups = todos.reduce<Record<string, any[]>>((acc, t) => {
-    (acc[t.type] ||= []).push(t);
-    return acc;
-  }, {});
+  const countByGroup = (key: string) => todos.filter((t) => groupKeyOf(t.type) === key).length;
 
   return (
     <div>
+      <div className="page-title">我的待办</div>
+      <div className="page-sub">按卡点类型分组 · {user?.name} · 当前角色聚合（数据源 GET /todos）</div>
       <div className="summary-strip">
         <div className="stat">
           <div className="num">{todos.length}</div>
           <div className="label">全部待办</div>
         </div>
-        <div className="stat">
-          <div className="num">{groups.STAGE_CONFIRM?.length || 0}</div>
-          <div className="label">待我确认（4 类人工卡点）</div>
-        </div>
-        <div className="stat">
-          <div className="num">{groups.BLOCK_HANDLE?.length || 0}</div>
-          <div className="label">阻断待处置</div>
-        </div>
-        <div className="stat">
-          <div className="num">{groups.SUPPLEMENT?.length || 0}</div>
-          <div className="label">打回补充材料</div>
-        </div>
-        <div className="stat">
-          <div className="num">
-            {(groups.STAGE_REWORK?.length || 0)
-              + (groups.FEATURE_PHASE_REWORK?.length || 0)}
+        {GROUP_DEFS.map((g) => (
+          <div className="stat" key={g.key}>
+            <div className="num">{countByGroup(g.key)}</div>
+            <div className="label">{g.label}</div>
           </div>
-          <div className="label">返工中（重做待办）</div>
-        </div>
-        <div className="stat">
-          <div className="num">{groups.STAGE_ESCALATION?.length || 0}</div>
-          <div className="label">打回升级需人工</div>
-        </div>
+        ))}
       </div>
-      <Card
-        title={`我的待办（${user?.name} · 按当前角色聚合）`}
-        extra={<Button onClick={load} loading={loading}>刷新</Button>}
-      >
-        {todos.length === 0 ? (
-          <Empty description="当前没有待办事项" />
-        ) : (
-          <List
-            loading={loading}
-            dataSource={todos}
-            renderItem={(item: any) => {
-              const meta = TYPE_META[item.type] || TYPE_META.STAGE_CONFIRM;
-              return (
-                <List.Item
-                  actions={[
-                    <Button
-                      key="go"
-                      type="link"
-                      icon={<RightOutlined />}
-                      onClick={() => navigate(`/requirements/${item.requirementId}`)}
-                    >
-                      进入处理
-                    </Button>,
-                  ]}
-                >
-                  <List.Item.Meta
-                    avatar={<Badge count={<span style={{ color: meta.color, fontSize: 18 }}>{meta.icon}</span>} />}
-                    title={
-                      <Space>
-                        <Tag color={meta.color}>{meta.label}</Tag>
-                        <span>{item.requirementCode} {item.requirementTitle}</span>
-                        <Tag>{item.statusLabel}</Tag>
-                      </Space>
-                    }
-                    description={`${item.title} — ${item.description}`}
-                  />
-                </List.Item>
-              );
-            }}
-          />
-        )}
-      </Card>
+      {todos.length === 0 ? (
+        <Card size="small"><Empty description="当前没有待办事项" /></Card>
+      ) : GROUP_DEFS.map((g) => {
+        const items = todos.filter((t) => groupKeyOf(t.type) === g.key);
+        if (items.length === 0) {
+          return null;
+        }
+        return (
+          <Card
+            size="small"
+            key={g.key}
+            style={{ marginBottom: 12 }}
+            title={(
+              <Space>
+                <Tag color={g.color}>{g.label}</Tag>
+                <span style={{ fontSize: 12, color: 'var(--aird-text-secondary)' }}>{items.length} 项</span>
+              </Space>
+            )}
+          >
+            <List
+              loading={loading}
+              dataSource={items}
+              renderItem={(item: any) => {
+                const meta = TYPE_META[item.type] || { icon: g.icon, color: g.color, label: g.label };
+                return (
+                  <List.Item
+                    actions={[
+                      <Button
+                        key="go"
+                        type="link"
+                        icon={<RightOutlined />}
+                        onClick={() => navigate(`/requirements/${item.requirementId}`)}
+                      >
+                        进入处理
+                      </Button>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      avatar={<span style={{ color: meta.color, fontSize: 18 }}>{meta.icon}</span>}
+                      title={(
+                        <Space>
+                          <Tag color={meta.color}>{meta.label}</Tag>
+                          <span>{item.requirementCode} {item.requirementTitle}</span>
+                          <Tag>{item.statusLabel}</Tag>
+                        </Space>
+                      )}
+                      description={`${item.title} — ${item.description}`}
+                    />
+                  </List.Item>
+                );
+              }}
+            />
+          </Card>
+        );
+      })}
     </div>
   );
 }
