@@ -1,0 +1,157 @@
+[
+  {
+    "name": "需求列表",
+    "rowHeights": [
+      0,
+      55
+    ],
+    "headHeights": [
+      37
+    ],
+    "firstDataOffset": 168,
+    "alerts": 0,
+    "buttons": 11,
+    "tags": 11,
+    "pageHeight": 900
+  },
+  {
+    "name": "需求计划",
+    "rowHeights": [
+      0,
+      57
+    ],
+    "headHeights": [
+      55
+    ],
+    "firstDataOffset": 129,
+    "alerts": 0,
+    "buttons": 7,
+    "tags": 7,
+    "pageHeight": 900
+  },
+  {
+    "name": "提测管理",
+    "rowHeights": [
+      0,
+      55,
+      57,
+      92
+    ],
+    "headHeights": [
+      37
+    ],
+    "firstDataOffset": 235,
+    "alerts": 0,
+    "buttons": 24,
+    "tags": 21,
+    "pageHeight": 900
+  },
+  {
+    "name": "迭代管理",
+    "rowHeights": [
+      0,
+      57,
+      62
+    ],
+    "headHeights": [
+      43,
+      55
+    ],
+    "firstDataOffset": 151,
+    "alerts": 0,
+    "buttons": 15,
+    "tags": 15,
+    "pageHeight": 900
+  },
+  {
+    "name": "投产计划",
+    "rowHeights": [
+      0,
+      78
+    ],
+    "headHeights": [
+      55
+    ],
+    "firstDataOffset": 174,
+    "alerts": 0,
+    "buttons": 6,
+    "tags": 5,
+    "pageHeight": 900
+  },
+  {
+    "name": "仓库管理",
+    "rowHeights": [],
+    "headHeights": [],
+    "firstDataOffset": null,
+    "alerts": 1,
+    "buttons": 18,
+    "tags": 16,
+    "pageHeight": 900
+  },
+  {
+    "name": "系统管理-用户",
+    "rowHeights": [
+      0,
+      45
+    ],
+    "headHeights": [
+      43
+    ],
+    "firstDataOffset": 175,
+    "alerts": 0,
+    "buttons": 16,
+    "tags": 6,
+    "pageHeight": 900
+  },
+  {
+    "name": "审计日志",
+    "rowHeights": [
+      0,
+      44,
+      54
+    ],
+    "headHeights": [
+      37
+    ],
+    "firstDataOffset": 177,
+    "alerts": 0,
+    "buttons": 3,
+    "tags": 11,
+    "pageHeight": 900
+  },
+  {
+    "name": "Skill 管理",
+    "rowHeights": [],
+    "headHeights": [],
+    "firstDataOffset": null,
+    "alerts": 0,
+    "buttons": 1,
+    "tags": 1,
+    "pageHeight": 900
+  },
+  {
+    "name": "模板管理",
+    "rowHeights": [
+      0,
+      57
+    ],
+    "headHeights": [
+      55
+    ],
+    "firstDataOffset": 191,
+    "alerts": 0,
+    "buttons": 2,
+    "tags": 5,
+    "pageHeight": 900
+  },
+  {
+    "name": "工作台",
+    "rowHeights": [],
+    "headHeights": [],
+    "firstDataOffset": null,
+    "alerts": 0,
+    "buttons": 5,
+    "tags": 13,
+    "pageHeight": 900
+  }
+]
