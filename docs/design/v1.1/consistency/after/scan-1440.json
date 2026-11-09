@@ -1,0 +1,1585 @@
+{
+  "base": "http://127.0.0.1:8081",
+  "generatedAt": "2026-11-09T00:57:11.258Z",
+  "data": {
+    "reqId": 369124942151680,
+    "sprintId": 369124944404480,
+    "releaseId": 369124944744448,
+    "repoId": 369124931424256
+  },
+  "results": [
+    {
+      "name": "工作台",
+      "route": "/todos",
+      "file": "1440/1-工作台.png",
+      "url": "/todos",
+      "title": "我的待办",
+      "pageCard": null,
+      "titleBox": {
+        "x": 244,
+        "y": 72,
+        "w": 1176,
+        "h": 22
+      },
+      "subBox": {
+        "x": 244,
+        "y": 98,
+        "w": 1176,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 864,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 864,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 300,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 300,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 300,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "需求管理",
+      "route": "/requirements",
+      "file": "1440/2-需求管理.png",
+      "url": "/requirements",
+      "title": "需求管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 244,
+        "y": 72,
+        "w": 216,
+        "h": 22
+      },
+      "subBox": {
+        "x": 244,
+        "y": 98,
+        "w": 216,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-8 条 / 共 8 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        }
+      ],
+      "notes": [],
+      "stats": [
+        {
+          "cls": "",
+          "x": 332,
+          "w": 130,
+          "pad": "0px/0px",
+          "inCardBody": false,
+          "text": "共 8 条 · 按创建时间倒序"
+        }
+      ],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "需求详情",
+      "route": "/requirements/369124942151680",
+      "file": "1440/3-需求详情.png",
+      "url": "/requirements/369124942151680",
+      "title": "对公跨境汇款合规校验",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 304,
+        "y": 81,
+        "w": 170,
+        "h": 22
+      },
+      "subBox": null,
+      "tables": 0,
+      "paginations": [],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 642,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 260,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 260,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 260,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 260,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "交付设定",
+      "route": "/requirements/369124942151680/delivery-setting",
+      "file": "1440/4-交付设定.png",
+      "url": "/requirements/369124942151680/delivery-setting",
+      "title": "仓库与交付设定 · 对公跨境汇款合规校验（REQ-PLAN2026002-003）",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 410,
+        "y": 74,
+        "w": 526,
+        "h": 22
+      },
+      "subBox": null,
+      "tables": 2,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "10px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "0px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small repo-lin",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "需求计划",
+      "route": "/plans",
+      "file": "1440/5-需求计划.png",
+      "url": "/plans",
+      "title": "需求计划管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 328,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 328,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-2 条 / 共 2 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "cls": "alert-blue-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        }
+      ],
+      "stats": [],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "提测管理",
+      "route": "/submit-test",
+      "file": "1440/6-提测管理.png",
+      "url": "/submit-test",
+      "title": "提测管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 81,
+        "w": 452,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 107,
+        "w": 452,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-10 条 / 共 15 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": true,
+          "pageItems": [
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "cls": "alert-blue-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        },
+        {
+          "cls": "alert-purple-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(242, 237, 251)"
+        },
+        {
+          "cls": "batch-bar",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 244, 251)"
+        }
+      ],
+      "stats": [],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "迭代管理",
+      "route": "/sprints",
+      "file": "1440/7-迭代管理.png",
+      "url": "/sprints",
+      "title": "迭代管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 69,
+        "w": 435,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 95,
+        "w": 435,
+        "h": 16
+      },
+      "tables": 2,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-2 条 / 共 2 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        },
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-10 条 / 共 31 条待规划用户故事",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": true,
+          "pageItems": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "cls": "alert-blue-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        },
+        {
+          "cls": "alert-blue-note",
+          "x": 277,
+          "w": 1110,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        }
+      ],
+      "stats": [
+        {
+          "cls": "content-shell",
+          "x": 244,
+          "w": 1176,
+          "pad": "0px/0px",
+          "inCardBody": false,
+          "text": "迭代管理迭代挂在用户故事层 · 仅静态归属展示与会议卡点（不做日常进度跟进，归 "
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-smal",
+          "x": 264,
+          "w": 1136,
+          "pad": "0px/0px",
+          "inCardBody": false,
+          "text": "产品 Backlog所有未加入任何迭代的用户故事 · 可加入迭代产品 Backl"
+        },
+        {
+          "cls": "ant-card-body",
+          "x": 265,
+          "w": 1134,
+          "pad": "12px/12px",
+          "inCardBody": true,
+          "text": "产品 Backlog 汇总所有尚未规划进任何迭代的用户故事（迭代为故事级归属）；"
+        },
+        {
+          "cls": "ant-table-wrapper css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "0px/0px",
+          "inCardBody": true,
+          "text": "故事名称所属需求所属特性故事点AC 状态操作故事名称所属需求所属特性故事点AC "
+        },
+        {
+          "cls": "ant-spin-nested-loading css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "0px/0px",
+          "inCardBody": true,
+          "text": "故事名称所属需求所属特性故事点AC 状态操作故事名称所属需求所属特性故事点AC "
+        },
+        {
+          "cls": "ant-spin-container",
+          "x": 277,
+          "w": 1110,
+          "pad": "0px/0px",
+          "inCardBody": true,
+          "text": "故事名称所属需求所属特性故事点AC 状态操作故事名称所属需求所属特性故事点AC "
+        }
+      ],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "迭代详情",
+      "route": "/sprints/369124944404480",
+      "file": "1440/8-迭代详情.png",
+      "url": "/sprints/369124944404480",
+      "title": "迭代详情",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 304,
+        "y": 93,
+        "w": 68,
+        "h": 22
+      },
+      "subBox": null,
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-1 条 / 共 1 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        }
+      ],
+      "notes": [],
+      "stats": [],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "投产计划",
+      "route": "/release",
+      "file": "1440/9-投产计划.png",
+      "url": "/release",
+      "title": "投产计划管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 501,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 501,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-2 条 / 共 2 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "cls": "alert-blue-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        }
+      ],
+      "stats": [],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "投产详情",
+      "route": "/release/369124944744448",
+      "file": "1440/10-投产详情.png",
+      "url": "/release/369124944744448",
+      "title": "2026 年 1 月投产计划",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 304,
+        "y": 93,
+        "w": 165,
+        "h": 22
+      },
+      "subBox": null,
+      "tables": 3,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 264,
+          "w": 1136,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "Skill 管理",
+      "route": "/skill-manage",
+      "file": "1440/11-Skill 管理.png",
+      "url": "/skill-manage",
+      "title": "",
+      "pageCard": null,
+      "titleBox": null,
+      "subBox": null,
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "alert-purple-note",
+          "x": 244,
+          "w": 1176,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(242, 237, 251)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "16px/16px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "模板管理",
+      "route": "/template-manage",
+      "file": "1440/12-模板管理.png",
+      "url": "/template-manage",
+      "title": "模板管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 408,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 408,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "alert-blue-note",
+          "x": 264,
+          "w": 1136,
+          "pad": "20px/20px",
+          "gap": "10px",
+          "textInset": 21,
+          "bg": "rgb(238, 243, 251)"
+        }
+      ],
+      "stats": [],
+      "cards": [],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "仓库管理",
+      "route": "/repos",
+      "file": "1440/13-仓库管理.png",
+      "url": "/repos",
+      "title": "仓库管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 198,
+        "w": 467,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 224,
+        "w": 467,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 264,
+          "w": 1136,
+          "pad": "12px/12px",
+          "gap": "0px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 371,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 371,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 371,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "仓库详情",
+      "route": "/repos/369124931424256",
+      "file": "1440/14-仓库详情.png",
+      "url": "/repos/369124931424256",
+      "title": "信贷与理财服务（后端）",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 304,
+        "y": 73,
+        "w": 187,
+        "h": 22
+      },
+      "subBox": null,
+      "tables": 1,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "仓库画像",
+      "route": "/repos/369124931424256/profile",
+      "file": "1440/15-仓库画像.png",
+      "url": "/repos/369124931424256/profile",
+      "title": "仓库档案 · 信贷与理财服务（后端）（credit-loan-backend）",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 304,
+        "y": 93,
+        "w": 463,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 128,
+        "w": 1136,
+        "h": 32
+      },
+      "tables": 1,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 257,
+          "w": 1150,
+          "pad": "12px/12px",
+          "gap": "0px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 582,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 582,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1176,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "我的 Git 凭据",
+      "route": "/my-git-credential",
+      "file": "1440/16-我的 Git 凭据.png",
+      "url": "/my-git-credential",
+      "title": "我的 Git 凭据",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 264,
+          "w": 1136,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "0px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "代码生成配置",
+      "route": "/codegen-config",
+      "file": "1440/17-代码生成配置.png",
+      "url": "/codegen-config",
+      "title": "代码生成配置",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 65,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 91,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 264,
+          "w": 1136,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 279,
+          "w": 1108,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-用户管理",
+      "route": "/system-manage/users",
+      "file": "1440/18-系统-用户管理.png",
+      "url": "/system-manage/users",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-5 条 / 共 5 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": false,
+          "pageItems": [
+            "1"
+          ]
+        }
+      ],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-角色管理",
+      "route": "/system-manage/roles",
+      "file": "1440/19-系统-角色管理.png",
+      "url": "/system-manage/roles",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-AI 模型",
+      "route": "/system-manage/model",
+      "file": "1440/20-系统-AI 模型.png",
+      "url": "/system-manage/model",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 1,
+      "paginations": [],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-审计日志",
+      "route": "/system-manage/audit",
+      "file": "1440/21-系统-审计日志.png",
+      "url": "/system-manage/audit",
+      "title": "审计日志",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 150,
+        "w": 1136,
+        "h": 27
+      },
+      "subBox": {
+        "x": 264,
+        "y": 182,
+        "w": 1136,
+        "h": 19
+      },
+      "tables": 1,
+      "paginations": [],
+      "notes": [],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "0px/0px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-代码生成配置",
+      "route": "/system-manage/codegen",
+      "file": "1440/22-系统-代码生成配置.png",
+      "url": "/system-manage/codegen",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 65,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 91,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 264,
+          "w": 1136,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 279,
+          "w": 1108,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-数据维护",
+      "route": "/system-manage/datapurge",
+      "file": "1440/23-系统-数据维护.png",
+      "url": "/system-manage/datapurge",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 65,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 91,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-error ant-alert-with-description css-v0x",
+          "x": 264,
+          "w": 1136,
+          "pad": "24px/24px",
+          "gap": "0px",
+          "textInset": 25,
+          "bg": "rgb(250, 237, 235)"
+        },
+        {
+          "cls": "ant-alert ant-alert-success ant-alert-with-description css-v",
+          "x": 277,
+          "w": 1110,
+          "pad": "24px/24px",
+          "gap": "0px",
+          "textInset": 25,
+          "bg": "rgb(180, 191, 182)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ant-card",
+          "w": 1110,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ant-card",
+          "w": 1110,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ant-card",
+          "w": 1110,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ant-card",
+          "w": 1110,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        },
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ant-card",
+          "w": 1110,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    },
+    {
+      "name": "系统-数据库状态",
+      "route": "/system-manage/dbstatus",
+      "file": "1440/24-系统-数据库状态.png",
+      "url": "/system-manage/dbstatus",
+      "title": "系统管理",
+      "pageCard": {
+        "x": 244,
+        "w": 1176,
+        "padL": "20px",
+        "padR": "20px"
+      },
+      "titleBox": {
+        "x": 264,
+        "y": 88,
+        "w": 1136,
+        "h": 22
+      },
+      "subBox": {
+        "x": 264,
+        "y": 114,
+        "w": 1136,
+        "h": 16
+      },
+      "tables": 0,
+      "paginations": [],
+      "notes": [
+        {
+          "cls": "ant-alert ant-alert-warning css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "12px",
+          "textInset": 13,
+          "bg": "rgb(245, 235, 220)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info css-v0xqoy",
+          "x": 277,
+          "w": 1110,
+          "pad": "12px/12px",
+          "gap": "0px",
+          "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        }
+      ],
+      "stats": [],
+      "cards": [
+        {
+          "cls": "ant-card ant-card-bordered ant-card-small ",
+          "w": 1136,
+          "pad": "0px/0px",
+          "bodyPad": "12px/12px"
+        }
+      ],
+      "docOverflow": 0,
+      "errors": []
+    }
+  ]
+}
