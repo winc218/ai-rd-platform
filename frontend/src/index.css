@@ -641,6 +641,16 @@ body {
     width: calc(100% + 40px); max-width: none; margin-left: -20px; margin-right: -20px;
   }
   .page-card:has(.ant-table) > .ant-card .ant-card-body:has(.ant-table) { padding-left: 0 !important; padding-right: 0 !important; }
+  /* 零 padding 的表格卡片 body 里，说明条/批量条补回 20px 横向外边距，
+     与其它页面提示条对齐（Backlog 卡片嵌套场景）。 */
+  .ant-card-body:has(.ant-table) > .alert-blue-note,
+  .ant-card-body:has(.ant-table) > .alert-purple-note,
+  .ant-card-body:has(.ant-table) > .alert-orange-note,
+  .ant-card-body:has(.ant-table) > .alert-green-note,
+  .ant-card-body:has(.ant-table) > .alert-red-note,
+  .ant-card-body:has(.ant-table) > .batch-bar {
+    margin-left: 20px; margin-right: 20px;
+  }
   /* 系统管理/审计页：page-card 唯一子节点是 tabs，保持通栏（表格在 tab 内） */
   .page-card:has(> .ant-tabs) { padding-left: 0 !important; padding-right: 0 !important; }
   .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
