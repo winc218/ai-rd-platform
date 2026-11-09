@@ -6,6 +6,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { releaseApi } from '../api';
 import { usePermission } from '../stores/auth';
+import { tablePagination } from '../components/tablePagination';
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: 'default', PENDING_CONFIRM: 'gold', CONFIRMED: 'blue',
@@ -145,7 +146,7 @@ export default function ReleasePlanManage() {
       </div>
       <Table
         rowKey="id" loading={loading} columns={columns} dataSource={list}
-        pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
+        pagination={tablePagination()} scroll={{ x: 'max-content' }}
       />
 
       <Modal

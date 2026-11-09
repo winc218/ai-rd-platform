@@ -9,6 +9,7 @@ import { menuApi, modelApi, roleApi, systemApi, userApi } from '../api';
 import type { DbStatusVO } from '../api';
 import { identityApi } from '../api/identity';
 import { useAuthStore, usePermission } from '../stores/auth';
+import { tablePagination } from '../components/tablePagination';
 import CodeGenConfigPage from './CodeGenConfigPage';
 import AuditLogPanel from './system/AuditLogPanel';
 import DataPurgePanel from './system/DataPurgePanel';
@@ -287,7 +288,7 @@ function UserManage() {
       }
     >
       <Table
-        rowKey="id" columns={columns} dataSource={list} pagination={{ pageSize: 10 }} size="small"
+        rowKey="id" columns={columns} dataSource={list} pagination={tablePagination()} size="small"
         scroll={{ x: 'max-content' }}
       />
       <Modal

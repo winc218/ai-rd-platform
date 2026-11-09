@@ -6,6 +6,7 @@ import { DownOutlined, ReloadOutlined, RollbackOutlined } from '@ant-design/icon
 import { requirementApi, REJECT_TO_LABEL, formatTime, submitTestApi } from '../api';
 import type { PhaseRejectRequest, RejectTo } from '../api';
 import { FeaturePhaseStatusTag } from '../components/Common';
+import { tablePagination } from '../components/tablePagination';
 import { usePermission } from '../stores/auth';
 
 /** 退回弹窗模式：⑫ 提测退回 / ⑬ UAT 退回。 */
@@ -374,7 +375,7 @@ export default function SubmitTestManage() {
         className="b-table"
         rowKey="featureId" loading={loading} columns={columns} dataSource={list}
         rowSelection={{ selectedRowKeys: selectedKeys, onChange: (keys) => setSelectedKeys(keys) }}
-        pagination={{ pageSize: 10 }} tableLayout="fixed" scroll={{ x: 1088 }}
+        pagination={tablePagination()} tableLayout="fixed" scroll={{ x: 1088 }}
       />
 
       {/* ⑫⑬ 退回弹窗：去向 + 原因 + 指定不合格故事 */}

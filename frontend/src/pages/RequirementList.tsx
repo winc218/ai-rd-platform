@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { planApi, requirementApi } from '../api';
 import { DecisionTag, HasPermission, StatusTag } from '../components/Common';
+import { tablePagination } from '../components/tablePagination';
 import { usePermission } from '../stores/auth';
 
 /**
@@ -346,10 +347,7 @@ export default function RequirementList() {
             dataSource={visibleList}
             tableLayout="fixed"
             scroll={{ x: 1100 }}
-            pagination={{
-              pageSize: 10,
-              showTotal: (t, range) => `第 ${range[0]}-${range[1]} 条 / 共 ${t} 条`,
-            }}
+            pagination={tablePagination()}
           />
         ) : (
           <Collapse

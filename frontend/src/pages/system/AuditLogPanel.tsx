@@ -9,6 +9,7 @@ import type { Dayjs } from 'dayjs';
 import { auditApi } from '../../api';
 import type { AuditLogQuery, AuditLogVO } from '../../api';
 import { formatTimeSeconds } from '../../api/reject';
+import { tablePagination } from '../../components/tablePagination';
 
 /**
  * 动作码 → 中文标签（`UI-交互说明-阶段1.md` A4 首版映射，统一维护这一份）。
@@ -120,7 +121,7 @@ const ACTION_OPTIONS = Object.entries(ACTION_LABEL)
   .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
 
 /** 默认每页条数（契约默认 20；审计行单行紧凑、量大）。 */
-const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 10;
 /** 可选每页条数（契约 `size` 上限 100，越界由后端钳制不报错）。 */
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 /** 5 列宽度之和：160 + 120 + 170 + 220 + 220 = 890（窄屏横向滚动，不折行）。 */
@@ -444,18 +445,16 @@ export default function AuditLogPanel() {
         tableLayout="fixed"
         scroll={{ x: TABLE_WIDTH }}
         locale={{ emptyText }}
-        pagination={{
+        pagination={tablePagination({
           current: page,
           pageSize: size,
           total,
-          showSizeChanger: true,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
-          showQuickJumper: true,
           // 总数文案常显：单页也显示；total=0 时只显示「共 0 条」
           showTotal: (t, range) =>
             (t === 0 ? '共 0 条' : `第 ${range[0]}-${range[1]} 条 / 共 ${t} 条`),
           onChange: handlePageChange,
-        }}
+        })}
       />
     </Card>
     </div>

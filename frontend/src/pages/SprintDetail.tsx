@@ -10,6 +10,7 @@ import {
   acApi, backlogApi, downloadBlob, sprintApi, storyApi,
 } from '../api';
 import { AcStatusTag } from '../components/Common';
+import { tablePagination } from '../components/tablePagination';
 import { formatTime } from '../api/reject';
 import { usePermission } from '../stores/auth';
 
@@ -156,7 +157,7 @@ export default function SprintDetail() {
             children: (
               <Table
                 rowKey="storyId" size="small" columns={columns} dataSource={stories}
-                pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
+                pagination={tablePagination()} scroll={{ x: 'max-content' }}
               />
             ),
           },
@@ -201,7 +202,7 @@ export default function SprintDetail() {
                     onChange: (keys) => setSelectedBacklog(keys as number[]),
                   }}
                   dataSource={backlog}
-                  pagination={{ pageSize: 10 }}
+                  pagination={tablePagination()}
                   columns={[
                     { title: '故事编号', dataIndex: 'storyCode', width: 240, ellipsis: { showTitle: true }, render: (c: string) => <code style={{ fontSize: 12 }}>{c}</code> },
                     { title: '故事名称', dataIndex: 'storyTitle', width: 240, ellipsis: { showTitle: true } },

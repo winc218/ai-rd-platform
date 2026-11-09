@@ -4,6 +4,7 @@ import { CloudSyncOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/ico
 import { repoIndexApi } from '../api/repo';
 import { formatTimeSeconds } from '../api/reject';
 import { EmbeddingModeTag, IndexStatusTag } from '../components/RepoTag';
+import { tablePagination } from '../components/tablePagination';
 import { usePermission } from '../stores/auth';
 
 /**
@@ -122,17 +123,15 @@ export default function RepoMemoryPanel({ repoId, defaultBranch }: { repoId: num
           size="small"
           dataSource={changes}
           scroll={{ x: 'max-content' }}
-          pagination={{
+          pagination={tablePagination({
             current: page + 1,
             pageSize: size,
             total,
-            size: 'small',
-            showSizeChanger: false,
             onChange: (p, ps) => {
               setPage(p - 1);
               setSize(ps);
             },
-          }}
+          })}
           columns={[
             {
               title: '区间', width: 260,

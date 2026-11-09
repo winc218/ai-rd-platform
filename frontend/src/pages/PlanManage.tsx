@@ -6,6 +6,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { planApi, userApi } from '../api';
 import { DecisionTag } from '../components/Common';
+import { tablePagination } from '../components/tablePagination';
 import { usePermission } from '../stores/auth';
 
 /** 需求计划管理：CRUD + 计划详情评分汇总。 */
@@ -97,7 +98,7 @@ export default function PlanManage() {
       </div>
       <Table
         rowKey="id" loading={loading} columns={columns} dataSource={list}
-        pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
+        pagination={tablePagination()} scroll={{ x: 'max-content' }}
       />
 
       <Modal
