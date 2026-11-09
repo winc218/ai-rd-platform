@@ -36,6 +36,9 @@ body {
   --aird-success: #15803d;
   --aird-warning: #b45309;
   --aird-error: #b91c1c;
+  --aird-tag-success-text: #087443;
+  --aird-tag-success-bg: #e8f7ef;
+  --aird-tag-success-border: #a9dfc2;
 }
 
 /* 布局（B：浅色导航 + 可折叠侧栏） */
@@ -103,6 +106,14 @@ body {
 .page-card { background: var(--aird-bg-container); border-radius: 12px; padding: 16px 20px; }
 .page-title { font-size: 17px; font-weight: 700; color: var(--aird-text); margin: 0 0 4px; }
 .page-sub { font-size: 12px; color: var(--aird-text-secondary); margin-bottom: 16px; }
+
+/* 成功/绿色标签统一为清晰青绿；文字与底色对比度 5.29:1，满足 WCAG AA。 */
+.ant-tag.ant-tag-success,
+.ant-tag.ant-tag-green {
+  color: var(--aird-tag-success-text);
+  background-color: var(--aird-tag-success-bg);
+  border-color: var(--aird-tag-success-border);
+}
 
 /* 需求管理 B：单行筛选 + 48/44 表格。
    `.req-page-head` 是 `.page-card` 的兄弟节点（不吃卡片内边距），
@@ -651,8 +662,11 @@ body {
   .ant-card-body:has(.ant-table) > .batch-bar {
     margin-left: 20px; margin-right: 20px;
   }
-  /* 系统管理/审计页：page-card 唯一子节点是 tabs，保持通栏（表格在 tab 内） */
-  .page-card:has(> .ant-tabs) { padding-left: 0 !important; padding-right: 0 !important; }
+  /* 页签与标题保留 20px 安全间距；仅页签内的表格卡抵消内边距，继续通栏。 */
+  .page-card:has(> .ant-tabs) { padding-left: 20px !important; padding-right: 20px !important; }
+  .page-card:has(> .ant-tabs) > .ant-tabs .ant-card:has(> .ant-card-body > .ant-table-wrapper) {
+    width: calc(100% + 40px); max-width: none; margin-left: -20px; margin-right: -20px;
+  }
   .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
   .ant-form { max-width: 1400px; margin-inline: auto; }
   .rd-main .ant-card:not(:has(.ant-table)) { max-width: 1400px; margin-inline: auto; }
