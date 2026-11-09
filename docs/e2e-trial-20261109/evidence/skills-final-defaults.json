@@ -1,0 +1,128 @@
+[
+  {
+    "stage": "REQUIREMENT_REVIEW",
+    "defaultSkillCode": "e2e_requirement_review",
+    "e2e": [
+      {
+        "skillCode": "e2e_requirement_review",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "SPEC_GENERATE",
+    "defaultSkillCode": "e2e_spec_generate",
+    "e2e": [
+      {
+        "skillCode": "e2e_spec_generate",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "SPEC_REVIEW",
+    "defaultSkillCode": "e2e_spec_review",
+    "e2e": [
+      {
+        "skillCode": "e2e_spec_review",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "FEATURE_STORY_GENERATE",
+    "defaultSkillCode": "e2e_feature_story_generate",
+    "e2e": [
+      {
+        "skillCode": "e2e_feature_story_generate",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "CODE_GENERATE",
+    "defaultSkillCode": "e2e_code_generate",
+    "e2e": [
+      {
+        "skillCode": "e2e_code_generate",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "CODE_REVIEW",
+    "defaultSkillCode": "e2e_code_review",
+    "e2e": [
+      {
+        "skillCode": "e2e_code_review",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "UNIT_TEST_GENERATE",
+    "defaultSkillCode": "e2e_unit_test_generate",
+    "e2e": [
+      {
+        "skillCode": "e2e_java_junit",
+        "isDefault": false,
+        "enabled": true
+      },
+      {
+        "skillCode": "e2e_unit_test_generate",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "UNIT_TEST_VERIFY",
+    "defaultSkillCode": "e2e_unit_test_verify",
+    "e2e": [
+      {
+        "skillCode": "e2e_unit_test_verify",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "API_CASE_GENERATE",
+    "defaultSkillCode": "e2e_api_case_generate",
+    "e2e": [
+      {
+        "skillCode": "e2e_api_case_generate",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "API_TEST",
+    "defaultSkillCode": "e2e_api_test",
+    "e2e": [
+      {
+        "skillCode": "e2e_api_test",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "stage": "TEST_REPORT",
+    "defaultSkillCode": "e2e_test_report",
+    "e2e": [
+      {
+        "skillCode": "e2e_test_report",
+        "isDefault": true,
+        "enabled": true
+      }
+    ]
+  }
+]

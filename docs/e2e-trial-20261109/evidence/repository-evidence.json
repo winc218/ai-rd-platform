@@ -1,0 +1,24 @@
+{
+  "remote": "git@github.com:winc218/ai-rd-e2e-trial-20261109.git",
+  "actualMainCommit": "0f5d9e9c703c29f50873ea1a8e92478e40b68deb",
+  "platformRepoId": "369216576114688",
+  "platformRepoKey": "e2e-github-20261109",
+  "platformIndexRequestAt": "2026-11-09T07:11:16.487308829Z",
+  "platformReportedCommit": "mock1eb959",
+  "platformReportedFiles": 6,
+  "platformReportedModules": [
+    "com.bank.order.pay",
+    "com.bank.order.settle",
+    "com.bank.order.common",
+    "src/main/resources"
+  ],
+  "actualProjectPackage": "com.winc218.e2etrial",
+  "actualInitialFiles": [
+    "pom.xml",
+    "README.md",
+    "src/main/java/com/winc218/e2etrial/E2eTrialApplication.java",
+    "src/main/java/com/winc218/e2etrial/HealthController.java",
+    "src/test/java/com/winc218/e2etrial/HealthControllerTest.java"
+  ],
+  "conclusion": "远程真实 main 已推送后，平台仍返回相同 mock commit 与无关订单模块，证明本次索引未读取 GitHub 仓库。仓库列表刷新后仍显示 NOT_INDEXED，与索引接口 200/INDEXED 不一致。"
+}

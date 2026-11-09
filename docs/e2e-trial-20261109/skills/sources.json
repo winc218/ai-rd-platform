@@ -1,0 +1,79 @@
+[
+  {
+    "stage": "REQUIREMENT_REVIEW",
+    "skillCode": "e2e_requirement_review",
+    "sourceUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+    "adaptation": "原用途为创意与开发前的头脑风暴、提问和方案确认，并非原生需求评审；保留先调查、理解决策价值、显式假设与确认门禁，适配为平台评分、P0/P1 问题及结构化评审。",
+    "license": "MIT；Copyright (c) 2025 Jesse Vincent；已核对 https://raw.githubusercontent.com/obra/superpowers/main/LICENSE"
+  },
+  {
+    "stage": "SPEC_GENERATE",
+    "skillCode": "e2e_spec_generate",
+    "sourceUrl": "https://raw.githubusercontent.com/tercel/spec-forge/main/skills/srs-generation/SKILL.md",
+    "adaptation": "原生 SRS 生成 Skill；保留 IEEE 830/ISO/IEC/IEEE 29148 结构、需求 ID、CRUD、NFR 阈值理由、RTM 与质量门禁，去除脚本和文件写入依赖，适配平台变量及 Markdown 输出。",
+    "license": "MIT；Copyright (c) 2026 Tercel；已核对 https://raw.githubusercontent.com/tercel/spec-forge/main/LICENSE"
+  },
+  {
+    "stage": "SPEC_REVIEW",
+    "skillCode": "e2e_spec_review",
+    "sourceUrl": "https://raw.githubusercontent.com/tercel/spec-forge/main/skills/srs-generation/SKILL.md",
+    "adaptation": "原用途为 SRS 生成及其末尾质量检查，并非独立需规评审；将文档优先、可测试性、NFR、CRUD、RTM 和质量门禁适配为只评审不改写的结构化独立评审。",
+    "license": "MIT；Copyright (c) 2026 Tercel；已核对 https://raw.githubusercontent.com/tercel/spec-forge/main/LICENSE"
+  },
+  {
+    "stage": "FEATURE_STORY_GENERATE",
+    "skillCode": "e2e_feature_story_generate",
+    "sourceUrl": "https://raw.githubusercontent.com/Luisarueda1/user-story-generation-skill/main/SKILL.md",
+    "adaptation": "原生 INVEST 用户故事生成 Skill；保留痛点、垂直切片、2–4 条 Given/When/Then 验收标准和追溯字段，固定为平台 JSON，并增加特性关联、优先级、故事点与任务模板约束。",
+    "license": "MIT；Copyright (c) 2026；已核对 https://raw.githubusercontent.com/Luisarueda1/user-story-generation-skill/main/LICENSE"
+  },
+  {
+    "stage": "CODE_GENERATE",
+    "skillCode": "e2e_code_generate",
+    "sourceUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+    "adaptation": "原用途为编写精确实施计划，并非原生代码生成；保留范围检查、文件职责、接口契约、小任务、YAGNI/DRY、Review Focus 与自审，适配为代码文件和仅供后续执行的验证计划。",
+    "license": "MIT；Copyright (c) 2025 Jesse Vincent；已核对 https://raw.githubusercontent.com/obra/superpowers/main/LICENSE"
+  },
+  {
+    "stage": "CODE_REVIEW",
+    "skillCode": "e2e_code_review",
+    "sourceUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/requesting-code-review/SKILL.md",
+    "adaptation": "原生代码评审 Skill；保留尽早评审、精确上下文、规格对照、严重度和反馈闭环，将子代理/Git SHA 流程适配为平台文件级规格符合度与代码质量双段评审。",
+    "license": "MIT；Copyright (c) 2025 Jesse Vincent；已核对 https://raw.githubusercontent.com/obra/superpowers/main/LICENSE"
+  },
+  {
+    "stage": "UNIT_TEST_GENERATE",
+    "skillCode": "e2e_unit_test_generate",
+    "sourceUrl": "https://raw.githubusercontent.com/github/awesome-copilot/main/skills/java-junit/SKILL.md",
+    "adaptation": "原生 Java JUnit 5/6 测试 Skill；保留先探测项目、断言与 mock 边界、确定性、单测/集成测试边界及禁止削弱失败测试等规则，适配为平台测试文件 JSON，不执行构建。",
+    "license": "MIT；Copyright GitHub, Inc.；已核对 https://raw.githubusercontent.com/github/awesome-copilot/main/LICENSE"
+  },
+  {
+    "stage": "UNIT_TEST_VERIFY",
+    "skillCode": "e2e_unit_test_verify",
+    "sourceUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/verification-before-completion/SKILL.md",
+    "adaptation": "原用途为完成声称前的一般验证，并非专用 Java 单测执行器；保留新鲜完整证据、退出码、失败计数和禁止部分验证外推，适配为平台单测/JaCoCo 文件级门禁。",
+    "license": "MIT；Copyright (c) 2025 Jesse Vincent；已核对 https://raw.githubusercontent.com/obra/superpowers/main/LICENSE"
+  },
+  {
+    "stage": "API_CASE_GENERATE",
+    "skillCode": "e2e_api_case_generate",
+    "sourceUrl": "https://raw.githubusercontent.com/borghei/Claude-Skills/main/engineering/api-test-suite-builder/SKILL.md",
+    "adaptation": "原生 API 测试套件生成 Skill；保留路由分析、鉴权/授权/校验/异常矩阵、真实响应断言、契约与负载边界，去除脚本生成，适配为平台案例 JSON 和计划覆盖矩阵。",
+    "license": "MIT + Commons Clause License Condition v1.0；Copyright (c) 2025-2026 Amin Borghei；已核对仓库 LICENSE，含不得销售及保留署名/许可限制"
+  },
+  {
+    "stage": "API_TEST",
+    "skillCode": "e2e_api_test",
+    "sourceUrl": "https://raw.githubusercontent.com/borghei/Claude-Skills/main/engineering/api-test-suite-builder/SKILL.md",
+    "adaptation": "原用途为 API 测试生成、断言覆盖分析和真实响应契约校验，并非通用执行器；保留完整执行、负向路径、真实样本契约和反模式，适配为消费平台执行器证据的文件级判定。",
+    "license": "MIT + Commons Clause License Condition v1.0；Copyright (c) 2025-2026 Amin Borghei；已核对仓库 LICENSE，含不得销售及保留署名/许可限制"
+  },
+  {
+    "stage": "TEST_REPORT",
+    "skillCode": "e2e_test_report",
+    "sourceUrl": "https://raw.githubusercontent.com/obra/superpowers/main/skills/verification-before-completion/SKILL.md",
+    "adaptation": "原用途为完成声称前的一般验证，并非原生测试报告；保留证据先于声称、完整输出、范围不可外推和独立核验，适配为平台 Markdown 测试报告、质量门禁及证据索引。",
+    "license": "MIT；Copyright (c) 2025 Jesse Vincent；已核对 https://raw.githubusercontent.com/obra/superpowers/main/LICENSE"
+  }
+]

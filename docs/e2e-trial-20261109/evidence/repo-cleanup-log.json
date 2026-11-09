@@ -1,0 +1,7 @@
+[
+  {
+    "action": "disable-e2e-repo",
+    "status": 200,
+    "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369216576114688,\"name\":\"【E2E试用】GitHub批量通知服务\",\"repoKey\":\"e2e-github-20261109\",\"gitlabUrl\":\"https://github.com/winc218/ai-rd-e2e-trial-20261109.git\",\"projectId\":null,\"defaultBranch\":\"main\",\"responsibility\":\"仅用于验证平台配置用户自有 GitHub 仓库、索引、代码生成与交付全流程；不包含真实银行业务。\",\"techStack\":\"Java 17 / Spring Boot 3 / Maven / JUnit 5\",\"type\":\"BACKEND\",\"typeLabel\":\"后端\",\"status\":\"DISABLED\",\"statusLabel\":\"停用\",\"authMode\":\"TOKEN\",\"credentialRef\":null,\"ownerId\":null,\"ownerName\":null,\"moduleCount\":0,\"hasConfirmedProfile\":false,\"createdAt\":\"2026-11-09T07:06:05.653950Z\",\"updatedAt\":\"2026-11-09T07:55:36.542870780Z\"}}"
+  }
+]

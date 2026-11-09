@@ -1,0 +1,32 @@
+{
+  "repository": "https://github.com/winc218/ai-rd-e2e-trial-20261109",
+  "defaultBranch": "main",
+  "remoteMainBeforeAndAfter": "0f5d9e9c703c29f50873ea1a8e92478e40b68deb",
+  "remoteCommitCountObserved": 1,
+  "platformClaim": {
+    "requirementId": 369225263030272,
+    "requirementCode": "REQ-PLAN2026110-002",
+    "stories": 7,
+    "testCases": 355,
+    "passRatePercent": 100.0,
+    "lineCoveragePercent": 93.5,
+    "branchCoveragePercent": 100.0,
+    "apiCoveragePercent": 100.0
+  },
+  "realMavenExecution": {
+    "command": "mvn -f /workspace/ai-rd-e2e-trial-20261109/pom.xml test",
+    "result": "BUILD SUCCESS",
+    "testsRun": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "jacoco": {
+      "line": { "covered": 4, "missed": 2, "percent": 66.67 },
+      "instruction": { "covered": 17, "missed": 5, "percent": 77.27 },
+      "method": { "covered": 4, "missed": 1, "percent": 80.0 },
+      "class": { "covered": 3, "missed": 0, "percent": 100.0 },
+      "branch": "无 BRANCH 计数器；项目没有分支逻辑，不能据此声称分支覆盖率 100%"
+    }
+  },
+  "conclusion": "平台没有向测试仓库生成或推送代码，也没有执行该仓库的真实测试；平台报告数据与真实仓库执行证据不一致。"
+}

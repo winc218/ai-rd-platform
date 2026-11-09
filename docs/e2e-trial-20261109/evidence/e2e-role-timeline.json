@@ -1,0 +1,19 @@
+[
+  { "role": "reqm", "action": "创建需求计划 PLAN2026110", "objectId": 369214570106880, "result": "SUCCESS" },
+  { "role": "biz", "action": "上传原始业务需求", "objectId": 369214584238080, "requirementCode": "REQ-PLAN2026110-001", "result": "SUCCESS" },
+  { "role": "admin", "action": "登记用户 GitHub 测试仓库并触发索引", "objectId": 369216576114688, "repoKey": "e2e-github-20261109", "result": "HTTP 200，但结果为 Mock 且列表仍 NOT_INDEXED" },
+  { "role": "admin", "action": "上传公开 Java JUnit Skill 并设默认", "skillCode": "e2e_java_junit", "result": "SUCCESS（仅管理配置）" },
+  { "role": "reqm", "action": "确认①需求评审", "requirementCode": "REQ-PLAN2026110-001", "result": "SUCCESS" },
+  { "role": "dev", "action": "确认③需规评审", "requirementCode": "REQ-PLAN2026110-001", "result": "SUCCESS" },
+  { "role": "reqm", "action": "关联 GitHub 仓库并确认④特性故事", "requirementCode": "REQ-PLAN2026110-001", "result": "SUCCESS" },
+  { "role": "qa", "action": "确认⑧测试报告", "requirementCode": "REQ-PLAN2026110-001", "result": "COMPLETED（Mock 报告）" },
+  { "role": "qa/reqm", "action": "单个及批量提测 3 个特性，QA 完成全部 UAT", "requirementCode": "REQ-PLAN2026110-001", "result": "SUCCESS" },
+  { "role": "reqm", "action": "创建投产计划并加入 1 需求/3 特性/7 故事", "objectId": 369221564702720, "releaseCode": "REL-2026-003", "result": "SUCCESS，但添加请求出现 7 个被前端吞掉的 409" },
+  { "role": "reqm", "action": "提交确认、确认、标记投产、归档", "releaseCode": "REL-2026-003", "result": "ARCHIVED" },
+  { "role": "admin", "action": "上传并默认启用 11 阶段适配 Skills", "result": "SUCCESS（含一次阶段错配后通过修改纠正）" },
+  { "role": "biz", "action": "上传同业务内容的 Skill 运行时核验需求", "objectId": 369225263030272, "requirementCode": "REQ-PLAN2026110-002", "result": "SUCCESS" },
+  { "role": "reqm", "action": "确认运行时核验需求①和④", "requirementCode": "REQ-PLAN2026110-002", "result": "SUCCESS" },
+  { "role": "dev", "action": "确认运行时核验需求③", "requirementCode": "REQ-PLAN2026110-002", "result": "SUCCESS" },
+  { "role": "qa", "action": "确认运行时核验需求⑧", "requirementCode": "REQ-PLAN2026110-002", "result": "COMPLETED（仍为 Mock 产物）" },
+  { "role": "admin", "action": "恢复 11 个内置默认 Skill，删除 12 个 E2E Skill，停用试验仓库", "result": "CLEANUP_SUCCESS" }
+]

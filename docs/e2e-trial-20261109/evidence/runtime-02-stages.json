@@ -1,0 +1,123 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "stage": "REQUIREMENT_REVIEW",
+        "order": 1,
+        "label": "需求评审",
+        "confirmGate": true,
+        "autoLoop": false,
+        "confirmButtonText": "确认评审通过",
+        "status": "DONE",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false,
+        "approvedBy": "许清楚",
+        "approvedAt": "2026-11-09T07:44:31.240459Z"
+      },
+      {
+        "stage": "SPEC_GENERATE",
+        "order": 2,
+        "label": "需规生成",
+        "confirmGate": false,
+        "autoLoop": false,
+        "confirmButtonText": null,
+        "status": "DONE",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "SPEC_REVIEW",
+        "order": 3,
+        "label": "需规评审",
+        "confirmGate": true,
+        "autoLoop": false,
+        "confirmButtonText": "确认需规",
+        "status": "WAITING_CONFIRM",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "FEATURE_STORY",
+        "order": 4,
+        "label": "特性故事生成",
+        "confirmGate": true,
+        "autoLoop": false,
+        "confirmButtonText": "确认特性与故事",
+        "status": "PENDING",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "CODE_GEN_REVIEW",
+        "order": 5,
+        "label": "代码生成+评审",
+        "confirmGate": false,
+        "autoLoop": true,
+        "confirmButtonText": null,
+        "status": "PENDING",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "UNIT_TEST_VERIFY",
+        "order": 6,
+        "label": "单测生成+验证",
+        "confirmGate": false,
+        "autoLoop": true,
+        "confirmButtonText": null,
+        "status": "PENDING",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "API_CASE_TEST",
+        "order": 7,
+        "label": "接口案例生成+测试",
+        "confirmGate": false,
+        "autoLoop": true,
+        "confirmButtonText": null,
+        "status": "PENDING",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      },
+      {
+        "stage": "TEST_REPORT",
+        "order": 8,
+        "label": "测试报告生成",
+        "confirmGate": true,
+        "autoLoop": false,
+        "confirmButtonText": "确认完成全流程",
+        "status": "PENDING",
+        "canConfirm": false,
+        "canBlockAction": false,
+        "rejectCount": 0,
+        "lastRejectTarget": null,
+        "generationRunning": false
+      }
+    ]
+  }
+}

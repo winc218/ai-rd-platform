@@ -1,0 +1,133 @@
+{
+  "logs": [
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_requirement_review",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_spec_generate",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_spec_review",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_feature_story_generate",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_code_generate",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_code_review",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_java_junit",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_unit_test_generate",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_unit_test_verify",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_api_case_generate",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_api_test",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    },
+    {
+      "action": "delete-e2e-skill",
+      "skillCode": "e2e_test_report",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":null}"
+    }
+  ],
+  "defaults": [
+    {
+      "stage": "REQUIREMENT_REVIEW",
+      "defaultSkillCode": "feasibility_review",
+      "skillCount": 1
+    },
+    {
+      "stage": "SPEC_GENERATE",
+      "defaultSkillCode": "spec_writing",
+      "skillCount": 1
+    },
+    {
+      "stage": "SPEC_REVIEW",
+      "defaultSkillCode": "spec_review",
+      "skillCount": 1
+    },
+    {
+      "stage": "FEATURE_STORY_GENERATE",
+      "defaultSkillCode": "feature_story_generation",
+      "skillCount": 1
+    },
+    {
+      "stage": "CODE_GENERATE",
+      "defaultSkillCode": "code_gen",
+      "skillCount": 1
+    },
+    {
+      "stage": "CODE_REVIEW",
+      "defaultSkillCode": "code_review",
+      "skillCount": 1
+    },
+    {
+      "stage": "UNIT_TEST_GENERATE",
+      "defaultSkillCode": "unit_test_gen",
+      "skillCount": 1
+    },
+    {
+      "stage": "UNIT_TEST_VERIFY",
+      "defaultSkillCode": "unit_test_verify",
+      "skillCount": 1
+    },
+    {
+      "stage": "API_CASE_GENERATE",
+      "defaultSkillCode": "api_case_gen",
+      "skillCount": 1
+    },
+    {
+      "stage": "API_TEST",
+      "defaultSkillCode": "api_test",
+      "skillCount": 1
+    },
+    {
+      "stage": "TEST_REPORT",
+      "defaultSkillCode": "test_report",
+      "skillCount": 1
+    }
+  ]
+}

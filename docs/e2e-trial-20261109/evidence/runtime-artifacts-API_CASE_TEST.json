@@ -1,0 +1,233 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": {
+      "summary": {
+        "totalStories": 7,
+        "passedStories": 7,
+        "allPassed": true
+      },
+      "groups": [
+        {
+          "userStoryId": 369226032852993,
+          "storyCode": "US-REQ-PLAN2026110-002-001",
+          "storyTitle": "在线提交【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052743168,
+              "fileName": "transfer369226032852993_api_cases.json",
+              "metrics": {
+                "caseCount": 9,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052743169,
+              "fileName": "transfer369226032852993_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 11,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032857091,
+          "storyCode": "US-REQ-PLAN2026110-002-002",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请草稿保存与再编辑",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052747264,
+              "fileName": "transfer369226032857091_api_cases.json",
+              "metrics": {
+                "caseCount": 7,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052747265,
+              "fileName": "transfer369226032857091_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 7,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032877568,
+          "storyCode": "US-REQ-PLAN2026110-002-003",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请合规性审核",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052751360,
+              "fileName": "transfer369226032877568_api_cases.json",
+              "metrics": {
+                "caseCount": 7,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052751361,
+              "fileName": "transfer369226032877568_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 9,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032881667,
+          "storyCode": "US-REQ-PLAN2026110-002-004",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验审核意见与退回补充",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052755456,
+              "fileName": "transfer369226032881667_api_cases.json",
+              "metrics": {
+                "caseCount": 7,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052755457,
+              "fileName": "transfer369226032881667_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 11,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032881671,
+          "storyCode": "US-REQ-PLAN2026110-002-005",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验审核通过自动流转",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052759553,
+              "fileName": "transfer369226032881671_api_cases.json",
+              "metrics": {
+                "caseCount": 10,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052763648,
+              "fileName": "transfer369226032881671_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 12,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032893953,
+          "storyCode": "US-REQ-PLAN2026110-002-006",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验办理进度实时查询",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052763650,
+              "fileName": "transfer369226032893953_api_cases.json",
+              "metrics": {
+                "caseCount": 10,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052767744,
+              "fileName": "transfer369226032893953_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 12,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032898051,
+          "storyCode": "US-REQ-PLAN2026110-002-007",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验业务量统计报表",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052767746,
+              "fileName": "transfer369226032898051_api_cases.json",
+              "metrics": {
+                "caseCount": 8,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052771840,
+              "fileName": "transfer369226032898051_api_edge_cases.json",
+              "metrics": {
+                "caseCount": 8,
+                "apiCoverage": 100,
+                "passRate": 100
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

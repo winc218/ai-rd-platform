@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": {
+      "id": 369225263038464,
+      "requirementId": 369225263030272,
+      "score": 89,
+      "dimensions": "[{\"name\":\"业务价值\",\"score\":92,\"comment\":\"业务目标清晰，价值可量化\"},{\"name\":\"需求完整性\",\"score\":89,\"comment\":\"功能点拆解较完整，边界条件需补充\"},{\"name\":\"技术可行性\",\"score\":84,\"comment\":\"现有技术栈可支撑，集成风险可控\"},{\"name\":\"验收可测性\",\"score\":81,\"comment\":\"验收标准基本可测，部分指标需量化\"}]",
+      "p0Issues": [],
+      "p1Issues": [
+        "报表统计口径未明确（按自然日还是工作日）",
+        "历史数据迁移策略未说明"
+      ],
+      "p0OpenCount": 0,
+      "p1OpenCount": 2,
+      "decision": "READY",
+      "decisionLabel": "开发就绪",
+      "reviewOpinion": "需求整体质量较高，目标明确、范围清晰，具备直接开发条件，建议按计划推进。",
+      "modificationSuggestions": [],
+      "clarificationQuestions": [],
+      "richContent": null,
+      "createdAt": "2026-11-09T07:41:26.484051Z"
+    }
+  }
+}

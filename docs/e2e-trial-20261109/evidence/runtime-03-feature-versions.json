@@ -1,0 +1,21 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "version": 1,
+        "active": true,
+        "featureCount": 3,
+        "storyCount": 7,
+        "acTotal": 21,
+        "acClarified": 0,
+        "generationTaskId": null,
+        "revisionNote": "AI 首次生成（v1）",
+        "createdAt": "2026-11-09T07:44:34.427064Z",
+        "supersededAt": null
+      }
+    ]
+  }
+}

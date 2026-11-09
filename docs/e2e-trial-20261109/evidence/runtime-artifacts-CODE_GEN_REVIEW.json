@@ -1,0 +1,352 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": {
+      "summary": {
+        "totalStories": 7,
+        "passedStories": 7,
+        "allPassed": true
+      },
+      "groups": [
+        {
+          "userStoryId": 369226032852993,
+          "storyCode": "US-REQ-PLAN2026110-002-001",
+          "storyTitle": "在线提交【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052567040,
+              "fileName": "Transfer369226032852993Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 1,
+                "minor": 3,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052567041,
+              "fileName": "Transfer369226032852993Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 1,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052558849,
+              "fileName": "Transfer369226032852993Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 0,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032857091,
+          "storyCode": "US-REQ-PLAN2026110-002-002",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请草稿保存与再编辑",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052571137,
+              "fileName": "Transfer369226032857091Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052571138,
+              "fileName": "Transfer369226032857091Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 3,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052571136,
+              "fileName": "Transfer369226032857091Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 1,
+                "minor": 2,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032877568,
+          "storyCode": "US-REQ-PLAN2026110-002-003",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验申请合规性审核",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052575233,
+              "fileName": "Transfer369226032877568Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052575234,
+              "fileName": "Transfer369226032877568Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 3,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052575232,
+              "fileName": "Transfer369226032877568Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 0,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032881667,
+          "storyCode": "US-REQ-PLAN2026110-002-004",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验审核意见与退回补充",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052579329,
+              "fileName": "Transfer369226032881667Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052579330,
+              "fileName": "Transfer369226032881667Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 3,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052579328,
+              "fileName": "Transfer369226032881667Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 2,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032881671,
+          "storyCode": "US-REQ-PLAN2026110-002-005",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验审核通过自动流转",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052583426,
+              "fileName": "Transfer369226032881671Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 2,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052587520,
+              "fileName": "Transfer369226032881671Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 0,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052583425,
+              "fileName": "Transfer369226032881671Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032893953,
+          "storyCode": "US-REQ-PLAN2026110-002-006",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验办理进度实时查询",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052591617,
+              "fileName": "Transfer369226032893953Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 2,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052595712,
+              "fileName": "Transfer369226032893953Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 0,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052591616,
+              "fileName": "Transfer369226032893953Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 1,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        },
+        {
+          "userStoryId": 369226032898051,
+          "storyCode": "US-REQ-PLAN2026110-002-007",
+          "storyTitle": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验业务量统计报表",
+          "storyPassed": true,
+          "storyStatusText": "达标",
+          "files": [
+            {
+              "id": 369226052595715,
+              "fileName": "Transfer369226032898051Controller.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 0,
+                "minor": 0,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052599808,
+              "fileName": "Transfer369226032898051Repository.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 1,
+                "minor": 2,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            },
+            {
+              "id": 369226052595714,
+              "fileName": "Transfer369226032898051Service.java",
+              "metrics": {
+                "blocker": 0,
+                "critical": 0,
+                "major": 2,
+                "minor": 3,
+                "score": 93
+              },
+              "passed": true,
+              "retryRound": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

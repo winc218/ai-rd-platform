@@ -1,0 +1,8 @@
+{
+  "status": 400,
+  "body": {
+    "code": 400,
+    "message": "请求参数不合法：No enum constant com.bank.aird.enums.MergedStageEnum.CODE_GENERATE",
+    "data": null
+  }
+}

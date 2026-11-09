@@ -1,0 +1,213 @@
+{
+  "logs": [
+    {
+      "role": "admin",
+      "action": "upload",
+      "stage": "TEST_REPORT",
+      "skillCode": "e2e_test_report",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369223578583040,\"skillCode\":\"e2e_test_report\",\"name\":\"E2E 证据驱动测试报告生成\",\"description\":\"基于完成前验证方法论适配汇总代码评审、单测、接口测试和门禁证据，生成不夸大的 Markdown 报告\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":2,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 15:34:35\",\"updatedAt\":\"2026-11-09 15:34:35\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "set-default",
+      "stage": "TEST_REPORT",
+      "skillCode": "e2e_test_report",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369223578583040,\"skillCode\":\"e2e_test_report\",\"name\":\"E2E 证据驱动测试报告生成\",\"description\":\"基于完成前验证方法论适配汇总代码评审、单测、接口测试和门禁证据，生成不夸大的 Markdown 报告\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":2,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 15:34:35\",\"updatedAt\":\"2026-11-09 15:34:35\",\"versionCount\":1}}"
+    }
+  ],
+  "defaults": [
+    {
+      "stage": "REQUIREMENT_REVIEW",
+      "default": [
+        {
+          "skillCode": "e2e_test_report",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_requirement_review",
+          "enabled": true,
+          "isDefault": false
+        },
+        {
+          "skillCode": "e2e_test_report",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_GENERATE",
+      "default": [
+        {
+          "skillCode": "e2e_spec_generate",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_spec_generate",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_REVIEW",
+      "default": [
+        {
+          "skillCode": "e2e_spec_review",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_spec_review",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "FEATURE_STORY_GENERATE",
+      "default": [
+        {
+          "skillCode": "e2e_feature_story_generate",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_feature_story_generate",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "CODE_GENERATE",
+      "default": [
+        {
+          "skillCode": "e2e_code_generate",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_code_generate",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "CODE_REVIEW",
+      "default": [
+        {
+          "skillCode": "e2e_code_review",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_code_review",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_GENERATE",
+      "default": [
+        {
+          "skillCode": "e2e_unit_test_generate",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_java_junit",
+          "enabled": true,
+          "isDefault": false
+        },
+        {
+          "skillCode": "e2e_unit_test_generate",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_VERIFY",
+      "default": [
+        {
+          "skillCode": "e2e_unit_test_verify",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_unit_test_verify",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "API_CASE_GENERATE",
+      "default": [
+        {
+          "skillCode": "e2e_api_case_generate",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_api_case_generate",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "API_TEST",
+      "default": [
+        {
+          "skillCode": "e2e_api_test",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": [
+        {
+          "skillCode": "e2e_api_test",
+          "enabled": true,
+          "isDefault": true
+        }
+      ]
+    },
+    {
+      "stage": "TEST_REPORT",
+      "default": [
+        {
+          "skillCode": "test_report",
+          "enabled": true,
+          "latestVersion": "1.0.0"
+        }
+      ],
+      "e2eSkills": []
+    }
+  ]
+}

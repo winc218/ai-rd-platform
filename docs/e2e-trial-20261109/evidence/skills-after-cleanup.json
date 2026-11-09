@@ -1,0 +1,303 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": [
+    {
+      "stage": "REQUIREMENT_REVIEW",
+      "stageName": "需求评审",
+      "stageOrder": 1,
+      "kind": "REVIEW",
+      "defaultSkillCode": "feasibility_review",
+      "skills": [
+        {
+          "id": 367720369340416,
+          "skillCode": "feasibility_review",
+          "name": "需求可行性评审",
+          "description": "内置默认技能包（需求评审）",
+          "stage": "REQUIREMENT_REVIEW",
+          "stageName": "需求评审",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 0,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:32",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_GENERATE",
+      "stageName": "需规生成",
+      "stageOrder": 2,
+      "kind": "GENERATE",
+      "defaultSkillCode": "spec_writing",
+      "skills": [
+        {
+          "id": 367720369356800,
+          "skillCode": "spec_writing",
+          "name": "需求规格说明书生成",
+          "description": "内置默认技能包（需规生成）",
+          "stage": "SPEC_GENERATE",
+          "stageName": "需规生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 1,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:32",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_REVIEW",
+      "stageName": "需规评审",
+      "stageOrder": 3,
+      "kind": "REVIEW",
+      "defaultSkillCode": "spec_review",
+      "skills": [
+        {
+          "id": 367720369356802,
+          "skillCode": "spec_review",
+          "name": "需规评审",
+          "description": "内置默认技能包（需规评审）",
+          "stage": "SPEC_REVIEW",
+          "stageName": "需规评审",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 2,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:32",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "FEATURE_STORY_GENERATE",
+      "stageName": "特性故事生成",
+      "stageOrder": 4,
+      "kind": "GENERATE",
+      "defaultSkillCode": "feature_story_generation",
+      "skills": [
+        {
+          "id": 367720369360897,
+          "skillCode": "feature_story_generation",
+          "name": "特性与用户故事生成",
+          "description": "内置默认技能包（特性故事生成）",
+          "stage": "FEATURE_STORY_GENERATE",
+          "stageName": "特性故事生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 3,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:33",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "CODE_GENERATE",
+      "stageName": "代码生成",
+      "stageOrder": 5,
+      "kind": "GENERATE",
+      "defaultSkillCode": "code_gen",
+      "skills": [
+        {
+          "id": 367720369360899,
+          "skillCode": "code_gen",
+          "name": "代码生成",
+          "description": "内置默认技能包（代码生成）",
+          "stage": "CODE_GENERATE",
+          "stageName": "代码生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 4,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:33",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "CODE_REVIEW",
+      "stageName": "代码评审",
+      "stageOrder": 6,
+      "kind": "REVIEW",
+      "defaultSkillCode": "code_review",
+      "skills": [
+        {
+          "id": 367720369360901,
+          "skillCode": "code_review",
+          "name": "代码评审",
+          "description": "内置默认技能包（代码评审）",
+          "stage": "CODE_REVIEW",
+          "stageName": "代码评审",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 5,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:34",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_GENERATE",
+      "stageName": "单元测试生成",
+      "stageOrder": 7,
+      "kind": "GENERATE",
+      "defaultSkillCode": "unit_test_gen",
+      "skills": [
+        {
+          "id": 367720369364993,
+          "skillCode": "unit_test_gen",
+          "name": "单元测试生成",
+          "description": "内置默认技能包（单元测试生成）",
+          "stage": "UNIT_TEST_GENERATE",
+          "stageName": "单元测试生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 6,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:34",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_VERIFY",
+      "stageName": "单元测试验证",
+      "stageOrder": 8,
+      "kind": "REVIEW",
+      "defaultSkillCode": "unit_test_verify",
+      "skills": [
+        {
+          "id": 367720369364995,
+          "skillCode": "unit_test_verify",
+          "name": "单元测试验证",
+          "description": "内置默认技能包（单元测试验证）",
+          "stage": "UNIT_TEST_VERIFY",
+          "stageName": "单元测试验证",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 7,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:34",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "API_CASE_GENERATE",
+      "stageName": "接口案例生成",
+      "stageOrder": 9,
+      "kind": "GENERATE",
+      "defaultSkillCode": "api_case_gen",
+      "skills": [
+        {
+          "id": 367720369364997,
+          "skillCode": "api_case_gen",
+          "name": "接口案例生成",
+          "description": "内置默认技能包（接口案例生成）",
+          "stage": "API_CASE_GENERATE",
+          "stageName": "接口案例生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 8,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:35",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "API_TEST",
+      "stageName": "接口测试",
+      "stageOrder": 10,
+      "kind": "REVIEW",
+      "defaultSkillCode": "api_test",
+      "skills": [
+        {
+          "id": 367720369369089,
+          "skillCode": "api_test",
+          "name": "接口测试",
+          "description": "内置默认技能包（接口测试）",
+          "stage": "API_TEST",
+          "stageName": "接口测试",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 9,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:35",
+          "versionCount": 1
+        }
+      ]
+    },
+    {
+      "stage": "TEST_REPORT",
+      "stageName": "测试报告生成",
+      "stageOrder": 11,
+      "kind": "GENERATE",
+      "defaultSkillCode": "test_report",
+      "skills": [
+        {
+          "id": 367720369369091,
+          "skillCode": "test_report",
+          "name": "测试报告生成",
+          "description": "内置默认技能包（测试报告生成）",
+          "stage": "TEST_REPORT",
+          "stageName": "测试报告生成",
+          "defaultVersion": "1.0.0",
+          "latestVersion": "1.0.0",
+          "enabled": true,
+          "builtin": true,
+          "isDefault": true,
+          "sort": 10,
+          "owner": "安平台",
+          "createdAt": "2026-10-29 09:38:00",
+          "updatedAt": "2026-11-09 15:48:36",
+          "versionCount": 1
+        }
+      ]
+    }
+  ]
+}

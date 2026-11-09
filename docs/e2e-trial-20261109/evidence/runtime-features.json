@@ -1,0 +1,42 @@
+{
+  "status": 200,
+  "body": {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "id": 369226032848897,
+        "code": "F-REQ-PLAN2026110-002-001",
+        "requirementId": 369225263030272,
+        "name": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验受理管理",
+        "description": "业务在线受理与登记",
+        "leaderId": null,
+        "leaderName": null,
+        "source": "AI_GENERATED",
+        "updatedAt": "2026-11-09T07:44:34.427065Z"
+      },
+      {
+        "id": 369226032861185,
+        "code": "F-REQ-PLAN2026110-002-002",
+        "requirementId": 369225263030272,
+        "name": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验审核处理",
+        "description": "多级审核与办理",
+        "leaderId": null,
+        "leaderName": null,
+        "source": "AI_GENERATED",
+        "updatedAt": "2026-11-09T07:44:34.429148Z"
+      },
+      {
+        "id": 369226032885761,
+        "code": "F-REQ-PLAN2026110-002-003",
+        "requirementId": 369225263030272,
+        "name": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验查询统计",
+        "description": "进度查询与报表统计",
+        "leaderId": null,
+        "leaderName": null,
+        "source": "AI_GENERATED",
+        "updatedAt": "2026-11-09T07:44:34.435153Z"
+      }
+    ]
+  }
+}

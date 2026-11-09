@@ -1,0 +1,56 @@
+{
+  "runtimeRequirementId": 369225263030272,
+  "runtimeRequirementCode": "REQ-PLAN2026110-002",
+  "configuredDefaultsVerifiedBeforeRun": {
+    "REQUIREMENT_REVIEW": "e2e_requirement_review",
+    "SPEC_GENERATE": "e2e_spec_generate",
+    "SPEC_REVIEW": "e2e_spec_review",
+    "FEATURE_STORY_GENERATE": "e2e_feature_story_generate",
+    "CODE_GENERATE": "e2e_code_generate",
+    "CODE_REVIEW": "e2e_code_review",
+    "UNIT_TEST_GENERATE": "e2e_unit_test_generate",
+    "UNIT_TEST_VERIFY": "e2e_unit_test_verify",
+    "API_CASE_GENERATE": "e2e_api_case_generate",
+    "API_TEST": "e2e_api_test",
+    "TEST_REPORT": "e2e_test_report"
+  },
+  "observations": [
+    {
+      "stage": "REQUIREMENT_REVIEW",
+      "expectedFromConfiguredSkill": "结构化 JSON，包含 assumptions、alternatives、issues、clarification_questions 等字段，P0/P1 与建议闭环",
+      "actual": "页面仍为固定评分卡；score=89，P1=2，但 modificationSuggestions 与 clarificationQuestions 均为空，未出现配置 Skill 的 assumptions/alternatives/issues 结构"
+    },
+    {
+      "stage": "SPEC_GENERATE",
+      "expectedFromConfiguredSkill": "十部分 SRS，包含 FR-/NFR- 唯一 ID、CRUD 矩阵、RTM、阈值理由和可追溯验收标准",
+      "actual": "只有背景、目标、功能要求、非功能要求、验收标准五部分；正文为在线申请、审核、办理与查询通用模板，无 FR-/NFR- ID、CRUD、RTM，也未实现批量转账通知、重试、人工补发等核心规则"
+    },
+    {
+      "stage": "FEATURE_STORY_GENERATE",
+      "expectedFromConfiguredSkill": "INVEST 垂直切片、2-4 条 Given/When/Then 验收标准和追溯字段",
+      "actual": "仍生成受理管理、审核处理、查询统计 3 个通用特性及 7 个申请审核故事，未围绕结果通知业务拆分"
+    },
+    {
+      "stage": "CODE_GENERATE/CODE_REVIEW",
+      "expectedFromConfiguredSkill": "文件内容、changeType、storyRefs、PLANNED 验证计划及规格符合度评审",
+      "actual": "平台仅展示模拟文件名和固定指标；GitHub main 在运行前后均为 0f5d9e9c703c29f50873ea1a8e92478e40b68deb，没有新增交付提交"
+    },
+    {
+      "stage": "UNIT_TEST_VERIFY/API_TEST/TEST_REPORT",
+      "expectedFromConfiguredSkill": "真实退出码、失败数、JaCoCo、真实响应契约和证据索引；无证据不得通过",
+      "actual": "平台直接给出 355 条测试、100% 通过、93.5% 行覆盖率、100% 分支和接口覆盖率；真实仓库仅 1 条测试，行覆盖率 66.67%，无分支计数器"
+    }
+  ],
+  "staticCallChain": {
+    "managementOnly": "SkillController -> SkillService：上传、版本、默认、启停、改绑和详情",
+    "generationServices": [
+      "ReviewService -> MockAiService",
+      "SpecDocService -> MockAiService",
+      "FeatureVersionService -> MockAiService",
+      "PipelineService -> MockAiService/AutoLoopOrchestrator",
+      "AutoLoopOrchestrator -> MockAiService"
+    ],
+    "finding": "未发现默认 Skill 或 promptTemplate 被注入上述生成服务的运行时调用链"
+  },
+  "conclusion": "上传和默认配置管理可用，但运行时未消费这些 Skill；不能把上传成功或设为默认视为真实使用成功。"
+}

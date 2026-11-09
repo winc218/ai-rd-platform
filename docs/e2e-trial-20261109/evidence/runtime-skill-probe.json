@@ -1,0 +1,13 @@
+{
+  "reqId": 369225263030272,
+  "title": "【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验",
+  "logs": [
+    {
+      "role": "biz",
+      "action": "upload-runtime-probe",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369225263030272,\"code\":\"REQ-PLAN2026110-002\",\"title\":\"【E2E试用-20261109】批量转账结果通知增强-Skill运行时核验\",\"planId\":369214570106880,\"planCode\":\"PLAN2026110\",\"planName\":\"【E2E试用-20261109】批量转账结果通知增强验证计划\",\"status\":\"PENDING_REVIEW\",\"statusLabel\":\"需求待评审\",\"archived\":false,\"totalScore\":89,\"p0Unclosed\":0,\"p1Unclosed\":2,\"decision\":\"READY\",\"decisionLabel\":\"开发就绪\",\"planDevDate\":null,\"planTestDate\":null,\"planReleaseDate\":null,\"milestoneWarning\":null,\"createdAt\":\"2026-11-09T07:41:26.482864972Z\"}}"
+    }
+  ],
+  "error": "TimeoutError: page.waitForResponse: Timeout 30000ms exceeded while waiting for event \"response\""
+}
