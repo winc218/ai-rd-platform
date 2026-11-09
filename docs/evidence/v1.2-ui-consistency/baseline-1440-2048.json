@@ -1,0 +1,592 @@
+{
+  "generatedAt": "2026-11-09T00:39:42.074Z",
+  "base": "http://127.0.0.1:8080",
+  "summary": {
+    "total": 37,
+    "passed": 33,
+    "failed": 4
+  },
+  "results": [
+    {
+      "case": "0 登录",
+      "pass": true,
+      "detail": {
+        "url": "http://127.0.0.1:8080/todos"
+      }
+    },
+    {
+      "case": "P@1440 /requirements 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 2
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页高度统一(32px)",
+      "pass": false,
+      "detail": {
+        "itemHeights": [
+          32,
+          24
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /plans 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /release 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@1440 /release 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@1440 /release 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页 N/A（单页隐藏）",
+      "pass": true,
+      "detail": {
+        "rows": 0
+      }
+    },
+    {
+      "case": "B@1440 Backlog 总数在分页栏内",
+      "pass": false,
+      "detail": {
+        "hits": [
+          {
+            "text": "共 31 条待规划用户故事",
+            "insidePagination": false,
+            "tag": "DIV",
+            "cls": "",
+            "x": 277,
+            "y": 1283,
+            "w": 1110
+          }
+        ]
+      }
+    },
+    {
+      "case": "A@1440 提测提示条文字距左边界≥12px",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "paddingLeft": "14px",
+            "boxLeft": 264,
+            "childLeft": 317,
+            "textOffset": 53,
+            "h": 43
+          },
+          {
+            "cls": "alert-purple-note",
+            "paddingLeft": "14px",
+            "boxLeft": 264,
+            "childLeft": 279,
+            "textOffset": 15,
+            "h": 43
+          }
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /requirements 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@2048 /requirements 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@2048 /requirements 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /submit-test 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@2048 /submit-test 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@2048 /submit-test 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /sprints 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 2
+      }
+    },
+    {
+      "case": "P@2048 /sprints 分页高度统一(32px)",
+      "pass": false,
+      "detail": {
+        "itemHeights": [
+          32,
+          24
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@2048 /sprints 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /plans 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@2048 /plans 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@2048 /plans 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /release 有分页控件",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "case": "P@2048 /release 分页高度统一(32px)",
+      "pass": true,
+      "detail": {
+        "itemHeights": [
+          32
+        ],
+        "smalls": 0
+      }
+    },
+    {
+      "case": "P@2048 /release 分页字号统一(14px)",
+      "pass": true,
+      "detail": {
+        "fonts": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@2048 /system-manage/audit 分页 N/A（单页隐藏）",
+      "pass": true,
+      "detail": {
+        "rows": 0
+      }
+    },
+    {
+      "case": "B@2048 Backlog 总数在分页栏内",
+      "pass": false,
+      "detail": {
+        "hits": [
+          {
+            "text": "共 31 条待规划用户故事",
+            "insidePagination": false,
+            "tag": "DIV",
+            "cls": "",
+            "x": 257,
+            "y": 1272,
+            "w": 1758
+          }
+        ]
+      }
+    },
+    {
+      "case": "A@2048 提测提示条文字距左边界≥12px",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "paddingLeft": "14px",
+            "boxLeft": 256,
+            "childLeft": 309,
+            "textOffset": 53,
+            "h": 43
+          },
+          {
+            "cls": "alert-purple-note",
+            "paddingLeft": "14px",
+            "boxLeft": 256,
+            "childLeft": 271,
+            "textOffset": 15,
+            "h": 43
+          }
+        ]
+      }
+    }
+  ],
+  "pagination": {
+    "1440/requirements": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1336,
+          "top": 723,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": "第 1-8 条 / 共 8 条",
+        "totalInside": true,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "1440/submit-test": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1288,
+          "top": 920,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "1440/sprints": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1328,
+          "top": 399,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      },
+      {
+        "cls": "ant-pagination ant-pagination-end ant-pagination-mini ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1267,
+          "top": 1243,
+          "w": 24,
+          "h": 24
+        },
+        "fontSize": "14px",
+        "lineHeight": "22px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "1440/plans": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1328,
+          "top": 396,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "1440/release": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1328,
+          "top": 482,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "1440/system-manage/audit": [],
+    "2048/requirements": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1944,
+          "top": 767,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": "第 1-8 条 / 共 8 条",
+        "totalInside": true,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "2048/submit-test": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1904,
+          "top": 975,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "2048/sprints": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1944,
+          "top": 388,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      },
+      {
+        "cls": "ant-pagination ant-pagination-end ant-pagination-mini ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1895,
+          "top": 1232,
+          "w": 24,
+          "h": 24
+        },
+        "fontSize": "14px",
+        "lineHeight": "22px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "2048/plans": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1944,
+          "top": 396,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "2048/release": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "small": false,
+        "item": {
+          "left": 1944,
+          "top": 460,
+          "w": 32,
+          "h": 32
+        },
+        "fontSize": "14px",
+        "lineHeight": "30px",
+        "totalText": null,
+        "totalInside": false,
+        "sizeChanger": false,
+        "jumper": false
+      }
+    ],
+    "2048/system-manage/audit": []
+  }
+}

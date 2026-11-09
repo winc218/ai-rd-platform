@@ -1,0 +1,1312 @@
+{
+  "generatedAt": "2026-11-09T01:25:33.403Z",
+  "base": "http://127.0.0.1:8080",
+  "summary": {
+    "total": 152,
+    "passed": 152,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case": "0 登录",
+      "pass": true,
+      "detail": {
+        "url": "http://127.0.0.1:8080/todos"
+      }
+    },
+    {
+      "case": "L@1440 /todos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /requirements 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-9 条 / 共 9 条"
+      }
+    },
+    {
+      "case": "P@1440 /requirements 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 9
+      }
+    },
+    {
+      "case": "L@1440 /requirements/369132280655872 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /requirements/369132280655872/delivery-setting 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /plans 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "P@1440 /plans 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 2
+      }
+    },
+    {
+      "case": "L@1440 /submit-test 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32,
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-10 条 / 共 18 条"
+      }
+    },
+    {
+      "case": "P@1440 /submit-test 分页#1 有跳页",
+      "pass": true,
+      "detail": {
+        "total": 18
+      }
+    },
+    {
+      "case": "L@1440 /sprints 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 2
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#2 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32,
+          32,
+          32,
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#2 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#2 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#2 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-10 条 / 共 38 条待规划用户故事"
+      }
+    },
+    {
+      "case": "P@1440 /sprints 分页#2 有跳页",
+      "pass": true,
+      "detail": {
+        "total": 38
+      }
+    },
+    {
+      "case": "L@1440 /sprints/369131942477824 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /sprints/369131942477824 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints/369131942477824 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /sprints/369131942477824 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /sprints/369131942477824 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-1 条 / 共 1 条"
+      }
+    },
+    {
+      "case": "P@1440 /sprints/369131942477824 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 1
+      }
+    },
+    {
+      "case": "L@1440 /release 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /release 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /release 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /release 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /release 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "P@1440 /release 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 2
+      }
+    },
+    {
+      "case": "L@1440 /release/369131942707202 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /skill-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /template-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /repos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /repos/369131932049408 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/users 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/users 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/users 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/users 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/users 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-5 条 / 共 5 条"
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/users 分页#1 跳页 N/A(单页)",
+      "pass": true,
+      "detail": {
+        "total": 5
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/roles 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/model 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/audit 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页#1 高度32",
+      "pass": true,
+      "detail": {
+        "heights": [
+          32,
+          32,
+          32,
+          32
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页#1 字号14",
+      "pass": true,
+      "detail": {
+        "fontSizes": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页#1 每页10条",
+      "pass": true,
+      "detail": {
+        "pageSizeText": "10 条/页"
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页#1 总数文案",
+      "pass": true,
+      "detail": {
+        "totalText": "第 1-10 条 / 共 31 条"
+      }
+    },
+    {
+      "case": "P@1440 /system-manage/audit 分页#1 有跳页",
+      "pass": true,
+      "detail": {
+        "total": 31
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/codegen 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/datapurge 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /system-manage/dbstatus 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@1440 /my-git-credential 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "B@1440 Backlog 总数在分页栏内",
+      "pass": true,
+      "detail": {
+        "hits": [
+          {
+            "text": "第 1-2 条 / 共 2 条",
+            "insidePagination": true
+          },
+          {
+            "text": "第 1-10 条 / 共 38 条待规划用户故事",
+            "insidePagination": true
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@1440 审计表铺满(1136)",
+      "pass": true,
+      "detail": {
+        "auditTable": 1134,
+        "tables": [
+          1134
+        ]
+      }
+    },
+    {
+      "case": "L@2048 /todos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /requirements 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /requirements/369132280655872 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /requirements/369132280655872/delivery-setting 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /plans 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /submit-test 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /sprints 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /sprints/369131942477824 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /release 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /release/369131942707202 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /skill-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /template-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /repos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /repos/369131932049408 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/users 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/roles 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/model 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/audit 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/codegen 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/datapurge 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /system-manage/dbstatus 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2048 /my-git-credential 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "B@2048 Backlog 总数在分页栏内",
+      "pass": true,
+      "detail": {
+        "hits": [
+          {
+            "text": "第 1-2 条 / 共 2 条",
+            "insidePagination": true
+          },
+          {
+            "text": "第 1-10 条 / 共 38 条待规划用户故事",
+            "insidePagination": true
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /requirements 页头在卡片外 N/A",
+      "pass": true,
+      "detail": {
+        "titleLeft": 276,
+        "cardLeft": 256
+      }
+    },
+    {
+      "case": "K@2048 /requirements 表格铺满(1760)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1760
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /submit-test 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 256,
+        "titleLeft": 276,
+        "expected": 276
+      }
+    },
+    {
+      "case": "K@2048 /submit-test 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 276,
+            "textLeft": 297,
+            "ownerCardLeft": 256
+          },
+          {
+            "cls": "alert-purple-note",
+            "boxLeft": 276,
+            "textLeft": 297,
+            "ownerCardLeft": 256
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /submit-test 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          },
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /submit-test 表格铺满(1760)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1760
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /sprints 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 256,
+        "titleLeft": 276,
+        "expected": 276
+      }
+    },
+    {
+      "case": "K@2048 /sprints 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 276,
+            "textLeft": 297,
+            "ownerCardLeft": 256
+          },
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 277,
+            "textLeft": 298,
+            "ownerCardLeft": 256
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /sprints 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          },
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /sprints 表格铺满(1760)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1760,
+          1758
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /plans 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 256,
+        "titleLeft": 276,
+        "expected": 276
+      }
+    },
+    {
+      "case": "K@2048 /plans 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 276,
+            "textLeft": 297,
+            "ownerCardLeft": 256
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /plans 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /plans 表格铺满(1760)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1760
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /release 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 256,
+        "titleLeft": 276,
+        "expected": 276
+      }
+    },
+    {
+      "case": "K@2048 /release 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 276,
+            "textLeft": 297,
+            "ownerCardLeft": 256
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /release 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2048 /release 表格铺满(1760)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1760
+        ]
+      }
+    },
+    {
+      "case": "L@2560 /todos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /requirements 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /requirements/369132280655872 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /requirements/369132280655872/delivery-setting 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /plans 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /submit-test 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /sprints 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /sprints/369131942477824 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /release 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /release/369131942707202 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /skill-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /template-manage 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /repos 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /repos/369131932049408 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/users 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/roles 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/model 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/audit 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/codegen 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/datapurge 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /system-manage/dbstatus 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "L@2560 /my-git-credential 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "B@2560 Backlog 总数在分页栏内",
+      "pass": true,
+      "detail": {
+        "hits": [
+          {
+            "text": "第 1-2 条 / 共 2 条",
+            "insidePagination": true
+          },
+          {
+            "text": "第 1-10 条 / 共 38 条待规划用户故事",
+            "insidePagination": true
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /requirements 页头在卡片外 N/A",
+      "pass": true,
+      "detail": {
+        "titleLeft": 492,
+        "cardLeft": 472
+      }
+    },
+    {
+      "case": "K@2560 /requirements 表格铺满(1840)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1840
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /submit-test 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 472,
+        "titleLeft": 492,
+        "expected": 492
+      }
+    },
+    {
+      "case": "K@2560 /submit-test 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 492,
+            "textLeft": 513,
+            "ownerCardLeft": 472
+          },
+          {
+            "cls": "alert-purple-note",
+            "boxLeft": 492,
+            "textLeft": 513,
+            "ownerCardLeft": 472
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /submit-test 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          },
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /submit-test 表格铺满(1840)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1840
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /sprints 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 472,
+        "titleLeft": 492,
+        "expected": 492
+      }
+    },
+    {
+      "case": "K@2560 /sprints 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 492,
+            "textLeft": 513,
+            "ownerCardLeft": 472
+          },
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 493,
+            "textLeft": 514,
+            "ownerCardLeft": 472
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /sprints 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          },
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /sprints 表格铺满(1840)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1840,
+          1838
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /plans 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 472,
+        "titleLeft": 492,
+        "expected": 492
+      }
+    },
+    {
+      "case": "K@2560 /plans 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 492,
+            "textLeft": 513,
+            "ownerCardLeft": 472
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /plans 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /plans 表格铺满(1840)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1840
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /release 页头 x=卡片+20",
+      "pass": true,
+      "detail": {
+        "cardLeft": 472,
+        "titleLeft": 492,
+        "expected": 492
+      }
+    },
+    {
+      "case": "K@2560 /release 提示条容器=所属卡片+20",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "cls": "alert-blue-note",
+            "boxLeft": 492,
+            "textLeft": 513,
+            "ownerCardLeft": 472
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /release 提示条文字内缩≥12",
+      "pass": true,
+      "detail": {
+        "alerts": [
+          {
+            "textOffset": 21
+          }
+        ]
+      }
+    },
+    {
+      "case": "K@2560 /release 表格铺满(1840)",
+      "pass": true,
+      "detail": {
+        "tables": [
+          1840
+        ]
+      }
+    }
+  ]
+}

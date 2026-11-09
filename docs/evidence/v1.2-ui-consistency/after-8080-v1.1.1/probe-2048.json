@@ -1,0 +1,594 @@
+[
+  {
+    "page": "/todos",
+    "cardLeft": null,
+    "cardPaddingLeft": null,
+    "titleLeft": 256,
+    "titleInCard": false,
+    "alertLefts": [],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/requirements",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": false,
+    "alertLefts": [],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-9 条 / 共 9 条",
+        "total": 9
+      }
+    ],
+    "tables": [
+      1760
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/requirements/369132280655872",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 316,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/requirements/369132280655872/delivery-setting",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 422,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 257,
+        "textLeft": 270,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 257,
+        "textLeft": 270,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-info ant-alert-with-description css-v0xqoy",
+        "boxLeft": 257,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [
+      1758,
+      1758,
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/plans",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 276,
+        "textLeft": 297,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-2 条 / 共 2 条",
+        "total": 2
+      }
+    ],
+    "tables": [
+      1760
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/submit-test",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 276,
+        "textLeft": 297,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "alert-purple-note",
+        "boxLeft": 276,
+        "textLeft": 297,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32,
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": true,
+        "totalText": "第 1-10 条 / 共 18 条",
+        "total": 18
+      }
+    ],
+    "tables": [
+      1760
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/sprints",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 276,
+        "textLeft": 297,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 277,
+        "textLeft": 298,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-2 条 / 共 2 条",
+        "total": 2
+      },
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32,
+          32,
+          32,
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": true,
+        "totalText": "第 1-10 条 / 共 38 条待规划用户故事",
+        "total": 38
+      }
+    ],
+    "tables": [
+      1760,
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/sprints/369131942477824",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 296,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-1 条 / 共 1 条",
+        "total": 1
+      }
+    ],
+    "tables": [
+      1760
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/release",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 276,
+        "textLeft": 297,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-2 条 / 共 2 条",
+        "total": 2
+      }
+    ],
+    "tables": [
+      1760
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/release/369131942707202",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 316,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 276,
+        "textLeft": 289,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [
+      1756,
+      1756,
+      1756
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/skill-manage",
+    "cardLeft": null,
+    "cardPaddingLeft": null,
+    "titleLeft": null,
+    "titleInCard": false,
+    "alertLefts": [
+      {
+        "cls": "alert-purple-note",
+        "boxLeft": 256,
+        "textLeft": 277,
+        "ownerCardLeft": null
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/template-manage",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "alert-blue-note",
+        "boxLeft": 256,
+        "textLeft": 277,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [
+      1800
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/repos",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 276,
+        "textLeft": 289,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/repos/369131932049408",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 316,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-warning css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/users",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": false,
+        "totalText": "第 1-5 条 / 共 5 条",
+        "total": 5
+      }
+    ],
+    "tables": [
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/roles",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [],
+    "tables": [
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/model",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [],
+    "tables": [
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/audit",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [],
+    "paginations": [
+      {
+        "cls": "ant-pagination ant-pagination-end ant-table-pagination css-v0xqoy",
+        "itemHeights": [
+          32,
+          32,
+          32,
+          32
+        ],
+        "fontSizes": [
+          "14px"
+        ],
+        "pageSizeText": "10 条/页",
+        "hasSizeChanger": true,
+        "hasJumper": true,
+        "totalText": "第 1-10 条 / 共 31 条",
+        "total": 31
+      }
+    ],
+    "tables": [
+      1758
+    ],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/codegen",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 436,
+        "textLeft": 449,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 449,
+        "textLeft": 462,
+        "ownerCardLeft": 436
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 449,
+        "textLeft": 462,
+        "ownerCardLeft": 436
+      },
+      {
+        "cls": "ant-alert ant-alert-warning css-v0xqoy",
+        "boxLeft": 451,
+        "textLeft": 464,
+        "ownerCardLeft": 436
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 449,
+        "textLeft": 462,
+        "ownerCardLeft": 436
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/datapurge",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-error ant-alert-with-description css-v0xqoy",
+        "boxLeft": 256,
+        "textLeft": 281,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 294,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/system-manage/dbstatus",
+    "cardLeft": 256,
+    "cardPaddingLeft": "0px",
+    "titleLeft": 256,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-warning css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 269,
+        "textLeft": 282,
+        "ownerCardLeft": 256
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  },
+  {
+    "page": "/my-git-credential",
+    "cardLeft": 256,
+    "cardPaddingLeft": "20px",
+    "titleLeft": 276,
+    "titleInCard": true,
+    "alertLefts": [
+      {
+        "cls": "ant-alert ant-alert-info css-v0xqoy",
+        "boxLeft": 276,
+        "textLeft": 289,
+        "ownerCardLeft": 256
+      },
+      {
+        "cls": "ant-alert ant-alert-warning css-v0xqoy",
+        "boxLeft": 289,
+        "textLeft": 302,
+        "ownerCardLeft": 276
+      }
+    ],
+    "paginations": [],
+    "tables": [],
+    "overflow": 0
+  }
+]
