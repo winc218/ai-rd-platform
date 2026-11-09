@@ -132,7 +132,7 @@ body {
 .batch-bar {
   display: flex; justify-content: space-between; align-items: center;
   background: var(--aird-primary-bg); border: 1px solid var(--aird-border);
-  border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 12.5px;
+  border-radius: 8px; padding: 8px 20px; margin-bottom: 10px; font-size: 12.5px;
   color: var(--aird-text-secondary);
 }
 .batch-bar b { color: var(--aird-primary); }
@@ -582,11 +582,11 @@ body {
 .git-email { font-family: "SFMono-Regular", Consolas, monospace; font-size: 11.5px; }
 
 /* --- 通用提示条 / 区块 --- */
-.alert-blue-note { background: #eef3fb; border: 1px solid #d3e0f2; color: #2f5f9e; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
-.alert-orange-note { background: #fdf6e3; border: 1px solid #f3d7ad; color: #8a6410; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
-.alert-purple-note { background: #f2edfb; border: 1px solid #ddcdf6; color: #5b3fa0; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
-.alert-red-note { background: #fdf0ef; border: 1px solid #f2c2c4; color: #a8071a; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
-.alert-green-note { background: #e9f7ef; border: 1px solid #bfe6cd; color: #0c6b38; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
+.alert-blue-note { background: #eef3fb; border: 1px solid #d3e0f2; color: #2f5f9e; border-radius: 8px; padding: 10px 20px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
+.alert-orange-note { background: #fdf6e3; border: 1px solid #f3d7ad; color: #8a6410; border-radius: 8px; padding: 10px 20px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
+.alert-purple-note { background: #f2edfb; border: 1px solid #ddcdf6; color: #5b3fa0; border-radius: 8px; padding: 10px 20px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
+.alert-red-note { background: #fdf0ef; border: 1px solid #f2c2c4; color: #a8071a; border-radius: 8px; padding: 10px 20px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
+.alert-green-note { background: #e9f7ef; border: 1px solid #bfe6cd; color: #0c6b38; border-radius: 8px; padding: 10px 20px; font-size: 12.5px; line-height: 1.8; margin-bottom: 10px; }
 
 /* --- 投产计划「状态与推进」列：草稿→待确认→已确认→已投产→已归档 推进态 --- */
 .rel-flow { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
@@ -618,17 +618,27 @@ body {
    2K 适配（Chief 2026-11-08 定稿宽度账 + UI 2K 规格）
    - 横向 padding：1440/1280 保持 20；≥1920 `.layout-content` 32；
      ≥2560 `.layout-content` 归 0，padding 40 放进 `.content-shell`（border-box）
-   - 表格页：≥1920 起 .page-card / 卡片 body 的横向 padding 归零，
-     表格 = 内容 inner（1920 档 1632 / 2048 档 1760 / 2560 档 1840）
+   - 表格页：卡片保留 20px 文字内边距（2K 下标题/提示条不贴卡片边缘），
+     表格用负边距抵消，宽度仍等于内容 inner（1920 档 1632 / 2048 档 1760 / 2560 档 1840）
    - 表头 44 / 行高 60 / 详情右栏 300 仅在 (min-width:1920px) and (min-height:1100px)；
      1920×1080 保持 55/37/260
    - 正文/表单 max-width 1400 居中；表格保留数字 scroll.x；字号不放大
    ============================================================ */
 @media (min-width: 1920px) {
   .layout-content { padding-left: 32px; padding-right: 32px; }
-  /* 表格页卡片横向 padding 归零，表格宽度 = 内容 inner（同档三表同宽）。
-     需求管理卡片是行内 style padding:12，必须 !important 才能覆盖。 */
-  .page-card:has(.ant-table) { padding-left: 0 !important; padding-right: 0 !important; }
+  /* 表格页卡片保留文字内边距（需求管理是行内 padding:12，!important 覆盖为 20） */
+  .page-card:has(.ant-table) { padding-left: 20px !important; padding-right: 20px !important; }
+  /* 表格用负边距抵消卡片内边距；AntD 给 wrapper 设了 max-width:100%，必须一起放开 */
+  .page-card:has(.ant-table) > .ant-table-wrapper {
+    width: calc(100% + 40px); max-width: none; margin-left: -20px; margin-right: -20px;
+  }
+  /* 迭代页 Backlog 卡片、审计页表格卡：同样抵消 20px，让表格铺满 */
+  .page-card:has(.ant-table) > .ant-card {
+    width: calc(100% + 40px); max-width: none; margin-left: -20px; margin-right: -20px;
+  }
+  .page-card:has(.ant-table) > .ant-card .ant-card-body:has(.ant-table) { padding-left: 0 !important; padding-right: 0 !important; }
+  /* 系统管理/审计页：page-card 唯一子节点是 tabs，保持通栏（表格在 tab 内） */
+  .page-card:has(> .ant-tabs) { padding-left: 0 !important; padding-right: 0 !important; }
   .ant-card-body:has(.ant-table) { padding-left: 0; padding-right: 0; }
   .ant-form { max-width: 1400px; margin-inline: auto; }
   .rd-main .ant-card:not(:has(.ant-table)) { max-width: 1400px; margin-inline: auto; }

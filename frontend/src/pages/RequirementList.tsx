@@ -321,7 +321,7 @@ export default function RequirementList() {
         />
       </div>
 
-      <div className="page-card" style={{ padding: 12 }}>
+      <div className="page-card" style={{ padding: 20 }}>
         <div className="req-table-head">
           <b>{tab === 'doing' ? '全部需求' : '已归档需求'}</b>
           <span>共 {visibleList.length} 条 · 按创建时间倒序</span>
