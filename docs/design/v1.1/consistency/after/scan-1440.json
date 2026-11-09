@@ -1,11 +1,11 @@
 {
   "base": "http://127.0.0.1:8081",
-  "generatedAt": "2026-11-09T00:57:11.258Z",
+  "generatedAt": "2026-11-09T01:07:01.196Z",
   "data": {
-    "reqId": 369124942151680,
-    "sprintId": 369124944404480,
-    "releaseId": 369124944744448,
-    "repoId": 369124931424256
+    "reqId": 369127363694592,
+    "sprintId": 369127264538624,
+    "releaseId": 369127264821248,
+    "repoId": 369127250956288
   },
   "results": [
     {
@@ -32,12 +32,6 @@
       "notes": [],
       "stats": [],
       "cards": [
-        {
-          "cls": "ant-card ant-card-bordered ant-card-small ",
-          "w": 864,
-          "pad": "0px/0px",
-          "bodyPad": "12px/12px"
-        },
         {
           "cls": "ant-card ant-card-bordered ant-card-small ",
           "w": 864,
@@ -79,13 +73,13 @@
         "padR": "20px"
       },
       "titleBox": {
-        "x": 244,
+        "x": 264,
         "y": 72,
         "w": 216,
         "h": 22
       },
       "subBox": {
-        "x": 244,
+        "x": 264,
         "y": 98,
         "w": 216,
         "h": 16
@@ -99,7 +93,7 @@
           "itemW": 32,
           "itemH": 32,
           "itemFont": "14px",
-          "total": "第 1-8 条 / 共 8 条",
+          "total": "第 1-9 条 / 共 9 条",
           "sizeChanger": true,
           "pageSize": "10 条/页",
           "quickJumper": false,
@@ -116,7 +110,7 @@
           "w": 130,
           "pad": "0px/0px",
           "inCardBody": false,
-          "text": "共 8 条 · 按创建时间倒序"
+          "text": "共 9 条 · 按创建时间倒序"
         }
       ],
       "cards": [],
@@ -125,10 +119,10 @@
     },
     {
       "name": "需求详情",
-      "route": "/requirements/369124942151680",
+      "route": "/requirements/369127363694592",
       "file": "1440/3-需求详情.png",
-      "url": "/requirements/369124942151680",
-      "title": "对公跨境汇款合规校验",
+      "url": "/requirements/369127363694592",
+      "title": "端到端验收-090304",
       "pageCard": {
         "x": 244,
         "w": 1176,
@@ -138,7 +132,7 @@
       "titleBox": {
         "x": 304,
         "y": 81,
-        "w": 170,
+        "w": 151,
         "h": 22
       },
       "subBox": null,
@@ -183,10 +177,10 @@
     },
     {
       "name": "交付设定",
-      "route": "/requirements/369124942151680/delivery-setting",
+      "route": "/requirements/369127363694592/delivery-setting",
       "file": "1440/4-交付设定.png",
-      "url": "/requirements/369124942151680/delivery-setting",
-      "title": "仓库与交付设定 · 对公跨境汇款合规校验（REQ-PLAN2026002-003）",
+      "url": "/requirements/369127363694592/delivery-setting",
+      "title": "仓库与交付设定 · 端到端验收-090304（REQ-PLAN2026002-005）",
       "pageCard": {
         "x": 244,
         "w": 1176,
@@ -195,12 +189,12 @@
       },
       "titleBox": {
         "x": 410,
-        "y": 74,
-        "w": 526,
+        "y": 72,
+        "w": 507,
         "h": 22
       },
       "subBox": null,
-      "tables": 2,
+      "tables": 3,
       "paginations": [],
       "notes": [
         {
@@ -219,6 +213,15 @@
           "pad": "12px/12px",
           "gap": "10px",
           "textInset": 13,
+          "bg": "rgb(237, 245, 255)"
+        },
+        {
+          "cls": "ant-alert ant-alert-info ant-alert-with-description css-v0xq",
+          "x": 257,
+          "w": 1150,
+          "pad": "24px/24px",
+          "gap": "10px",
+          "textInset": 25,
           "bg": "rgb(237, 245, 255)"
         },
         {
@@ -345,13 +348,13 @@
       },
       "titleBox": {
         "x": 264,
-        "y": 81,
+        "y": 79,
         "w": 452,
         "h": 22
       },
       "subBox": {
         "x": 264,
-        "y": 107,
+        "y": 105,
         "w": 452,
         "h": 16
       },
@@ -364,7 +367,7 @@
           "itemW": 32,
           "itemH": 32,
           "itemFont": "14px",
-          "total": "第 1-10 条 / 共 15 条",
+          "total": "第 1-10 条 / 共 18 条",
           "sizeChanger": true,
           "pageSize": "10 条/页",
           "quickJumper": true,
@@ -456,7 +459,7 @@
           "itemW": 32,
           "itemH": 32,
           "itemFont": "14px",
-          "total": "第 1-10 条 / 共 31 条待规划用户故事",
+          "total": "第 1-10 条 / 共 38 条待规划用户故事",
           "sizeChanger": true,
           "pageSize": "10 条/页",
           "quickJumper": true,
@@ -551,9 +554,9 @@
     },
     {
       "name": "迭代详情",
-      "route": "/sprints/369124944404480",
+      "route": "/sprints/369127264538624",
       "file": "1440/8-迭代详情.png",
-      "url": "/sprints/369124944404480",
+      "url": "/sprints/369127264538624",
       "title": "迭代详情",
       "pageCard": {
         "x": 244,
@@ -652,9 +655,9 @@
     },
     {
       "name": "投产详情",
-      "route": "/release/369124944744448",
+      "route": "/release/369127264821248",
       "file": "1440/10-投产详情.png",
-      "url": "/release/369124944744448",
+      "url": "/release/369127264821248",
       "title": "2026 年 1 月投产计划",
       "pageCard": {
         "x": 244,
@@ -833,9 +836,9 @@
     },
     {
       "name": "仓库详情",
-      "route": "/repos/369124931424256",
+      "route": "/repos/369127250956288",
       "file": "1440/14-仓库详情.png",
-      "url": "/repos/369124931424256",
+      "url": "/repos/369127250956288",
       "title": "信贷与理财服务（后端）",
       "pageCard": {
         "x": 244,
@@ -904,9 +907,9 @@
     },
     {
       "name": "仓库画像",
-      "route": "/repos/369124931424256/profile",
+      "route": "/repos/369127250956288/profile",
       "file": "1440/15-仓库画像.png",
-      "url": "/repos/369124931424256/profile",
+      "url": "/repos/369127250956288/profile",
       "title": "仓库档案 · 信贷与理财服务（后端）（credit-loan-backend）",
       "pageCard": {
         "x": 244,
@@ -1295,18 +1298,37 @@
       },
       "titleBox": {
         "x": 264,
-        "y": 150,
+        "y": 144,
         "w": 1136,
         "h": 27
       },
       "subBox": {
         "x": 264,
-        "y": 182,
+        "y": 175,
         "w": 1136,
         "h": 19
       },
       "tables": 1,
-      "paginations": [],
+      "paginations": [
+        {
+          "cls": "ant-pagination ant-pagination-end ant-table-pagination",
+          "mini": false,
+          "h": 32,
+          "itemW": 32,
+          "itemH": 32,
+          "itemFont": "14px",
+          "total": "第 1-10 条 / 共 31 条",
+          "sizeChanger": true,
+          "pageSize": "10 条/页",
+          "quickJumper": true,
+          "pageItems": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        }
+      ],
       "notes": [],
       "stats": [],
       "cards": [
