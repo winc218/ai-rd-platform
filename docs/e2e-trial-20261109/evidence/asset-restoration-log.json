@@ -1,0 +1,359 @@
+{
+  "restoredAt": "2026-11-09T08:45:12.418Z",
+  "protection": "DO_NOT_DELETE_UNTIL_ALL_E2E_ISSUES_ARE_ACCEPTED",
+  "repository": {
+    "repoId": 369216576114688,
+    "repoKey": "e2e-github-20261109",
+    "remote": "https://github.com/winc218/ai-rd-e2e-trial-20261109",
+    "expectedStatus": "ACTIVE"
+  },
+  "rawSkill": {
+    "skillCode": "e2e_java_junit",
+    "sha256": "836790283679a14b3e1c78ff2f5f596361f4b8155077355f4afa343a4355c537",
+    "bytes": 8417
+  },
+  "logs": [
+    {
+      "role": "admin",
+      "action": "restore-repo-active",
+      "repoId": 369216576114688,
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369216576114688,\"name\":\"【E2E试用】GitHub批量通知服务\",\"repoKey\":\"e2e-github-20261109\",\"gitlabUrl\":\"https://github.com/winc218/ai-rd-e2e-trial-20261109.git\",\"projectId\":null,\"defaultBranch\":\"main\",\"responsibility\":\"仅用于验证平台配置用户自有 GitHub 仓库、索引、代码生成与交付全流程；不包含真实银行业务。\",\"techStack\":\"Java 17 / Spring Boot 3 / Maven / JUnit 5\",\"type\":\"BACKEND\",\"typeLabel\":\"后端\",\"status\":\"ACTIVE\",\"statusLabel\":\"启用\",\"authMode\":\"TOKEN\",\"credentialRef\":null,\"ownerId\":null,\"ownerName\":null,\"moduleCount\":0,\"hasConfirmedProfile\":false,\"createdAt\":\"2026-11-09T07:06:05.653950Z\",\"updatedAt\":\"2026-11-09T08:44:51.722611537Z\"}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_requirement_review",
+      "stage": "REQUIREMENT_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240864215040,\"skillCode\":\"e2e_requirement_review\",\"name\":\"E2E 需求澄清与可行性评审\",\"description\":\"基于公开头脑风暴方法论适配的需求评审，输出分级问题、评分、修改建议与待澄清事项\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:55\",\"updatedAt\":\"2026-11-09 16:44:55\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_requirement_review",
+      "stage": "REQUIREMENT_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240864215040,\"skillCode\":\"e2e_requirement_review\",\"name\":\"E2E 需求澄清与可行性评审\",\"description\":\"基于公开头脑风暴方法论适配的需求评审，输出分级问题、评分、修改建议与待澄清事项\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:55\",\"updatedAt\":\"2026-11-09 16:44:55\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_spec_generate",
+      "stage": "SPEC_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240870350848,\"skillCode\":\"e2e_spec_generate\",\"name\":\"E2E 标准需求规格说明书生成\",\"description\":\"基于 tercel SRS Generation 生成可测试、可追溯的功能与非功能需求规格说明书\",\"stage\":\"SPEC_GENERATE\",\"stageName\":\"需规生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:56\",\"updatedAt\":\"2026-11-09 16:44:56\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_spec_generate",
+      "stage": "SPEC_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240870350848,\"skillCode\":\"e2e_spec_generate\",\"name\":\"E2E 标准需求规格说明书生成\",\"description\":\"基于 tercel SRS Generation 生成可测试、可追溯的功能与非功能需求规格说明书\",\"stage\":\"SPEC_GENERATE\",\"stageName\":\"需规生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:56\",\"updatedAt\":\"2026-11-09 16:44:57\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_spec_review",
+      "stage": "SPEC_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240876429312,\"skillCode\":\"e2e_spec_review\",\"name\":\"E2E 需求规格质量评审\",\"description\":\"基于 SRS 公开质量门禁适配的独立需规评审，检查完整性、一致性、可测试性与追溯性\",\"stage\":\"SPEC_REVIEW\",\"stageName\":\"需规评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:58\",\"updatedAt\":\"2026-11-09 16:44:58\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_spec_review",
+      "stage": "SPEC_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240876429312,\"skillCode\":\"e2e_spec_review\",\"name\":\"E2E 需求规格质量评审\",\"description\":\"基于 SRS 公开质量门禁适配的独立需规评审，检查完整性、一致性、可测试性与追溯性\",\"stage\":\"SPEC_REVIEW\",\"stageName\":\"需规评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:58\",\"updatedAt\":\"2026-11-09 16:44:58\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_feature_story_generate",
+      "stage": "FEATURE_STORY_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240882495488,\"skillCode\":\"e2e_feature_story_generate\",\"name\":\"E2E 特性与 INVEST 用户故事生成\",\"description\":\"将需求和需规拆分为垂直切片特性及符合 INVEST 的用户故事，并生成可测试验收标准\",\"stage\":\"FEATURE_STORY_GENERATE\",\"stageName\":\"特性故事生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:59\",\"updatedAt\":\"2026-11-09 16:44:59\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_feature_story_generate",
+      "stage": "FEATURE_STORY_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240882495488,\"skillCode\":\"e2e_feature_story_generate\",\"name\":\"E2E 特性与 INVEST 用户故事生成\",\"description\":\"将需求和需规拆分为垂直切片特性及符合 INVEST 的用户故事，并生成可测试验收标准\",\"stage\":\"FEATURE_STORY_GENERATE\",\"stageName\":\"特性故事生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:44:59\",\"updatedAt\":\"2026-11-09 16:45:00\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_code_generate",
+      "stage": "CODE_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240888647680,\"skillCode\":\"e2e_code_generate\",\"name\":\"E2E 计划驱动代码生成\",\"description\":\"基于公开实施计划方法论生成边界清晰、接口明确、最小且可验证的代码文件与验证计划\",\"stage\":\"CODE_GENERATE\",\"stageName\":\"代码生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:01\",\"updatedAt\":\"2026-11-09 16:45:01\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_code_generate",
+      "stage": "CODE_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240888647680,\"skillCode\":\"e2e_code_generate\",\"name\":\"E2E 计划驱动代码生成\",\"description\":\"基于公开实施计划方法论生成边界清晰、接口明确、最小且可验证的代码文件与验证计划\",\"stage\":\"CODE_GENERATE\",\"stageName\":\"代码生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:01\",\"updatedAt\":\"2026-11-09 16:45:01\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_code_review",
+      "stage": "CODE_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240894717952,\"skillCode\":\"e2e_code_review\",\"name\":\"E2E 规格与质量双段代码评审\",\"description\":\"基于公开请求代码评审方法论，对照需求与代码差异执行规格符合度和代码质量双段评审\",\"stage\":\"CODE_REVIEW\",\"stageName\":\"代码评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:02\",\"updatedAt\":\"2026-11-09 16:45:02\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_code_review",
+      "stage": "CODE_REVIEW",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240894717952,\"skillCode\":\"e2e_code_review\",\"name\":\"E2E 规格与质量双段代码评审\",\"description\":\"基于公开请求代码评审方法论，对照需求与代码差异执行规格符合度和代码质量双段评审\",\"stage\":\"CODE_REVIEW\",\"stageName\":\"代码评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:02\",\"updatedAt\":\"2026-11-09 16:45:03\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_unit_test_generate",
+      "stage": "UNIT_TEST_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240900788224,\"skillCode\":\"e2e_unit_test_generate\",\"name\":\"E2E Java JUnit 单元测试生成\",\"description\":\"遵循项目现有 JUnit、AssertJ 与 Mockito 约定生成快速、确定、覆盖正常异常边界的单元测试\",\"stage\":\"UNIT_TEST_GENERATE\",\"stageName\":\"单元测试生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:04\",\"updatedAt\":\"2026-11-09 16:45:04\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_unit_test_generate",
+      "stage": "UNIT_TEST_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240900788224,\"skillCode\":\"e2e_unit_test_generate\",\"name\":\"E2E Java JUnit 单元测试生成\",\"description\":\"遵循项目现有 JUnit、AssertJ 与 Mockito 约定生成快速、确定、覆盖正常异常边界的单元测试\",\"stage\":\"UNIT_TEST_GENERATE\",\"stageName\":\"单元测试生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:04\",\"updatedAt\":\"2026-11-09 16:45:04\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_unit_test_verify",
+      "stage": "UNIT_TEST_VERIFY",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240906866688,\"skillCode\":\"e2e_unit_test_verify\",\"name\":\"E2E 单元测试证据验证\",\"description\":\"基于完成前验证方法论核验单测退出码、失败数与 JaCoCo 证据，无新鲜证据不作通过结论\",\"stage\":\"UNIT_TEST_VERIFY\",\"stageName\":\"单元测试验证\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:05\",\"updatedAt\":\"2026-11-09 16:45:05\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_unit_test_verify",
+      "stage": "UNIT_TEST_VERIFY",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240906866688,\"skillCode\":\"e2e_unit_test_verify\",\"name\":\"E2E 单元测试证据验证\",\"description\":\"基于完成前验证方法论核验单测退出码、失败数与 JaCoCo 证据，无新鲜证据不作通过结论\",\"stage\":\"UNIT_TEST_VERIFY\",\"stageName\":\"单元测试验证\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:05\",\"updatedAt\":\"2026-11-09 16:45:06\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_api_case_generate",
+      "stage": "API_CASE_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240913010688,\"skillCode\":\"e2e_api_case_generate\",\"name\":\"E2E OpenAPI 接口测试案例生成\",\"description\":\"基于公开 API Test Suite Builder 生成鉴权、校验、异常、契约与边界案例及接口覆盖矩阵\",\"stage\":\"API_CASE_GENERATE\",\"stageName\":\"接口案例生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:07\",\"updatedAt\":\"2026-11-09 16:45:07\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_api_case_generate",
+      "stage": "API_CASE_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240913010688,\"skillCode\":\"e2e_api_case_generate\",\"name\":\"E2E OpenAPI 接口测试案例生成\",\"description\":\"基于公开 API Test Suite Builder 生成鉴权、校验、异常、契约与边界案例及接口覆盖矩阵\",\"stage\":\"API_CASE_GENERATE\",\"stageName\":\"接口案例生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:07\",\"updatedAt\":\"2026-11-09 16:45:07\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_api_test",
+      "stage": "API_TEST",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240919085056,\"skillCode\":\"e2e_api_test\",\"name\":\"E2E 接口测试执行与契约核验\",\"description\":\"基于公开 API 测试质量门禁适配执行结果核验，检查真实断言覆盖、负向路径和真实响应契约\",\"stage\":\"API_TEST\",\"stageName\":\"接口测试\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:08\",\"updatedAt\":\"2026-11-09 16:45:08\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_api_test",
+      "stage": "API_TEST",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240919085056,\"skillCode\":\"e2e_api_test\",\"name\":\"E2E 接口测试执行与契约核验\",\"description\":\"基于公开 API 测试质量门禁适配执行结果核验，检查真实断言覆盖、负向路径和真实响应契约\",\"stage\":\"API_TEST\",\"stageName\":\"接口测试\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":1,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:08\",\"updatedAt\":\"2026-11-09 16:45:09\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_test_report",
+      "stage": "TEST_REPORT",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240925159424,\"skillCode\":\"e2e_test_report\",\"name\":\"E2E 证据驱动测试报告生成\",\"description\":\"基于完成前验证方法论适配汇总代码评审、单测、接口测试和门禁证据，生成不夸大的 Markdown 报告\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":2,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:10\",\"updatedAt\":\"2026-11-09 16:45:10\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-default",
+      "skillCode": "e2e_test_report",
+      "stage": "TEST_REPORT",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240925159424,\"skillCode\":\"e2e_test_report\",\"name\":\"E2E 证据驱动测试报告生成\",\"description\":\"基于完成前验证方法论适配汇总代码评审、单测、接口测试和门禁证据，生成不夸大的 Markdown 报告\",\"stage\":\"REQUIREMENT_REVIEW\",\"stageName\":\"需求评审\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":true,\"sort\":2,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:10\",\"updatedAt\":\"2026-11-09 16:45:10\",\"versionCount\":1}}"
+    },
+    {
+      "role": "admin",
+      "action": "restore-upload",
+      "skillCode": "e2e_java_junit",
+      "stage": "UNIT_TEST_GENERATE",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":369240931307520,\"skillCode\":\"e2e_java_junit\",\"name\":\"java-junit\",\"description\":\"Write, review and fix Java unit tests with JUnit 5 and JUnit 6 (Jupiter), AssertJ and Mockito: assertions, parameterized and nested tests, mocking rules, deterministic time and randomness, Surefire vs Failsafe, JaCoCo coverage, optional PIT mutation testing, and guardrails for agents (never skip or delete failing tests). Use when adding, refactoring or debugging tests in Maven or Gradle projects. Framework-neutral.\",\"stage\":\"UNIT_TEST_GENERATE\",\"stageName\":\"单元测试生成\",\"defaultVersion\":\"1.0.0\",\"latestVersion\":\"1.0.0\",\"enabled\":true,\"builtin\":false,\"isDefault\":false,\"sort\":2,\"owner\":\"安平台\",\"createdAt\":\"2026-11-09 16:45:11\",\"updatedAt\":\"2026-11-09 16:45:11\",\"versionCount\":1}}"
+    }
+  ],
+  "defaults": [
+    {
+      "stage": "REQUIREMENT_REVIEW",
+      "defaultSkillCode": "e2e_test_report",
+      "e2e": [
+        {
+          "id": 369240864215040,
+          "skillCode": "e2e_requirement_review",
+          "enabled": true,
+          "isDefault": false,
+          "latestVersion": "1.0.0"
+        },
+        {
+          "id": 369240925159424,
+          "skillCode": "e2e_test_report",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_GENERATE",
+      "defaultSkillCode": "e2e_spec_generate",
+      "e2e": [
+        {
+          "id": 369240870350848,
+          "skillCode": "e2e_spec_generate",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "SPEC_REVIEW",
+      "defaultSkillCode": "e2e_spec_review",
+      "e2e": [
+        {
+          "id": 369240876429312,
+          "skillCode": "e2e_spec_review",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "FEATURE_STORY_GENERATE",
+      "defaultSkillCode": "e2e_feature_story_generate",
+      "e2e": [
+        {
+          "id": 369240882495488,
+          "skillCode": "e2e_feature_story_generate",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "CODE_GENERATE",
+      "defaultSkillCode": "e2e_code_generate",
+      "e2e": [
+        {
+          "id": 369240888647680,
+          "skillCode": "e2e_code_generate",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "CODE_REVIEW",
+      "defaultSkillCode": "e2e_code_review",
+      "e2e": [
+        {
+          "id": 369240894717952,
+          "skillCode": "e2e_code_review",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_GENERATE",
+      "defaultSkillCode": "e2e_unit_test_generate",
+      "e2e": [
+        {
+          "id": 369240900788224,
+          "skillCode": "e2e_unit_test_generate",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        },
+        {
+          "id": 369240931307520,
+          "skillCode": "e2e_java_junit",
+          "enabled": true,
+          "isDefault": false,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "UNIT_TEST_VERIFY",
+      "defaultSkillCode": "e2e_unit_test_verify",
+      "e2e": [
+        {
+          "id": 369240906866688,
+          "skillCode": "e2e_unit_test_verify",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "API_CASE_GENERATE",
+      "defaultSkillCode": "e2e_api_case_generate",
+      "e2e": [
+        {
+          "id": 369240913010688,
+          "skillCode": "e2e_api_case_generate",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "API_TEST",
+      "defaultSkillCode": "e2e_api_test",
+      "e2e": [
+        {
+          "id": 369240919085056,
+          "skillCode": "e2e_api_test",
+          "enabled": true,
+          "isDefault": true,
+          "latestVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "stage": "TEST_REPORT",
+      "defaultSkillCode": "test_report",
+      "e2e": []
+    }
+  ]
+}
