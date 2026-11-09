@@ -1,0 +1,3569 @@
+{
+  "generatedAt": "2026-11-09T06:26:57.681Z",
+  "baseUrl": "http://127.0.0.1:3000",
+  "account": "admin",
+  "browser": "Chromium /root/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome",
+  "automation": "/tmp/node_modules/playwright-core",
+  "method": "Real browser viewports with deviceScaleFactor=1. No browser zoom, DOM fabrication, or source modification. PNG dimensions read from IHDR bytes.",
+  "expected": {
+    "js": "index-D3npI-Dd.js",
+    "css": "index-B3HeoJr-.css",
+    "text": "rgb(8, 116, 67)",
+    "background": "rgb(232, 247, 239)",
+    "border": "rgb(169, 223, 194)",
+    "layoutInset": 20
+  },
+  "summary": {
+    "pages": 11,
+    "passedPages": 11,
+    "failedPages": 0,
+    "notApplicablePages": 0,
+    "checks": 223,
+    "passedChecks": 223,
+    "failedChecks": 0,
+    "notApplicableChecks": 0
+  },
+  "results": [
+    {
+      "route": "/system-manage/datapurge",
+      "requestedUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "viewport": {
+        "innerWidth": 2560,
+        "innerHeight": 1440,
+        "devicePixelRatio": 1,
+        "screenWidth": 2560,
+        "screenHeight": 1440,
+        "visualViewportWidth": 2560,
+        "visualViewportHeight": 1440,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2560-datapurge.png",
+        "width": 2560,
+        "height": 1440,
+        "bytes": 263445,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "datapurge_success_alert_present",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 1
+        },
+        {
+          "name": "datapurge_alert_0_container_text",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_container_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "datapurge_alert_0_container_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "datapurge_alert_0_message_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_description_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_icon_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_visible_in_screenshot_viewport",
+          "status": "PASS",
+          "expected": true,
+          "actual": {
+            "top": 1254.34375,
+            "bottom": 1352.328125,
+            "viewportHeight": 1440,
+            "visible": true
+          }
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1440",
+          "actual": 1440
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2560,
+        "scrollWidth": 2560,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 472,
+          "y": 58.765625,
+          "width": 1840,
+          "height": 1797.5625,
+          "right": 2312,
+          "bottom": 1856.328125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "系统管理",
+        "rect": {
+          "x": 492,
+          "y": 74.765625,
+          "width": 1800,
+          "height": 25,
+          "right": 2292,
+          "bottom": 99.765625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 492,
+          "y": 136.765625,
+          "width": 1800,
+          "height": 1703.5625,
+          "right": 2292,
+          "bottom": 1840.328125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": null,
+      "tableContent": null,
+      "fullBleedElement": {
+        "classes": "ant-card ant-card-bordered ant-card-small css-v0xqoy",
+        "rect": {
+          "x": 492,
+          "y": 309.140625,
+          "width": 1800,
+          "height": 924.015625,
+          "right": 2292,
+          "bottom": 1233.15625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(238, 242, 247)",
+          "borderTopColor": "rgb(238, 242, 247)",
+          "borderRightColor": "rgb(238, 242, 247)",
+          "borderBottomColor": "rgb(238, 242, 247)",
+          "borderLeftColor": "rgb(238, 242, 247)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "successAlerts": [
+        {
+          "index": 0,
+          "text": "未封锁：空库启动时会自动生成演示数据配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+          "classes": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+          "visible": true,
+          "rect": {
+            "x": 505,
+            "y": 1687.34375,
+            "width": 1774,
+            "height": 97.984375,
+            "right": 2279,
+            "bottom": 1785.328125
+          },
+          "container": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "24px",
+            "paddingRight": "24px",
+            "marginLeft": "0px",
+            "marginRight": "0px"
+          },
+          "message": {
+            "text": "未封锁：空库启动时会自动生成演示数据",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "description": {
+            "text": "配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "icon": {
+            "classes": "anticon anticon-check-circle ant-alert-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "12px"
+            }
+          },
+          "close": null
+        }
+      ],
+      "successTags": [],
+      "datapurgeSuccessAlertCount": 1,
+      "screenshotAlertVisibility": {
+        "top": 1254.34375,
+        "bottom": 1352.328125,
+        "viewportHeight": 1440,
+        "visible": true
+      },
+      "status": "PASS"
+    },
+    {
+      "route": "/requirements/367743040598016",
+      "requestedUrl": "http://127.0.0.1:3000/requirements/367743040598016",
+      "viewport": {
+        "innerWidth": 2560,
+        "innerHeight": 1440,
+        "devicePixelRatio": 1,
+        "screenWidth": 2560,
+        "screenHeight": 1440,
+        "visualViewportWidth": 2560,
+        "visualViewportHeight": 1440,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2560-requirement-report.png",
+        "width": 2560,
+        "height": 1440,
+        "bytes": 395549,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "real_report_success_alerts_present",
+          "status": "PASS",
+          "expected": ">=1",
+          "actual": 2
+        },
+        {
+          "name": "report_alert_0_container_text",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_0_container_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "report_alert_0_container_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "report_alert_0_message_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_0_description_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_0_icon_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_0_close_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_1_container_text",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_1_container_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "report_alert_1_container_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "report_alert_1_message_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_1_description_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "report_alert_1_icon_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1440",
+          "actual": 1440
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/requirements/367743040598016",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2560,
+        "scrollWidth": 2560,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 472,
+          "y": 72,
+          "width": 1840,
+          "height": 85.5,
+          "right": 2312,
+          "bottom": 157.5
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "线上小额免密支付限额管控（门禁验证）",
+        "rect": {
+          "x": 532,
+          "y": 96.5,
+          "width": 306,
+          "height": 19,
+          "right": 838,
+          "bottom": 115.5,
+          "offsetLeftFromCard": 60,
+          "offsetRightFromCard": 1474
+        }
+      },
+      "tabs": null,
+      "table": null,
+      "tableContent": null,
+      "fullBleedElement": null,
+      "successAlerts": [
+        {
+          "index": 0,
+          "text": "已生成第 3 版（本次为第 1 次退回触发的重新生成），本次说明：已退回⑤重跑并重出测试报告第 3 版，返工故事 全量（Mock：报告门禁数值为固定值，重跑不改变数值，差异体现在文件级结果与版本记录）生成时间：2026-11-05 11:13（v0 → v3）退回意见：UAT 验收不通过：免密支付降级放行分支未实现，退回需规重新生成当前为演示生成器，重跑后报告门禁数值不会变化；本次可见差异为版本号、返工故事与轮次记录。",
+          "classes": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+          "visible": true,
+          "rect": {
+            "x": 714,
+            "y": 297.890625,
+            "width": 1266,
+            "height": 164.75,
+            "right": 1980,
+            "bottom": 462.640625
+          },
+          "container": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "24px",
+            "paddingRight": "24px",
+            "marginLeft": "0px",
+            "marginRight": "0px"
+          },
+          "message": {
+            "text": "已生成第 3 版（本次为第 1 次退回触发的重新生成），本次说明：已退回⑤重跑并重出测试报告第 3 版，返工故事 全量（Mock：报告门禁数值为固定值，重跑不改变数值，差异体现在文件级结果与版本记录）",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "description": {
+            "text": "生成时间：2026-11-05 11:13（v0 → v3）退回意见：UAT 验收不通过：免密支付降级放行分支未实现，退回需规重新生成当前为演示生成器，重跑后报告门禁数值不会变化；本次可见差异为版本号、返工故事与轮次记录。",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "icon": {
+            "classes": "anticon anticon-check-circle ant-alert-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "12px"
+            }
+          },
+          "close": {
+            "classes": "ant-alert-close-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "8px",
+              "marginRight": "0px"
+            }
+          }
+        },
+        {
+          "index": 1,
+          "text": "当前为第 3 版报告（已退回⑤重跑并重出测试报告第 3 版，返工故事 全量（Mock：报告门禁数值为固定值，重跑不改变数值，差异体现在文件级结果与版本记录））当前为演示生成器：重跑后报告门禁数值不会变化，本次可见差异为版本号、返工故事与轮次记录。",
+          "classes": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+          "visible": true,
+          "rect": {
+            "x": 727,
+            "y": 525.03125,
+            "width": 1240,
+            "height": 97.984375,
+            "right": 1967,
+            "bottom": 623.015625
+          },
+          "container": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "24px",
+            "paddingRight": "24px",
+            "marginLeft": "0px",
+            "marginRight": "0px"
+          },
+          "message": {
+            "text": "当前为第 3 版报告（已退回⑤重跑并重出测试报告第 3 版，返工故事 全量（Mock：报告门禁数值为固定值，重跑不改变数值，差异体现在文件级结果与版本记录））",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "description": {
+            "text": "当前为演示生成器：重跑后报告门禁数值不会变化，本次可见差异为版本号、返工故事与轮次记录。",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "icon": {
+            "classes": "anticon anticon-check-circle ant-alert-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "12px"
+            }
+          },
+          "close": null
+        }
+      ],
+      "successTags": [],
+      "reportSuccessAlertCount": 2,
+      "status": "PASS"
+    },
+    {
+      "route": "/requirements",
+      "requestedUrl": "http://127.0.0.1:3000/requirements",
+      "viewport": {
+        "innerWidth": 2560,
+        "innerHeight": 1440,
+        "devicePixelRatio": 1,
+        "screenWidth": 2560,
+        "screenHeight": 1440,
+        "visualViewportWidth": 2560,
+        "visualViewportHeight": 1440,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2560-requirements.png",
+        "width": 2560,
+        "height": 1440,
+        "bytes": 243963,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "real_completed_success_tags_present",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 4
+        },
+        {
+          "name": "success_tag_0_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "success_tag_0_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "success_tag_0_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "success_tag_1_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "success_tag_1_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "success_tag_1_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "success_tag_2_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "success_tag_2_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "success_tag_2_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "success_tag_3_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "success_tag_3_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "success_tag_3_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1440",
+          "actual": 1440
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/requirements",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2560,
+        "scrollWidth": 2560,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 472,
+          "y": 190,
+          "width": 1840,
+          "height": 778,
+          "right": 2312,
+          "bottom": 968
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": null,
+      "tabs": null,
+      "table": {
+        "rect": {
+          "x": 472,
+          "y": 240,
+          "width": 1840,
+          "height": 708,
+          "right": 2312,
+          "bottom": 948,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        },
+        "clientWidth": 1840,
+        "scrollWidth": 1840,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 472,
+          "y": 240,
+          "width": 1840,
+          "height": 644,
+          "right": 2312,
+          "bottom": 884,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "clientWidth": 1840,
+        "scrollWidth": 1840,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-table-wrapper b-table css-v0xqoy",
+        "rect": {
+          "x": 472,
+          "y": 240,
+          "width": 1840,
+          "height": 708,
+          "right": 2312,
+          "bottom": 948,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [
+        {
+          "text": "已完成",
+          "classes": "ant-tag ant-tag-success css-v0xqoy",
+          "computed": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "7px",
+            "paddingRight": "7px",
+            "marginLeft": "0px",
+            "marginRight": "8px"
+          },
+          "rect": {
+            "x": 1591.984375,
+            "y": 302.5,
+            "width": 52.015625,
+            "height": 22,
+            "right": 1644,
+            "bottom": 324.5
+          }
+        },
+        {
+          "text": "已完成",
+          "classes": "ant-tag ant-tag-success css-v0xqoy",
+          "computed": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "7px",
+            "paddingRight": "7px",
+            "marginLeft": "0px",
+            "marginRight": "8px"
+          },
+          "rect": {
+            "x": 1591.984375,
+            "y": 422.5,
+            "width": 52.015625,
+            "height": 22,
+            "right": 1644,
+            "bottom": 444.5
+          }
+        },
+        {
+          "text": "已完成",
+          "classes": "ant-tag ant-tag-success css-v0xqoy",
+          "computed": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "7px",
+            "paddingRight": "7px",
+            "marginLeft": "0px",
+            "marginRight": "8px"
+          },
+          "rect": {
+            "x": 1591.984375,
+            "y": 482.5,
+            "width": 52.015625,
+            "height": 22,
+            "right": 1644,
+            "bottom": 504.5
+          }
+        },
+        {
+          "text": "已完成",
+          "classes": "ant-tag ant-tag-success css-v0xqoy",
+          "computed": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "7px",
+            "paddingRight": "7px",
+            "marginLeft": "0px",
+            "marginRight": "8px"
+          },
+          "rect": {
+            "x": 1591.984375,
+            "y": 542.5,
+            "width": 52.015625,
+            "height": 22,
+            "right": 1644,
+            "bottom": 564.5
+          }
+        }
+      ],
+      "completedSuccessTagCount": 4,
+      "status": "PASS"
+    },
+    {
+      "route": "/system-manage/users",
+      "requestedUrl": "http://127.0.0.1:3000/system-manage/users",
+      "viewport": {
+        "innerWidth": 2560,
+        "innerHeight": 1440,
+        "devicePixelRatio": 1,
+        "screenWidth": 2560,
+        "screenHeight": 1440,
+        "visualViewportWidth": 2560,
+        "visualViewportHeight": 1440,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2560-system-users.png",
+        "width": 2560,
+        "height": 1440,
+        "bytes": 170685,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "系统管理",
+          "actual": "系统管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..2560",
+          "actual": {
+            "left": 473,
+            "right": 2311
+          }
+        },
+        {
+          "name": "table_negative_left_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_negative_right_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_full_bleed_left",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "table_full_bleed_right",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1440",
+          "actual": 1440
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/system-manage/users",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2560,
+        "scrollWidth": 2560,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 472,
+          "y": 72,
+          "width": 1840,
+          "height": 554.125,
+          "right": 2312,
+          "bottom": 626.125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "系统管理",
+        "rect": {
+          "x": 492,
+          "y": 88,
+          "width": 1800,
+          "height": 25,
+          "right": 2292,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 492,
+          "y": 150,
+          "width": 1800,
+          "height": 460.125,
+          "right": 2292,
+          "bottom": 610.125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 473,
+          "y": 262.78125,
+          "width": 1838,
+          "height": 334.34375,
+          "right": 2311,
+          "bottom": 597.125,
+          "offsetLeftFromCard": 1,
+          "offsetRightFromCard": 1
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        },
+        "clientWidth": 1838,
+        "scrollWidth": 1838,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 473,
+          "y": 262.78125,
+          "width": 1838,
+          "height": 270.34375,
+          "right": 2311,
+          "bottom": 533.125,
+          "offsetLeftFromCard": 1,
+          "offsetRightFromCard": 1
+        },
+        "clientWidth": 1838,
+        "scrollWidth": 1838,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-card ant-card-bordered ant-card-small css-v0xqoy",
+        "rect": {
+          "x": 472,
+          "y": 212.390625,
+          "width": 1840,
+          "height": 397.734375,
+          "right": 2312,
+          "bottom": 610.125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(238, 242, 247)",
+          "borderTopColor": "rgb(238, 242, 247)",
+          "borderRightColor": "rgb(238, 242, 247)",
+          "borderBottomColor": "rgb(238, 242, 247)",
+          "borderLeftColor": "rgb(238, 242, 247)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    },
+    {
+      "route": "/template-manage",
+      "requestedUrl": "http://127.0.0.1:3000/template-manage",
+      "viewport": {
+        "innerWidth": 2560,
+        "innerHeight": 1440,
+        "devicePixelRatio": 1,
+        "screenWidth": 2560,
+        "screenHeight": 1440,
+        "visualViewportWidth": 2560,
+        "visualViewportHeight": 1440,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2560-template.png",
+        "width": 2560,
+        "height": 1440,
+        "bytes": 111895,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "模板管理",
+          "actual": "模板管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..2560",
+          "actual": {
+            "left": 472,
+            "right": 2312
+          }
+        },
+        {
+          "name": "table_negative_left_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_negative_right_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_full_bleed_left",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "table_full_bleed_right",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2560,
+          "actual": 2560
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1440",
+          "actual": 1440
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/template-manage",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2560,
+        "scrollWidth": 2560,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 472,
+          "y": 72,
+          "width": 1840,
+          "height": 335.28125,
+          "right": 2312,
+          "bottom": 407.28125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "模板管理",
+        "rect": {
+          "x": 492,
+          "y": 88,
+          "width": 408.765625,
+          "height": 25,
+          "right": 900.765625,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 1411.234375
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 492,
+          "y": 162,
+          "width": 1800,
+          "height": 62.390625,
+          "right": 2292,
+          "bottom": 224.390625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 472,
+          "y": 278.890625,
+          "width": 1840,
+          "height": 112.390625,
+          "right": 2312,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        },
+        "clientWidth": 1840,
+        "scrollWidth": 1840,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 472,
+          "y": 278.890625,
+          "width": 1840,
+          "height": 112.390625,
+          "right": 2312,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "clientWidth": 1840,
+        "scrollWidth": 1840,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-table-wrapper css-v0xqoy",
+        "rect": {
+          "x": 472,
+          "y": 278.890625,
+          "width": 1840,
+          "height": 112.390625,
+          "right": 2312,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    },
+    {
+      "route": "/system-manage/users",
+      "requestedUrl": "http://127.0.0.1:3000/system-manage/users",
+      "viewport": {
+        "innerWidth": 2048,
+        "innerHeight": 1080,
+        "devicePixelRatio": 1,
+        "screenWidth": 2048,
+        "screenHeight": 1080,
+        "visualViewportWidth": 2048,
+        "visualViewportHeight": 1080,
+        "visualViewportScale": 1
+      },
+      "screenshot": null,
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2048,
+          "actual": 2048
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1080,
+          "actual": 1080
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "系统管理",
+          "actual": "系统管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..2048",
+          "actual": {
+            "left": 257,
+            "right": 2015
+          }
+        },
+        {
+          "name": "table_negative_left_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_negative_right_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_full_bleed_left",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "table_full_bleed_right",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/system-manage/users",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2048,
+        "scrollWidth": 2048,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 256,
+          "y": 72,
+          "width": 1760,
+          "height": 554.125,
+          "right": 2016,
+          "bottom": 626.125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "系统管理",
+        "rect": {
+          "x": 276,
+          "y": 88,
+          "width": 1720,
+          "height": 25,
+          "right": 1996,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 276,
+          "y": 150,
+          "width": 1720,
+          "height": 460.125,
+          "right": 1996,
+          "bottom": 610.125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 257,
+          "y": 262.78125,
+          "width": 1758,
+          "height": 334.34375,
+          "right": 2015,
+          "bottom": 597.125,
+          "offsetLeftFromCard": 1,
+          "offsetRightFromCard": 1
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        },
+        "clientWidth": 1758,
+        "scrollWidth": 1758,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 257,
+          "y": 262.78125,
+          "width": 1758,
+          "height": 270.34375,
+          "right": 2015,
+          "bottom": 533.125,
+          "offsetLeftFromCard": 1,
+          "offsetRightFromCard": 1
+        },
+        "clientWidth": 1758,
+        "scrollWidth": 1758,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-card ant-card-bordered ant-card-small css-v0xqoy",
+        "rect": {
+          "x": 256,
+          "y": 212.390625,
+          "width": 1760,
+          "height": 397.734375,
+          "right": 2016,
+          "bottom": 610.125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(238, 242, 247)",
+          "borderTopColor": "rgb(238, 242, 247)",
+          "borderRightColor": "rgb(238, 242, 247)",
+          "borderBottomColor": "rgb(238, 242, 247)",
+          "borderLeftColor": "rgb(238, 242, 247)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    },
+    {
+      "route": "/template-manage",
+      "requestedUrl": "http://127.0.0.1:3000/template-manage",
+      "viewport": {
+        "innerWidth": 2048,
+        "innerHeight": 1080,
+        "devicePixelRatio": 1,
+        "screenWidth": 2048,
+        "screenHeight": 1080,
+        "visualViewportWidth": 2048,
+        "visualViewportHeight": 1080,
+        "visualViewportScale": 1
+      },
+      "screenshot": {
+        "path": "/workspace/ai-rd-platform/docs/evidence/v1.1.1-success-2k/2048-template.png",
+        "width": 2048,
+        "height": 1080,
+        "bytes": 106311,
+        "format": "PNG"
+      },
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 2048,
+          "actual": 2048
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1080,
+          "actual": 1080
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "模板管理",
+          "actual": "模板管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..2048",
+          "actual": {
+            "left": 256,
+            "right": 2016
+          }
+        },
+        {
+          "name": "table_negative_left_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_negative_right_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_full_bleed_left",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "table_full_bleed_right",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "png_format",
+          "status": "PASS",
+          "expected": "PNG",
+          "actual": "PNG"
+        },
+        {
+          "name": "png_width_matches_real_viewport",
+          "status": "PASS",
+          "expected": 2048,
+          "actual": 2048
+        },
+        {
+          "name": "png_height_at_least_viewport",
+          "status": "PASS",
+          "expected": ">=1080",
+          "actual": 1080
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/template-manage",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 2048,
+        "scrollWidth": 2048,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 256,
+          "y": 72,
+          "width": 1760,
+          "height": 335.28125,
+          "right": 2016,
+          "bottom": 407.28125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "模板管理",
+        "rect": {
+          "x": 276,
+          "y": 88,
+          "width": 408.765625,
+          "height": 25,
+          "right": 684.765625,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 1331.234375
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 276,
+          "y": 162,
+          "width": 1720,
+          "height": 62.390625,
+          "right": 1996,
+          "bottom": 224.390625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1760,
+          "height": 112.390625,
+          "right": 2016,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        },
+        "clientWidth": 1760,
+        "scrollWidth": 1760,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1760,
+          "height": 112.390625,
+          "right": 2016,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "clientWidth": 1760,
+        "scrollWidth": 1760,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-table-wrapper css-v0xqoy",
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1760,
+          "height": 112.390625,
+          "right": 2016,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    },
+    {
+      "route": "/system-manage/datapurge",
+      "requestedUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "viewport": {
+        "innerWidth": 1920,
+        "innerHeight": 1080,
+        "devicePixelRatio": 1,
+        "screenWidth": 1920,
+        "screenHeight": 1080,
+        "visualViewportWidth": 1920,
+        "visualViewportHeight": 1080,
+        "visualViewportScale": 1
+      },
+      "screenshot": null,
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 1920,
+          "actual": 1920
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1080,
+          "actual": 1080
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "datapurge_success_alert_present",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 1
+        },
+        {
+          "name": "datapurge_alert_0_container_text",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_container_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "datapurge_alert_0_container_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "datapurge_alert_0_message_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_description_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_icon_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 1920,
+        "scrollWidth": 1920,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 256,
+          "y": 49,
+          "width": 1632,
+          "height": 1797.5625,
+          "right": 1888,
+          "bottom": 1846.5625
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "系统管理",
+        "rect": {
+          "x": 276,
+          "y": 65,
+          "width": 1592,
+          "height": 25,
+          "right": 1868,
+          "bottom": 90,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 276,
+          "y": 127,
+          "width": 1592,
+          "height": 1703.5625,
+          "right": 1868,
+          "bottom": 1830.5625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": null,
+      "tableContent": null,
+      "fullBleedElement": {
+        "classes": "ant-card ant-card-bordered ant-card-small css-v0xqoy",
+        "rect": {
+          "x": 276,
+          "y": 299.375,
+          "width": 1592,
+          "height": 924.015625,
+          "right": 1868,
+          "bottom": 1223.390625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(238, 242, 247)",
+          "borderTopColor": "rgb(238, 242, 247)",
+          "borderRightColor": "rgb(238, 242, 247)",
+          "borderBottomColor": "rgb(238, 242, 247)",
+          "borderLeftColor": "rgb(238, 242, 247)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "successAlerts": [
+        {
+          "index": 0,
+          "text": "未封锁：空库启动时会自动生成演示数据配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+          "classes": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+          "visible": true,
+          "rect": {
+            "x": 289,
+            "y": 1677.578125,
+            "width": 1566,
+            "height": 97.984375,
+            "right": 1855,
+            "bottom": 1775.5625
+          },
+          "container": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "24px",
+            "paddingRight": "24px",
+            "marginLeft": "0px",
+            "marginRight": "0px"
+          },
+          "message": {
+            "text": "未封锁：空库启动时会自动生成演示数据",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "description": {
+            "text": "配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "icon": {
+            "classes": "anticon anticon-check-circle ant-alert-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "12px"
+            }
+          },
+          "close": null
+        }
+      ],
+      "successTags": [],
+      "datapurgeSuccessAlertCount": 1,
+      "status": "PASS"
+    },
+    {
+      "route": "/template-manage",
+      "requestedUrl": "http://127.0.0.1:3000/template-manage",
+      "viewport": {
+        "innerWidth": 1920,
+        "innerHeight": 1080,
+        "devicePixelRatio": 1,
+        "screenWidth": 1920,
+        "screenHeight": 1080,
+        "visualViewportWidth": 1920,
+        "visualViewportHeight": 1080,
+        "visualViewportScale": 1
+      },
+      "screenshot": null,
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 1920,
+          "actual": 1920
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 1080,
+          "actual": 1080
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "模板管理",
+          "actual": "模板管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..1920",
+          "actual": {
+            "left": 256,
+            "right": 1888
+          }
+        },
+        {
+          "name": "table_negative_left_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_negative_right_margin",
+          "status": "PASS",
+          "expected": "-20px",
+          "actual": "-20px"
+        },
+        {
+          "name": "table_full_bleed_left",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        },
+        {
+          "name": "table_full_bleed_right",
+          "status": "PASS",
+          "expected": "0px ±1.1px",
+          "actual": 0
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/template-manage",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 1920,
+        "scrollWidth": 1920,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 256,
+          "y": 72,
+          "width": 1632,
+          "height": 335.28125,
+          "right": 1888,
+          "bottom": 407.28125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "模板管理",
+        "rect": {
+          "x": 276,
+          "y": 88,
+          "width": 408.765625,
+          "height": 25,
+          "right": 684.765625,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 1203.234375
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 276,
+          "y": 162,
+          "width": 1592,
+          "height": 62.390625,
+          "right": 1868,
+          "bottom": 224.390625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1632,
+          "height": 112.390625,
+          "right": 1888,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        },
+        "clientWidth": 1632,
+        "scrollWidth": 1632,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1632,
+          "height": 112.390625,
+          "right": 1888,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "clientWidth": 1632,
+        "scrollWidth": 1632,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-table-wrapper css-v0xqoy",
+        "rect": {
+          "x": 256,
+          "y": 278.890625,
+          "width": 1632,
+          "height": 112.390625,
+          "right": 1888,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 0,
+          "offsetRightFromCard": 0
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "-20px",
+          "marginRight": "-20px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    },
+    {
+      "route": "/system-manage/datapurge",
+      "requestedUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "viewport": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "devicePixelRatio": 1,
+        "screenWidth": 1440,
+        "screenHeight": 900,
+        "visualViewportWidth": 1440,
+        "visualViewportHeight": 900,
+        "visualViewportScale": 1
+      },
+      "screenshot": null,
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 900,
+          "actual": 900
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "datapurge_success_alert_present",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 1
+        },
+        {
+          "name": "datapurge_alert_0_container_text",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_container_background",
+          "status": "PASS",
+          "expected": "rgb(232, 247, 239)",
+          "actual": "rgb(232, 247, 239)"
+        },
+        {
+          "name": "datapurge_alert_0_container_border",
+          "status": "PASS",
+          "expected": "rgb(169, 223, 194)",
+          "actual": [
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)",
+            "rgb(169, 223, 194)"
+          ]
+        },
+        {
+          "name": "datapurge_alert_0_message_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_description_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        },
+        {
+          "name": "datapurge_alert_0_icon_color",
+          "status": "PASS",
+          "expected": "rgb(8, 116, 67)",
+          "actual": "rgb(8, 116, 67)"
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/system-manage/datapurge",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 244,
+          "y": 49,
+          "width": 1176,
+          "height": 1819.953125,
+          "right": 1420,
+          "bottom": 1868.953125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "系统管理",
+        "rect": {
+          "x": 264,
+          "y": 65,
+          "width": 1136,
+          "height": 25,
+          "right": 1400,
+          "bottom": 90,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 264,
+          "y": 127,
+          "width": 1136,
+          "height": 1725.953125,
+          "right": 1400,
+          "bottom": 1852.953125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": null,
+      "tableContent": null,
+      "fullBleedElement": {
+        "classes": "ant-card ant-card-bordered ant-card-small css-v0xqoy",
+        "rect": {
+          "x": 264,
+          "y": 321.765625,
+          "width": 1136,
+          "height": 924.015625,
+          "right": 1400,
+          "bottom": 1245.78125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(238, 242, 247)",
+          "borderTopColor": "rgb(238, 242, 247)",
+          "borderRightColor": "rgb(238, 242, 247)",
+          "borderBottomColor": "rgb(238, 242, 247)",
+          "borderLeftColor": "rgb(238, 242, 247)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "successAlerts": [
+        {
+          "index": 0,
+          "text": "未封锁：空库启动时会自动生成演示数据配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+          "classes": "ant-alert ant-alert-success ant-alert-with-description css-v0xqoy",
+          "visible": true,
+          "rect": {
+            "x": 277,
+            "y": 1699.96875,
+            "width": 1110,
+            "height": 97.984375,
+            "right": 1387,
+            "bottom": 1797.953125
+          },
+          "container": {
+            "color": "rgb(8, 116, 67)",
+            "backgroundColor": "rgb(232, 247, 239)",
+            "borderColor": "rgb(169, 223, 194)",
+            "borderTopColor": "rgb(169, 223, 194)",
+            "borderRightColor": "rgb(169, 223, 194)",
+            "borderBottomColor": "rgb(169, 223, 194)",
+            "borderLeftColor": "rgb(169, 223, 194)",
+            "paddingLeft": "24px",
+            "paddingRight": "24px",
+            "marginLeft": "0px",
+            "marginRight": "0px"
+          },
+          "message": {
+            "text": "未封锁：空库启动时会自动生成演示数据",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "description": {
+            "text": "配置文件 app.demo.seed-enabled=true；重启后仍会播种。",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "0px"
+            }
+          },
+          "icon": {
+            "classes": "anticon anticon-check-circle ant-alert-icon",
+            "computed": {
+              "color": "rgb(8, 116, 67)",
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "borderColor": "rgb(8, 116, 67)",
+              "borderTopColor": "rgb(8, 116, 67)",
+              "borderRightColor": "rgb(8, 116, 67)",
+              "borderBottomColor": "rgb(8, 116, 67)",
+              "borderLeftColor": "rgb(8, 116, 67)",
+              "paddingLeft": "0px",
+              "paddingRight": "0px",
+              "marginLeft": "0px",
+              "marginRight": "12px"
+            }
+          },
+          "close": null
+        }
+      ],
+      "successTags": [],
+      "datapurgeSuccessAlertCount": 1,
+      "status": "PASS"
+    },
+    {
+      "route": "/template-manage",
+      "requestedUrl": "http://127.0.0.1:3000/template-manage",
+      "viewport": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "devicePixelRatio": 1,
+        "screenWidth": 1440,
+        "screenHeight": 900,
+        "visualViewportWidth": 1440,
+        "visualViewportHeight": 900,
+        "visualViewportScale": 1
+      },
+      "screenshot": null,
+      "pageErrors": [],
+      "checks": [
+        {
+          "name": "loaded_js_bundle",
+          "status": "PASS",
+          "expected": "index-D3npI-Dd.js",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "loaded_css_bundle",
+          "status": "PASS",
+          "expected": "index-B3HeoJr-.css",
+          "actual": [
+            "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+            "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+          ]
+        },
+        {
+          "name": "viewport_width_exact",
+          "status": "PASS",
+          "expected": 1440,
+          "actual": 1440
+        },
+        {
+          "name": "viewport_height_exact",
+          "status": "PASS",
+          "expected": 900,
+          "actual": 900
+        },
+        {
+          "name": "device_scale_factor_exact",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "visual_viewport_no_zoom",
+          "status": "PASS",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "name": "document_horizontal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "no_pageerror",
+          "status": "PASS",
+          "expected": 0,
+          "actual": []
+        },
+        {
+          "name": "page_title_text",
+          "status": "PASS",
+          "expected": "模板管理",
+          "actual": "模板管理"
+        },
+        {
+          "name": "page_card_padding_left",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_card_padding_right",
+          "status": "PASS",
+          "expected": "20px",
+          "actual": "20px"
+        },
+        {
+          "name": "page_title_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_left_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "tabs_right_inset",
+          "status": "PASS",
+          "expected": "20px ±1px",
+          "actual": 20
+        },
+        {
+          "name": "table_content_internal_overflow",
+          "status": "PASS",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "name": "table_within_document",
+          "status": "PASS",
+          "expected": "0..1440",
+          "actual": {
+            "left": 264,
+            "right": 1400
+          }
+        }
+      ],
+      "finalUrl": "http://127.0.0.1:3000/template-manage",
+      "assets": [
+        "http://127.0.0.1:3000/assets/index-D3npI-Dd.js",
+        "http://127.0.0.1:3000/assets/index-B3HeoJr-.css"
+      ],
+      "document": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440,
+        "horizontalOverflow": 0
+      },
+      "pageCard": {
+        "rect": {
+          "x": 244,
+          "y": 72,
+          "width": 1176,
+          "height": 335.28125,
+          "right": 1420,
+          "bottom": 407.28125
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "20px",
+          "paddingRight": "20px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "pageTitle": {
+        "text": "模板管理",
+        "rect": {
+          "x": 264,
+          "y": 88,
+          "width": 408.765625,
+          "height": 25,
+          "right": 672.765625,
+          "bottom": 113,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 747.234375
+        }
+      },
+      "tabs": {
+        "rect": {
+          "x": 264,
+          "y": 162,
+          "width": 1136,
+          "height": 62.390625,
+          "right": 1400,
+          "bottom": 224.390625,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "table": {
+        "rect": {
+          "x": 264,
+          "y": 278.890625,
+          "width": 1136,
+          "height": 112.390625,
+          "right": 1400,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        },
+        "clientWidth": 1136,
+        "scrollWidth": 1136,
+        "internalHorizontalOverflow": 0
+      },
+      "tableContent": {
+        "rect": {
+          "x": 264,
+          "y": 278.890625,
+          "width": 1136,
+          "height": 112.390625,
+          "right": 1400,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "clientWidth": 1136,
+        "scrollWidth": 1136,
+        "internalHorizontalOverflow": 0
+      },
+      "fullBleedElement": {
+        "classes": "ant-table-wrapper css-v0xqoy",
+        "rect": {
+          "x": 264,
+          "y": 278.890625,
+          "width": 1136,
+          "height": 112.390625,
+          "right": 1400,
+          "bottom": 391.28125,
+          "offsetLeftFromCard": 20,
+          "offsetRightFromCard": 20
+        },
+        "computed": {
+          "color": "rgb(15, 23, 42)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "borderColor": "rgb(15, 23, 42)",
+          "borderTopColor": "rgb(15, 23, 42)",
+          "borderRightColor": "rgb(15, 23, 42)",
+          "borderBottomColor": "rgb(15, 23, 42)",
+          "borderLeftColor": "rgb(15, 23, 42)",
+          "paddingLeft": "0px",
+          "paddingRight": "0px",
+          "marginLeft": "0px",
+          "marginRight": "0px"
+        }
+      },
+      "successAlerts": [],
+      "successTags": [],
+      "status": "PASS"
+    }
+  ]
+}
