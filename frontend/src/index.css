@@ -129,6 +129,8 @@ body {
   /* 定稿行高 54：两行需求文本 33 + 上下 10.5 + 1px 边框 = 54（原 12px → 57） */
   padding-top: 10.5px !important; padding-bottom: 10.5px !important;
 }
+/* 审计表格铺满：卡片 body 横向内缩归零（1440 表宽 1110→1134，2K 1838） */
+.ant-card-body:has(.audit-table) { padding-left: 0 !important; padding-right: 0 !important; }
 .batch-bar {
   display: flex; justify-content: space-between; align-items: center;
   background: var(--aird-primary-bg); border: 1px solid var(--aird-border);
