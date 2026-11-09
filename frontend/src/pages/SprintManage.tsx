@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { backlogApi, sprintApi } from '../api';
 import { usePermission } from '../stores/auth';
+import { tablePagination } from '../components/tablePagination';
 
 /**
  * 迭代管理（对齐 03-交互原型 page-sprints，原型 1696-1745 行）：
@@ -187,7 +188,7 @@ export default function SprintManage() {
       </div>
       <Table
         rowKey="id" loading={loading} columns={columns} dataSource={list}
-        pagination={{ pageSize: 10 }} scroll={{ x: 'max-content' }}
+        pagination={tablePagination()} scroll={{ x: 'max-content' }}
       />
 
       {/* 产品 Backlog（对齐原型 1728-1745 行）：所有未加入任何迭代的用户故事 */}
@@ -206,13 +207,12 @@ export default function SprintManage() {
           loading={backlogLoading}
           columns={backlogColumns}
           dataSource={backlog}
-          pagination={{ pageSize: 10 }}
+          pagination={tablePagination({
+            showTotal: (total, range) => `第 ${range[0]}-${range[1]} 条 / 共 ${total} 条待规划用户故事`,
+          })}
           scroll={{ x: 'max-content' }}
           locale={{ emptyText: '暂无待规划用户故事（所有故事已进入迭代）' }}
         />
-        <div style={{ fontSize: 12, color: '#8a9bb0', paddingTop: 8 }}>
-          共 <b>{backlog.length}</b> 条待规划用户故事
-        </div>
       </Card>
 
       <Modal
