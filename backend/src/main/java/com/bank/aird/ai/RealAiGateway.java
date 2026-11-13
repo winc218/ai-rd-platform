@@ -102,6 +102,19 @@ public class RealAiGateway implements AiGateway {
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
                         ReviewOutput.class, null, false);
         ReviewOutput value = requireParsedRecorded(ctx, out, parsed, "需求评审");
+        // ① 的附加门禁：结论缺失即判失败。
+        // 依据是一次真实事故的页面表现——解析链退到 L4 后绑定「成功」但字段残缺，结果是
+        // 「78 分 / 决策灰色『-』/ P0 未闭环 0」，用户读成「78 分零问题」。而 p0Open=0 会写进
+        // requirement.p0Unclosed，问题清单被系统性抹平。留痕层其实标了 VALIDATION_FAILED，
+        // 但那个橙色小标签救不了一个看起来正常的评审结论——所以必须在产物层拦住。
+        if (value.decision() == null) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出缺少可判读的评审结论（decision/conclusion 均缺失或无法识别，解析级别 L"
+                            + parsed.level() + "），不能按「零问题」入库",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出缺少可判读的评审结论（需求评审，解析级别 L"
+                    + parsed.level() + "），请重试或改为人工评审");
+        }
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_REQ_REVIEW, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());

@@ -1,5 +1,7 @@
 package com.bank.aird.enums;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import java.math.BigDecimal;
 
 /**
@@ -32,5 +34,64 @@ public enum DecisionEnum {
             return CONDITIONAL;
         }
         return NOT_READY;
+    }
+
+    /**
+     * 反序列化入口：同时接受平台词表与 AI 评审 SKILL 词表。
+     *
+     * <p><b>为什么需要这一层</b>：{@code e2e_requirement_review/SKILL.md} 的结论字段取值是
+     * {@code develop_ready} / {@code needs_clarification} / {@code not_recommended}，
+     * 而平台枚举只有 {@code READY} / {@code CONDITIONAL} / {@code NOT_READY}。不加映射时
+     * Jackson 抛 {@code InvalidFormatException}，会让<b>整条记录绑定失败</b>——连已经读到的
+     * {@code score} 一起丢掉，比只丢一个字段更糟。</p>
+     *
+     * <p><b>映射依据是构造关系，不是偏好</b>：SKILL 自己写明「60–79 分为
+     * {@code needs_clarification}」，与 {@link #fromScore} 的 60–79 → {@code CONDITIONAL}
+     * 是同一条分带；{@code develop_ready} / {@code not_recommended} 与两端一一对应。
+     * {@code score} 与结论不一致时的取舍、以及 P0 未闭环的封顶，都不在这里做——
+     * 那需要同时看到分数和计数，放在反序列化器里做（见 {@code ReviewOutputDeserializer}）。</p>
+     *
+     * @param raw 上游词表（大小写不敏感，允许前后空白）
+     * @return 对应档位；无法识别返回 {@code null}（由调用方 warn 并按失败处理，绝不默认通过）
+     */
+    @JsonCreator
+    public static DecisionEnum fromJson(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String v = raw.trim();
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (v.equalsIgnoreCase("READY") || v.equalsIgnoreCase("develop_ready")) {
+            return READY;
+        }
+        if (v.equalsIgnoreCase("CONDITIONAL") || v.equalsIgnoreCase("needs_clarification")) {
+            return CONDITIONAL;
+        }
+        if (v.equalsIgnoreCase("NOT_READY") || v.equalsIgnoreCase("not_recommended")) {
+            return NOT_READY;
+        }
+        return null;
+    }
+
+    /** 严格程度排序：READY < CONDITIONAL < NOT_READY。取「更严格的一方」时用。 */
+    public int strictness() {
+        return switch (this) {
+            case READY -> 0;
+            case CONDITIONAL -> 1;
+            case NOT_READY -> 2;
+        };
+    }
+
+    /** 两个结论里更严格的那个（null 视为最严格，宁可从严也不放行）。 */
+    public static DecisionEnum stricter(DecisionEnum a, DecisionEnum b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return a.strictness() >= b.strictness() ? a : b;
     }
 }
