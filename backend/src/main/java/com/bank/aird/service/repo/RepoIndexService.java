@@ -2,6 +2,7 @@ package com.bank.aird.service.repo;
 
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
+import com.bank.aird.config.GitHubConfig;
 import com.bank.aird.config.GitLabConfig;
 import com.bank.aird.config.RepoRetrievalConfig;
 import com.bank.aird.config.StorageService;
@@ -13,6 +14,7 @@ import com.bank.aird.enums.ChangeSource;
 import com.bank.aird.enums.EmbeddingMode;
 import com.bank.aird.enums.IndexLevel;
 import com.bank.aird.enums.IndexStatus;
+import com.bank.aird.infra.GitHubApiClient;
 import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.RepoMemoryChangeLogRepository;
 import com.bank.aird.repository.RepoMemoryChunkRepository;
@@ -72,7 +74,9 @@ public class RepoIndexService {
     private final RepoMemoryChangeLogRepository changeLogRepository;
     private final StorageService storageService;
     private final GitLabApiClient gitLabApiClient;
+    private final GitHubApiClient gitHubApiClient;
     private final GitLabConfig gitLabConfig;
+    private final GitHubConfig gitHubConfig;
     private final RepoRetrievalConfig retrievalConfig;
     private final RepoContextRetriever contextRetriever;
     private final AuditLogService auditLogService;
@@ -91,7 +95,9 @@ public class RepoIndexService {
                             RepoMemoryChangeLogRepository changeLogRepository,
                             StorageService storageService,
                             GitLabApiClient gitLabApiClient,
+                            GitHubApiClient gitHubApiClient,
                             GitLabConfig gitLabConfig,
+                            GitHubConfig gitHubConfig,
                             RepoRetrievalConfig retrievalConfig,
                             RepoContextRetriever contextRetriever,
                             AuditLogService auditLogService,
@@ -102,7 +108,9 @@ public class RepoIndexService {
         this.changeLogRepository = changeLogRepository;
         this.storageService = storageService;
         this.gitLabApiClient = gitLabApiClient;
+        this.gitHubApiClient = gitHubApiClient;
         this.gitLabConfig = gitLabConfig;
+        this.gitHubConfig = gitHubConfig;
         this.retrievalConfig = retrievalConfig;
         this.contextRetriever = contextRetriever;
         this.auditLogService = auditLogService;
@@ -329,7 +337,19 @@ public class RepoIndexService {
     public record ChangedFile(String filePath, String changeType) {
     }
 
+    /**
+     * 取仓库源码树。
+     *
+     * <p>GitHub 与 GitLab 取源码包的方式不同（GitHub 走 {@code /zipball}），按 {@code repo.provider}
+     * 选客户端；mock 判定也按平台各自的开关，避免「GitHub 仓库被 GitLab 的 mock 开关误判成演示数据」。</p>
+     */
     private List<SourceFile> sourceTree(Repo repo, String ref) {
+        if (isGitHub(repo)) {
+            if (indexMock || gitHubConfig.isMock()) {
+                return sampleSourceTree();
+            }
+            return unzip(gitHubApiClient.getProjectArchive(projectRef(repo), ref, "zip", null));
+        }
         if (indexMock || gitLabConfig.isMock()) {
             return sampleSourceTree();
         }
@@ -392,7 +412,25 @@ public class RepoIndexService {
         return repo.getRepoKey();
     }
 
+    /** 该仓库是否托管在 GitHub（{@code provider} 为空/未知按 GitLab 处理，与实体默认值一致）。 */
+    private boolean isGitHub(Repo repo) {
+        return repo != null && "GITHUB".equalsIgnoreCase(
+                repo.getProvider() == null ? "" : repo.getProvider().trim());
+    }
+
     private String resolveCommit(Repo repo, String branch) {
+        if (isGitHub(repo)) {
+            if (gitHubConfig.isMock()) {
+                return "mock" + Integer.toHexString((repo.getRepoKey() + "@" + branch).hashCode());
+            }
+            try {
+                GitLabApiClient.BranchInfo bi = gitHubApiClient.getBranch(projectRef(repo), branch, null);
+                return bi.exists() && bi.commitSha() != null ? bi.commitSha() : "HEAD";
+            } catch (Exception e) {
+                log.warn("解析索引 commit 失败，使用 HEAD：{}", e.getMessage());
+                return "HEAD";
+            }
+        }
         if (gitLabConfig.isMock()) {
             return "mock" + Integer.toHexString((repo.getRepoKey() + "@" + branch).hashCode());
         }

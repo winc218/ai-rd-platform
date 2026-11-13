@@ -1,0 +1,531 @@
+package com.bank.aird.infra;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.config.GitHubConfig;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import okhttp3.HttpUrl;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.io.ByteArrayOutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * GitHub REST 客户端（OkHttp 封装，与 {@link GitLabApiClient} 平级）。
+ *
+ * <h2>为什么单开一个类而不是把 GitLab 那套参数化</h2>
+ * <p>两家的差别不是端点前缀，而是<b>协议语义</b>，参数化不了：</p>
+ * <ol>
+ *   <li><b>建分支</b>：GitLab 一次 {@code POST /repository/branches?branch&ref}；GitHub 要先
+ *       {@code GET /git/ref/heads/{base}} 拿到基线 SHA，再 {@code POST /git/refs} 显式给出 sha。</li>
+ *   <li><b>提交</b>：GitLab 的 Commits API 一次 {@code POST /repository/commits} 就能原子写多文件
+ *       （{@code actions[]}）；GitHub 的 Contents API 一次只能写一个文件，要让「一批文件 = 一个 commit」
+ *       必须走 Git Data API 三连：建树 → 建 commit → 移动 ref。见 {@link #commitFiles}。</li>
+ *   <li><b>MR 审批</b>：GitHub 没有 approve 端点（review 与 approve 是两回事），本轮不实现，
+ *       调用方须自行降级并明示「未支持」。</li>
+ *   <li><b>Webhook 签名</b>：GitLab 用 {@code X-Gitlab-Token} 明文比对，GitHub 用
+ *       {@code X-Hub-Signature-256} HMAC-SHA256。本轮不实现，见类尾 TODO。</li>
+ * </ol>
+ *
+ * <h2>复用 GitLab 的返回 record</h2>
+ * <p>{@link GitLabApiClient.BranchInfo} / {@link GitLabApiClient.MrInfo} 只是 DTO
+ * （exists / name / commitSha、exists / iid / webUrl / state），不含任何 GitLab 专有语义。复用它们可以让
+ * {@code GitLabSyncService}、{@code PlatformGenCoordinator}、控制器与全部既有测试的签名一字不改，
+ * 把「接 GitHub」的改动面压到最小。名字带 GitLab 是历史包袱，代价远小于全链路改类型。</p>
+ *
+ * <h2>Mock 模式</h2>
+ * <p>{@code app.github.mock=true}（默认）时返回模拟响应并记录调用，使模式A 全链路在无外网、
+ * 无 PAT 的环境也能跑通——与 GitLab 侧同一套纪律，也让单测不依赖网络（构建机无外网是硬约束）。</p>
+ */
+@Component
+public class GitHubApiClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubApiClient.class);
+    private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
+    private static final String ACCEPT = "application/vnd.github+json";
+
+    private final GitHubConfig gitHubConfig;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    // ---------- Mock 状态（内存，仅 mock 模式使用） ----------
+    private final Map<String, Map<String, GitLabApiClient.BranchInfo>> mockBranches = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> mockPrSeq = new ConcurrentHashMap<>();
+    private final Map<String, GitLabApiClient.MrInfo> mockPulls = new ConcurrentHashMap<>();
+    private final List<String> callLog = new ArrayList<>();
+
+    private volatile OkHttpClient httpClient;
+
+    public GitHubApiClient(GitHubConfig gitHubConfig) {
+        this.gitHubConfig = gitHubConfig;
+    }
+
+    public boolean isMock() {
+        return gitHubConfig.isMock();
+    }
+
+    // ---------- 能力清单（本轮四个；approve / webhook 见类尾 TODO） ----------
+
+    /**
+     * 建分支。
+     *
+     * <p><b>与 GitLab 的差异</b>：GitHub 的建引用端点必须显式给 sha，所以先
+     * {@code GET /repos/{repo}/git/ref/heads/{fromRef}} 取基线 commit，再 {@code POST /repos/{repo}/git/refs}
+     * 建 {@code refs/heads/{branchName}}。一次建分支由 1 次调用变成 2 次（基线不存在时 3 次：回退到默认分支）。</p>
+     *
+     * <p>幂等：分支已存在时 GitHub 返回 422，本方法回读该 ref 并返回 {@code exists=true}，
+     * 与 GitLab 侧「建分支失败则回查」的行为保持一致。</p>
+     *
+     * @param repoRef  GitHub 仓库全名 {@code owner/repo}
+     * @param fromRef  基线分支（空则用默认分支）
+     * @param token    PAT（库中不存明文，由调用方解析后传入）
+     */
+    public GitLabApiClient.BranchInfo createBranch(String repoRef, String branchName,
+                                                   String fromRef, String token) {
+        String base = (fromRef == null || fromRef.isBlank()) ? gitHubConfig.getDefaultBranch() : fromRef;
+        if (isMock()) {
+            String sha = pseudoSha(repoRef + "|" + branchName + "|" + base);
+            mockBranches.computeIfAbsent(repoRef, k -> new ConcurrentHashMap<>())
+                    .put(branchName, new GitLabApiClient.BranchInfo(true, branchName, sha));
+            record("createBranch " + repoRef + " " + branchName + " from " + base);
+            return new GitLabApiClient.BranchInfo(true, branchName, sha);
+        }
+        String baseSha = readRefSha(repoRef, base, token);
+        if (baseSha == null) {
+            throw BusinessException.notFound("GitHub 基线分支不存在：" + base + "（仓库 " + repoRef + "）");
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ref", "refs/heads/" + branchName);
+        body.put("sha", baseSha);
+        JsonNode node = call("POST", base() + "/repos/" + repoPath(repoRef) + "/git/refs", toJson(body), token, true);
+        if (node == null) {
+            // 已存在（422）或其它非 2xx：回读一次，存在即视为成功（幂等）
+            GitLabApiClient.BranchInfo existing = getBranch(repoRef, branchName, token);
+            if (existing != null && existing.exists()) {
+                return existing;
+            }
+            throw new BusinessException(500, "GitHub 建分支失败：" + repoRef + " " + branchName);
+        }
+        return new GitLabApiClient.BranchInfo(true, branchName, node.path("object").path("sha").asText(baseSha));
+    }
+
+    /**
+     * 把一批文件作为<b>一个</b> commit 提交到指定分支。
+     *
+     * <h3>为什么不用 Contents API</h3>
+     * <p>Contents API（{@code PUT /contents/{path}}）一次只能写一个文件，每个文件都会产生<b>独立 commit</b>。
+     * 平台的产物提交要求「一批文件一个 commit」（commit message 里带需求的 8 字段 Trailer，按 commit 审计），
+     * 一个文件一个 commit 会让审计粒度完全错掉，也会把 MR diff 变成一串碎片。</p>
+     *
+     * <h3>实际调用序列（共 5 次）</h3>
+     * <ol>
+     *   <li>{@code GET /git/ref/heads/{branch}} → 分支头 commit SHA</li>
+     *   <li>{@code GET /git/commits/{sha}} → 该 commit 的 tree SHA</li>
+     *   <li>{@code POST /git/trees}（{@code base_tree} + {@code tree[]}，条目直接带 {@code content}，无需先建 blob）
+     *       → 新 tree SHA</li>
+     *   <li>{@code POST /git/commits}（{@code message} + {@code tree} + {@code parents[0]}，可带 {@code author}）
+     *       → 新 commit SHA</li>
+     *   <li>{@code PATCH /git/refs/heads/{branch}} → 把分支指到新 commit</li>
+     * </ol>
+     * <p>即 Chief 说的「三连」再加两次必要的读取。相比 GitLab 的 1 次调用是显著变重，
+     * 但这是 GitHub 侧唯一能保持「一批文件 = 一个 commit」的路子，不为省调用数牺牲审计粒度。</p>
+     *
+     * <h3>身份语义</h3>
+     * <p>{@code author} 由入参注入；<b>committer 恒为 PAT 持有者</b>（GitHub 与 GitLab 一样，
+     * committer = 执行 API 调用的账号），调用方须如实记录，不得把 committer 写成 author。</p>
+     *
+     * <p>删除：{@code action=delete} 的文件在 tree 条目里用 {@code sha: null} 表示（GitHub 的删除语义）。</p>
+     */
+    public CommitPublisher.CommitResult commitFiles(String repoRef, String branchName, String message,
+                                                    List<CommitPublisher.FileBlob> files,
+                                                    CommitPublisher.GitAuthor author, String token) {
+        List<CommitPublisher.FileBlob> safeFiles = files == null ? List.of() : files;
+        if (isMock()) {
+            String sha = pseudoSha(repoRef + "|" + branchName + "|" + message + "|" + safeFiles.size());
+            mockBranches.computeIfAbsent(repoRef, k -> new ConcurrentHashMap<>())
+                    .put(branchName, new GitLabApiClient.BranchInfo(true, branchName, sha));
+            record("commitFiles " + repoRef + " " + branchName + " files=" + safeFiles.size());
+            return new CommitPublisher.CommitResult(sha, endpoint() + "/" + repoRef + "/commit/" + sha,
+                    safeFiles.size());
+        }
+        if (safeFiles.isEmpty()) {
+            throw BusinessException.badRequest("GitHub 提交内容为空：没有要提交的文件");
+        }
+        String headSha = readRefSha(repoRef, branchName, token);
+        if (headSha == null) {
+            throw BusinessException.notFound("GitHub 目标分支不存在：" + branchName + "（仓库 " + repoRef + "）");
+        }
+        String baseTree = readTreeSha(repoRef, headSha, token);
+        if (baseTree == null) {
+            throw new BusinessException(500, "GitHub 读取基线 tree 失败：" + repoRef + " @" + headSha);
+        }
+
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (CommitPublisher.FileBlob f : safeFiles) {
+            Map<String, Object> e = new LinkedHashMap<>();
+            String path = f.filePath() == null ? "" : f.filePath().replace('\\', '/');
+            if (path.isBlank()) {
+                continue;
+            }
+            e.put("path", path);
+            e.put("mode", "100644");
+            e.put("type", "blob");
+            if ("delete".equalsIgnoreCase(f.action())) {
+                e.put("sha", null);
+            } else {
+                e.put("content", f.content() == null ? "" : f.content());
+            }
+            entries.add(e);
+        }
+        if (entries.isEmpty()) {
+            throw BusinessException.badRequest("GitHub 提交内容为空：没有合法的文件路径");
+        }
+
+        Map<String, Object> treeBody = new LinkedHashMap<>();
+        treeBody.put("base_tree", baseTree);
+        treeBody.put("tree", entries);
+        JsonNode treeNode = call("POST", base() + "/repos/" + repoPath(repoRef) + "/git/trees",
+                toJson(treeBody), token, false);
+        String newTree = treeNode == null ? null : treeNode.path("sha").asText(null);
+        if (newTree == null) {
+            throw new BusinessException(500, "GitHub 建 tree 失败：" + repoRef);
+        }
+
+        Map<String, Object> commitBody = new LinkedHashMap<>();
+        commitBody.put("message", message == null ? "" : message);
+        commitBody.put("tree", newTree);
+        commitBody.put("parents", List.of(headSha));
+        if (author != null && author.name() != null) {
+            Map<String, Object> a = new LinkedHashMap<>();
+            a.put("name", author.name());
+            a.put("email", author.email());
+            commitBody.put("author", a);
+        }
+        JsonNode commitNode = call("POST", base() + "/repos/" + repoPath(repoRef) + "/git/commits",
+                toJson(commitBody), token, false);
+        String newSha = commitNode == null ? null : commitNode.path("sha").asText(null);
+        if (newSha == null) {
+            throw new BusinessException(500, "GitHub 建 commit 失败：" + repoRef);
+        }
+
+        Map<String, Object> refBody = new LinkedHashMap<>();
+        refBody.put("sha", newSha);
+        refBody.put("force", false);
+        call("PATCH", base() + "/repos/" + repoPath(repoRef) + "/git/refs/heads/" + enc(branchName),
+                toJson(refBody), token, false);
+
+        return new CommitPublisher.CommitResult(newSha,
+                endpoint() + "/" + repoRef + "/commit/" + newSha, entries.size());
+    }
+
+    /**
+     * 建 Pull Request（对应 GitLab 的 MR）。
+     *
+     * <p>{@code owner/repo} + {@code head} 可以直接写分支名（同仓库内 PR）。返回的 {@code iid} 为 PR number。</p>
+     *
+     * <p><b>approve 未支持</b>：GitHub 没有「approve」这个写端点，审批态只能从
+     * {@code POST /pulls/{n}/reviews}（提交 review）与 {@code GET /pulls/{n}/reviews} 推导，且语义与
+     * GitLab 的 required approvals 不同。本轮<b>不实现</b>，调用方在 GitHub 仓库上不得把
+     * 「未查到审批」当成「已审批」——只能明示「该平台未支持审批回查」。</p>
+     */
+    public GitLabApiClient.MrInfo createMergeRequest(String repoRef, String sourceBranch, String targetBranch,
+                                                     String title, String description, String token) {
+        if (isMock()) {
+            int num = mockPrSeq.computeIfAbsent(repoRef, k -> new AtomicInteger(0)).incrementAndGet();
+            String iid = String.valueOf(num);
+            String url = endpoint() + "/" + repoRef + "/pull/" + iid;
+            mockPulls.put(repoRef + "#" + iid, new GitLabApiClient.MrInfo(true, iid, url, "open"));
+            record("createMergeRequest " + repoRef + " " + sourceBranch + "->" + targetBranch);
+            return new GitLabApiClient.MrInfo(true, iid, url, "open");
+        }
+        String target = (targetBranch == null || targetBranch.isBlank())
+                ? gitHubConfig.getDefaultBranch() : targetBranch;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("title", title == null ? "" : title);
+        body.put("head", sourceBranch);
+        body.put("base", target);
+        body.put("body", description == null ? "" : description);
+        JsonNode node = call("POST", base() + "/repos/" + repoPath(repoRef) + "/pulls", toJson(body), token, true);
+        if (node == null) {
+            return new GitLabApiClient.MrInfo(false, null, null, "unknown");
+        }
+        return new GitLabApiClient.MrInfo(true, node.path("number").asText(null),
+                node.path("html_url").asText(null), node.path("state").asText(null));
+    }
+
+    /**
+     * 取仓库归档（zip）。
+     *
+     * <p>GitHub 用 {@code GET /repos/{repo}/zipball/{ref}}，会 302 到 codeload.github.com 的签名地址；
+     * OkHttp 默认跟随重定向，所以这里不需要手工处理。归档内文件都带一层
+     * {@code <owner>-<repo>-<sha>/} 前缀，与 GitLab 的 archive 结构一致，解包逻辑可共用。</p>
+     */
+    public byte[] getProjectArchive(String repoRef, String ref, String format, String token) {
+        if (isMock()) {
+            record("getProjectArchive " + repoRef + " ref=" + ref);
+            return mockArchiveZip();
+        }
+        String r = (ref == null || ref.isBlank()) ? gitHubConfig.getDefaultBranch() : ref;
+        String url = base() + "/repos/" + repoPath(repoRef) + "/zipball/" + enc(r);
+        return callBytes(url, token);
+    }
+
+    // ---------- 只读辅助（供幂等回读与索引指纹使用） ----------
+
+    /** 读分支头 commit（不存在返回 {@code exists=false}）。 */
+    public GitLabApiClient.BranchInfo getBranch(String repoRef, String branchName, String token) {
+        if (isMock()) {
+            Map<String, GitLabApiClient.BranchInfo> m = mockBranches.get(repoRef);
+            GitLabApiClient.BranchInfo info = m == null ? null : m.get(branchName);
+            record("getBranch " + repoRef + " " + branchName);
+            return info == null
+                    ? new GitLabApiClient.BranchInfo(false, branchName, null)
+                    : info;
+        }
+        String sha = readRefSha(repoRef, branchName, token);
+        return new GitLabApiClient.BranchInfo(sha != null, branchName, sha);
+    }
+
+    /** 调用记录快照（Mock 模式断言用）。 */
+    public List<String> callLog() {
+        synchronized (callLog) {
+            return new ArrayList<>(callLog);
+        }
+    }
+
+    /** 清空 Mock 状态。 */
+    public void resetMock() {
+        mockBranches.clear();
+        mockPrSeq.clear();
+        mockPulls.clear();
+        synchronized (callLog) {
+            callLog.clear();
+        }
+    }
+
+    // ---------- 内部：HTTP ----------
+
+    private String readRefSha(String repoRef, String ref, String token) {
+        JsonNode node = call("GET", base() + "/repos/" + repoPath(repoRef) + "/git/ref/heads/" + enc(ref),
+                null, token, true);
+        return node == null ? null : node.path("object").path("sha").asText(null);
+    }
+
+    private String readTreeSha(String repoRef, String commitSha, String token) {
+        JsonNode node = call("GET", base() + "/repos/" + repoPath(repoRef) + "/git/commits/" + enc(commitSha),
+                null, token, true);
+        return node == null ? null : node.path("tree").path("sha").asText(null);
+    }
+
+    private String endpoint() {
+        String e = gitHubConfig.getEndpoint();
+        return (e == null || e.isBlank()) ? "https://api.github.com" : trimTrailingSlash(e);
+    }
+
+    private String base() {
+        return endpoint();
+    }
+
+    /** {@code owner/repo} → URL 路径段（保留斜杠语义，故不整体 encode）。 */
+    private String repoPath(String repoRef) {
+        if (repoRef == null || repoRef.isBlank()) {
+            throw BusinessException.badRequest("GitHub 仓库标识不能为空（需 owner/repo）");
+        }
+        String[] parts = repoRef.split("/");
+        if (parts.length != 2) {
+            throw BusinessException.badRequest("GitHub 仓库标识须为 owner/repo 形式：" + repoRef);
+        }
+        return enc(parts[0]) + "/" + enc(parts[1]);
+    }
+
+    /**
+     * @param quiet 是否允许「非 2xx 返回 null」而不是抛异常。读取类与幂等回读用 true，
+     *              写入类（建树/建 commit）用 false —— 写失败不能悄悄当成功。
+     */
+    private JsonNode call(String method, String url, String json, String token, boolean quiet) {
+        try (Response resp = exec(method, url, json, token)) {
+            String body = resp.body() == null ? "" : resp.body().string();
+            if (!resp.isSuccessful()) {
+                // 只记 method/url/状态码与响应体，绝不记 Authorization 头 —— 凭据不得进日志。
+                log.warn("GitHub 调用失败 {} {} → {} {}", method, url, resp.code(), brief(body));
+                if (quiet) {
+                    return null;
+                }
+                throw new BusinessException(mapStatus(resp.code()),
+                        "GitHub 调用失败（HTTP " + resp.code() + "）：" + method + " " + url);
+            }
+            return body.isBlank() ? mapper.createObjectNode() : mapper.readTree(body);
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitHub 调用异常 {} {}", method, url, e);
+            throw new BusinessException(500, "GitHub 调用失败：" + e.getMessage());
+        }
+    }
+
+    private byte[] callBytes(String url, String token) {
+        try (Response resp = exec("GET", url, token)) {
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw BusinessException.notFound("GitHub 归档获取失败（HTTP " + resp.code() + "）：" + url);
+            }
+            return resp.body().bytes();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitHub 归档获取异常 {}", url, e);
+            throw new BusinessException(500, "GitHub 归档获取失败：" + e.getMessage());
+        }
+    }
+
+    private static int mapStatus(int status) {
+        return switch (status) {
+            case 401, 403 -> 403;
+            case 404 -> 404;
+            case 409, 422 -> 409;
+            default -> 500;
+        };
+    }
+
+    private static String brief(String body) {
+        if (body == null) {
+            return "";
+        }
+        String s = body.replaceAll("\\s+", " ").trim();
+        return s.length() > 300 ? s.substring(0, 300) + "…" : s;
+    }
+
+    private Response exec(String method, String url, String json, String token) {
+        HttpUrl parsed = Objects.requireNonNull(HttpUrl.parse(url), "非法 GitHub URL");
+        Request.Builder rb = new Request.Builder().url(parsed)
+                .header("Accept", ACCEPT)
+                .header("X-GitHub-Api-Version", gitHubConfig.getApiVersion());
+        if (token != null && !token.isBlank()) {
+            // GitHub 接受 Bearer <token>（classic / fine-grained 均可）
+            rb.header("Authorization", "Bearer " + token);
+        }
+        RequestBody body = json == null ? null : RequestBody.create(json, JSON);
+        if ("POST".equals(method)) {
+            rb.post(body == null ? RequestBody.create("", JSON) : body);
+        } else if ("PATCH".equals(method)) {
+            rb.patch(body == null ? RequestBody.create("", JSON) : body);
+        } else if ("PUT".equals(method)) {
+            rb.put(body == null ? RequestBody.create("", JSON) : body);
+        } else {
+            rb.get();
+        }
+        try {
+            return http().newCall(rb.build()).execute();
+        } catch (Exception e) {
+            throw new BusinessException(500, "GitHub 网络调用失败：" + e.getMessage());
+        }
+    }
+
+    private Response exec(String method, String url, String token) {
+        return exec(method, url, null, token);
+    }
+
+    private OkHttpClient http() {
+        OkHttpClient c = httpClient;
+        if (c == null) {
+            synchronized (this) {
+                c = httpClient;
+                if (c == null) {
+                    int timeout = gitHubConfig.getTimeoutSeconds() > 0 ? gitHubConfig.getTimeoutSeconds() : 30;
+                    c = new OkHttpClient.Builder()
+                            .connectTimeout(Duration.ofSeconds(timeout))
+                            .readTimeout(Duration.ofSeconds(timeout))
+                            .writeTimeout(Duration.ofSeconds(timeout))
+                            .build();
+                    httpClient = c;
+                }
+            }
+        }
+        return c;
+    }
+
+    private String enc(String s) {
+        return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
+    private String trimTrailingSlash(String s) {
+        String r = s.trim();
+        while (r.endsWith("/")) {
+            r = r.substring(0, r.length() - 1);
+        }
+        return r;
+    }
+
+    private String toJson(Object o) {
+        try {
+            return mapper.writeValueAsString(o);
+        } catch (Exception e) {
+            throw new IllegalStateException("JSON 序列化失败: " + e.getMessage(), e);
+        }
+    }
+
+    private void record(String entry) {
+        synchronized (callLog) {
+            callLog.add(entry);
+        }
+    }
+
+    /** Mock 用的确定性伪 SHA（不冒充真实 commit，仅用于离线链路可跑通）。 */
+    private String pseudoSha(String seed) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] bytes = md.digest(seed.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-1 计算失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** Mock 归档（离线索引解包用；结构带一层目录前缀，与真实 zipball 一致）。 */
+    private byte[] mockArchiveZip() {
+        String[][] files = {
+                {"README.md", "# github-mock-repo\nGitHub 侧 Mock 归档\n"},
+                {"src/main/java/com/bank/demo/DemoApplication.java",
+                        "package com.bank.demo;\n\npublic class DemoApplication {\n}\n"}};
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+                for (String[] f : files) {
+                    zos.putNextEntry(new ZipEntry("mock-github-archive/" + f[0]));
+                    zos.write(f[1].getBytes(StandardCharsets.UTF_8));
+                    zos.closeEntry();
+                }
+            }
+            return bos.toByteArray();
+        } catch (Exception e) {
+            throw new IllegalStateException("构造样例归档失败: " + e.getMessage(), e);
+        }
+    }
+
+    // ---------- TODO（本轮不做，别当已完成） ----------
+    // 1. GitHub Webhook：必须校验 X-Hub-Signature-256（HMAC-SHA256，secret 来自环境变量），
+    //    未配置 secret 时按 fail-closed 拒绝所有回调（与 GitLab 侧 webhookSecret 同一纪律）。
+    // 2. approve / 审批回查：GitHub 无 approve 端点，需从 reviews 推导，且语义与 GitLab 的
+    //    required approvals 不同 —— 属于产品口径问题，不在本轮「适配层」范围内。
+}

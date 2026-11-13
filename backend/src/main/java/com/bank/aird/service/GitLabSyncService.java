@@ -1,12 +1,14 @@
 package com.bank.aird.service;
 
 import com.bank.aird.common.BusinessException;
+import com.bank.aird.config.GitHubConfig;
 import com.bank.aird.config.GitLabConfig;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoMemoryChangeLog;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.ChangeSource;
 import com.bank.aird.infra.CommitPublisher;
+import com.bank.aird.infra.GitHubApiClient;
 import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.service.identity.CommitIdentity;
@@ -24,38 +26,58 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * GitLab 集成服务（对齐 07 §4.1 / §4.2 / §5.3）。
+ * 代码托管集成服务（对齐 07 §4.1 / §4.2 / §5.3）。
  *
  * <p>能力清单：建分支 / 提交产物 / 建 MR / 状态回查 / 分支与 commit 查询 / webhook 监听。
  * 凭据经 {@code credentialRef} 解析（**库中不存明文 token**）。</p>
+ *
+ * <p><b>多托管平台路由</b>：由 {@code repo.provider} 决定走 GitLab 还是 GitHub，而不是全局开关。
+ * 一个平台要接哪些能力由该平台的协议决定，不能假设两边等价：</p>
+ * <ul>
+ *   <li><b>GITLAB（存量默认）</b>：全部能力可用，行为与引入 provider 之前<b>逐字节一致</b>。</li>
+ *   <li><b>GITHUB</b>：本轮只接建分支 / 提交 / 建 MR / 拉源码包四件事（见 {@link GitHubApiClient}）。
+ *       其余能力（MR approve 回查、MR 描述回填、commit 身份回查、用户与邮箱映射、webhook）
+ *       <b>明确拒绝并说明未支持</b>，绝不返回「看起来正常」的空结果——把「没查到」当成
+ *       「已通过」会直接变成放行漏洞（fail-closed）。</li>
+ * </ul>
  */
 @Service
 public class GitLabSyncService {
 
+    /** 托管平台标识（与 {@code repo.provider} 同值口径）。 */
+    public static final String PROVIDER_GITLAB = "GITLAB";
+    public static final String PROVIDER_GITHUB = "GITHUB";
+
     private static final Logger log = LoggerFactory.getLogger(GitLabSyncService.class);
 
     private final GitLabApiClient gitLabApiClient;
+    private final GitHubApiClient gitHubApiClient;
     private final CommitPublisher commitPublisher;
     private final RepoService repoService;
     private final RepoIndexService repoIndexService;
     private final UserRepository userRepository;
     private final com.bank.aird.repository.RepoRepository repoRepository;
     private final GitLabConfig gitLabConfig;
+    private final GitHubConfig gitHubConfig;
 
     public GitLabSyncService(GitLabApiClient gitLabApiClient,
+                             GitHubApiClient gitHubApiClient,
                              CommitPublisher commitPublisher,
                              RepoService repoService,
                              RepoIndexService repoIndexService,
                              UserRepository userRepository,
                              com.bank.aird.repository.RepoRepository repoRepository,
-                             GitLabConfig gitLabConfig) {
+                             GitLabConfig gitLabConfig,
+                             GitHubConfig gitHubConfig) {
         this.gitLabApiClient = gitLabApiClient;
+        this.gitHubApiClient = gitHubApiClient;
         this.commitPublisher = commitPublisher;
         this.repoService = repoService;
         this.repoIndexService = repoIndexService;
         this.userRepository = userRepository;
         this.repoRepository = repoRepository;
         this.gitLabConfig = gitLabConfig;
+        this.gitHubConfig = gitHubConfig;
     }
 
     // ---------- 能力：建分支 / 提交 / 建 MR ----------
@@ -63,6 +85,9 @@ public class GitLabSyncService {
     public GitLabApiClient.BranchInfo createBranch(Long repoId, String branchName, String fromRef) {
         Repo repo = repoService.getOrThrow(repoId);
         String base = (fromRef == null || fromRef.isBlank()) ? repo.getDefaultBranch() : fromRef;
+        if (isGitHub(repo)) {
+            return gitHubApiClient.createBranch(projectRef(repo), branchName, base, resolveToken(repo));
+        }
         return gitLabApiClient.createBranch(projectRef(repo), branchName, base, resolveToken(repo));
     }
 
@@ -70,6 +95,10 @@ public class GitLabSyncService {
                                                     List<CommitPublisher.FileBlob> files,
                                                     String message, CommitPublisher.GitAuthor author) {
         Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            return gitHubApiClient.commitFiles(projectRef(repo), branchName, message, files, author,
+                    resolveToken(repo));
+        }
         return commitPublisher.commitFiles(projectRef(repo), branchName, message, files, author,
                 resolveToken(repo));
     }
@@ -96,6 +125,9 @@ public class GitLabSyncService {
                 ? pushCredential.secret() : resolveToken(repo);
         CommitPublisher.GitAuthor author = identity == null ? null
                 : new CommitPublisher.GitAuthor(identity.name(), identity.email());
+        if (isGitHub(repo)) {
+            return gitHubApiClient.commitFiles(projectRef(repo), branchName, message, files, author, token);
+        }
         return commitPublisher.commitFiles(projectRef(repo), branchName, message, files, author, token);
     }
 
@@ -103,6 +135,10 @@ public class GitLabSyncService {
                                                      String title, String description) {
         Repo repo = repoService.getOrThrow(repoId);
         String targetBranch = (target == null || target.isBlank()) ? repo.getDefaultBranch() : target;
+        if (isGitHub(repo)) {
+            return gitHubApiClient.createMergeRequest(projectRef(repo), source, targetBranch, title,
+                    description, resolveToken(repo));
+        }
         return gitLabApiClient.createMergeRequest(projectRef(repo), source, targetBranch, title, description,
                 resolveToken(repo));
     }
@@ -110,6 +146,7 @@ public class GitLabSyncService {
     /** MR approve 状态回查（CE 无 required approvals，仅作认领感知，§16.6）。 */
     public GitLabApiClient.ApprovalsInfo getMrApprovals(Long repoId, String mrIid) {
         Repo repo = repoService.getOrThrow(repoId);
+        requireGitLab(repo, "MR approve 状态回查");
         return gitLabApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
     }
 
@@ -123,6 +160,7 @@ public class GitLabSyncService {
      */
     public MrApprovalResult verifyMrApproval(Long repoId, String mrIid) {
         Repo repo = repoService.getOrThrow(repoId);
+        requireGitLab(repo, "MR approve 回查");
         if (mrIid == null || mrIid.isBlank()) {
             return new MrApprovalResult(false, false, "no_mr", List.of());
         }
@@ -145,6 +183,7 @@ public class GitLabSyncService {
             return "unknown";
         }
         Repo repo = repoService.getOrThrow(repoId);
+        requireGitLab(repo, "MR 状态回查");
         GitLabApiClient.MrInfo info = gitLabApiClient.getMergeRequest(projectRef(repo), mrIid, resolveToken(repo));
         return info.state() == null ? "unknown" : info.state();
     }
@@ -160,6 +199,7 @@ public class GitLabSyncService {
             return;
         }
         Repo repo = repoService.getOrThrow(repoId);
+        requireGitLab(repo, "MR 描述回填");
         String trailer = "Reviewed-by: " + (gitName == null ? "" : gitName)
                 + (gitEmail == null || gitEmail.isBlank() ? "" : " <" + gitEmail + ">");
         String existing = gitLabApiClient.mockMrDescription(projectRef(repo), mrIid);
@@ -177,6 +217,7 @@ public class GitLabSyncService {
      */
     public GitLabApiClient.MrInfo updateMergeRequestDescription(Long repoId, String mrIid, String description) {
         Repo repo = repoService.getOrThrow(repoId);
+        requireGitLab(repo, "MR 描述更新");
         return gitLabApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, description,
                 resolveToken(repo));
     }
@@ -184,12 +225,21 @@ public class GitLabSyncService {
     // ---------- 能力：分支 / commit 查询 ----------
 
     public GitLabApiClient.BranchInfo getBranch(Long repoId, String branchName) {
-        return gitLabApiClient.getBranch(projectRef(repoService.getOrThrow(repoId)), branchName,
-                resolveToken(repoService.getOrThrow(repoId)));
+        Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            return gitHubApiClient.getBranch(projectRef(repo), branchName, resolveToken(repo));
+        }
+        return gitLabApiClient.getBranch(projectRef(repo), branchName, resolveToken(repo));
     }
 
     public GitLabApiClient.CommitInfo getCommit(Long repoId, String sha) {
         Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            // GitHub 的 commit 查询尚未接入：返回 exists=false 而不是抛异常，
+            // 但调用方（verifyBranchAndCommit）必须把 exists=false 当成「未通过」，
+            // 不能当成「跳过校验」——这里不伪造任何 sha/author 字段。
+            return new GitLabApiClient.CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
+        }
         return gitLabApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
     }
 
@@ -216,6 +266,9 @@ public class GitLabSyncService {
     /** 邮箱是否已注册为 GitLab 用户（{@code GET /users?search={email}}；Mock 模式返回模拟结果）。 */
     public boolean isEmailRegistered(String email, Long repoId) {
         Repo repo = repoId == null ? null : repoRepository.findById(repoId).orElse(null);
+        if (repo != null) {
+            requireGitLab(repo, "GitHub 用户邮箱映射校验");
+        }
         String token = repo == null ? gitLabConfig.getToken() : resolveToken(repo);
         return gitLabApiClient.isEmailRegistered(email, token);
     }
@@ -356,10 +409,31 @@ public class GitLabSyncService {
         return repo.getRepoKey();
     }
 
+    /** 该仓库是否走 GitHub（{@code provider} 为空/未知一律按 GITLAB 处理，保证存量行为不变）。 */
+    private boolean isGitHub(Repo repo) {
+        return repo != null && PROVIDER_GITHUB.equalsIgnoreCase(
+                repo.getProvider() == null ? "" : repo.getProvider().trim());
+    }
+
+    /**
+     * 断言该仓库由 GitLab 托管；GitHub 仓库调用未接入的能力时<b>直接拒绝</b>。
+     *
+     * <p>为什么抛异常而不是返回空结果：这些能力（approve 回查、MR 状态、身份回查）都是放行判定依据，
+     * 返回「查不到」会被上层当成「没拦住」从而放行——那是安全漏洞，不是降级。
+     * 只有明确失败才能让调用方走人工处理。</p>
+     */
+    private void requireGitLab(Repo repo, String capability) {
+        if (isGitHub(repo)) {
+            throw new BusinessException(400, "仓库「" + repo.getName() + "」托管在 GitHub，"
+                    + capability + " 尚未支持 GitHub；请人工确认，不要按已通过处理");
+        }
+    }
+
     /**
      * 解析访问凭据（库中只存引用，明文由 K8s Secret / 环境变量注入）。
      *
-     * <p>credentialRef 约定：{@code env:VAR_NAME} 或直接给出环境变量名；未配置则回退默认 Token。</p>
+     * <p>credentialRef 约定：{@code env:VAR_NAME} 或直接给出环境变量名；未配置则回退该托管平台的默认 Token。
+     * 回退按 {@code provider} 取值——GitHub 仓库不能拿 GitLab 的 token 去调用，那会把凭据发错地方。</p>
      */
     private String resolveToken(Repo repo) {
         String ref = repo.getCredentialRef();
@@ -369,6 +443,9 @@ public class GitLabSyncService {
             if (v != null && !v.isBlank()) {
                 return v;
             }
+        }
+        if (isGitHub(repo)) {
+            return gitHubConfig.getToken() == null ? "" : gitHubConfig.getToken();
         }
         return gitLabConfig.getToken() == null ? "" : gitLabConfig.getToken();
     }
