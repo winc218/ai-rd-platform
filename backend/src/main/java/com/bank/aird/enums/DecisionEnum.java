@@ -84,7 +84,17 @@ public enum DecisionEnum {
         };
     }
 
-    /** 两个结论里更严格的那个（null 视为最严格，宁可从严也不放行）。 */
+    /**
+     * 两个结论里更严格的那个。
+     *
+     * <p><b>{@code null} 视为「没有给出结论」，不参与比较</b>：任一侧为 null 时直接返回另一侧，
+     * 两侧都为 null 时返回 null。<b>这不是「null 最严格」</b>——缺结论与「最不乐观的结论」是两回事，
+     * 把 null 当最严格会让<b>一次本来正常的评审</b>因为另一处字段缺失而被压成 NOT_READY，
+     * 那是把「数据不全」误报成「业务结论」。</p>
+     *
+     * <p>缺结论的正确处理在上游：真实路径的绑定门禁要求 {@code decision} 必须能解析出来，
+     * 解不出就 fail-closed 报错，不会让 null 流到这里再靠「从严」兜底。</p>
+     */
     public static DecisionEnum stricter(DecisionEnum a, DecisionEnum b) {
         if (a == null) {
             return b;
