@@ -144,9 +144,45 @@ public class RealAiGateway implements AiGateway {
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
                         SpecReviewDraft.class, null, false);
         SpecReviewDraft value = requireParsedRecorded(ctx, out, parsed, "需规预评审");
+        // ③ 的空壳门禁（与 ① 的 decision==null 同构，但判据不能照抄一条）。
+        // SpecReviewDraftDeserializer 只要 root 是 JSON 对象就 new 一个真实例，不校验任何字段，
+        // 于是 {"foo":"bar"} 也能绑成 score=null/decision=null/issues=[]/summary=null 的非 null 对象，
+        // requireParsedRecorded 只看 value != null，就一路 recordSuccess。页面上那会是一条
+        // 「预评审成功、零问题、零结论」的记录——用户读成「AI 看过了，没问题」。
+        // 判据取两段或：① 结论缺失必拦；② 结论蒙对但内容全空也拦。
+        // 不要求 score 必有：SKILL 里 score 只是可选提示，不能因为模型没给分数就判失败。
+        if (isSpecReviewShell(value)) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出不是预评审结构（decision/summary/score/issues 均无可判读内容，解析级别 L"
+                            + parsed.level() + "），不能按「零问题」入库",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出不是约定的预评审结构（需规预评审，解析级别 L"
+                    + parsed.level() + "），请重试或改为人工评审");
+        }
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_REVIEW, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    /**
+     * ③ 的空壳判定：结论缺失，或（分数、问题、摘要三者全空）。
+     *
+     * <p>为什么不是只判 {@code decision == null}：模型可能把 decision 蒙对（比如照抄示例里的 PASS），
+     * 但一个字段都没真答——那种「壳子对了、内容全空」的结果比明显失败更危险，因为它长得像成功。
+     * 为什么不要求 {@code score} 必有：SKILL 把 score 定义为可选提示，强制它会误伤正常输出。</p>
+     */
+    private static boolean isSpecReviewShell(SpecReviewDraft value) {
+        if (value == null) {
+            return true;
+        }
+        String decision = value.decision();
+        if (decision == null || decision.isBlank()) {
+            return true;
+        }
+        boolean scoreBlank = value.score() == null || value.score().isBlank();
+        boolean issuesEmpty = value.issues() == null || value.issues().isEmpty();
+        boolean summaryBlank = value.summary() == null || value.summary().isBlank();
+        return scoreBlank && issuesEmpty && summaryBlank;
     }
 
     // ---------- ④ 特性与用户故事 ----------
@@ -177,10 +213,46 @@ public class RealAiGateway implements AiGateway {
                     + parsed.level() + "），可重试或改为人工编辑");
         }
         FeatureDraft[] raw = parsed.value();
+        // ④ 的空壳门禁：数组元素「全部」既没有 name 也没有 stories 时判失败。
+        // 严格绑定链对 [{}] 这种输入不会抛异常，它老老实实绑出一个 name=null/stories=[] 的真元素，
+        // 于是 parsed.value() != null 就算「解析成功」。放行的后果与 ③ 同类：页面上多出一批
+        // 无名无内容的特性和故事，看起来像「AI 生成了」。
+        // 判据必须是「全部为空」而不是「存在空」：合法的「只有特性没有故事」是 stories 空但 name 有值；
+        // 一条有内容、另一条是空壳也属正常输出，整体判死会把正常结果也拦掉，那比不拦更糟。
+        if (isFeatureStoryShell(raw)) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出不是特性故事结构（" + raw.length
+                            + " 个元素均无 name/stories 内容，解析级别 L" + parsed.level() + "），不能按生成成功入库",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出不是约定的特性故事结构（解析级别 L"
+                    + parsed.level() + "），可重试或改为人工编辑");
+        }
         List<FeatureDraft> value = normalizeFeatures(raw);
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    /**
+     * ④ 的空壳判定：所有元素都既无 {@code name} 也无 {@code stories}。
+     *
+     * <p>空数组也判为空壳（模型什么都没给），但只要有一个元素带 name 或 stories 就放行。</p>
+     */
+    private static boolean isFeatureStoryShell(FeatureDraft[] drafts) {
+        if (drafts == null || drafts.length == 0) {
+            return true;
+        }
+        for (FeatureDraft draft : drafts) {
+            if (draft == null) {
+                continue;
+            }
+            boolean hasName = draft.name() != null && !draft.name().isBlank();
+            boolean hasStories = draft.stories() != null && !draft.stories().isEmpty();
+            if (hasName || hasStories) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------- ⑤⑥⑦ 生成 + 评审（两次调用） ----------
