@@ -1,0 +1,166 @@
+{
+  "results": [
+    {
+      "case": "需求详情页存在签名条",
+      "pass": true,
+      "detail": {
+        "count": 6,
+        "sample": [
+          {
+            "id": 370556754575360,
+            "status": "COMPLETED",
+            "bars": [
+              {
+                "mode": "MOCK",
+                "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+                "h": 34,
+                "w": 616
+              }
+            ]
+          },
+          {
+            "id": 370556754046976,
+            "status": "COMPLETED",
+            "bars": [
+              {
+                "mode": "MOCK",
+                "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+                "h": 34,
+                "w": 616
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "存在 REAL 态签名条",
+      "pass": true,
+      "detail": {
+        "mode": "REAL",
+        "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12",
+        "h": 34,
+        "w": 616
+      }
+    },
+    {
+      "case": "REAL 签名含模型名",
+      "pass": true,
+      "detail": {
+        "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12"
+      }
+    },
+    {
+      "case": "REAL 签名含 token 数",
+      "pass": true,
+      "detail": {
+        "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12"
+      }
+    },
+    {
+      "case": "REAL 签名含耗时",
+      "pass": true,
+      "detail": {
+        "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12"
+      }
+    },
+    {
+      "case": "REAL 签名含 skillCode@version",
+      "pass": true,
+      "detail": {
+        "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12"
+      }
+    },
+    {
+      "case": "REAL 签名单行不溢出",
+      "pass": true,
+      "detail": {
+        "h": 34,
+        "w": 616
+      }
+    },
+    {
+      "case": "详情页阶段轨 11 个圈号可见",
+      "pass": false,
+      "detail": {
+        "railFound": true,
+        "circledCount": 0,
+        "circled": []
+      }
+    }
+  ],
+  "found": [
+    {
+      "id": 370556754575360,
+      "status": "COMPLETED",
+      "bars": [
+        {
+          "mode": "MOCK",
+          "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+          "h": 34,
+          "w": 616
+        }
+      ]
+    },
+    {
+      "id": 370556754046976,
+      "status": "COMPLETED",
+      "bars": [
+        {
+          "mode": "MOCK",
+          "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+          "h": 34,
+          "w": 616
+        }
+      ]
+    },
+    {
+      "id": 370556753412097,
+      "status": "REPORT_PENDING_CONFIRM",
+      "bars": [
+        {
+          "mode": "MOCK",
+          "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+          "h": 34,
+          "w": 616
+        }
+      ]
+    },
+    {
+      "id": 370556752437248,
+      "status": "SPEC_PENDING_REVIEW",
+      "bars": [
+        {
+          "mode": "REAL",
+          "text": "真实生成 · deepseek-flash · 22.6s · 输入 350 / 输出 3,979 tokens · spec_writing@1.0.0 · 2026-11-13 10:12",
+          "h": 34,
+          "w": 616
+        }
+      ]
+    },
+    {
+      "id": 370556752424960,
+      "status": "SUPPLEMENTING",
+      "bars": [
+        {
+          "mode": "MOCK",
+          "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+          "h": 34,
+          "w": 642
+        }
+      ]
+    },
+    {
+      "id": 370556752314369,
+      "status": "SUPPLEMENTING",
+      "bars": [
+        {
+          "mode": "MOCK",
+          "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+          "h": 34,
+          "w": 642
+        }
+      ]
+    }
+  ]
+}

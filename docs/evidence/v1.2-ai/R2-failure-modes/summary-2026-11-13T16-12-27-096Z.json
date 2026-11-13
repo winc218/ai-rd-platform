@@ -1,0 +1,104 @@
+{
+  "ranAt": "2026-11-13T16:12:27.098Z",
+  "base": "http://127.0.0.1:8080",
+  "out": "C:\\Users\\winc2\\Documents\\deepseek-harness\\default-workspace\\ai-rd-platform\\docs\\evidence\\v1.2-ai\\R2-failure-modes",
+  "cases": [
+    {
+      "case": "upstream-5xx",
+      "title": "上游 5xx 服务异常",
+      "conclusion": "PASS",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=2"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务异常（HTTP 500），已自动重试仍失败」/ 实现文案关键词 [\"模型服务异常\",\"HTTP 500\",\"已自动重试仍失败\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_UPSTREAM_5XX",
+          "ok": true,
+          "detail": "实测 AI_UPSTREAM_5XX"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=3163ms, latencyMs=3163ms, 差 0ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 3 次）",
+          "ok": true,
+          "detail": "实测上游命中 3 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 PENDING_REVIEW → 后 PENDING_REVIEW"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": true,
+          "detail": "新增留痕 id=370766424268800，execStatus=FAILED，需求状态 PENDING_REVIEW"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370766424268800,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_UPSTREAM_5XX",
+        "latencyMs": 3163,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:12:23.387786Z",
+        "finishedAt": "2026-11-13T16:12:26.550786Z",
+        "spanMs": 3163,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型服务异常（HTTP 500），已自动重试仍失败",
+      "notes": []
+    }
+  ]
+}

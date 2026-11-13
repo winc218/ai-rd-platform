@@ -1,0 +1,410 @@
+[
+  {
+    "vp": "1440",
+    "page": "工作台",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "需求管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "提测管理",
+    "samples": [
+      49,
+      49,
+      49
+    ],
+    "final": {
+      "h": 49,
+      "cssH": "48.7188px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "迭代管理",
+    "samples": [
+      37,
+      37,
+      37
+    ],
+    "final": {
+      "h": 37,
+      "cssH": "36.9531px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "投产计划",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "计划管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "用户管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "1440",
+    "page": "审计日志",
+    "samples": [
+      50,
+      50,
+      50
+    ],
+    "final": {
+      "h": 50,
+      "cssH": "49.7969px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "工作台",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "需求管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "提测管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "迭代管理",
+    "samples": [
+      48,
+      48,
+      48
+    ],
+    "final": {
+      "h": 48,
+      "cssH": "48.2031px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "投产计划",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "计划管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "用户管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2048",
+    "page": "审计日志",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "工作台",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "需求管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "提测管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "迭代管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "投产计划",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "计划管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "用户管理",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  },
+  {
+    "vp": "2560",
+    "page": "审计日志",
+    "samples": [
+      56,
+      56,
+      56
+    ],
+    "final": {
+      "h": 56,
+      "cssH": "56px",
+      "minH": "auto",
+      "boxSizing": "border-box",
+      "badgeH": 22,
+      "overflow": false
+    }
+  }
+]

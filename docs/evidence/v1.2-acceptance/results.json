@@ -1,0 +1,843 @@
+[
+  {
+    "case": "登录 admin 成功",
+    "pass": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/todos"
+    }
+  },
+  {
+    "case": "登录 reqm 成功",
+    "pass": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/todos"
+    }
+  },
+  {
+    "case": "登录 dev 成功",
+    "pass": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/todos"
+    }
+  },
+  {
+    "case": "登录 qa 成功",
+    "pass": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/todos"
+    }
+  },
+  {
+    "case": "登录 biz 成功",
+    "pass": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/todos"
+    }
+  },
+  {
+    "case": "1440 工作台 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 工作台 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 需求管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 需求管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 需求管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "1440 提测管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 提测管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 提测管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 15 条",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "1440 迭代管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 迭代管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 迭代管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      },
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 31 条待规划用户故事",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "1440 投产计划 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 投产计划 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 投产计划 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "1440 计划管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 计划管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 计划管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "1440 用户管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 1440,
+      "clientW": 1440
+    }
+  },
+  {
+    "case": "1440 用户管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "1440 用户管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2048 工作台 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 工作台 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 需求管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 需求管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 需求管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2048 提测管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 提测管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 提测管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 15 条",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "2048 迭代管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 迭代管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 迭代管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      },
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 31 条待规划用户故事",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "2048 投产计划 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 投产计划 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 投产计划 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2048 计划管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 计划管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 计划管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2048 用户管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2048,
+      "clientW": 2048
+    }
+  },
+  {
+    "case": "2048 用户管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2048 用户管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2560 工作台 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 工作台 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 需求管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 需求管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 需求管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2560 提测管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 提测管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 提测管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 15 条",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "2560 迭代管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 迭代管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 迭代管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      },
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 31 条待规划用户故事",
+        "jumper": true
+      }
+    ]
+  },
+  {
+    "case": "2560 投产计划 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 投产计划 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 投产计划 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2560 计划管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 计划管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 计划管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "2560 用户管理 无横向溢出",
+    "pass": true,
+    "detail": {
+      "docOverflow": 0,
+      "scrollW": 2560,
+      "clientW": 2560
+    }
+  },
+  {
+    "case": "2560 用户管理 徽标 22px 不换行不裁切",
+    "pass": true,
+    "detail": {
+      "h": 22,
+      "whiteSpace": "nowrap",
+      "wrapped": false,
+      "clipped": false,
+      "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）"
+    }
+  },
+  {
+    "case": "2560 用户管理 分页 32px/字号14/每页10",
+    "pass": true,
+    "detail": [
+      {
+        "h": [
+          32
+        ],
+        "f": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条",
+        "jumper": false
+      }
+    ]
+  },
+  {
+    "case": "折叠侧栏：收起后内容区变宽、侧栏变窄",
+    "pass": true,
+    "detail": {
+      "before": {
+        "shellW": 1176,
+        "siderW": 224
+      },
+      "after": {
+        "shellW": 1336,
+        "siderW": 64
+      },
+      "toggleFound": true
+    }
+  },
+  {
+    "case": "需求列表接口可用",
+    "pass": true,
+    "detail": {
+      "count": 8,
+      "first": {
+        "id": 370556754575360,
+        "status": "COMPLETED",
+        "title": "对公跨境汇款合规校验"
+      }
+    }
+  },
+  {
+    "case": "需求详情「操作记录」页签内 AI 执行记录卡可渲染",
+    "pass": true,
+    "detail": {
+      "found": true,
+      "title": "AI 执行留痕",
+      "headCols": [],
+      "rowCount": 0,
+      "emptyText": "该需求暂无 AI 执行记录（首次生成后出现）",
+      "text": "AI 执行留痕 一次模型调用一行，可核对模型名 / token / 耗时 / Skill 版本 刷新 该需求暂无 AI 执行记录（首次生成后出现）",
+      "hasTable": false
+    }
+  },
+  {
+    "case": "留痕卡表头含 H1–H4 四列（模型/token/耗时/Skill）",
+    "pass": false,
+    "detail": {
+      "headCols": []
+    }
+  }
+]

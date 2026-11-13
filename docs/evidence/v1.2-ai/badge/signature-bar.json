@@ -1,0 +1,32 @@
+[
+  {
+    "mode": "REAL",
+    "text": "真实生成·deepseek-v4.1-flash·12.4s·输入 1,834 / 输出 2,102 tokens·feasible_review@1.0.0·2026-11-12 21:03",
+    "h": 34,
+    "w": 860,
+    "fontSize": "12px",
+    "whiteSpace": "nowrap",
+    "singleLine": true,
+    "overflowX": 0
+  },
+  {
+    "mode": "REAL",
+    "text": "真实生成·模型未知·耗时缺失·输入 — / 输出 — tokens·Skill 未记录·2026-11-12 21:03留痕缺 4 项",
+    "h": 36,
+    "w": 860,
+    "fontSize": "12px",
+    "whiteSpace": "nowrap",
+    "singleLine": true,
+    "overflowX": 0
+  },
+  {
+    "mode": "MOCK",
+    "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+    "h": 34,
+    "w": 860,
+    "fontSize": "12px",
+    "whiteSpace": "nowrap",
+    "singleLine": true,
+    "overflowX": 0
+  }
+]

@@ -1,0 +1,401 @@
+{
+  "1440": {
+    "工作台": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [],
+      "pagItemH": [],
+      "pagFont": [],
+      "docOverflow": 0
+    },
+    "需求管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1136
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "提测管理": {
+      "headerH": 49,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1136
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "迭代管理": {
+      "headerH": 37,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1136,
+        1110
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "投产计划": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1136
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "计划管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1136
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "用户管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1211
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "审计日志": {
+      "headerH": 50,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1176,
+      "tables": [
+        1134
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    }
+  },
+  "2048": {
+    "工作台": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [],
+      "pagItemH": [],
+      "pagFont": [],
+      "docOverflow": 0
+    },
+    "需求管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1760
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "提测管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1760
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "迭代管理": {
+      "headerH": 48,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1760,
+        1758
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "投产计划": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1760
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "计划管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1760
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "用户管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1758
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "审计日志": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1760,
+      "tables": [
+        1758
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    }
+  },
+  "2560": {
+    "工作台": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [],
+      "pagItemH": [],
+      "pagFont": [],
+      "docOverflow": 0
+    },
+    "需求管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1840
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "提测管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1840
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "迭代管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1840,
+        1838
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "投产计划": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1840
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "计划管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1840
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "用户管理": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1838
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    },
+    "审计日志": {
+      "headerH": 56,
+      "headerOverflowRight": 0,
+      "badgeH": 22,
+      "badgeClipped": false,
+      "shellW": 1920,
+      "tables": [
+        1838
+      ],
+      "pagItemH": [
+        32
+      ],
+      "pagFont": [
+        "14px"
+      ],
+      "docOverflow": 0
+    }
+  }
+}

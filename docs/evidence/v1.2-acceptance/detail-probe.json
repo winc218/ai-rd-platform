@@ -1,0 +1,71 @@
+{
+  "370556754575360": {
+    "tabs": [
+      "阶段内容",
+      "交付设定",
+      "操作记录"
+    ],
+    "card": {
+      "found": true,
+      "title": "AI 执行留痕",
+      "headCols": [],
+      "rowCount": 0,
+      "emptyText": "该需求暂无 AI 执行记录（首次生成后出现）",
+      "text": "AI 执行留痕 一次模型调用一行，可核对模型名 / token / 耗时 / Skill 版本 刷新 该需求暂无 AI 执行记录（首次生成后出现）",
+      "hasTable": false
+    },
+    "sig": [
+      {
+        "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+        "h": 0
+      }
+    ],
+    "status": "COMPLETED"
+  },
+  "370556754046976": {
+    "tabs": [
+      "阶段内容",
+      "交付设定",
+      "操作记录"
+    ],
+    "card": {
+      "found": true,
+      "title": "AI 执行留痕",
+      "headCols": [],
+      "rowCount": 0,
+      "emptyText": "该需求暂无 AI 执行记录（首次生成后出现）",
+      "text": "AI 执行留痕 一次模型调用一行，可核对模型名 / token / 耗时 / Skill 版本 刷新 该需求暂无 AI 执行记录（首次生成后出现）",
+      "hasTable": false
+    },
+    "sig": [
+      {
+        "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+        "h": 0
+      }
+    ],
+    "status": "COMPLETED"
+  },
+  "370556753412097": {
+    "tabs": [
+      "阶段内容",
+      "交付设定",
+      "操作记录"
+    ],
+    "card": {
+      "found": true,
+      "title": "AI 执行留痕",
+      "headCols": [],
+      "rowCount": 0,
+      "emptyText": "该需求暂无 AI 执行记录（首次生成后出现）",
+      "text": "AI 执行留痕 一次模型调用一行，可核对模型名 / token / 耗时 / Skill 版本 刷新 该需求暂无 AI 执行记录（首次生成后出现）",
+      "hasTable": false
+    },
+    "sig": [
+      {
+        "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+        "h": 0
+      }
+    ],
+    "status": "REPORT_PENDING_CONFIRM"
+  }
+}

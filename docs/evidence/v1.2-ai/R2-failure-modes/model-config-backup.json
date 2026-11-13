@@ -1,0 +1,14 @@
+{
+  "savedAt": "2026-11-13T16:12:32.144Z",
+  "id": 370765115445248,
+  "name": "DeepSeek 真实模型",
+  "baseUrl": "https://api.deepseek.com",
+  "model": "deepseek-flash",
+  "defaultFlag": true,
+  "active": true,
+  "timeout": 300,
+  "maxRetries": 2,
+  "apiKeyConfigured": true,
+  "apiKeyMasked": "****3321",
+  "baseHttp": "http://127.0.0.1:8080"
+}

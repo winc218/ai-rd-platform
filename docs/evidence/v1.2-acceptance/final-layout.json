@@ -1,0 +1,1653 @@
+{
+  "data": {
+    "1440": {
+      "工作台": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [],
+        "pag": [],
+        "overflow": 0
+      },
+      "需求管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1136
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-8 条 / 共 8 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "提测管理": {
+        "headerH": 49,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1136
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 25 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "迭代管理": {
+        "headerH": 37,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1136,
+          1110
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          },
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 59 条待规划用户故事"
+          }
+        ],
+        "overflow": 0
+      },
+      "投产计划": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1136
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "计划管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1136
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "用户管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1211
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-5 条 / 共 5 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "审计日志": {
+        "headerH": 50,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1176,
+        "tables": [
+          1134
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 13 条"
+          }
+        ],
+        "overflow": 0
+      }
+    },
+    "2048": {
+      "工作台": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [],
+        "pag": [],
+        "overflow": 0
+      },
+      "需求管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1760
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-8 条 / 共 8 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "提测管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1760
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 25 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "迭代管理": {
+        "headerH": 48,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1760,
+          1758
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          },
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 59 条待规划用户故事"
+          }
+        ],
+        "overflow": 0
+      },
+      "投产计划": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1760
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "计划管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1760
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "用户管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1758
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-5 条 / 共 5 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "审计日志": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1760,
+        "tables": [
+          1758
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 13 条"
+          }
+        ],
+        "overflow": 0
+      }
+    },
+    "2560": {
+      "工作台": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [],
+        "pag": [],
+        "overflow": 0
+      },
+      "需求管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1840
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-8 条 / 共 8 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "提测管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1840
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 25 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "迭代管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1840,
+          1838
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          },
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 59 条待规划用户故事"
+          }
+        ],
+        "overflow": 0
+      },
+      "投产计划": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1840
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "计划管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1840
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-2 条 / 共 2 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "用户管理": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1838
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-5 条 / 共 5 条"
+          }
+        ],
+        "overflow": 0
+      },
+      "审计日志": {
+        "headerH": 56,
+        "badge": {
+          "h": 22,
+          "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+          "clip": false,
+          "ws": "nowrap",
+          "bg": "rgb(255, 247, 230)",
+          "fg": "rgb(180, 83, 9)"
+        },
+        "shellW": 1920,
+        "tables": [
+          1838
+        ],
+        "pag": [
+          {
+            "itemH": [
+              32
+            ],
+            "font": [
+              "14px"
+            ],
+            "size": "10 条/页",
+            "total": "第 1-10 条 / 共 13 条"
+          }
+        ],
+        "overflow": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "case": "1440 工作台 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "1440 工作台 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 工作台 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 需求管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "1440 需求管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 需求管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 需求管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条"
+      }
+    },
+    {
+      "case": "1440 提测管理 页头 56px",
+      "pass": false,
+      "detail": {
+        "headerH": 49
+      }
+    },
+    {
+      "case": "1440 提测管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 提测管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 提测管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 25 条"
+      }
+    },
+    {
+      "case": "1440 迭代管理 页头 56px",
+      "pass": false,
+      "detail": {
+        "headerH": 37
+      }
+    },
+    {
+      "case": "1440 迭代管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 迭代管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "1440 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 59 条待规划用户故事"
+      }
+    },
+    {
+      "case": "1440 投产计划 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "1440 投产计划 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 投产计划 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 投产计划 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "1440 计划管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "1440 计划管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 计划管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 计划管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "1440 用户管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "1440 用户管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 用户管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 用户管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条"
+      }
+    },
+    {
+      "case": "1440 审计日志 页头 56px",
+      "pass": false,
+      "detail": {
+        "headerH": 50
+      }
+    },
+    {
+      "case": "1440 审计日志 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "1440 审计日志 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "1440 审计日志 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 13 条"
+      }
+    },
+    {
+      "case": "2048 工作台 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 工作台 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 工作台 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 需求管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 需求管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 需求管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 需求管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条"
+      }
+    },
+    {
+      "case": "2048 提测管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 提测管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 提测管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 提测管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 25 条"
+      }
+    },
+    {
+      "case": "2048 迭代管理 页头 56px",
+      "pass": false,
+      "detail": {
+        "headerH": 48
+      }
+    },
+    {
+      "case": "2048 迭代管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 迭代管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2048 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 59 条待规划用户故事"
+      }
+    },
+    {
+      "case": "2048 投产计划 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 投产计划 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 投产计划 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 投产计划 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2048 计划管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 计划管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 计划管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 计划管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2048 用户管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 用户管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 用户管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 用户管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条"
+      }
+    },
+    {
+      "case": "2048 审计日志 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2048 审计日志 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2048 审计日志 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2048 审计日志 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 13 条"
+      }
+    },
+    {
+      "case": "2560 工作台 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 工作台 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 工作台 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 需求管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 需求管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 需求管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 需求管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-8 条 / 共 8 条"
+      }
+    },
+    {
+      "case": "2560 提测管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 提测管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 提测管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 提测管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 25 条"
+      }
+    },
+    {
+      "case": "2560 迭代管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 迭代管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 迭代管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2560 迭代管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 59 条待规划用户故事"
+      }
+    },
+    {
+      "case": "2560 投产计划 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 投产计划 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 投产计划 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 投产计划 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2560 计划管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 计划管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 计划管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 计划管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-2 条 / 共 2 条"
+      }
+    },
+    {
+      "case": "2560 用户管理 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 用户管理 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 用户管理 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 用户管理 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-5 条 / 共 5 条"
+      }
+    },
+    {
+      "case": "2560 审计日志 页头 56px",
+      "pass": true,
+      "detail": {
+        "headerH": 56
+      }
+    },
+    {
+      "case": "2560 审计日志 无横向溢出",
+      "pass": true,
+      "detail": {
+        "overflow": 0
+      }
+    },
+    {
+      "case": "2560 审计日志 徽标22px不换行不裁切",
+      "pass": true,
+      "detail": {
+        "h": 22,
+        "text": "真实 AI（部分阶段仍为演示：共 7 个阶段）",
+        "clip": false,
+        "ws": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      }
+    },
+    {
+      "case": "2560 审计日志 分页32px/14px/每页10",
+      "pass": true,
+      "detail": {
+        "itemH": [
+          32
+        ],
+        "font": [
+          "14px"
+        ],
+        "size": "10 条/页",
+        "total": "第 1-10 条 / 共 13 条"
+      }
+    },
+    {
+      "case": "折叠侧栏：收起后内容变宽",
+      "pass": true,
+      "detail": {
+        "before": {
+          "s": 1176,
+          "side": 224
+        },
+        "after": {
+          "s": 1336,
+          "side": 64
+        },
+        "triggerFound": true
+      }
+    }
+  ]
+}

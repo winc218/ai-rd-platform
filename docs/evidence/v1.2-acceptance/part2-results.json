@@ -1,0 +1,177 @@
+{
+  "results": [
+    {
+      "case": "1440 徽标实测",
+      "pass": true,
+      "detail": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)",
+        "clipped": false
+      }
+    },
+    {
+      "case": "2048 徽标实测",
+      "pass": true,
+      "detail": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)",
+        "clipped": false
+      }
+    },
+    {
+      "case": "2560 徽标实测",
+      "pass": true,
+      "detail": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)",
+        "clipped": false
+      }
+    },
+    {
+      "case": "留痕卡渲染出真实执行记录（非空态）",
+      "pass": true,
+      "detail": {
+        "rowCount": 1,
+        "heads": [
+          "时间",
+          "阶段",
+          "Skill@版本",
+          "模型",
+          "模式",
+          "耗时",
+          "输入 token",
+          "输出 token",
+          "解析级别",
+          "状态"
+        ],
+        "total": "第 1-1 条 / 共 1 条"
+      }
+    },
+    {
+      "case": "留痕卡表头含 H1–H4 列",
+      "pass": true,
+      "detail": {
+        "heads": [
+          "时间",
+          "阶段",
+          "Skill@版本",
+          "模型",
+          "模式",
+          "耗时",
+          "输入 token",
+          "输出 token",
+          "解析级别",
+          "状态"
+        ]
+      }
+    },
+    {
+      "case": "H1 模型名显示 deepseek-flash",
+      "pass": true,
+      "detail": {
+        "row0": [
+          "2026-11-13 10:12",
+          "需规生成",
+          "spec_writing@1.0.0",
+          "deepseek-flash",
+          "真实",
+          "22.6s",
+          "350",
+          "3,979",
+          "—",
+          "成功"
+        ]
+      }
+    },
+    {
+      "case": "H2 token 两列有值",
+      "pass": true,
+      "detail": {
+        "row0": [
+          "2026-11-13 10:12",
+          "需规生成",
+          "spec_writing@1.0.0",
+          "deepseek-flash",
+          "真实",
+          "22.6s",
+          "350",
+          "3,979",
+          "—",
+          "成功"
+        ]
+      }
+    },
+    {
+      "case": "H3 耗时 ≥300ms（22.6s）",
+      "pass": true,
+      "detail": {
+        "row0": [
+          "2026-11-13 10:12",
+          "需规生成",
+          "spec_writing@1.0.0",
+          "deepseek-flash",
+          "真实",
+          "22.6s",
+          "350",
+          "3,979",
+          "—",
+          "成功"
+        ]
+      }
+    },
+    {
+      "case": "H4 skillCode@version 一致",
+      "pass": true,
+      "detail": {
+        "row0": [
+          "2026-11-13 10:12",
+          "需规生成",
+          "spec_writing@1.0.0",
+          "deepseek-flash",
+          "真实",
+          "22.6s",
+          "350",
+          "3,979",
+          "—",
+          "成功"
+        ]
+      }
+    },
+    {
+      "case": "留痕卡分页 item 32px",
+      "pass": true,
+      "detail": {
+        "h": [
+          32
+        ]
+      }
+    },
+    {
+      "case": "② 面板签名条含五要素",
+      "pass": false,
+      "detail": {
+        "text": "真实生成",
+        "h": 20,
+        "w": 48
+      }
+    }
+  ],
+  "consoleMsgs": [
+    "Failed to load resource: the server responded with a status of 404 ()"
+  ]
+}

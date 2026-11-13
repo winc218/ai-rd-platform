@@ -1,0 +1,40 @@
+{
+ "login": 200,
+ "runtimeStatus": {
+  "http": 200,
+  "mode": "MOCK",
+  "reason": "FORCE_MOCK",
+  "orders": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "applied": 0
+ },
+ "modelConfig": {
+  "http": 200,
+  "hasApiKeyEnc": false,
+  "apiKeyConfigured": false,
+  "apiKeyMasked": null
+ },
+ "testConn": {
+  "http": 200,
+  "ms": 30,
+  "ok": false,
+  "errorCode": "AI_AUTH",
+  "message": "模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效"
+ },
+ "executions": {
+  "http": 200,
+  "total": 0,
+  "reqId": 370435536146432
+ }
+}

@@ -1,0 +1,905 @@
+{
+  "1440": {
+    "工作台": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": []
+    },
+    "需求管理": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1136,
+          "tableW": 1136,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-8 条 / 共 8 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "提测管理": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1136,
+          "tableW": 1136,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 15 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "迭代管理": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1136,
+          "tableW": 1136,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        },
+        {
+          "wrapW": 1110,
+          "tableW": 1110,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-scroll-horizo"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        },
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 31 条待规划用户故事",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "投产计划": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1136,
+          "tableW": 1136,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "计划管理": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1136,
+          "tableW": 1136,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "用户管理": {
+      "vw": 1440,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 982,
+        "right": 1242,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1176,
+      "tables": [
+        {
+          "wrapW": 1110,
+          "tableW": 1211,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-ping-right an"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 1440,
+      "bodyClientW": 1440,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-5 条 / 共 5 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    }
+  },
+  "2048": {
+    "工作台": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": []
+    },
+    "需求管理": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1760,
+          "tableW": 1760,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-8 条 / 共 8 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "提测管理": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1760,
+          "tableW": 1760,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 15 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "迭代管理": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1760,
+          "tableW": 1760,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        },
+        {
+          "wrapW": 1758,
+          "tableW": 1758,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-scroll-horizo"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        },
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 31 条待规划用户故事",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "投产计划": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1760,
+          "tableW": 1760,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "计划管理": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1760,
+          "tableW": 1760,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "用户管理": {
+      "vw": 2048,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 1590,
+        "right": 1850,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1760,
+      "tables": [
+        {
+          "wrapW": 1758,
+          "tableW": 1758,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-scroll-horizo"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2048,
+      "bodyClientW": 2048,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-5 条 / 共 5 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    }
+  },
+  "2560": {
+    "工作台": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": []
+    },
+    "需求管理": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1840,
+          "tableW": 1840,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-8 条 / 共 8 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "提测管理": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1840,
+          "tableW": 1840,
+          "cls": "ant-table css-v0xqoy ant-table-layout-fixed ant-table-fixed-"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 15 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "迭代管理": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1840,
+          "tableW": 1840,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        },
+        {
+          "wrapW": 1838,
+          "tableW": 1838,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-scroll-horizo"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        },
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": true,
+          "totalText": "第 1-10 条 / 共 31 条待规划用户故事",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "投产计划": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1840,
+          "tableW": 1840,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "计划管理": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1840,
+          "tableW": 1840,
+          "cls": "ant-table css-v0xqoy ant-table-scroll-horizontal"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-2 条 / 共 2 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    },
+    "用户管理": {
+      "vw": 2560,
+      "headerH": null,
+      "badge": {
+        "text": "真实 AI（部分阶段仍为演示：⑤⑥⑦⑧⑨⑩）",
+        "h": 22,
+        "w": 260,
+        "x": 2102,
+        "right": 2362,
+        "fontSize": "12px",
+        "whiteSpace": "nowrap",
+        "wrapped": false,
+        "clipped": false,
+        "bg": "rgb(255, 247, 230)",
+        "fg": "rgb(180, 83, 9)"
+      },
+      "shellW": 1920,
+      "tables": [
+        {
+          "wrapW": 1838,
+          "tableW": 1838,
+          "cls": "ant-table ant-table-small css-v0xqoy ant-table-scroll-horizo"
+        }
+      ],
+      "docOverflow": 0,
+      "bodyScrollW": 2560,
+      "bodyClientW": 2560,
+      "pagination": [
+        {
+          "itemHeights": [
+            32
+          ],
+          "fontSizes": [
+            "14px"
+          ],
+          "pageSizeText": "10 条/页",
+          "hasJumper": false,
+          "totalText": "第 1-5 条 / 共 5 条",
+          "inCard": true,
+          "afterTable": true
+        }
+      ]
+    }
+  }
+}

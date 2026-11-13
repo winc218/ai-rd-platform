@@ -1,0 +1,72 @@
+{
+ "sigs": [
+  {
+   "case": "mock",
+   "mode": "MOCK",
+   "text": "演示生成器 · 内容为拟真产出，非真实模型生成",
+   "h": 34,
+   "w": 940,
+   "singleLine": true,
+   "fontSize": "12px",
+   "whiteSpace": "nowrap",
+   "overflowX": 0,
+   "humanTag": null
+  },
+  {
+   "case": "mock-human",
+   "mode": "MOCK",
+   "text": "演示生成器 · 内容为拟真产出，非真实模型生成需人工确认 · L4",
+   "h": 34,
+   "w": 940,
+   "singleLine": true,
+   "fontSize": "12px",
+   "whiteSpace": "nowrap",
+   "overflowX": 0,
+   "humanTag": {
+    "text": "需人工确认 · L4",
+    "bg": "#fff7e6",
+    "fg": "#b45309",
+    "contrast": 4.71
+   }
+  },
+  {
+   "case": "real",
+   "mode": "REAL",
+   "text": "真实生成·deepseek-v4.1-flash·12.4s·输入 1,834 / 输出 2,102 tokens·feasible_review@1.0.0·2026-11-12 21:03",
+   "h": 34,
+   "w": 940,
+   "singleLine": true,
+   "fontSize": "12px",
+   "whiteSpace": "nowrap",
+   "overflowX": 0,
+   "humanTag": null
+  },
+  {
+   "case": "real-human",
+   "mode": "REAL",
+   "text": "真实生成·deepseek-v4.1-flash·12.4s·输入 1,834 / 输出 2,102 tokens·feasible_review@1.0.0·2026-11-12 21:03需人工确认 · L5",
+   "h": 34,
+   "w": 940,
+   "singleLine": true,
+   "fontSize": "12px",
+   "whiteSpace": "nowrap",
+   "overflowX": 0,
+   "humanTag": {
+    "text": "需人工确认 · L5",
+    "bg": "#fff7e6",
+    "fg": "#b45309",
+    "contrast": 4.71
+   }
+  }
+ ],
+ "checkboxes": [
+  {
+   "text": "",
+   "w": 16,
+   "h": 16,
+   "fontSize": "13.3333px"
+  }
+ ],
+ "vw": 2048,
+ "vh": 900
+}
