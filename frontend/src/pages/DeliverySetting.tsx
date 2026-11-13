@@ -5,7 +5,7 @@ import {
 import { ArrowLeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { requirementApi } from '../api';
-import { crossRepoApi, identityApi, repoLinkApi, repoScopeApi } from '../api/repo';
+import { crossRepoApi, identityApi, repoApi, repoLinkApi, repoScopeApi } from '../api/repo';
 import { formatTime } from '../api/reject';
 import { codeGenApi } from '../api/codeGen';
 import RepoLinkPanel from './detail/RepoLinkPanel';
@@ -14,6 +14,8 @@ import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import RepoSelect from '../components/RepoSelect';
 import { LeaderSourceTag, ReadonlyHint, SectionHead } from '../components/LinkSourceTag';
 import { usePermission, useAuthStore } from '../stores/auth';
+import { RepoProviderTag } from '../components/RepoTag';
+import { providerMapOf } from '../utils/repoProvider';
 import {
   confirmDeliveryContract, getDeliveryContract, getXrepoStrategy, resetDeliveryContract, setXrepoStrategy,
 } from '../utils/delivery';
@@ -102,6 +104,16 @@ export default function DeliverySetting() {
   const [repoDrawerOpen, setRepoDrawerOpen] = useState(false);
   // B2：代码生成运行模式（只认后端任务返回的 PLATFORM/LOCAL，不硬编码）
   const [codegenMode, setCodegenMode] = useState<string | null>(null);
+  /**
+   * repoId → 平台信息。
+   *
+   * <p>「涉及仓库」(RepoLinkVO) 与「提交身份」(RepoIdentityPreviewVO) 两个后端 VO 都<b>不含</b>
+   * provider 字段，取它们的接口拿不到平台。而本页在有 {@code repo:manage} 时空闲地调一次
+   * {@code GET /repos}（同样的权限口径，无权限直接 403 静默跳过），按 repoId 建表补上。
+   * 本页正是「选错平台整套交付动作都会失败」的地方，所以这里值得多一次请求。</p>
+   */
+  const [repoProviders, setRepoProviders] = useState<Record<number, { provider?: string; providerLabel?: string }>>({});
+  const canManageRepo = usePermission('repo:manage');
 
   const readOnly = backendScope.known ? backendScope.confirmed : contract.confirmed;
   const linkCount = backendScope.known ? backendScope.linkCount : reqLinks.length;
@@ -124,6 +136,11 @@ export default function DeliverySetting() {
     setReqLinks(l?.data?.data || []);
     setCodegenMode((t?.data?.data || [])[0]?.mode || null);
     setContract(getDeliveryContract(reqId));
+    // 平台补充表：无 repo:manage 时不发这个请求（会 403），本页照常工作，只是不显示平台。
+    if (canManageRepo) {
+      const reposResp = await repoApi.list().catch(() => null);
+      setRepoProviders(providerMapOf(reposResp?.data?.data));
+    }
     const scope: any = s?.data?.data;
     setBackendScope(scope
       ? {
@@ -137,7 +154,7 @@ export default function DeliverySetting() {
       : {
           known: false, confirmed: false, linkCount: 0, manuallyConfirmed: false, confirmedAt: null, confirmedByName: null,
         });
-  }, [reqId]);
+  }, [reqId, canManageRepo]);
 
   useEffect(() => {
     load().catch(() => undefined);
@@ -300,7 +317,12 @@ export default function DeliverySetting() {
 
       {/* ① 涉及仓库 */}
       <SectionHead no="1" title="涉及仓库" sub="仓库清单 · AI 推测来源与置信度 · 人工指定入口 · 关联依据 · 确认状态" />
-      <RepoLinkPanel requirementId={reqId} readOnly={readOnly} onChanged={load} />
+      <RepoLinkPanel
+        requirementId={reqId}
+        readOnly={readOnly}
+        onChanged={load}
+        repoProviders={repoProviders}
+      />
 
       {/* ② 提交身份 */}
       <SectionHead no="2" title="提交身份" sub="牵头人解析结果（故事级 → 仓库级 → 需求级）· Git 身份（姓名/邮箱）· 凭据绑定状态" />
@@ -402,12 +424,17 @@ export default function DeliverySetting() {
           columns={[
             {
               title: '仓库', width: 220,
-              render: (_: any, r: any) => (
-                <Space size={6}>
-                  <b>{r.repoName}</b>
-                  {r.repoKey && <code style={{ fontSize: 11 }}>{r.repoKey}</code>}
-                </Space>
-              ),
+              render: (_: any, r: any) => {
+                // 平台来自按 repoId 建的补充表（本 VO 不含 provider）；拿不到就不显示，不推测。
+                const p = repoProviders[r.repoId];
+                return (
+                  <Space size={6} wrap>
+                    <b>{r.repoName}</b>
+                    {r.repoKey && <code style={{ fontSize: 11 }}>{r.repoKey}</code>}
+                    {p?.provider && <RepoProviderTag provider={p.provider} label={p.providerLabel} />}
+                  </Space>
+                );
+              },
             },
             {
               title: '牵头人（解析来源）', width: 260,
@@ -652,10 +679,10 @@ export default function DeliverySetting() {
         <Form form={depForm} layout="vertical" onFinish={addDependency} initialValues={{ type: 'API_CONTRACT' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item label="来源仓库 fromRepoId" required>
-              <RepoSelect value={depFrom} onChange={(v) => setDepFrom(v)} style={{ width: '100%' }} />
+              <RepoSelect value={depFrom} onChange={(v) => setDepFrom(v)} style={{ width: '100%' }} repoProviders={repoProviders} />
             </Form.Item>
             <Form.Item label="目标仓库 toRepoId" required>
-              <RepoSelect value={depTo} onChange={(v) => setDepTo(v)} style={{ width: '100%' }} />
+              <RepoSelect value={depTo} onChange={(v) => setDepTo(v)} style={{ width: '100%' }} repoProviders={repoProviders} />
             </Form.Item>
           </div>
           <Form.Item name="type" label="依赖类型">
@@ -676,6 +703,7 @@ export default function DeliverySetting() {
         scope={backendScope.known ? backendScope : null}
         onClose={() => setRepoDrawerOpen(false)}
         onLinked={load}
+        repoProviders={repoProviders}
       />
     </div>
   );
