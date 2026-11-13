@@ -142,7 +142,20 @@ class OpenAiCompatAiClientTest {
         assertEquals(503, e.getCode(), "AI 上游错误统一 503，不能再落到 400");
         assertFalse(e.isRetryable(), "鉴权失败不重试");
         assertTrue(e.getMessage().contains("API Key"), "文案要指向 API Key 配置");
+        assertTrue(e.getMessage().contains("HTTP 401"),
+                "验收口径 §4.1 要求可追溯原始状态码：401 必须出现在文案里（数据库只存这段文案）");
         assertFalse(AiErrorSanitizer.containsSecret(e.getMessage()), "异常文案不得带 key");
+    }
+
+    @Test
+    void forbiddenIsAuthErrorButCarries403() {
+        respond(403, "{\"error\":{\"message\":\"forbidden\"}}");
+        AiUnavailableException e = assertThrows(AiUnavailableException.class,
+                () -> client().chat(baseUrl, "sk-test-key-1234567890", 5, request));
+        // 401 与 403 归同一个错误码，靠文案里的状态码区分是 key 无效还是权限不足
+        assertEquals(AiErrorCode.AI_AUTH, e.getErrorCode());
+        assertTrue(e.getMessage().contains("HTTP 403"), "403 必须与 401 在文案上可区分");
+        assertFalse(e.getMessage().contains("HTTP 401"));
     }
 
     @Test
@@ -152,6 +165,7 @@ class OpenAiCompatAiClientTest {
                 () -> client().chat(baseUrl, "sk-test-key-1234567890", 5, request));
         assertEquals(AiErrorCode.AI_MODEL_NOT_FOUND, e.getErrorCode());
         assertFalse(e.isRetryable());
+        assertTrue(e.getMessage().contains("HTTP 404"), "404 状态码必须进文案");
     }
 
     @Test
@@ -161,6 +175,7 @@ class OpenAiCompatAiClientTest {
                 () -> client().chat(baseUrl, "sk-test-key-1234567890", 5, request));
         assertEquals(AiErrorCode.AI_RATE_LIMIT, e.getErrorCode());
         assertTrue(e.isRetryable(), "429 必须可重试");
+        assertTrue(e.getMessage().contains("HTTP 429"), "429 状态码必须进文案");
     }
 
     @Test
@@ -181,6 +196,7 @@ class OpenAiCompatAiClientTest {
                         || e.getErrorCode() == AiErrorCode.AI_MODEL_NOT_FOUND,
                 "400 归为参数或模型错误");
         assertFalse(e.isRetryable());
+        assertTrue(e.getMessage().contains("HTTP 400"), "400 状态码必须进文案");
     }
 
     @Test
