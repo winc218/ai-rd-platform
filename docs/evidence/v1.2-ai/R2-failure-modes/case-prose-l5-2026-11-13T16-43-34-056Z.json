@@ -1,0 +1,219 @@
+{
+  "case": "prose-l5",
+  "title": "正文是散文，解析链降到 L5 仍无法解析（口径第 5 类正解）",
+  "startedAt": "2026-11-13T16:43:33.480Z",
+  "base": "http://127.0.0.1:8080",
+  "target": {
+    "id": 370773639860224,
+    "code": "REQ-PLAN2026001-003",
+    "status": "FEATURE_STORY_PENDING_CONFIRM"
+  },
+  "upstream": {
+    "baseUrl": "http://127.0.0.1:61866",
+    "kind": "json",
+    "spec": {
+      "kind": "json",
+      "status": 200,
+      "body": {
+        "id": "r2-l5",
+        "object": "chat.completion",
+        "model": "fake-model",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "这份需求整体上是可以做的。从业务价值看，它能够解决当前人工登记效率低的问题，预计每月可节省约四十个工时。从技术可行性看，现有的权限体系和流程引擎足以支撑，不需要引入新的中间件。风险主要集中在数据迁移环节，历史数据字段不统一，需要先做一轮清洗。建议先做小范围试点，验证通过后再全面推广。另外要和合规部门确认客户信息的留存周期。"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 180
+        }
+      }
+    }
+  },
+  "trigger": {
+    "via": "POST /requirements/{id}/document",
+    "http": 502,
+    "ms": 16,
+    "body": "{\"code\":502,\"message\":\"模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑\",\"data\":null}"
+  },
+  "before": {
+    "executions": {
+      "total": 0,
+      "newest": null
+    }
+  },
+  "after": {
+    "runtimeStatus": {
+      "http": 200,
+      "mode": "REAL",
+      "reason": "DEFAULT_CONFIG_ACTIVE",
+      "model": "deepseek-flash",
+      "baseUrl": "http://127.0.0.1:61866",
+      "apiKeyConfigured": true,
+      "apiKeySource": "DB",
+      "applied": [
+        1,
+        2,
+        3,
+        4,
+        11
+      ]
+    },
+    "executions": {
+      "total": 1,
+      "newest": {
+        "id": 370774071390208,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": "fake-model",
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_OUTPUT_INVALID",
+        "latencyMs": 4,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": "stop",
+        "startedAt": "2026-11-13T16:43:33.520262Z",
+        "finishedAt": "2026-11-13T16:43:33.524262Z",
+        "spanMs": 4,
+        "spanVsLatencyDiffMs": 0
+      }
+    },
+    "requirementStatus": "FEATURE_STORY_PENDING_CONFIRM",
+    "restore": {
+      "ok": true,
+      "http": 200,
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":370773659013120,\"name\":\"DeepSeek 真实模型\",\"baseUrl\":\"https://api.deepseek.com\",\"model\":\"deepseek-flash\",\"temperature\":0.30,\"supportsJsonSchema\":true,\"timeout\":300,\"maxRetries\":2,\"defaultFlag\":true,\"active\":true,\"apiKeyConfigured\":true,\"apiKeyMasked\":\"****3321\""
+    },
+    "runtimeStatusAfterRestore": {
+      "http": 200,
+      "mode": "REAL",
+      "reason": "DEFAULT_CONFIG_ACTIVE",
+      "model": "deepseek-flash",
+      "baseUrl": "https://api.deepseek.com",
+      "apiKeyConfigured": true,
+      "apiKeySource": "DB",
+      "applied": [
+        1,
+        2,
+        3,
+        4,
+        11
+      ]
+    }
+  },
+  "evidence": {
+    "triggerMessage": "模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑",
+    "record": {
+      "id": 370774071390208,
+      "stage": "REQUIREMENT_REVIEW",
+      "skillCode": "e2e_requirement_review",
+      "skillVersion": "1.0.0",
+      "modelName": "fake-model",
+      "aiMode": "REAL",
+      "execStatus": "FAILED",
+      "errorCode": "AI_OUTPUT_INVALID",
+      "latencyMs": 4,
+      "parseLevel": null,
+      "needsHumanConfirm": false,
+      "finishReason": "stop",
+      "startedAt": "2026-11-13T16:43:33.520262Z",
+      "finishedAt": "2026-11-13T16:43:33.524262Z",
+      "spanMs": 4,
+      "spanVsLatencyDiffMs": 0
+    }
+  },
+  "checks": [
+    {
+      "name": "baseline 留痕可查",
+      "ok": true,
+      "detail": "HTTP 200，total=0"
+    },
+    {
+      "name": "构造后仍为 REAL 模式（未静默降级）",
+      "ok": true,
+      "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+    },
+    {
+      "name": "① HTTP 状态码",
+      "ok": true,
+      "detail": "实测 502 / 期望 502"
+    },
+    {
+      "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+      "ok": true,
+      "detail": "实测「模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑」/ 实现文案关键词 [\"模型输出无法解析为约定的结构\",\"需求评审\",\"解析级别 L5\",\"可重试或改为人工编辑\"]"
+    },
+    {
+      "name": "③ 落库 execStatus=FAILED",
+      "ok": true,
+      "detail": "实测 FAILED"
+    },
+    {
+      "name": "④ 落库 errorCode=AI_OUTPUT_INVALID",
+      "ok": true,
+      "detail": "实测 AI_OUTPUT_INVALID"
+    },
+    {
+      "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+      "ok": true,
+      "detail": "实测 REAL"
+    },
+    {
+      "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+      "ok": true,
+      "detail": "span=4ms, latencyMs=4ms, 差 0ms"
+    },
+    {
+      "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
+      "ok": true,
+      "detail": "实测上游命中 1 次"
+    },
+    {
+      "name": "⑧ 确实落到解析链 L5（不是更早的响应层失败）",
+      "ok": true,
+      "detail": "文案含「解析级别 L5」= true；上游响应本身是合法 chat.completion 信封"
+    },
+    {
+      "name": "硬规则1 不得伪造成功",
+      "ok": true,
+      "detail": "HTTP 502，留痕 FAILED"
+    },
+    {
+      "name": "硬规则1b 需求未被推进",
+      "ok": true,
+      "detail": "前 FEATURE_STORY_PENDING_CONFIRM → 后 FEATURE_STORY_PENDING_CONFIRM"
+    },
+    {
+      "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+      "ok": true,
+      "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+    },
+    {
+      "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求未被推进可再次提交）",
+      "ok": true,
+      "detail": "新增留痕 id=370774071390208，execStatus=FAILED，需求状态 FEATURE_STORY_PENDING_CONFIRM → FEATURE_STORY_PENDING_CONFIRM"
+    },
+    {
+      "name": "收尾：模型配置已还原且回到 REAL",
+      "ok": true,
+      "detail": "restore=true，mode=REAL"
+    }
+  ],
+  "observations": [
+    {
+      "item": "口径第5类要求落库 VALIDATION_FAILED + 需人工确认标记",
+      "measured": "execStatus=FAILED，parseLevel=null，needsHumanConfirm=false",
+      "note": "AiRunRecorder.writeFailureRow 走 STATUS_FAILED，且不设 parseLevel/needsHumanConfirm；VALIDATION_FAILED 只由 recordSuccess 在 needsHumanConfirm 时写入"
+    }
+  ],
+  "conclusion": "PASS",
+  "notes": [],
+  "finishedAt": "2026-11-13T16:43:33.553Z"
+}

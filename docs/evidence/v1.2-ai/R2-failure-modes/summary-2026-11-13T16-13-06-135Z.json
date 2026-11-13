@@ -1,0 +1,99 @@
+{
+  "ranAt": "2026-11-13T16:13:06.137Z",
+  "base": "http://127.0.0.1:8080",
+  "out": "C:\\Users\\winc2\\Documents\\deepseek-harness\\default-workspace\\ai-rd-platform\\docs\\evidence\\v1.2-ai\\R2-failure-modes",
+  "cases": [
+    {
+      "case": "timeout",
+      "title": "读超时",
+      "conclusion": "PASS",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=5"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务响应超时（300s），已自动重试仍失败，请稍后再试」/ 实现文案关键词 [\"模型服务响应超时\",\"300s\",\"已自动重试仍失败\",\"请稍后再试\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_TIMEOUT",
+          "ok": true,
+          "detail": "实测 AI_TIMEOUT"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=33388ms, latencyMs=33387ms, 差 1ms"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 PENDING_REVIEW → 后 PENDING_REVIEW"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": true,
+          "detail": "新增留痕 id=370766584176640，execStatus=FAILED，需求状态 PENDING_REVIEW"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370766584176640,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_TIMEOUT",
+        "latencyMs": 33387,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:12:32.202745Z",
+        "finishedAt": "2026-11-13T16:13:05.590047Z",
+        "spanMs": 33388,
+        "spanVsLatencyDiffMs": 1
+      },
+      "triggerMessage": "模型服务响应超时（300s），已自动重试仍失败，请稍后再试",
+      "notes": []
+    }
+  ]
+}

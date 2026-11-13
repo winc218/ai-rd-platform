@@ -1,0 +1,699 @@
+{
+  "ranAt": "2026-11-13T16:17:37.039Z",
+  "base": "http://127.0.0.1:8080",
+  "out": "C:\\Users\\winc2\\Documents\\deepseek-harness\\default-workspace\\ai-rd-platform\\docs\\evidence\\v1.2-ai\\R2-failure-modes",
+  "cases": [
+    {
+      "case": "auth",
+      "title": "401/403 鉴权失败（key 无效或无权限）",
+      "conclusion": "PASS",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=7"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效」/ 实现文案关键词 [\"模型服务鉴权失败\",\"请到「AI 模型配置」检查 API Key 是否有效\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_AUTH",
+          "ok": true,
+          "detail": "实测 AI_AUTH"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=6ms, latencyMs=4ms, 差 2ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
+          "ok": true,
+          "detail": "实测上游命中 1 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 PENDING_REVIEW → 后 PENDING_REVIEW"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": true,
+          "detail": "新增留痕 id=370767515918336，execStatus=FAILED，需求状态 PENDING_REVIEW"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767515918336,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_AUTH",
+        "latencyMs": 4,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:16:53.060162Z",
+        "finishedAt": "2026-11-13T16:16:53.066130Z",
+        "spanMs": 6,
+        "spanVsLatencyDiffMs": 2
+      },
+      "triggerMessage": "模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "rate-limit",
+      "title": "429 限流",
+      "conclusion": "PASS",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=2"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务限流，已自动重试仍失败，请稍后再试」/ 实现文案关键词 [\"模型服务限流\",\"已自动重试仍失败\",\"请稍后再试\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_RATE_LIMIT",
+          "ok": true,
+          "detail": "实测 AI_RATE_LIMIT"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=3415ms, latencyMs=3415ms, 差 0ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 3 次）",
+          "ok": true,
+          "detail": "实测上游命中 3 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 SUPPLEMENTING → 后 SUPPLEMENTING"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": true,
+          "detail": "新增留痕 id=370767532359680，execStatus=FAILED，需求状态 SUPPLEMENTING"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767532359680,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_RATE_LIMIT",
+        "latencyMs": 3415,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:16:53.665663Z",
+        "finishedAt": "2026-11-13T16:16:57.080841Z",
+        "spanMs": 3415,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型服务限流，已自动重试仍失败，请稍后再试",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "upstream-5xx",
+      "title": "上游 5xx 服务异常",
+      "conclusion": "FAIL",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=0"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务异常（HTTP 500），已自动重试仍失败」/ 实现文案关键词 [\"模型服务异常\",\"HTTP 500\",\"已自动重试仍失败\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_UPSTREAM_5XX",
+          "ok": true,
+          "detail": "实测 AI_UPSTREAM_5XX"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=3104ms, latencyMs=3104ms, 差 0ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 3 次）",
+          "ok": true,
+          "detail": "实测上游命中 3 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 COMPLETED → 后 COMPLETED"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": false,
+          "detail": "新增留痕 id=370767547498496，execStatus=FAILED，需求状态 COMPLETED"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767547498496,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_UPSTREAM_5XX",
+        "latencyMs": 3104,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:16:57.672711Z",
+        "finishedAt": "2026-11-13T16:17:00.776711Z",
+        "spanMs": 3104,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型服务异常（HTTP 500），已自动重试仍失败",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "timeout",
+      "title": "读超时",
+      "conclusion": "FAIL",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=0"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 503 / 期望 503"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务响应超时（300s），已自动重试仍失败，请稍后再试」/ 实现文案关键词 [\"模型服务响应超时\",\"300s\",\"已自动重试仍失败\",\"请稍后再试\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_TIMEOUT",
+          "ok": true,
+          "detail": "实测 AI_TIMEOUT"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=33362ms, latencyMs=33362ms, 差 0ms"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 503，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 COMPLETED → 后 COMPLETED"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": false,
+          "detail": "新增留痕 id=370767686529024，execStatus=FAILED，需求状态 COMPLETED"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767686529024,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_TIMEOUT",
+        "latencyMs": 33362,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:17:01.357224Z",
+        "finishedAt": "2026-11-13T16:17:34.719929Z",
+        "spanMs": 33362,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型服务响应超时（300s），已自动重试仍失败，请稍后再试",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "non-json",
+      "title": "返回非 JSON（输出非法）",
+      "conclusion": "FAIL",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=0"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 502 / 期望 502"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型服务返回了非 JSON 响应，无法解析」/ 实现文案关键词 [\"模型服务返回了非 JSON 响应\",\"无法解析\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_OUTPUT_INVALID",
+          "ok": true,
+          "detail": "实测 AI_OUTPUT_INVALID"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=3ms, latencyMs=3ms, 差 0ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
+          "ok": true,
+          "detail": "实测上游命中 1 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 502，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 REPORT_PENDING_CONFIRM → 后 REPORT_PENDING_CONFIRM"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": false,
+          "detail": "新增留痕 id=370767688966144，execStatus=FAILED，需求状态 REPORT_PENDING_CONFIRM"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767688966144,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_OUTPUT_INVALID",
+        "latencyMs": 3,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:17:35.311897Z",
+        "finishedAt": "2026-11-13T16:17:35.314897Z",
+        "spanMs": 3,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型服务返回了非 JSON 响应，无法解析",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "empty-output",
+      "title": "空输出（200 但 content 为空）",
+      "conclusion": "FAIL",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=0"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 502 / 期望 502"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型返回内容为空，请重试或检查 prompt」/ 实现文案关键词 [\"模型返回内容为空\",\"请重试或检查 prompt\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_OUTPUT_INVALID",
+          "ok": true,
+          "detail": "实测 AI_OUTPUT_INVALID"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=2ms, latencyMs=1ms, 差 1ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
+          "ok": true,
+          "detail": "实测上游命中 1 次"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 502，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 BLOCKED → 后 BLOCKED"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": false,
+          "detail": "新增留痕 id=370767691350016，execStatus=FAILED，需求状态 BLOCKED"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767691350016,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_OUTPUT_INVALID",
+        "latencyMs": 1,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:17:35.894192Z",
+        "finishedAt": "2026-11-13T16:17:35.896707Z",
+        "spanMs": 2,
+        "spanVsLatencyDiffMs": 1
+      },
+      "triggerMessage": "模型返回内容为空，请重试或检查 prompt",
+      "observations": [],
+      "notes": []
+    },
+    {
+      "case": "prose-l5",
+      "title": "正文是散文，解析链降到 L5 仍无法解析（口径第 5 类正解）",
+      "conclusion": "FAIL",
+      "checks": [
+        {
+          "name": "baseline 留痕可查",
+          "ok": true,
+          "detail": "HTTP 200，total=0"
+        },
+        {
+          "name": "构造后仍为 REAL 模式（未静默降级）",
+          "ok": true,
+          "detail": "mode=REAL reason=DEFAULT_CONFIG_ACTIVE"
+        },
+        {
+          "name": "① HTTP 状态码",
+          "ok": true,
+          "detail": "实测 502 / 期望 502"
+        },
+        {
+          "name": "② 用户文案符合实现文案（口径原文见 evidence）",
+          "ok": true,
+          "detail": "实测「模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑」/ 实现文案关键词 [\"模型输出无法解析为约定的结构\",\"需求评审\",\"解析级别 L5\",\"可重试或改为人工编辑\"]"
+        },
+        {
+          "name": "③ 落库 execStatus=FAILED",
+          "ok": true,
+          "detail": "实测 FAILED"
+        },
+        {
+          "name": "④ 落库 errorCode=AI_OUTPUT_INVALID",
+          "ok": true,
+          "detail": "实测 AI_OUTPUT_INVALID"
+        },
+        {
+          "name": "⑤ aiMode=REAL（真实调用未伪装成 Mock）",
+          "ok": true,
+          "detail": "实测 REAL"
+        },
+        {
+          "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
+          "ok": true,
+          "detail": "span=4ms, latencyMs=4ms, 差 0ms"
+        },
+        {
+          "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
+          "ok": true,
+          "detail": "实测上游命中 1 次"
+        },
+        {
+          "name": "⑧ 确实落到解析链 L5（不是更早的响应层失败）",
+          "ok": true,
+          "detail": "文案含「解析级别 L5」= true；上游响应本身是合法 chat.completion 信封"
+        },
+        {
+          "name": "硬规则1 不得伪造成功",
+          "ok": true,
+          "detail": "HTTP 502，留痕 FAILED"
+        },
+        {
+          "name": "硬规则1b 需求未被推进",
+          "ok": true,
+          "detail": "前 FEATURE_STORY_PENDING_CONFIRM → 后 FEATURE_STORY_PENDING_CONFIRM"
+        },
+        {
+          "name": "硬规则2 不得静默降级（本次新增行里无 MOCK 留痕）",
+          "ok": true,
+          "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
+        },
+        {
+          "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+          "ok": false,
+          "detail": "新增留痕 id=370767693725696，execStatus=FAILED，需求状态 FEATURE_STORY_PENDING_CONFIRM"
+        },
+        {
+          "name": "收尾：模型配置已还原且回到 REAL",
+          "ok": true,
+          "detail": "restore=true，mode=REAL"
+        }
+      ],
+      "record": {
+        "id": 370767693725696,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_OUTPUT_INVALID",
+        "latencyMs": 4,
+        "parseLevel": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:17:36.473283Z",
+        "finishedAt": "2026-11-13T16:17:36.477283Z",
+        "spanMs": 4,
+        "spanVsLatencyDiffMs": 0
+      },
+      "triggerMessage": "模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑",
+      "observations": [
+        {
+          "item": "口径第5类要求落库 VALIDATION_FAILED + 需人工确认标记",
+          "measured": "execStatus=FAILED，parseLevel=null，needsHumanConfirm=false",
+          "note": "AiRunRecorder.writeFailureRow 走 STATUS_FAILED，且不设 parseLevel/needsHumanConfirm；VALIDATION_FAILED 只由 recordSuccess 在 needsHumanConfirm 时写入"
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

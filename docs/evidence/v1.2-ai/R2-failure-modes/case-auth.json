@@ -1,15 +1,15 @@
 {
   "case": "auth",
   "title": "401/403 鉴权失败（key 无效或无权限）",
-  "startedAt": "2026-11-13T16:12:12.198Z",
+  "startedAt": "2026-11-13T16:45:33.872Z",
   "base": "http://127.0.0.1:8080",
   "target": {
-    "id": 370764967522304,
-    "code": "REQ-PLAN2026001-001",
+    "id": 370773639815168,
+    "code": "REQ-PLAN2026001-002",
     "status": "PENDING_REVIEW"
   },
   "upstream": {
-    "baseUrl": "http://127.0.0.1:57724",
+    "baseUrl": "http://127.0.0.1:53883",
     "kind": "status",
     "spec": {
       "kind": "status",
@@ -20,13 +20,33 @@
   "trigger": {
     "via": "POST /requirements/{id}/document",
     "http": 503,
-    "ms": 46,
-    "body": "{\"code\":503,\"message\":\"模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效\",\"data\":null}"
+    "ms": 26,
+    "body": "{\"code\":503,\"message\":\"模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效\",\"data\":null}"
   },
   "before": {
     "executions": {
-      "total": 0,
-      "newest": null
+      "total": 2,
+      "newest": {
+        "id": 370773892554752,
+        "stage": "REQUIREMENT_REVIEW",
+        "skillCode": "e2e_requirement_review",
+        "skillVersion": "1.0.0",
+        "modelName": null,
+        "aiMode": "REAL",
+        "execStatus": "FAILED",
+        "errorCode": "AI_AUTH",
+        "errorMessage": "模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效",
+        "latencyMs": 11,
+        "parseLevel": null,
+        "promptTokens": null,
+        "completionTokens": null,
+        "needsHumanConfirm": false,
+        "finishReason": null,
+        "startedAt": "2026-11-13T16:42:49.849202Z",
+        "finishedAt": "2026-11-13T16:42:49.862784Z",
+        "spanMs": 13,
+        "spanVsLatencyDiffMs": 2
+      }
     }
   },
   "after": {
@@ -35,7 +55,7 @@
       "mode": "REAL",
       "reason": "DEFAULT_CONFIG_ACTIVE",
       "model": "deepseek-flash",
-      "baseUrl": "http://127.0.0.1:57724",
+      "baseUrl": "http://127.0.0.1:53883",
       "apiKeyConfigured": true,
       "apiKeySource": "DB",
       "applied": [
@@ -47,9 +67,9 @@
       ]
     },
     "executions": {
-      "total": 1,
+      "total": 3,
       "newest": {
-        "id": 370766365908992,
+        "id": 370774564593664,
         "stage": "REQUIREMENT_REVIEW",
         "skillCode": "e2e_requirement_review",
         "skillVersion": "1.0.0",
@@ -57,13 +77,16 @@
         "aiMode": "REAL",
         "execStatus": "FAILED",
         "errorCode": "AI_AUTH",
-        "latencyMs": 13,
+        "errorMessage": "模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效",
+        "latencyMs": 8,
         "parseLevel": null,
+        "promptTokens": null,
+        "completionTokens": null,
         "needsHumanConfirm": false,
         "finishReason": null,
-        "startedAt": "2026-11-13T16:12:12.289418Z",
-        "finishedAt": "2026-11-13T16:12:12.302418Z",
-        "spanMs": 13,
+        "startedAt": "2026-11-13T16:45:33.926544Z",
+        "finishedAt": "2026-11-13T16:45:33.934868Z",
+        "spanMs": 8,
         "spanVsLatencyDiffMs": 0
       }
     },
@@ -71,7 +94,7 @@
     "restore": {
       "ok": true,
       "http": 200,
-      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":370765115445248,\"name\":\"DeepSeek 真实模型\",\"baseUrl\":\"https://api.deepseek.com\",\"model\":\"deepseek-flash\",\"temperature\":0.30,\"supportsJsonSchema\":true,\"timeout\":300,\"maxRetries\":2,\"defaultFlag\":true,\"active\":true,\"apiKeyConfigured\":true,\"apiKeyMasked\":\"****3321\""
+      "body": "{\"code\":0,\"message\":\"success\",\"data\":{\"id\":370773659013120,\"name\":\"DeepSeek 真实模型\",\"baseUrl\":\"https://api.deepseek.com\",\"model\":\"deepseek-flash\",\"temperature\":0.30,\"supportsJsonSchema\":true,\"timeout\":300,\"maxRetries\":2,\"defaultFlag\":true,\"active\":true,\"apiKeyConfigured\":true,\"apiKeyMasked\":\"****3321\""
     },
     "runtimeStatusAfterRestore": {
       "http": 200,
@@ -91,9 +114,9 @@
     }
   },
   "evidence": {
-    "triggerMessage": "模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效",
+    "triggerMessage": "模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效",
     "record": {
-      "id": 370766365908992,
+      "id": 370774564593664,
       "stage": "REQUIREMENT_REVIEW",
       "skillCode": "e2e_requirement_review",
       "skillVersion": "1.0.0",
@@ -101,13 +124,16 @@
       "aiMode": "REAL",
       "execStatus": "FAILED",
       "errorCode": "AI_AUTH",
-      "latencyMs": 13,
+      "errorMessage": "模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效",
+      "latencyMs": 8,
       "parseLevel": null,
+      "promptTokens": null,
+      "completionTokens": null,
       "needsHumanConfirm": false,
       "finishReason": null,
-      "startedAt": "2026-11-13T16:12:12.289418Z",
-      "finishedAt": "2026-11-13T16:12:12.302418Z",
-      "spanMs": 13,
+      "startedAt": "2026-11-13T16:45:33.926544Z",
+      "finishedAt": "2026-11-13T16:45:33.934868Z",
+      "spanMs": 8,
       "spanVsLatencyDiffMs": 0
     }
   },
@@ -115,7 +141,7 @@
     {
       "name": "baseline 留痕可查",
       "ok": true,
-      "detail": "HTTP 200，total=0"
+      "detail": "HTTP 200，total=2"
     },
     {
       "name": "构造后仍为 REAL 模式（未静默降级）",
@@ -130,7 +156,7 @@
     {
       "name": "② 用户文案符合实现文案（口径原文见 evidence）",
       "ok": true,
-      "detail": "实测「模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效」/ 实现文案关键词 [\"模型服务鉴权失败\",\"请到「AI 模型配置」检查 API Key 是否有效\"]"
+      "detail": "实测「模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效」/ 实现文案关键词 [\"模型服务鉴权失败\",\"HTTP 401\",\"请到「AI 模型配置」检查 API Key 是否有效\"]"
     },
     {
       "name": "③ 落库 execStatus=FAILED",
@@ -150,12 +176,17 @@
     {
       "name": "⑥ span 与 latencyMs 自洽（≤50ms）",
       "ok": true,
-      "detail": "span=13ms, latencyMs=13ms, 差 0ms"
+      "detail": "span=8ms, latencyMs=8ms, 差 0ms"
     },
     {
       "name": "⑦ 重试次数符合策略（上游被调用 1 次）",
       "ok": true,
       "detail": "实测上游命中 1 次"
+    },
+    {
+      "name": "⑨ 文案含上游原始状态码（HTTP 401）",
+      "ok": true,
+      "detail": "实测文案「模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效」，含「HTTP 401」= true"
     },
     {
       "name": "硬规则1 不得伪造成功",
@@ -173,9 +204,9 @@
       "detail": "本次新增 1 行，其中 MOCK 0 行，aiMode=[\"REAL\"]"
     },
     {
-      "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）",
+      "name": "硬规则3 可重试且可追溯（新增留痕已落库、需求未被推进可再次提交）",
       "ok": true,
-      "detail": "新增留痕 id=370766365908992，execStatus=FAILED，需求状态 PENDING_REVIEW"
+      "detail": "新增留痕 id=370774564593664，execStatus=FAILED，需求状态 PENDING_REVIEW → PENDING_REVIEW"
     },
     {
       "name": "收尾：模型配置已还原且回到 REAL",
@@ -183,7 +214,8 @@
       "detail": "restore=true，mode=REAL"
     }
   ],
+  "observations": [],
   "conclusion": "PASS",
   "notes": [],
-  "finishedAt": "2026-11-13T16:12:12.351Z"
+  "finishedAt": "2026-11-13T16:45:33.974Z"
 }
