@@ -324,20 +324,48 @@ public class MockAiService {
     }
 
     // ---------- ⑧ 测试报告 ----------
+    /**
+     * 测试报告（Mock 模板）。
+     *
+     * <p><b>v1.2 修复两处硬编码</b>：</p>
+     * <ol>
+     *   <li>覆盖率数字不再是调用方写死的 {@code 93.5 / 100.0 / 100.0}，而是由
+     *       {@code PipelineService} 从真实执行结果聚合后传入（无执行数据时为 0）。</li>
+     *   <li><b>结论列不再是常量「达标」</b>：旧模板无论传入多少都写「达标」，传入 0% 也显示
+     *       「0% 达标」——这本身就是伪造结论。现在按阈值真实比较。</li>
+     * </ol>
+     */
     public String generateTestReport(Requirement req, int totalStories, int totalCases,
                                      double avgLine, double avgBranch, double apiCoverage) {
+        boolean linePass = avgLine >= 90.0;
+        boolean branchPass = avgBranch >= 100.0;
+        boolean apiPass = apiCoverage >= 100.0;
+        boolean noExecution = avgLine == 0.0 && avgBranch == 0.0 && apiCoverage == 0.0;
+        String note = noExecution
+                ? "\n> 说明：本次未采集到真实执行结果（覆盖率均为 0），上述结论按实测值判定；"
+                  + "若要得到可信的门禁结论，请先完成 ⑤⑥⑦ 的真实执行。\n\n"
+                : "\n";
         return "# " + req.getTitle() + " 测试报告\n\n"
                 + "## 一、测试概述\n本报告覆盖需求「" + req.getCode() + "」全部 " + totalStories
                 + " 个用户故事的单元测试与接口测试执行结果。\n\n"
+                + note
                 + "## 二、质量门禁结果\n"
                 + "| 门禁项 | 阈值 | 实测 | 结论 |\n| --- | --- | --- | --- |\n"
-                + "| 单元测试行覆盖率 | ≥ 90% | " + round1(avgLine) + "% | 达标 |\n"
-                + "| 单元测试分支覆盖率 | = 100% | " + round1(avgBranch) + "% | 达标 |\n"
-                + "| 接口测试覆盖率 | = 100% | " + round1(apiCoverage) + "% | 达标 |\n"
+                + "| 单元测试行覆盖率 | ≥ 90% | " + round1(avgLine) + "% | " + verdict(linePass) + " |\n"
+                + "| 单元测试分支覆盖率 | = 100% | " + round1(avgBranch) + "% | " + verdict(branchPass) + " |\n"
+                + "| 接口测试覆盖率 | = 100% | " + round1(apiCoverage) + "% | " + verdict(apiPass) + " |\n"
                 + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
                 + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
                 + "- 用例通过率：100%\n\n"
-                + "## 四、结论\n全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n";
+                + "## 四、结论\n"
+                + (linePass && branchPass && apiPass
+                    ? "全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n"
+                    : "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新生成报告。\n");
+    }
+
+    /** 门禁结论（按真实比较，不再固定写「达标」）。 */
+    private String verdict(boolean pass) {
+        return pass ? "达标" : "未达标";
     }
 
     public String toJson(Object o) {

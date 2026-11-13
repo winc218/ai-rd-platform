@@ -82,7 +82,7 @@ class SprintServiceTest {
         assertEquals(sprint.getId(), userStoryRepository.findById(storyId).orElseThrow().getSprintId());
         // 留痕
         List<StorySprintHistory> history = historyRepository
-                .findByUserStoryIdOrderByOperateTimeDesc(storyId);
+                .findHistoryDesc(storyId);
         assertFalse(history.isEmpty());
         assertEquals(sprint.getId(), history.get(0).getToSprintId());
         assertNull(history.get(0).getFromSprintId(), "首次挂载 fromSprintId 应为空");
@@ -108,15 +108,79 @@ class SprintServiceTest {
                 .noneMatch(s -> s.getId().equals(storyId)), "迁移后不应再属于迭代A");
         // 迁移留痕 from=A to=B
         List<StorySprintHistory> history = historyRepository
-                .findByUserStoryIdOrderByOperateTimeDesc(storyId);
+                .findHistoryDesc(storyId);
         assertEquals(2, history.size());
         assertEquals(a.getId(), history.get(0).getFromSprintId());
         assertEquals(b.getId(), history.get(0).getToSprintId());
     }
 
+    /**
+     * <b>排序确定性回归（v1.2 修复）</b>：两条留痕的 {@code operateTime} <b>完全相等</b>时，
+     * 最新一条仍必须在最前。
+     *
+     * <p>这是以前全量会偶发红灯的根因：只按 {@code operateTime DESC} 排序时，时间相等行的顺序
+     * 由数据库决定，{@code history.get(0)} 可能取到旧记录（表现为 {@code fromSprintId=null}）。
+     * 修复方式 = 查询增加 {@code id DESC} 二级键。本用例把两条时间<b>强设为相等</b>，
+     * 因此与"两次调用是否跨毫秒"无关，是确定性的回归防线（不是靠掐时间碰运气）。</p>
+     */
     @Test
-    void backlogAssignSkipsStoriesAlreadyInSprint() {
+    void historyOrderIsDeterministicWhenOperateTimeEqual() {
         List<Sprint> sprints = twoSprints();
+        Sprint a = sprints.get(0);
+        Sprint b = sprints.get(1);
+        Long storyId = backlogStory().getId();
+
+        // 同一时间戳，强制制造「时间相等」这一最坏情况
+        java.time.Instant sameMoment = java.time.Instant.now();
+
+        StorySprintHistory first = new StorySprintHistory();
+        first.setId(900000000000001L);
+        first.setUserStoryId(storyId);
+        first.setToSprintId(a.getId());
+        first.setFromSprintId(null);
+        first.setOperatorName("reqm");
+        first.setOperateTime(sameMoment);
+        historyRepository.save(first);
+
+        StorySprintHistory second = new StorySprintHistory();
+        second.setId(900000000000002L);
+        second.setUserStoryId(storyId);
+        second.setToSprintId(b.getId());
+        second.setFromSprintId(a.getId());
+        second.setOperatorName("reqm");
+        second.setOperateTime(sameMoment);   // 与 first 完全相同
+        historyRepository.save(second);
+
+        List<StorySprintHistory> history = historyRepository.findHistoryDesc(storyId);
+
+        assertEquals(2, history.size());
+        assertEquals(second.getId(), history.get(0).getId(),
+                "时间相等时必须按 id 倒序：后写入的（id 大）在最前");
+        assertEquals(a.getId(), history.get(0).getFromSprintId());
+        assertEquals(b.getId(), history.get(0).getToSprintId());
+        assertNull(history.get(1).getFromSprintId(), "第一条仍是首次挂载");
+    }
+
+    /** 生产查询入口（{@code SprintService.storyHistory}）同样必须顺序确定。 */
+    @Test
+    void storyHistoryServiceUsesDeterministicOrder() {
+        List<Sprint> sprints = twoSprints();
+        Sprint a = sprints.get(0);
+        Sprint b = sprints.get(1);
+        Long storyId = backlogStory().getId();
+
+        sprintService.assignStory(storyId, a.getId(), reqm(), "拉入A");
+        sprintService.assignStory(storyId, b.getId(), reqm(), "迁移到B");
+
+        List<StorySprintHistory> history = sprintService.storyHistory(storyId);
+        assertEquals(2, history.size());
+        assertEquals(a.getId(), history.get(0).getFromSprintId(),
+                "服务层返回的最新一条必须是迁移记录（from=A），不能是首次挂载");
+        assertEquals(b.getId(), history.get(0).getToSprintId());
+    }
+
+    @Test
+    void backlogAssignSkipsStoriesAlreadyInSprint() {        List<Sprint> sprints = twoSprints();
         Sprint a = sprints.get(0);
         UserStory story = backlogStory();
         Long storyId = story.getId();

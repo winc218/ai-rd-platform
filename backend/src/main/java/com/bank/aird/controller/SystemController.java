@@ -1,11 +1,14 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.ai.AiRuntimeStatusService;
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.Constants;
+import com.bank.aird.dto.ai.AiRuntimeStatusVO;
+import com.bank.aird.dto.ai.ModelConfigTestVO;
 import com.bank.aird.dto.audit.AuditLogVO;
 import com.bank.aird.dto.repo.PageVO;
-import com.bank.aird.entity.ModelConfig;
+import com.bank.aird.dto.system.ModelConfigVO;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.ModelConfigService;
 import com.bank.aird.service.TodoService;
@@ -32,12 +35,15 @@ public class SystemController extends BaseController {
     private final TodoService todoService;
     private final ModelConfigService modelConfigService;
     private final AuditLogService auditLogService;
+    private final AiRuntimeStatusService aiRuntimeStatusService;
 
     public SystemController(TodoService todoService, ModelConfigService modelConfigService,
-                            AuditLogService auditLogService) {
+                            AuditLogService auditLogService,
+                            AiRuntimeStatusService aiRuntimeStatusService) {
         this.todoService = todoService;
         this.modelConfigService = modelConfigService;
         this.auditLogService = auditLogService;
+        this.aiRuntimeStatusService = aiRuntimeStatusService;
     }
 
     // ---------- 我的待办 ----------
@@ -49,15 +55,22 @@ public class SystemController extends BaseController {
 
     // ---------- AI 模型配置 ----------
 
+    /**
+     * AI 模型配置列表（<b>脱敏</b>）。
+     *
+     * <p>v1.2 P0：响应改为 {@link ModelConfigVO}，<b>不再返回 {@code apiKeyEnc}</b>（v1.1 直接返回实体，
+     * 密文可逆即等于明文）。前端拿 {@code apiKeyConfigured}/{@code apiKeyMasked} 即可展示状态。</p>
+     */
     @GetMapping("/model-configs")
     @PreAuthorize("hasAuthority('config:model') or hasAuthority('menu:model')")
-    public ApiResponse<List<ModelConfig>> modelConfigs() {
+    public ApiResponse<List<ModelConfigVO>> modelConfigs() {
         return ApiResponse.ok(modelConfigService.list());
     }
 
+    /** 新增/编辑模型配置（{@code apiKey} 留空 = 不修改；返回脱敏视图）。 */
     @PostMapping("/model-configs")
     @PreAuthorize("hasAuthority('config:model')")
-    public ApiResponse<ModelConfig> saveModelConfig(@RequestBody Map<String, Object> body) {
+    public ApiResponse<ModelConfigVO> saveModelConfig(@RequestBody Map<String, Object> body) {
         return ApiResponse.ok(modelConfigService.save(
                 body.get("id") == null ? null : ((Number) body.get("id")).longValue(),
                 (String) body.get("name"), (String) body.get("baseUrl"),
@@ -71,6 +84,34 @@ public class SystemController extends BaseController {
     public ApiResponse<Void> deleteModelConfig(@PathVariable Long id) {
         modelConfigService.delete(id);
         return ApiResponse.ok();
+    }
+
+    /**
+     * 模型连通性测试（发一次最小请求，结果不落库）。
+     *
+     * <p>失败返回 {@code ok=false} + 分类文案（不抛异常）：测试按钮要能把原因显示给管理员。
+     * 响应与日志都不含 key。</p>
+     */
+    @PostMapping("/model-configs/{id}/test")
+    @PreAuthorize("hasAuthority('config:model')")
+    public ApiResponse<ModelConfigTestVO> testModelConfig(@PathVariable Long id) {
+        return ApiResponse.ok(aiRuntimeStatusService.test(id));
+    }
+
+    /**
+     * AI 运行时状态（<b>前端判断模式的唯一来源</b>）。
+     *
+     * <p>{@code mode} 是唯一模式字段；{@code stageSkills[].applied} 支持"混合态逐阶段标注"
+     * （本轮只有 ①②③④⑪ 走真实），页头徽标据此显示，禁止笼统写"真实 AI"。</p>
+     *
+     * <p><b>权限：已登录即可读</b>（v1.2 放宽）。原因：产品验收口径 §0.2 要求"不点开任何详情就能
+     * 判断本次是不是真跑的"，若只有 PLATFORM_ADMIN 能读，其它角色的徽标永远出不来。
+     * 放权无风险——回包只含 {@code apiKeyConfigured} 布尔值，不含任何密钥内容。</p>
+     */
+    @GetMapping("/ai/runtime-status")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<AiRuntimeStatusVO> aiRuntimeStatus() {
+        return ApiResponse.ok(aiRuntimeStatusService.status());
     }
 
     // ---------- 审计日志（只读 + 分页 + 检索；导出封顶） ----------

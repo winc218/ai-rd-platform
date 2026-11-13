@@ -49,4 +49,12 @@ public class ArtifactResult {
 
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
+
+    /** v1.2：本条产物来自 Mock 还是真实模型（历史行默认 MOCK，是真话）。 */
+    @Column(name = "ai_mode", length = 8)
+    private String aiMode = "MOCK";
+
+    /** v1.2：对应的 {@code skill_execution_log.id}。 */
+    @Column(name = "skill_run_id")
+    private Long skillRunId;
 }

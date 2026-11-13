@@ -63,4 +63,8 @@ public class ReviewRecord {
 
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
+
+    /** v1.2：本条产物来自 Mock 还是真实模型（历史行默认 MOCK，是真话）。 */
+    @Column(name = "ai_mode", length = 8)
+    private String aiMode = "MOCK";
 }

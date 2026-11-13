@@ -65,4 +65,34 @@ public class SkillExecutionLog {
 
     private Instant startedAt;
     private Instant finishedAt;
+
+    // ---------- v1.2 真实 AI 接入（V23 迁移） ----------
+
+    /** 本次调用的模式：MOCK / REAL（真实接入前为 null，历史行视为 MOCK）。 */
+    @Column(name = "ai_mode", length = 8)
+    private String aiMode;
+
+    /** 上游 prompt token（Mock 为 null）。 */
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    /** 上游 completion token（Mock 为 null）。 */
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
+    /** 上游 finish_reason（{@code length} = 输出被截断）。 */
+    @Column(name = "finish_reason", length = 32)
+    private String finishReason;
+
+    /** 失败时的错误分类码（{@code AiErrorCode}）。 */
+    @Column(name = "error_code", length = 32)
+    private String errorCode;
+
+    /** 本次调用使用的模型配置 ID（可空）。 */
+    @Column(name = "model_config_id")
+    private Long modelConfigId;
+
+    /** 本次调用装配的 Skill ID（方案 §5.6；用于「用了哪个 Skill」可对照）。 */
+    @Column(name = "skill_id")
+    private Long skillId;
 }

@@ -124,7 +124,14 @@ public class GenerationOrchestrator {
         return true;
     }
 
-    /** 失败落库（独立事务；仅在没有活动事务时使用，避免污染调用方事务）。 */
+    /**
+     * 失败落库（独立事务）。
+     *
+     * <p><b>v1.2 P0 修复：必须同时恢复需求状态。</b>异步执行后，「任务状态」与「需求状态」是两套
+     * 独立状态：任务标 FAILED 但需求停在 {@code *_GENERATING} 时，用户在页面上看到的是永远转圈，
+     * 既不能确认也不能打回，这条需求等于废了。任何失败（解析不收敛、模型超时、上游 5xx）
+     * 都必须把需求拉回可操作状态。</p>
+     */
     private void persistFailure(Long taskId, Throwable ex) {
         String message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
         if (message.length() > 900) {
@@ -133,14 +140,67 @@ public class GenerationOrchestrator {
         final String finalMessage = message;
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                generationTaskRepository.findById(taskId).ifPresent(task -> {
-                    task.markFailed(finalMessage);
-                    generationTaskRepository.save(task);
-                });
+                GenerationTask task = generationTaskRepository.findById(taskId).orElse(null);
+                if (task == null) {
+                    return;
+                }
+                task.markFailed(finalMessage);
+                generationTaskRepository.save(task);
+                // 关键：把需求从「生成中」拉回来，否则永久卡死
+                recoverRequirementAfterFailure(task);
             });
         } catch (RuntimeException persistEx) {
             log.error("[generation] 失败状态落库失败 taskId={}", taskId, persistEx);
         }
+    }
+
+    /**
+     * 失败后恢复需求状态到<b>可操作</b>状态。
+     *
+     * <p>策略：生成中（{@code *_GENERATING}）→ 回到该阶段「待确认」态（有产物时）或上一卡点态，
+     * 并允许重试。这样用户至少能打回或重试，而不是被锁死。已是终态/卡点态的不动。</p>
+     */
+    private void recoverRequirementAfterFailure(GenerationTask task) {
+        if (task.getRequirementId() == null) {
+            return;
+        }
+        requirementRepository.findById(task.getRequirementId()).ifPresent(requirement -> {
+            RequirementStatus current = requirement.getStatus();
+            RequirementStatus target = fallbackStatusFor(current, task.getStage());
+            if (target == null || target == current) {
+                return;
+            }
+            try {
+                stateMachine.transition(requirement, target, null, "AI", "GENERATION_FAILED",
+                        Map.of("stage", String.valueOf(task.getStage()),
+                                "reason", "生成失败，已回退到可操作状态，可重试"));
+                requirementRepository.save(requirement);
+                log.warn("[generation] 任务失败后已恢复需求状态 req={} {} → {}",
+                        requirement.getId(), current, target);
+            } catch (RuntimeException e) {
+                // 状态机拒绝（例如目标态不合法）：退一步直接置 BLOCKED，保证不悬挂
+                log.warn("[generation] 恢复状态 {} → {} 被拒绝，改置 BLOCKED：{}",
+                        current, target, e.getMessage());
+                try {
+                    stateMachine.transition(requirement, RequirementStatus.BLOCKED, null, "AI",
+                            "GENERATION_FAILED", Map.of("reason", "生成失败，需求已阻断，请联系管理员重试"));
+                    requirementRepository.save(requirement);
+                } catch (RuntimeException ignored) {
+                    log.error("[generation] 兜底置 BLOCKED 也失败 req={}，需求可能停在 {}",
+                            requirement.getId(), requirement.getStatus());
+                }
+            }
+        });
+    }
+
+    /** 生成中状态 → 可操作的回退目标（非生成中返回 null = 不动）。 */
+    static RequirementStatus fallbackStatusFor(RequirementStatus current, MergedStageEnum stage) {
+        return switch (current) {
+            case SPEC_GENERATING -> RequirementStatus.REVIEWED;              // ① 已确认，可重试 ②
+            case FEATURE_STORY_GENERATING -> RequirementStatus.SPEC_APPROVED; // ③ 已确认，可重试 ④
+            case CODE_GEN_REVIEWING -> RequirementStatus.FEATURE_STORY_PENDING_CONFIRM; // 回到 ④ 待确认
+            default -> null;
+        };
     }
 
     /** 任务体（调用方事务内执行）。 */
@@ -174,6 +234,17 @@ public class GenerationOrchestrator {
                 revisionNote = "已退回⑤重跑并重出测试报告第 " + versionTo + " 版，返工故事 "
                         + (ctx.isPartialRetest() ? ctx.retestStoryIds().size() + " 条" : "全量")
                         + "（Mock：报告门禁数值为固定值，重跑不改变数值，差异体现在文件级结果与版本记录）";
+            }
+            // ---------- v1.2：卡点确认后的自动推进（ASYNC 路径由 AiOrchestrationDispatcher 派发） ----------
+            case SPEC_GENERATE -> {
+                // ① 确认 → ② 需规生成
+                versionTo = executeSpecGenerate(ctx);
+                revisionNote = "① 确认后自动生成需规第 " + versionTo + " 版";
+            }
+            case CODE_GEN_REVIEW -> {
+                // ④ 确认 → ⑤⑥⑦⑧ 自闭环链
+                versionTo = executeAutoLoopChain(ctx);
+                revisionNote = "④ 确认后自动执行 ⑤⑥⑦⑧，产出测试报告第 " + versionTo + " 版";
             }
             default -> throw new BusinessException(400, "不支持的生成阶段: " + ctx.stage());
         }
@@ -225,8 +296,38 @@ public class GenerationOrchestrator {
         return pipelineService.latestTestReportVersion(requirement.getId());
     }
 
-    private Requirement requireRequirement(Long requirementId) {
-        return requirementRepository.findById(requirementId)
+    /**
+     * ① 确认 → ② 需规生成（v1.2 新增）。
+     *
+     * <p>与 {@link com.bank.aird.service.PipelineService#afterReqReviewConfirmed} 的同步版等价：
+     * {@code SPEC_GENERATING} → 生成 → {@code SPEC_PENDING_REVIEW}。差别只在于本方法跑在异步任务里，
+     * 状态由 {@code AiOrchestrationDispatcher} 在派发前先置为 {@code SPEC_GENERATING}。</p>
+     */
+    private int executeSpecGenerate(GenerationContext ctx) {
+        Requirement requirement = requireRequirement(ctx.requirementId());
+        SpecDocument doc = specDocService.generate(requirement, null);
+        stateMachine.transition(requirement, RequirementStatus.SPEC_PENDING_REVIEW, null, "AI",
+                "SPEC_GENERATED", Map.of("generationTaskId", String.valueOf(ctx.generationTaskId()),
+                        "version", String.valueOf(doc.getVersion())));
+        return doc.getVersion();
+    }
+
+    /**
+     * ④ 确认 → ⑤⑥⑦⑧ 自闭环链（v1.2 新增）。
+     *
+     * <p>与 {@code PipelineService.afterFeatureStoryConfirmed} 等价，但作为独立任务执行，
+     * 避免"确认接口内同步跑完整条链"导致前端 60s 超时。</p>
+     */
+    private int executeAutoLoopChain(GenerationContext ctx) {
+        Requirement requirement = requireRequirement(ctx.requirementId());
+        pipelineService.runAutoLoopChain(requirement, null, null, ctx);
+        if (requirement.getStatus() == RequirementStatus.BLOCKED) {
+            throw new IllegalStateException("⑤⑥⑦ 未通过，需求已阻断，请先处置阻断记录");
+        }
+        return pipelineService.latestTestReportVersion(requirement.getId());
+    }
+
+    private Requirement requireRequirement(Long requirementId) {        return requirementRepository.findById(requirementId)
                 .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
     }
 
@@ -237,5 +338,15 @@ public class GenerationOrchestrator {
     /** 当前线程是否处于活动事务（诊断用，便于排查 SYNC/ASYNC 混用）。 */
     public boolean inTransaction() {
         return TransactionSynchronizationManager.isActualTransactionActive();
+    }
+
+    /**
+     * 测试入口：按 taskId 走一次「失败恢复」（与 {@code persistFailure} 内同一条路径）。
+     *
+     * <p>单独暴露是为了让回归用例能直接验证「失败后需求不悬挂」，而不必构造一次真实的
+     * 异步执行 + 异常抛出（那需要跨事务、等待 aiExecutor，用例会脆）。</p>
+     */
+    void recoverAfterFailureForTest(Long taskId) {
+        generationTaskRepository.findById(taskId).ifPresent(this::recoverRequirementAfterFailure);
     }
 }

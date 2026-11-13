@@ -35,6 +35,11 @@ public class GlobalExceptionHandler {
             case 404 -> HttpStatus.NOT_FOUND;
             case 409 -> HttpStatus.CONFLICT;
             case 429 -> HttpStatus.TOO_MANY_REQUESTS;
+            // v1.2：AI 上游故障必须与"请求参数不合法"区分开。
+            // 502 = 上游返回了不可用产物（解析未收敛/被截断）；503 = 上游不可达（网络/限流/5xx/超时）。
+            // 若继续落到 default -> 400，用户会看到"请求参数不合法"，与真实原因完全相反。
+            case 502 -> HttpStatus.BAD_GATEWAY;
+            case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
         return ResponseEntity.status(status).body(ApiResponse.error(ex.getCode(), ex.getMessage()));

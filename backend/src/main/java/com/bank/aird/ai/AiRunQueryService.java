@@ -1,0 +1,195 @@
+package com.bank.aird.ai;
+
+import com.bank.aird.common.JsonUtil;
+import com.bank.aird.dto.ai.AiExecutionVO;
+import com.bank.aird.dto.repo.PageVO;
+import com.bank.aird.entity.Skill;
+import com.bank.aird.entity.SkillExecutionLog;
+import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.repository.SkillExecutionLogRepository;
+import com.bank.aird.repository.SkillRepository;
+import com.bank.aird.repository.SkillVersionRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 执行留痕只读查询（方案 §8）+ §7.3 的 {@code needsHumanConfirm} 判定。
+ *
+ * <p><b>为什么需要这个类</b>：产品查出的三处现状问题之一是「{@code needsHumanConfirm} 算出来了
+ * 但没人读」——平台会在模型输出不可信时"默默当成功"。它就是那个消费者；同时给前端提供
+ * "一眼可见真实生效"的证据（阶段/Skill 版本/模型/token/耗时）。</p>
+ *
+ * <p><b>永不返回</b>：任何 header、任何 key 片段、{@code apiKeyEnc}。</p>
+ */
+@Service
+public class AiRunQueryService {
+
+    private static final int MAX_PROMPT_CHARS = 4000;
+    private static final int MAX_OUTPUT_CHARS = 8000;
+
+    private final SkillExecutionLogRepository logRepository;
+    private final SkillRepository skillRepository;
+    private final SkillVersionRepository skillVersionRepository;
+
+    public AiRunQueryService(SkillExecutionLogRepository logRepository,
+                             SkillRepository skillRepository,
+                             SkillVersionRepository skillVersionRepository) {
+        this.logRepository = logRepository;
+        this.skillRepository = skillRepository;
+        this.skillVersionRepository = skillVersionRepository;
+    }
+
+    /**
+     * §7.3：该需求在该卡点阶段是否有「需人工确认」的 AI 产物。
+     *
+     * <p>取该需求在该阶段最近一条<b>成功的留痕</b>，读 {@code exec_result_json.needsHumanConfirm}。
+     * 查不到记录（例如纯 Mock 播种、或还没跑过 AI）→ 返回 false，不阻塞既有流程。</p>
+     *
+     * <p>卡点阶段到 Skill 阶段的映射：①③④⑧ 一一对应；⑤⑥⑦ 取「评审」那个 Skill 的留痕
+     * （评审才是把关环节）。</p>
+     */
+    public boolean needsHumanConfirm(Long requirementId, MergedStageEnum stage) {
+        if (requirementId == null || stage == null) {
+            return false;
+        }
+        List<String> skillStages = skillStagesOf(stage);
+        List<SkillExecutionLog> rows = logRepository
+                .findByRequirementIdOrderByIdAsc(requirementId);
+        for (int i = rows.size() - 1; i >= 0; i--) {   // 倒序找最近一条
+            SkillExecutionLog row = rows.get(i);
+            if (row.getStage() == null || !skillStages.contains(row.getStage())) {
+                continue;
+            }
+            if (row.getExecStatus() == null
+                    || AiRunRecorder.STATUS_FAILED.equals(row.getExecStatus())) {
+                continue;
+            }
+            Map<String, Object> result = JsonUtil.fromJson(row.getExecResultJson(), Map.class);
+            if (result == null) {
+                continue;
+            }
+            Object flag = result.get("needsHumanConfirm");
+            if (Boolean.TRUE.equals(flag)) {
+                return true;
+            }
+            // 最近一条已有明确结论（false）→ 以它为准，继续往前找会把已解决的问题翻出来
+            return false;
+        }
+        return false;
+    }
+
+    /** 流程阶段 → 需要检查的 Skill 阶段（评审优先）。 */
+    private static List<String> skillStagesOf(MergedStageEnum stage) {
+        return switch (stage) {
+            case REQUIREMENT_REVIEW -> List.of(SkillStageEnum.REQUIREMENT_REVIEW.name());
+            case SPEC_GENERATE -> List.of(SkillStageEnum.SPEC_GENERATE.name());
+            case SPEC_REVIEW -> List.of(SkillStageEnum.SPEC_REVIEW.name());
+            case FEATURE_STORY -> List.of(SkillStageEnum.FEATURE_STORY_GENERATE.name());
+            case CODE_GEN_REVIEW -> List.of(SkillStageEnum.CODE_REVIEW.name(),
+                    SkillStageEnum.CODE_GENERATE.name());
+            case UNIT_TEST_VERIFY -> List.of(SkillStageEnum.UNIT_TEST_VERIFY.name(),
+                    SkillStageEnum.UNIT_TEST_GENERATE.name());
+            case API_CASE_TEST -> List.of(SkillStageEnum.API_TEST.name(),
+                    SkillStageEnum.API_CASE_GENERATE.name());
+            case TEST_REPORT -> List.of(SkillStageEnum.TEST_REPORT.name());
+        };
+    }
+
+    /** 分页列表（不返回大字段）。 */
+    public PageVO<AiExecutionVO> page(Long requirementId, String stage, String aiMode,
+                                      int page, int size) {
+        int p = Math.max(1, page);
+        int s = Math.min(100, Math.max(1, size));
+        PageRequest req = PageRequest.of(p - 1, s, Sort.by(Sort.Direction.DESC, "id"));
+        Page<SkillExecutionLog> result = logRepository.findByRequirementId(requirementId, req);
+        List<AiExecutionVO> records = result.getContent().stream()
+                .filter(r -> stage == null || stage.isBlank() || stage.equals(r.getStage()))
+                .filter(r -> aiMode == null || aiMode.isBlank() || aiMode.equals(r.getAiMode()))
+                .map(r -> toVo(r, false))
+                .toList();
+        return new PageVO<>(records, result.getTotalElements(), p, s);
+    }
+
+    /** 详情（大字段截断，永不回 key）。 */
+    public AiExecutionVO detail(Long id) {
+        SkillExecutionLog row = logRepository.findById(id)
+                .orElseThrow(() -> com.bank.aird.common.BusinessException.notFound("执行记录不存在: " + id));
+        return toVo(row, true);
+    }
+
+    private AiExecutionVO toVo(SkillExecutionLog r, boolean withDetail) {
+        String stageName = stageNameOf(r.getStage());
+        String skillCode = null;
+        String skillVersion = null;
+        if (r.getSkillId() != null) {
+            Skill skill = skillRepository.findById(r.getSkillId()).orElse(null);
+            skillCode = skill == null ? null : skill.getSkillCode();
+        }
+        if (r.getSkillVersionId() != null) {
+            skillVersion = skillVersionRepository.findById(r.getSkillVersionId())
+                    .map(v -> v.getVersion()).orElse(null);
+        }
+        Map<String, Object> result = JsonUtil.fromJson(r.getExecResultJson(), Map.class);
+        boolean needsHumanConfirm = result != null
+                && Boolean.TRUE.equals(result.get("needsHumanConfirm"));
+
+        String prompt = null;
+        boolean promptTruncated = false;
+        String output = null;
+        boolean outputTruncated = false;
+        if (withDetail) {
+            String rp = r.getRenderedPrompt();
+            if (rp != null) {
+                promptTruncated = rp.length() > MAX_PROMPT_CHARS;
+                prompt = promptTruncated ? rp.substring(0, MAX_PROMPT_CHARS) : rp;
+            }
+            String so = r.getStructuredOutputJson();
+            if (so != null) {
+                outputTruncated = so.length() > MAX_OUTPUT_CHARS;
+                output = outputTruncated ? so.substring(0, MAX_OUTPUT_CHARS) : so;
+            }
+        }
+        return new AiExecutionVO(r.getId(), r.getStage(), stageName, skillCode, skillVersion,
+                r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(),
+                needsHumanConfirm, r.getLatencyMs(), r.getParseCostMs(),
+                r.getPromptTokens(), r.getCompletionTokens(), r.getFinishReason(), r.getErrorCode(),
+                r.getRound(), r.getStartedAt(), r.getFinishedAt(),
+                prompt, promptTruncated, output, outputTruncated);
+    }
+
+    private static String stageNameOf(String stage) {
+        if (stage == null) {
+            return null;
+        }
+        for (SkillStageEnum s : SkillStageEnum.values()) {
+            if (s.name().equals(stage)) {
+                return s.getLabel();
+            }
+        }
+        return stage;
+    }
+
+    /** 按阶段聚合成本（token 合计 + 调用次数），给"按阶段算成本"的需求兜底。 */
+    public Map<String, Object> costByStage(Long requirementId) {
+        List<SkillExecutionLog> rows = logRepository.findByRequirementIdOrderByIdAsc(requirementId);
+        Map<String, long[]> agg = new HashMap<>();
+        for (SkillExecutionLog r : rows) {
+            String key = r.getStage() == null ? "UNKNOWN" : r.getStage();
+            long[] v = agg.computeIfAbsent(key, k -> new long[3]);
+            v[0]++;
+            v[1] += r.getPromptTokens() == null ? 0 : r.getPromptTokens();
+            v[2] += r.getCompletionTokens() == null ? 0 : r.getCompletionTokens();
+        }
+        Map<String, Object> out = new HashMap<>();
+        agg.forEach((k, v) -> out.put(k, Map.of("calls", v[0], "promptTokens", v[1],
+                "completionTokens", v[2], "totalTokens", v[1] + v[2])));
+        return out;
+    }
+}

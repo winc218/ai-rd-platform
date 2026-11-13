@@ -210,8 +210,10 @@ public class PlatformGenCoordinator {
             List<CommitPublisher.FileBlob> blobs = artifacts.stream()
                     .map(a -> new CommitPublisher.FileBlob("create", a.filePath(), a.content()))
                     .toList();
+            // 代码生成的 commit message 元数据：本轮 ⑤ 仍是模板拼装（未接真实模型），
+            // 模型名如实标 "template-local"，不冒充某个真实模型（H1 判据要求模型名可信）。
             CommitMessageMetaBuilder.SkillMeta skillMeta =
-                    new CommitMessageMetaBuilder.SkillMeta("code_generate", "1.0.0", "mock-model");
+                    new CommitMessageMetaBuilder.SkillMeta("code_generate", "1.0.0", "template-local");
             CommitMessageMetaBuilder.CommitIdentity metaIdentity = new CommitMessageMetaBuilder.CommitIdentity(
                     identity.authorName(), identity.authorEmail(), null, null);
             String message = commitMessageMetaBuilder.build(requirement.getTitle(), requirement.getCode(), mode,

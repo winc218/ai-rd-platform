@@ -238,9 +238,16 @@ public class SprintService {
         return meetingRepository.findBySprintIdOrderByCreatedAtDesc(sprintId);
     }
 
-    /** 故事迁移留痕。 */
+    /**
+     * 故事迁移留痕（最新在前）。
+     *
+     * <p><b>排序确定性</b>：用 {@code operateTime DESC, id DESC} 而不是只按时间倒序。
+     * {@code operateTime} 是毫秒级 {@code Instant}，同一毫秒内连续两次挂载/迁移会时间相等；
+     * 只按时间排序时数据库不保证相等值的顺序，"最新一条"会随机变成旧记录。
+     * 加 {@code id DESC} 后，时间相等时后写入的恒在前。</p>
+     */
     public List<StorySprintHistory> storyHistory(Long storyId) {
-        return historyRepository.findByUserStoryIdOrderByOperateTimeDesc(storyId);
+        return historyRepository.findHistoryDesc(storyId);
     }
 
     public List<Map<String, Object>> listAll() {

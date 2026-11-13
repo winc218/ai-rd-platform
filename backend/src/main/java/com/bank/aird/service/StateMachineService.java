@@ -27,7 +27,13 @@ public class StateMachineService {
             Map.entry(RequirementStatus.REVIEWED,
                     EnumSet.of(RequirementStatus.SPEC_GENERATING)),
             Map.entry(RequirementStatus.SPEC_GENERATING,
-                    EnumSet.of(RequirementStatus.SPEC_PENDING_REVIEW)),
+                    EnumSet.of(RequirementStatus.SPEC_PENDING_REVIEW,
+                            // v1.2 失败恢复：异步生成任务失败后必须能把需求从「生成中」拉回，
+                            // 否则永久卡在「需规生成中」（用户既不能确认也不能打回）。
+                            // 回到 REVIEWED 表示「① 已确认、② 未产出」，用户可重新触发 ② 或打回 ①。
+                            RequirementStatus.REVIEWED,
+                            RequirementStatus.SPEC_APPROVED,
+                            RequirementStatus.BLOCKED)),
             // 【打回新增 ①】③ 打回 BACK_TO_PREV（退回 ① 需求补充材料）：
             // 复用既有「补充材料 → 重新提交」链路，下游全通
             Map.entry(RequirementStatus.SPEC_PENDING_REVIEW,
@@ -36,7 +42,10 @@ public class StateMachineService {
             Map.entry(RequirementStatus.SPEC_APPROVED,
                     EnumSet.of(RequirementStatus.FEATURE_STORY_GENERATING)),
             Map.entry(RequirementStatus.FEATURE_STORY_GENERATING,
-                    EnumSet.of(RequirementStatus.FEATURE_STORY_PENDING_CONFIRM)),
+                    EnumSet.of(RequirementStatus.FEATURE_STORY_PENDING_CONFIRM,
+                            // v1.2 失败恢复（同 SPEC_GENERATING）：回退到「③ 已确认、④ 未产出」。
+                            RequirementStatus.SPEC_APPROVED,
+                            RequirementStatus.BLOCKED)),
             // 【打回新增 ②】④ 打回 BACK_TO_PREV（退回 ③ 需规评审）；③ 再确认即触发 ④ 重生成
             Map.entry(RequirementStatus.FEATURE_STORY_PENDING_CONFIRM,
                     EnumSet.of(RequirementStatus.FEATURE_STORY_CONFIRMED, RequirementStatus.FEATURE_STORY_GENERATING,
@@ -44,7 +53,10 @@ public class StateMachineService {
             Map.entry(RequirementStatus.FEATURE_STORY_CONFIRMED,
                     EnumSet.of(RequirementStatus.CODE_GEN_REVIEWING)),
             Map.entry(RequirementStatus.CODE_GEN_REVIEWING,
-                    EnumSet.of(RequirementStatus.UNIT_TEST_VERIFYING, RequirementStatus.BLOCKED)),
+                    EnumSet.of(RequirementStatus.UNIT_TEST_VERIFYING, RequirementStatus.BLOCKED,
+                            // v1.2 失败恢复：⑤⑥⑦⑧ 自闭环失败时回到「④ 待确认」，
+                            // 用户可重新确认 ④ 重试，而不是永久停在「代码生成评审中」。
+                            RequirementStatus.FEATURE_STORY_PENDING_CONFIRM)),
             Map.entry(RequirementStatus.UNIT_TEST_VERIFYING,
                     EnumSet.of(RequirementStatus.API_CASE_TESTING, RequirementStatus.BLOCKED)),
             Map.entry(RequirementStatus.API_CASE_TESTING,

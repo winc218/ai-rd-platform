@@ -1,0 +1,498 @@
+package com.bank.aird.ai;
+
+import com.bank.aird.ai.model.FeatureDraft;
+import com.bank.aird.ai.model.ReviewOutput;
+import com.bank.aird.ai.model.SpecReviewDraft;
+import com.bank.aird.ai.model.StoryDraft;
+import com.bank.aird.entity.ModelConfig;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.SpecDocument;
+import com.bank.aird.entity.UserStory;
+import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.service.ModelConfigService;
+import com.bank.aird.service.parse.AiStructuredOutputService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * REAL 门面实现：Skill 装配 → {@link AiClient} 调用 → 解析链 → 留痕。
+ *
+ * <p><b>三条不可违反的约束</b>：</p>
+ * <ol>
+ *   <li><b>失败即失败（D5 + B2）</b>：真实模式任何一步失败都抛已分类异常；
+ *       <b>绝不自动回退 Mock</b>，也绝不"解析失败就沿用解析前的对象"（那是伪造成功）。</li>
+ *   <li><b>key 只在组 header 前一刻解密</b>：不缓存到字段、不写日志。</li>
+ *   <li><b>无 Skill 不兜底</b>：{@link PromptAssembler} 找不到默认 Skill 就 409，
+ *       绝不用代码常量冒充 Skill prompt。</li>
+ * </ol>
+ *
+ * <p><b>⑤⑥⑦ 必须调用两次</b>（方案 §5.1）：这三个阶段各含「生成 + 评审」两个 Skill。
+ * 只调一次会让 {@code CODE_REVIEW} / {@code UNIT_TEST_VERIFY} / {@code API_TEST} 永远不执行，
+ * "11 阶段各自真实执行"就是假的。因此 {@link #fileResults} 先跑生成、再跑评审，
+ * 评审不通过时把问题写进结果交回自闭环重试。</p>
+ */
+@Component
+public class RealAiGateway implements AiGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(RealAiGateway.class);
+
+    /**
+     * 结构化输出（JSON）与长文档的 token 上限。
+     *
+     * <p><b>为什么从 4096 一路提到 65536（v1.2 真实验证）</b>：平台默认 Skill 换成
+     * {@code docs/e2e-trial-20261109/skills} 那批 E2E 适配 Skill 后，输出契约显著变重。实测：</p>
+     * <ul>
+     *   <li>{@code max_tokens=4096} → 立刻 {@code finish_reason=length}；</li>
+     *   <li>{@code max_tokens=16384} → 仍 {@code length}，且其中数千 token 是思维链；</li>
+     *   <li>{@code max_tokens=32768} → 简单需求够用（实测 28K token 的 SRS 成功），
+     *       但复杂需求（十部分 SRS + FR/NFR 全量 ID + RTM 追溯表）仍会超；</li>
+     *   <li>{@code max_tokens=65536} → 给长文档留足余量。</li>
+     * </ul>
+     *
+     * <p>{@code deepseek-flash} 的 {@code max_output_tokens} 为 393216，65536 安全。
+     * 注意大 token 会显著拉长单次耗时（实测 134~162 秒），因此
+     * {@code ModelConfig.timeout} 必须同步放大到 300 秒，否则会被超时切断。</p>
+     */
+    private static final int DEFAULT_MAX_TOKENS = 65536;
+    private static final int LONG_DOC_MAX_TOKENS = 65536;
+
+    private final AiClient aiClient;
+    private final AiModeService aiModeService;
+    private final ModelConfigService modelConfigService;
+    private final AiRetryPolicyFactory retryPolicyFactory;
+    private final PromptAssembler promptAssembler;
+    private final AiStructuredOutputService structuredOutput;
+    private final AiRunRecorder runRecorder;
+
+    public RealAiGateway(AiClient aiClient, AiModeService aiModeService,
+                         ModelConfigService modelConfigService,
+                         AiRetryPolicyFactory retryPolicyFactory,
+                         PromptAssembler promptAssembler,
+                         AiStructuredOutputService structuredOutput,
+                         AiRunRecorder runRecorder) {
+        this.aiClient = aiClient;
+        this.aiModeService = aiModeService;
+        this.modelConfigService = modelConfigService;
+        this.retryPolicyFactory = retryPolicyFactory;
+        this.promptAssembler = promptAssembler;
+        this.structuredOutput = structuredOutput;
+        this.runRecorder = runRecorder;
+    }
+
+    @Override
+    public AiMode mode() {
+        return AiMode.REAL;
+    }
+
+    // ---------- ① 需求评审 ----------
+
+    @Override
+    public AiResult<ReviewOutput> review(AiCallContext ctx, Requirement requirement) {
+        CallOutcome out = invoke(ctx, requirement, req -> req == null ? null : req.getContentText(),
+                DEFAULT_MAX_TOKENS, true, AiStructuredOutputService.STAGE_REQ_REVIEW);
+        AiStructuredOutputService.StageParseResult<ReviewOutput> parsed =
+                structuredOutput.parseStage(AiStructuredOutputService.STAGE_REQ_REVIEW,
+                        requirement.getId(), out.response.upstreamModel(), out.response.content(),
+                        ReviewOutput.class, null, false);
+        ReviewOutput value = requireParsedRecorded(ctx, out, parsed, "需求评审");
+        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_REQ_REVIEW, value,
+                parsed.level(), parsed.needsHumanConfirm());
+        return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    // ---------- ② 需规生成 ----------
+
+    @Override
+    public AiResult<String> specMarkdown(AiCallContext ctx, Requirement requirement) {
+        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, false,
+                AiStructuredOutputService.STAGE_SPEC_GENERATE);
+        requireNotTruncatedRecorded(ctx, out);
+        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
+                out.response.content(), 0, false);
+        return AiResult.of(out.response.content(), out.meta(runId));
+    }
+
+    // ---------- ③ 需规预评审 ----------
+
+    @Override
+    public AiResult<SpecReviewDraft> specReview(AiCallContext ctx, Requirement requirement,
+                                                 SpecDocument spec) {
+        CallOutcome out = invoke(ctx, requirement, req -> spec == null ? null : spec.getContentMarkdown(),
+                DEFAULT_MAX_TOKENS, true, AiStructuredOutputService.STAGE_SPEC_REVIEW);
+        AiStructuredOutputService.StageParseResult<SpecReviewDraft> parsed =
+                structuredOutput.parseStage(AiStructuredOutputService.STAGE_SPEC_REVIEW,
+                        requirement.getId(), out.response.upstreamModel(), out.response.content(),
+                        SpecReviewDraft.class, null, false);
+        SpecReviewDraft value = requireParsedRecorded(ctx, out, parsed, "需规预评审");
+        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_REVIEW, value,
+                parsed.level(), parsed.needsHumanConfirm());
+        return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    // ---------- ④ 特性与用户故事 ----------
+
+    @Override
+    public AiResult<List<FeatureDraft>> featureStories(AiCallContext ctx, Requirement requirement) {
+        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, true,
+                AiStructuredOutputService.STAGE_FEATURE_STORY);
+        // v1.2 SKILL 集成：E2E Skill 输出的是 {features[], userStories[], summary, ...}，
+        // 与平台扁平的 FeatureDraft[] 字段名/层级都不同，直接反序列化必然 L5。
+        // 先尝试结构适配；适配失败再走原有解析链（兼容仍输出扁平数组的 Skill）。
+        List<FeatureDraft> adapted = SkillOutputAdapter.toFeatureDrafts(out.response.content());
+        if (adapted != null && !adapted.isEmpty()) {
+            Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, adapted, 1, false);
+            return new AiResult<>(adapted, out.meta(runId), false, 1);
+        }
+        AiStructuredOutputService.StageParseResult<FeatureDraft[]> parsed =
+                structuredOutput.parseStage(AiStructuredOutputService.STAGE_FEATURE_STORY,
+                        requirement.getId(), out.response.upstreamModel(), out.response.content(),
+                        FeatureDraft[].class, null, false);
+        if (parsed.value() == null) {
+            // 解析未收敛也要留痕：真实模式下"失败"是有价值的事实，
+            // 不留痕会让页面上看起来"这个阶段从没跑过"，反而更难排查。
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出无法解析为特性与故事结构（解析级别 L" + parsed.level() + "）",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出无法解析为约定的结构（特性与用户故事，解析级别 L"
+                    + parsed.level() + "），可重试或改为人工编辑");
+        }
+        FeatureDraft[] raw = parsed.value();
+        List<FeatureDraft> value = normalizeFeatures(raw);
+        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, value,
+                parsed.level(), parsed.needsHumanConfirm());
+        return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    // ---------- ⑤⑥⑦ 生成 + 评审（两次调用） ----------
+
+    @Override
+    public AiResult<List<Map<String, Object>>> fileResults(AiCallContext ctx, Requirement requirement,
+                                                            UserStory story, MergedStageEnum stage,
+                                                            int round, boolean forceBlockFile) {
+        SkillStageEnum generateStage = generateStageOf(stage);
+        SkillStageEnum reviewStage = reviewStageOf(stage);
+
+        // 第一步：生成
+        AiCallContext genCtx = new AiCallContext(generateStage, stage,
+                ctx == null ? null : ctx.requirementId(),
+                ctx == null ? null : ctx.rejectReason(), round,
+                ctx == null ? null : ctx.generationTaskId());
+        CallOutcome genOut = invoke(genCtx, requirement, req -> story == null ? null : story.getTitle(),
+                LONG_DOC_MAX_TOKENS, true, stage.name());
+        List<Map<String, Object>> files = parseFiles(genOut.response.content(),
+                genOut.response.upstreamModel(), requirement.getId(), stage,
+                () -> runRecorder.recordFailure(genCtx, genOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                        "模型输出无法解析为文件级结果结构（" + stage.getLabel() + "）",
+                        genOut.latencyMs(), genOut.startedAt()));
+        Long genRunId = recordSuccess(genCtx, genOut, stage.name(), files, 0, false);
+
+        // 第二步：评审（必须真跑，否则 CODE_REVIEW / UNIT_TEST_VERIFY / API_TEST 永不执行）
+        AiCallContext revCtx = new AiCallContext(reviewStage, stage,
+                ctx == null ? null : ctx.requirementId(),
+                ctx == null ? null : ctx.rejectReason(), round,
+                ctx == null ? null : ctx.generationTaskId());
+        String filesJson = com.bank.aird.common.JsonUtil.toJson(files);
+        CallOutcome revOut = invoke(revCtx, requirement, req -> filesJson,
+                DEFAULT_MAX_TOKENS, true, stage.name());
+        AiStructuredOutputService.StageParseResult<Map> revParsed =
+                structuredOutput.parseStage(stage.name(), requirement.getId(),
+                        revOut.response.upstreamModel(), revOut.response.content(), Map.class, null, false);
+        Long revRunId = recordSuccess(revCtx, revOut, stage.name(),
+                revParsed.value(), revParsed.level(), revParsed.needsHumanConfirm());
+
+        // 评审结论并入结果：passed=false 时由自闭环（AutoLoopOrchestrator）决定重试
+        Map<String, Object> verdict = new LinkedHashMap<>();
+        if (revParsed.value() != null) {
+            verdict.putAll(revParsed.value());
+        } else {
+            // 评审输出不可解析 → 真实模式 fail-closed，不假装通过；
+            // 同样必须先留痕再抛（否则「调用成功、解析失败」在页面上完全看不到）
+            runRecorder.recordFailure(revCtx, revOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出无法解析为评审结构（" + reviewStage.getLabel()
+                            + "，解析级别 L" + revParsed.level() + "）",
+                    revOut.latencyMs(), revOut.startedAt());
+            throw new AiOutputInvalidException("模型输出无法解析为评审结构（" + reviewStage.getLabel()
+                    + "），已重试仍失败，可退回人工处理");
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("generateRunId", genRunId);
+        summary.put("reviewRunId", revRunId);
+        summary.put("reviewPassed", Boolean.TRUE.equals(verdict.get("passed")));
+        summary.put("reviewIssues", verdict.get("issues"));
+        summary.put("reviewSummary", verdict.get("summary"));
+        summary.put("aiMode", AiMode.REAL.name());
+        AiRunMeta meta = genOut.meta(genRunId).withReview(revRunId, revOut.response);
+        return new AiResult<>(files, meta, revParsed.needsHumanConfirm(), revParsed.level());
+    }
+
+    // ---------- ⑪ 测试报告 ----------
+
+    @Override
+    public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
+                                       int totalStories, int totalCases,
+                                       double avgLine, double avgBranch, double apiCoverage) {
+        // 覆盖率数字来自真实执行结果（由调用方传入），不再有 93.5 这类字面量
+        String execSummary = "用户故事数=" + totalStories + "，用例总数=" + totalCases
+                + "，行覆盖率=" + avgLine + "%，分支覆盖率=" + avgBranch
+                + "%，接口覆盖率=" + apiCoverage + "%";
+        CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false,
+                AiStructuredOutputService.STAGE_SPEC_GENERATE);
+        requireNotTruncatedRecorded(ctx, out);
+        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
+                out.response.content(), 0, false);
+        return AiResult.of(out.response.content(), out.meta(runId));
+    }
+
+    // ---------- 调用编排 ----------
+
+    /** 需要按调用计算 userContent 的钩子（产出依赖前一步结果）。 */
+    private interface PrevOutputFn {
+        String apply(Requirement requirement);
+    }
+
+    /** 一次完整调用：装配 → 调用 → 返回（失败时留痕并上抛）。 */
+    private CallOutcome invoke(AiCallContext ctx, Requirement requirement, PrevOutputFn prevFn,
+                               int maxTokens, boolean jsonMode, String parseStage) {
+        AiModeService.Decision decision = aiModeService.decide();
+        ModelConfig cfg = decision.config();
+        if (cfg == null) {
+            throw new AiUnavailableException(AiErrorCode.AI_UNKNOWN,
+                    "当前没有可用的默认模型配置，请到「AI 模型配置」设置默认配置", false);
+        }
+        // 装配（无默认 Skill → 409，不兜底）
+        PromptAssembler.Assembled assembled = promptAssembler.assemble(
+                ctx.skillStage(), ctx, requirement, prevFn.apply(requirement));
+
+        String apiKey = resolveApiKey(cfg);
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new AiUnavailableException(AiErrorCode.AI_AUTH,
+                    "模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效", false);
+        }
+        long start = System.currentTimeMillis();
+        java.time.Instant callStart = java.time.Instant.now();
+        try {
+            AiRequest request = new AiRequest(cfg.getModel(), assembled.systemPrompt(),
+                    assembled.userContent(),
+                    cfg.getTemperature() == null ? 0.3 : cfg.getTemperature().doubleValue(),
+                    maxTokens, jsonMode && Boolean.TRUE.equals(cfg.getSupportsJsonSchema()));
+            AiResponse response = callWithRetry(cfg, apiKey, request);
+            return new CallOutcome(response, assembled, cfg, start);
+        } catch (AiUnavailableException e) {
+            runRecorder.recordFailure(ctx, assembled, e.getErrorCode(), e.getMessage(),
+                    System.currentTimeMillis() - start, callStart);
+            throw e;
+        } catch (AiOutputInvalidException e) {
+            runRecorder.recordFailure(ctx, assembled, AiErrorCode.AI_OUTPUT_INVALID, e.getMessage(),
+                    System.currentTimeMillis() - start, callStart);
+            throw e;
+        } finally {
+            apiKey = null;   // 用完即弃
+        }
+    }
+
+    private Long recordSuccess(AiCallContext ctx, CallOutcome out, String parseStage,
+                               Object value, int parseLevel, boolean needsHumanConfirm) {
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("parseLevel", parseLevel);
+        extra.put("needsHumanConfirm", needsHumanConfirm);
+        extra.put("finishReason", out.response.finishReason());
+        String status = needsHumanConfirm ? AiRunRecorder.STATUS_HUMAN_CONFIRM
+                : (parseLevel >= 3 ? AiRunRecorder.STATUS_DEGRADED : AiRunRecorder.STATUS_SUCCESS);
+        return runRecorder.recordSuccess(ctx, out.assembled, out.meta(null),
+                out.response.content(), status, extra);
+    }
+
+    // ---------- 解析与失败处理 ----------
+
+    /**
+     * 解析失败 → <b>先写失败留痕，再上抛</b>。
+     *
+     * <p><b>为什么必须留痕（v1.2 实机缺陷）</b>：真实调用跑通了、但解析链停在 L4/L5 时，
+     * {@code invoke()} 里已经返回成功（它只负责 HTTP 那一段），异常是在<b>这之后</b>的解析环节抛出的，
+     * 于是失败留痕一条都没有。表现是：日志里明明有 502，{@code GET /ai/executions} 却返回
+     * {@code total=0}，页面上看起来「这个阶段从没跑过」，事后完全无法排查。</p>
+     *
+     * <p>④ 特性故事的 {@code featureStories()} 一直在写这条留痕，①②③ 却没有——同一类失败
+     * 两种口径。这里把「解析失败也要留痕」抽成唯一入口，<b>成功/失败两种出口都必须留痕</b>。</p>
+     *
+     * <p>注意：留痕写在<b>异常之前</b>，且 {@code AiRunRecorder} 用独立事务（REQUIRES_NEW），
+     * 因此外层业务事务回滚也不会把这条失败记录冲掉。</p>
+     */
+    private <T> T requireParsedRecorded(AiCallContext ctx, CallOutcome out,
+                                        AiStructuredOutputService.StageParseResult<T> parsed,
+                                        String stageLabel) {
+        if (parsed.value() == null) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出无法解析为约定的结构（" + stageLabel + "，解析级别 L" + parsed.level() + "）",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出无法解析为约定的结构（" + stageLabel
+                    + "，解析级别 L" + parsed.level() + "），可重试或改为人工编辑");
+        }
+        return parsed.value();
+    }
+
+    /**
+     * 输出被截断 → 先留痕再抛。
+     *
+     * <p>与解析失败同理：截断发生在 HTTP 成功之后，{@code invoke()} 不会记这条失败，
+     * 不留痕就会变成「页面显示该阶段从未执行」。②⑪ 的产物是长文档，截断是最常见的
+     * 真实失败原因之一（历史事故：{@code max_tokens=4096} 时 {@code finish_reason=length}）。</p>
+     */
+    private void requireNotTruncatedRecorded(AiCallContext ctx, CallOutcome out) {
+        if (out.response.isTruncated()) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出超长被截断（finish_reason=length），请调大 max_tokens 或拆分需求",
+                    out.latencyMs(), out.startedAt());
+            throw new AiOutputInvalidException("模型输出超长被截断，请调大 max_tokens 或拆分需求");
+        }
+    }
+
+    /** ⑤⑥⑦ 对应的生成 Skill。 */
+    private static SkillStageEnum generateStageOf(MergedStageEnum stage) {
+        return switch (stage) {
+            case CODE_GEN_REVIEW -> SkillStageEnum.CODE_GENERATE;
+            case UNIT_TEST_VERIFY -> SkillStageEnum.UNIT_TEST_GENERATE;
+            case API_CASE_TEST -> SkillStageEnum.API_CASE_GENERATE;
+            default -> throw new AiSkillMissingException("阶段「" + stage.getLabel() + "」不产出文件级结果");
+        };
+    }
+
+    /** ⑤⑥⑦ 对应的评审 Skill（这就是原本永远不执行的那 3 个）。 */
+    private static SkillStageEnum reviewStageOf(MergedStageEnum stage) {
+        return switch (stage) {
+            case CODE_GEN_REVIEW -> SkillStageEnum.CODE_REVIEW;
+            case UNIT_TEST_VERIFY -> SkillStageEnum.UNIT_TEST_VERIFY;
+            case API_CASE_TEST -> SkillStageEnum.API_TEST;
+            default -> throw new AiSkillMissingException("阶段「" + stage.getLabel() + "」不产出文件级结果");
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> parseFiles(String content, String modelName, Long requirementId,
+                                                 MergedStageEnum stage, Runnable onFailure) {
+        AiStructuredOutputService.StageParseResult<Map> parsed =
+                structuredOutput.parseStage(stage.name(), requirementId, modelName, content, Map.class, null, false);
+        if (parsed.value() == null) {
+            onFailure.run();
+            throw new AiOutputInvalidException("模型输出无法解析为文件级结果结构（" + stage.getLabel() + "）");
+        }
+        Object files = parsed.value().get("files");
+        if (!(files instanceof List<?> list)) {
+            onFailure.run();
+            throw new AiOutputInvalidException("模型输出缺少 files 数组（" + stage.getLabel() + "）");
+        }
+        return list.stream().filter(Map.class::isInstance)
+                .map(o -> (Map<String, Object>) o).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<FeatureDraft> normalizeFeatures(FeatureDraft[] raw) {
+        List<FeatureDraft> out = new ArrayList<>();
+        for (FeatureDraft fd : raw) {
+            List<StoryDraft> stories = new ArrayList<>();
+            Object s = fd.stories();
+            if (s instanceof List<?> list) {
+                for (Object o : list) {
+                    stories.add(toStory(o));
+                }
+            }
+            out.add(new FeatureDraft(fd.name(), fd.description(), stories));
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private StoryDraft toStory(Object o) {
+        if (o instanceof StoryDraft sd) {
+            return sd;
+        }
+        if (o instanceof Map<?, ?> m) {
+            Object acs = m.get("acs");
+            List<String> acList = acs instanceof List<?> l
+                    ? l.stream().map(String::valueOf).toList() : List.of();
+            return new StoryDraft(str(m.get("title")), str(m.get("description")), acList,
+                    num(m.get("storyPoint"), 1), num(m.get("taskTemplateId"), 1), num(m.get("priority"), 3));
+        }
+        throw new AiOutputInvalidException("特性下的用户故事结构不符合约定，无法解析");
+    }
+
+    private static String str(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+
+    private static int num(Object o, int fallback) {
+        if (o instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(o));
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private String resolveApiKey(ModelConfig cfg) {
+        if (cfg.getApiKeyEnc() != null && !cfg.getApiKeyEnc().isBlank()) {
+            return modelConfigService.decryptApiKey(cfg.getApiKeyEnc());
+        }
+        return aiModeService.apiKeyFromEnv();
+    }
+
+    private AiResponse callWithRetry(ModelConfig cfg, String apiKey, AiRequest request) {
+        AiRetryPolicy policy = retryPolicyFactory.forConfig(cfg);
+        int attempt = 0;
+        while (true) {
+            try {
+                return aiClient.chat(cfg.getBaseUrl(), apiKey,
+                        cfg.getTimeout() == null ? 60 : cfg.getTimeout(), request);
+            } catch (AiUnavailableException e) {
+                boolean canRetry = policy.maxRetries() > attempt
+                        && AiRetryPolicy.isRetryable(e.getErrorCode());
+                if (!canRetry) {
+                    throw e;
+                }
+                attempt++;
+                log.warn("AI 调用失败（{}，第 {}/{} 次重试）：{}", e.getErrorCode(), attempt,
+                        policy.maxRetries(), AiErrorSanitizer.sanitize(e.getMessage()));
+                try {
+                    policy.pause(attempt, null);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new AiUnavailableException(AiErrorCode.AI_UNKNOWN,
+                            "模型服务调用被中断，请稍后再试", false);
+                }
+            }
+        }
+    }
+
+    /** 一次调用的完整上下文（响应 + 装配结果 + 配置 + 起始时间）。 */
+    private record CallOutcome(AiResponse response, PromptAssembler.Assembled assembled,
+                               ModelConfig config, long startMs) {
+        /** 端到端耗时（含解析前的时间）。 */
+        long latencyMs() {
+            return System.currentTimeMillis() - startMs;
+        }
+
+        /** 真实调用开始时刻（来自 HTTP 层）。 */
+        java.time.Instant startedAt() {
+            return response == null ? null : response.startedAt();
+        }
+
+        AiRunMeta meta(Long runId) {
+            return new AiRunMeta(runId, AiMode.REAL, response.upstreamModel(),
+                    assembled == null ? null : assembled.skillCode(),
+                    assembled == null ? null : assembled.skillVersion(),
+                    System.currentTimeMillis() - startMs,
+                    response.promptTokens(), response.completionTokens(), response.finishReason(),
+                    // 真实调用开始时刻：来自 HTTP 层（发请求前记录），不是留痕写入时刻
+                    response.startedAt());
+        }
+    }
+}

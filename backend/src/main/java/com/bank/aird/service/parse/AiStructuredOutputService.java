@@ -27,6 +27,8 @@ public class AiStructuredOutputService {
     // ---------- 阶段标识（对齐 §26.6 各阶段） ----------
     public static final String STAGE_REQ_REVIEW = "REQUIREMENT_REVIEW";
     public static final String STAGE_SPEC_GENERATE = "SPEC_GENERATE";
+    /** v1.2 新增：③ 需规预评审（AI 出预评审意见，人工仍拍板）。 */
+    public static final String STAGE_SPEC_REVIEW = "SPEC_REVIEW";
     public static final String STAGE_FEATURE_STORY = "FEATURE_STORY";
     public static final String STAGE_CODE_GEN_REVIEW = "CODE_GEN_REVIEW";
     public static final String STAGE_UNIT_TEST = "UNIT_TEST_VERIFY";
@@ -66,9 +68,31 @@ public class AiStructuredOutputService {
      */
     public <T> StageParseResult<T> parseStage(String stage, Long requirementId, String modelName,
                                               String rawAiOutput, Class<T> target, AiReinvoker reinvoker) {
+        return parseStage(stage, requirementId, modelName, rawAiOutput, target, reinvoker, true);
+    }
+
+    /**
+     * 接入点（可控是否写质量留痕）。
+     *
+     * <p><b>为什么需要 {@code recordQuality=false}</b>：AiGateway 门面内部也要走解析链，
+     * 但门面随后还会调用 {@code AiRunRecorder.recordSuccess} 写<b>完整的</b>留痕
+     * （含 aiMode、token 两列、skillCode/version）。若解析链自己再写一条
+     * {@link ParseQualityRecorder} 记录，同一阶段就会产生两条留痕——一条空壳
+     * （aiMode=null、latencyMs=解析耗时、无 token）、一条完整，
+     * 导致留痕列表出现"幽灵记录"、按阶段聚合成本时重复计算。
+     *
+     * <p>因此：<b>调用方自己会写完整留痕时，必须传 {@code false}。</b>
+     *
+     * @param recordQuality 是否写 ParseQualityRecorder 质量留痕
+     */
+    public <T> StageParseResult<T> parseStage(String stage, Long requirementId, String modelName,
+                                              String rawAiOutput, Class<T> target, AiReinvoker reinvoker,
+                                              boolean recordQuality) {
         ChainOutcome outcome = runChain(stage, rawAiOutput, target, reinvoker);
-        qualityRecorder.record(requirementId, stage, modelName, outcome.parsed(), outcome.retried(),
-                outcome.costMs());
+        if (recordQuality) {
+            qualityRecorder.record(requirementId, stage, modelName, outcome.parsed(), outcome.retried(),
+                    outcome.costMs());
+        }
         T value = bind(outcome.parsed().json(), target);
         logIfNeeded(stage, outcome);
         return new StageParseResult<>(value, outcome.parsed().json(), outcome.parsed().level(),
@@ -83,9 +107,24 @@ public class AiStructuredOutputService {
      */
     public <E> StageParseResult<List<E>> parseStageList(String stage, Long requirementId, String modelName,
                                                         String rawAiOutput, Class<E> elementType) {
+        return parseStageList(stage, requirementId, modelName, rawAiOutput, elementType, true);
+    }
+
+    /**
+     * 列表类接入点（可控是否写质量留痕）。
+     *
+     * @param recordQuality 是否写 ParseQualityRecorder 质量留痕；
+     *                      调用方自己会写完整留痕（AiGateway 门面）时必须传 {@code false}，
+     *                      理由见 {@link #parseStage(String, Long, String, String, Class, AiReinvoker, boolean)}
+     */
+    public <E> StageParseResult<List<E>> parseStageList(String stage, Long requirementId, String modelName,
+                                                        String rawAiOutput, Class<E> elementType,
+                                                        boolean recordQuality) {
         ChainOutcome outcome = runChain(stage, rawAiOutput, Object[].class, null);
-        qualityRecorder.record(requirementId, stage, modelName, outcome.parsed(), outcome.retried(),
-                outcome.costMs());
+        if (recordQuality) {
+            qualityRecorder.record(requirementId, stage, modelName, outcome.parsed(), outcome.retried(),
+                    outcome.costMs());
+        }
         List<E> value = bindList(outcome.parsed().json(), elementType);
         logIfNeeded(stage, outcome);
         return new StageParseResult<>(value, outcome.parsed().json(), outcome.parsed().level(),

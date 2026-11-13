@@ -1,0 +1,45 @@
+package com.bank.aird.dto.ai;
+
+import java.time.Instant;
+
+/**
+ * AI 执行记录（{@code GET /api/v1/ai/executions}）。
+ *
+ * <p><b>永不返回</b>：任何请求头、任何 API Key 片段。列表不回大字段（{@code renderedPrompt} /
+ * {@code structuredOutputJson} 为 null），详情才回且截断。</p>
+ *
+ * @param stageName        阶段中文名
+ * @param skillCode        Skill 编码（v1.2 起有值）
+ * @param skillVersion     Skill 版本
+ * @param aiMode           MOCK / REAL（前端徽标只读这个字段，不自行推断）
+ * @param needsHumanConfirm 解析链判定需人工核对（L4/L5）
+ * @param promptTokens     上游 prompt token（Mock 为 null）
+ * @param completionTokens 上游 completion token（Mock 为 null）
+ * @param finishReason     {@code length} 表示被截断
+ * @param errorCode        失败分类码
+ */
+public record AiExecutionVO(
+        Long id,
+        String stage,
+        String stageName,
+        String skillCode,
+        String skillVersion,
+        String modelName,
+        String aiMode,
+        String execStatus,
+        Integer parseLevel,
+        boolean needsHumanConfirm,
+        Integer latencyMs,
+        Long parseCostMs,
+        Integer promptTokens,
+        Integer completionTokens,
+        String finishReason,
+        String errorCode,
+        Integer round,
+        Instant startedAt,
+        Instant finishedAt,
+        String renderedPrompt,
+        boolean promptTruncated,
+        String structuredOutputJson,
+        boolean outputTruncated) {
+}

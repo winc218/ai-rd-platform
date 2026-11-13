@@ -70,6 +70,8 @@ public class FeatureVersionService {
     private final MockAiService mockAiService;
     private final AiStructuredOutputService aiStructuredOutputService;
     private final AuditLogService auditLogService;
+    /** v1.2：AI 门面（模式判定用；真实模式解析失败必须抛错，不得沿用旧对象）。 */
+    private final com.bank.aird.ai.AiGateway aiGateway;
     private final IdGenerator idGenerator;
 
     public FeatureVersionService(FeatureRepository featureRepository,
@@ -85,6 +87,7 @@ public class FeatureVersionService {
                                  MockAiService mockAiService,
                                  AiStructuredOutputService aiStructuredOutputService,
                                  AuditLogService auditLogService,
+                                 com.bank.aird.ai.AiGateway aiGateway,
                                  IdGenerator idGenerator) {
         this.featureRepository = featureRepository;
         this.userStoryRepository = userStoryRepository;
@@ -99,6 +102,7 @@ public class FeatureVersionService {
         this.mockAiService = mockAiService;
         this.aiStructuredOutputService = aiStructuredOutputService;
         this.auditLogService = auditLogService;
+        this.aiGateway = aiGateway;
         this.idGenerator = idGenerator;
     }
 
@@ -121,13 +125,25 @@ public class FeatureVersionService {
         Map<String, Feature> oldFeatureByKey = indexFeatures(oldFeatures);
         Map<String, UserStory> oldStoryByKey = indexStories(oldStories);
 
-        List<MockAiService.FeatureDraft> drafts = mockAiService.generateFeaturesAndStories(requirement);
-        drafts = tolerantParse(requirementId, drafts);
+        // v1.2：生成入口必须走 AiGateway 门面 —— 直接调 mockAiService 会导致
+        // 「runtime-status 声称 applied=true，实际跑 Mock」的造假风险（真实事故）。
+        com.bank.aird.ai.AiCallContext aiCtx = new com.bank.aird.ai.AiCallContext(
+                com.bank.aird.enums.SkillStageEnum.FEATURE_STORY_GENERATE,
+                com.bank.aird.enums.MergedStageEnum.FEATURE_STORY,
+                requirementId,
+                ctx == null ? null : ctx.reason(),
+                ctx == null ? 0 : ctx.rejectSeq(),
+                taskId);
+        com.bank.aird.ai.AiResult<List<com.bank.aird.ai.model.FeatureDraft>> aiResult =
+                aiGateway.featureStories(aiCtx, requirement);
+        List<com.bank.aird.ai.model.FeatureDraft> drafts = aiResult.value();
+        // 解析容错 + 真实模式 fail-closed（真实模式不沿用旧草稿）
+        drafts = tolerantParse(requirementId, drafts, aiResult);
 
         int carriedStories = 0;
         int carriedAcs = 0;
         int carriedLinks = 0;
-        for (MockAiService.FeatureDraft fd : drafts) {
+        for (com.bank.aird.ai.model.FeatureDraft fd : drafts) {
             Feature feature = featureService.create(requirementId, requirement.getCode(),
                     fd.name(), fd.description(), SourceEnum.AI_GENERATED);
             feature.setVersion(newVersion);
@@ -143,7 +159,7 @@ public class FeatureVersionService {
             }
             featureRepository.save(feature);
 
-            for (MockAiService.StoryDraft sd : fd.stories()) {
+            for (com.bank.aird.ai.model.StoryDraft sd : fd.stories()) {
                 UserStory story = userStoryService.create(requirementId, requirement.getCode(),
                         feature.getId(), sd.title(), sd.description(), SourceEnum.AI_GENERATED);
                 story.setVersion(newVersion);
@@ -498,13 +514,40 @@ public class FeatureVersionService {
         return version == null || version < 1 ? 1 : version;
     }
 
-    /** 与 ④ 首版生成保持一致的 L1~L5 容错解析链（解析失败回退原草稿）。 */
-    private List<MockAiService.FeatureDraft> tolerantParse(Long requirementId,
-                                                           List<MockAiService.FeatureDraft> drafts) {
+    /**
+     * 与 ④ 首版生成保持一致的 L1~L5 容错解析链。
+     *
+     * <p><b>v1.2 fail-closed（B2）</b>：Mock 模式下解析失败回退原草稿是无害的（草稿本身就是 Mock 产物）；
+     * 但真实模式下"解析失败就沿用解析前的对象"等于<b>伪造成功</b>——用户会以为模型产出了这些故事，
+     * 实际只是回显了输入。因此按<b>本次调用实际生效的模式</b>分流：Mock 回退，真实抛错。</p>
+     *
+     * <p>注意用 {@code aiResult.meta().mode()} 而不是再查一次 {@code aiGateway.mode()}：
+     * 后者是"当前配置"，前者才是"这次产出到底谁生成的"。两者在管理员切换配置的瞬间可能不一致，
+     * 用错会得出与产物来源相反的判断。</p>
+     */
+    private List<com.bank.aird.ai.model.FeatureDraft> tolerantParse(
+            Long requirementId, List<com.bank.aird.ai.model.FeatureDraft> drafts,
+            com.bank.aird.ai.AiResult<List<com.bank.aird.ai.model.FeatureDraft>> aiResult) {
         String raw = JsonUtil.toJson(drafts);
-        AiStructuredOutputService.StageParseResult<List<MockAiService.FeatureDraft>> parsed =
+        AiStructuredOutputService.StageParseResult<List<com.bank.aird.ai.model.FeatureDraft>> parsed =
                 aiStructuredOutputService.parseStageList(AiStructuredOutputService.STAGE_FEATURE_STORY,
-                        requirementId, "mock-model", raw, MockAiService.FeatureDraft.class);
-        return parsed.value() != null ? parsed.value() : drafts;
+                        requirementId, modelNameOf(aiResult), raw,
+                        com.bank.aird.ai.model.FeatureDraft.class, false);
+        if (parsed.value() != null) {
+            return parsed.value();
+        }
+        boolean real = aiResult != null && aiResult.meta() != null
+                && aiResult.meta().mode() == com.bank.aird.ai.AiMode.REAL;
+        if (real) {
+            throw new com.bank.aird.ai.AiOutputInvalidException(
+                    "模型输出无法解析为特性与故事结构，已重试仍失败；请重试或改为人工编辑（真实模式不沿用旧对象）");
+        }
+        return drafts;
+    }
+
+    /** 留痕用的模型名：优先用本次调用真实返回的模型名。 */
+    private static String modelNameOf(com.bank.aird.ai.AiResult<?> r) {
+        return r == null || r.meta() == null || r.meta().modelName() == null
+                ? "mock-model" : r.meta().modelName();
     }
 }

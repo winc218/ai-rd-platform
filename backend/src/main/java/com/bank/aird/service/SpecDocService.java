@@ -26,15 +26,28 @@ public class SpecDocService {
     private final TemplateRepository templateRepository;
     private final MockAiService mockAiService;
     private final HtmlSanitizerService sanitizer;
+    /** v1.2：AI 门面（Mock 委托 / 真实按 Skill 装配）。保留 mockAiService 供演示播种直连。 */
+    private final com.bank.aird.ai.AiGateway aiGateway;
+    /** v1.2：产物签名组装。 */
+    private final com.bank.aird.ai.AiArtifactSignature aiArtifactSignature;
     private final IdGenerator idGenerator;
+    /** ③ 预评审需要需求实体（取编号/标题/正文）。 */
+    private final com.bank.aird.repository.RequirementRepository requirementRepository;
 
     public SpecDocService(SpecDocumentRepository specDocumentRepository,
                           TemplateRepository templateRepository, MockAiService mockAiService,
-                          HtmlSanitizerService sanitizer, IdGenerator idGenerator) {
+                          HtmlSanitizerService sanitizer,
+                          com.bank.aird.ai.AiGateway aiGateway,
+                          com.bank.aird.ai.AiArtifactSignature aiArtifactSignature,
+                          com.bank.aird.repository.RequirementRepository requirementRepository,
+                          IdGenerator idGenerator) {
         this.specDocumentRepository = specDocumentRepository;
         this.templateRepository = templateRepository;
         this.mockAiService = mockAiService;
         this.sanitizer = sanitizer;
+        this.aiGateway = aiGateway;
+        this.aiArtifactSignature = aiArtifactSignature;
+        this.requirementRepository = requirementRepository;
         this.idGenerator = idGenerator;
     }
 
@@ -47,10 +60,22 @@ public class SpecDocService {
     /**
      * AI 生成需规（带生成上下文）：正文按打回意见追加「本次修订说明」章节，版本 +1，
      * 并回写 {@code generation_task_id}（产物 ↔ 生成任务 ↔ 打回记录 可互查）。
+     *
+     * <p><b>v1.2</b>：改走 {@code AiGateway} 门面 —— Mock 模式委托 {@code MockAiService}（行为逐字不变），
+     * 真实模式按 {@code SPEC_GENERATE} 阶段的默认 Skill 装配 prompt 并真实调用。
+     * 产出落 {@code ai_mode} 与 {@code skill_run_id}，供前端签名条与留痕对照。</p>
      */
     @Transactional
     public SpecDocument generate(Requirement requirement, GenerationContext ctx) {
-        String markdown = mockAiService.generateSpecMarkdown(requirement, ctx);
+        com.bank.aird.ai.AiCallContext aiCtx = new com.bank.aird.ai.AiCallContext(
+                com.bank.aird.enums.SkillStageEnum.SPEC_GENERATE,
+                com.bank.aird.enums.MergedStageEnum.SPEC_GENERATE,
+                requirement.getId(),
+                ctx == null ? null : ctx.reason(),
+                ctx == null ? 0 : ctx.rejectSeq(),
+                ctx == null ? null : ctx.generationTaskId());
+        com.bank.aird.ai.AiResult<String> result = aiGateway.specMarkdown(aiCtx, requirement);
+        String markdown = result.value();
         int nextVersion = specDocumentRepository.findTopByRequirementIdOrderByVersionDesc(requirement.getId())
                 .map(d -> d.getVersion() + 1).orElse(1);
         SpecDocument doc = new SpecDocument();
@@ -65,12 +90,54 @@ public class SpecDocService {
         doc.setGenerationTaskId(ctx == null ? null : ctx.generationTaskId());
         doc.setCreatedAt(Instant.now());
         doc.setUpdatedAt(Instant.now());
+        // v1.2：产物来源标记（历史行默认 MOCK，是真话）
+        doc.setAiMode(result.meta() == null || result.meta().mode() == null
+                ? "MOCK" : result.meta().mode().name());
+        doc.setSkillRunId(result.meta() == null ? null : result.meta().runId());
         return specDocumentRepository.save(doc);
     }
 
     public SpecDocument latestOf(Long requirementId) {
         return specDocumentRepository.findTopByRequirementIdOrderByVersionDesc(requirementId)
                 .orElseThrow(() -> BusinessException.notFound("该需求暂无需规文档"));
+    }
+
+    /**
+     * ③ 需规预评审（v1.2）：AI 出预评审意见，<b>人工保留最终拍板权</b>。
+     *
+     * <p>只读：不推进状态机、不改需规正文。返回 {@code aiMode} / {@code signature} 与评审结论，
+     * 前端据此显示「这是个建议，最终由你拍板」。真实模式下模型不可用会抛 503，不伪造意见。</p>
+     */
+    public Map<String, Object> preReview(Long requirementId, SpecDocument doc) {
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
+        com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
+                com.bank.aird.enums.SkillStageEnum.SPEC_REVIEW,
+                com.bank.aird.enums.MergedStageEnum.SPEC_REVIEW, requirementId);
+        com.bank.aird.ai.AiResult<com.bank.aird.ai.model.SpecReviewDraft> result =
+                aiGateway.specReview(aiCtx, requirement, doc);
+
+        Map<String, Object> vo = new LinkedHashMap<>();
+        vo.put("requirementId", requirementId);
+        vo.put("specVersion", doc.getVersion());
+        vo.put("aiMode", result.meta() == null || result.meta().mode() == null
+                ? "MOCK" : result.meta().mode().name());
+        vo.put("needsHumanConfirm", result.needsHumanConfirm());
+        vo.put("parseLevel", result.parseLevel());
+        vo.put("finalDecisionBy", "HUMAN");   // 明确：AI 只出建议，拍板权在人
+        com.bank.aird.ai.model.SpecReviewDraft draft = result.value();
+        if (draft != null) {
+            vo.put("score", draft.score());
+            vo.put("decision", draft.decision());
+            vo.put("issues", draft.issues());
+            vo.put("suggestions", draft.suggestions());
+            vo.put("summary", draft.summary());
+        }
+        vo.put("signature", aiArtifactSignature.of(
+                result.meta() == null || result.meta().mode() == null ? "MOCK" : result.meta().mode().name(),
+                result.meta() == null ? null : result.meta().runId(),
+                Instant.now()));
+        return vo;
     }
 
     /**
@@ -130,6 +197,9 @@ public class SpecDocService {
         vo.put("generationTaskId", doc.getGenerationTaskId());
         vo.put("exportType", exportDecision(doc.getRequirementId()));
         vo.put("updatedAt", doc.getUpdatedAt());
+        // v1.2：产物签名（前端签名条一次拿到，避免 N+1）
+        vo.put("aiMode", doc.getAiMode() == null ? "MOCK" : doc.getAiMode());
+        vo.put("signature", aiArtifactSignature.of(doc.getAiMode(), doc.getSkillRunId(), doc.getCreatedAt()));
         return vo;
     }
 

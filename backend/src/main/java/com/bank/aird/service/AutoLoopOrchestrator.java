@@ -38,6 +38,8 @@ public class AutoLoopOrchestrator {
     private final UserStoryRepository userStoryRepository;
     private final StageBlockRecordRepository blockRecordRepository;
     private final AiStructuredOutputService aiStructuredOutputService;
+    /** v1.2：AI 门面（模式判定用；真实模式解析失败必须抛错，不得沿用旧对象）。 */
+    private final com.bank.aird.ai.AiGateway aiGateway;
     private final IdGenerator idGenerator;
 
     @Value("${app.autoloop.max-retry.default:3}")
@@ -48,12 +50,14 @@ public class AutoLoopOrchestrator {
                                 UserStoryRepository userStoryRepository,
                                 StageBlockRecordRepository blockRecordRepository,
                                 AiStructuredOutputService aiStructuredOutputService,
+                                com.bank.aird.ai.AiGateway aiGateway,
                                 IdGenerator idGenerator) {
         this.mockAiService = mockAiService;
         this.artifactResultService = artifactResultService;
         this.userStoryRepository = userStoryRepository;
         this.blockRecordRepository = blockRecordRepository;
         this.aiStructuredOutputService = aiStructuredOutputService;
+        this.aiGateway = aiGateway;
         this.idGenerator = idGenerator;
     }
 
@@ -104,10 +108,16 @@ public class AutoLoopOrchestrator {
             StringBuilder reasonBuilder = new StringBuilder();
             for (UserStory story : stories) {
                 boolean forceBlock = blockedStoryIds != null && blockedStoryIds.contains(story.getId());
-                List<Map<String, Object>> fileResults =
-                        mockAiService.generateFileResults(requirement, story, stage, round, forceBlock);
+                // v1.2：生成入口走 AiGateway 门面。直调 mockAiService 会造成
+                // 「runtime-status 声称真实、实际跑 Mock」的造假风险（真实事故）。
+                com.bank.aird.ai.AiCallContext aiCtx = new com.bank.aird.ai.AiCallContext(
+                        generateStageOf(stage), stage, requirement.getId(),
+                        null, round, null);
+                com.bank.aird.ai.AiResult<List<Map<String, Object>>> aiResult =
+                        aiGateway.fileResults(aiCtx, requirement, story, stage, round, forceBlock);
+                List<Map<String, Object>> fileResults = aiResult.value();
                 // #5 多级容错解析链：AI 文件级结构化输出 L1~L5 解析 + 质量记录（L4/L5 需人工确认）
-                fileResults = parseFileResults(requirement, stage, fileResults);
+                fileResults = parseFileResults(requirement, stage, fileResults, aiResult);
                 artifactResultService.upsertAll(requirement.getId(), stage, story.getId(), fileResults, round);
                 for (Map<String, Object> fr : fileResults) {
                     if (!Boolean.TRUE.equals(fr.get("passed"))) {
@@ -147,23 +157,47 @@ public class AutoLoopOrchestrator {
         return filtered.isEmpty() ? stories : filtered;
     }
 
-    /** 将 AI 文件级结果经多级容错解析链提取（原单一 parse 由容错链替换），解析失败回退原对象。 */
+    /**
+     * 将 AI 文件级结果经多级容错解析链提取。
+     *
+     * <p><b>v1.2 fail-closed（B2）</b>：Mock 模式下解析失败回退原对象无副作用（对象本身就是 Mock 产物）；
+     * 真实模式下回退等于<b>伪造成功</b>——用户看到的是"模型产出的文件"，实际是回显输入。
+     * 因此按模式分流：Mock 回退，真实抛错。</p>
+     */
     @SuppressWarnings("unchecked")
+    /**
+     * ⑤⑥⑦ 文件级结果的<b>兜底校验</b>（v1.2 已简化）。
+     *
+     * <p><b>为什么不再做二次解析（P1 修复）</b>：门面（{@code RealAiGateway.fileResults} /
+     * {@code MockAiGateway.fileResults}）内部已完成「调用 → 解析链 → fail-closed」全过程，
+     * {@code aiResult.value()} 就是解析后的结构化结果。此前这里把 value 再序列化回 JSON 重新过一遍
+     * 解析链，遇到嵌套 Map（{@code metrics} 等）会丢类型信息，导致 <b>Mock 产出也降级到 L5</b>
+     * → 抛异常 → 任务失败 → 需求卡死。这是真实事故的根因。</p>
+     *
+     * <p>现在只做空值兜底：门面返回 null 时按模式决定（真实 fail-closed / Mock 视为空结果）。</p>
+     */
     private List<Map<String, Object>> parseFileResults(Requirement requirement, MergedStageEnum stage,
-                                                       List<Map<String, Object>> fileResults) {
-        String stageKey = switch (stage) {
-            case CODE_GEN_REVIEW -> AiStructuredOutputService.STAGE_CODE_GEN_REVIEW;
-            case UNIT_TEST_VERIFY -> AiStructuredOutputService.STAGE_UNIT_TEST;
-            case API_CASE_TEST -> AiStructuredOutputService.STAGE_API_CASE;
-            default -> stage.name();
-        };
-        String raw = JsonUtil.toJson(fileResults);
-        AiStructuredOutputService.StageParseResult<List<Map>> parsed =
-                aiStructuredOutputService.parseStageList(stageKey, requirement.getId(), "mock-model",
-                        raw, Map.class);
-        if (parsed.value() != null) {
-            return (List<Map<String, Object>>) (List<?>) parsed.value();
+                                                       List<Map<String, Object>> fileResults,
+                                                       com.bank.aird.ai.AiResult<List<Map<String, Object>>> aiResult) {
+        if (fileResults != null) {
+            return fileResults;
         }
-        return fileResults;
+        boolean real = aiResult != null && aiResult.meta() != null
+                && aiResult.meta().mode() == com.bank.aird.ai.AiMode.REAL;
+        if (real) {
+            throw new com.bank.aird.ai.AiOutputInvalidException(
+                    "模型未返回可用的文件级结果（" + stage.getLabel() + "），真实模式不沿用旧对象");
+        }
+        return List.of();
+    }
+
+    /** ⑤⑥⑦ 流程阶段 → 生成侧 Skill 阶段（评审侧由门面内部再调一次）。 */
+    private static com.bank.aird.enums.SkillStageEnum generateStageOf(MergedStageEnum stage) {
+        return switch (stage) {
+            case CODE_GEN_REVIEW -> com.bank.aird.enums.SkillStageEnum.CODE_GENERATE;
+            case UNIT_TEST_VERIFY -> com.bank.aird.enums.SkillStageEnum.UNIT_TEST_GENERATE;
+            case API_CASE_TEST -> com.bank.aird.enums.SkillStageEnum.API_CASE_GENERATE;
+            default -> throw new IllegalArgumentException("非自闭环阶段: " + stage);
+        };
     }
 }

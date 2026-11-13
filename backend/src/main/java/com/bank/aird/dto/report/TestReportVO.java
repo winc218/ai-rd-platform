@@ -14,5 +14,10 @@ import java.time.Instant;
  * </ul>
  */
 public record TestReportVO(Long id, Long requirementId, Integer version, Instant generatedAt,
-                           Long generationTaskId, String revisionNote, String markdown) {
+                           Long generationTaskId, String revisionNote, String markdown,
+                           /** v1.2：MOCK / REAL（前端徽标与签名条只读这个字段）。 */
+                           String aiMode,
+                           /** v1.2：产物签名（aiMode/modelName/latencyMs/promptTokens/
+                            *  completionTokens/skillCode/skillVersion/generatedAt）。 */
+                           java.util.Map<String, Object> signature) {
 }

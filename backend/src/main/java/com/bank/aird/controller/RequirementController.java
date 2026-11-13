@@ -182,14 +182,22 @@ public class RequirementController extends BaseController {
 
     // ---------- 4 个人工确认卡点 ----------
 
-    /** 统一确认放行：{stage} ∈ REQ_REVIEW / SPEC_REVIEW / FEATURE_STORY / TEST_REPORT。 */
+    /**
+     * 统一确认放行：{stage} ∈ REQ_REVIEW / SPEC_REVIEW / FEATURE_STORY / TEST_REPORT。
+     *
+     * <p><b>v1.2</b>：请求体可选 {@code humanReviewed}（默认 {@code false}）。当该阶段 AI 产物被判定
+     * 「需人工确认」（L4/L5 解析降级）时，必须传 {@code true} 才能确认，否则 409 —— 校验发生在
+     * 状态机 transition 之前，失败时状态不变。</p>
+     */
     @PostMapping("/{id}/stages/{stage}/confirm")
     public ApiResponse<Object> confirm(@PathVariable Long id, @PathVariable String stage,
-                                       @RequestBody(required = false) Map<String, String> body) {
+                                       @RequestBody(required = false) Map<String, Object> body) {
         User operator = currentUser();
         checkConfirmPermission(stage, operator);
-        String comment = body == null ? null : body.get("comment");
-        Requirement req = stageConfirmService.confirm(id, stage, operator, comment);
+        String comment = body == null || body.get("comment") == null
+                ? null : String.valueOf(body.get("comment"));
+        boolean humanReviewed = body != null && Boolean.TRUE.equals(body.get("humanReviewed"));
+        Requirement req = stageConfirmService.confirm(id, stage, operator, comment, humanReviewed);
         return ApiResponse.ok(requirementService.detail(req.getId(), operator.getId()));
     }
 
@@ -326,6 +334,20 @@ public class RequirementController extends BaseController {
     public ApiResponse<Map<String, Object>> spec(@PathVariable Long id) {
         SpecDocument doc = specDocService.latestOf(id);
         return ApiResponse.ok(specDocService.toVO(doc));
+    }
+
+    /**
+     * ③ 需规预评审（v1.2 新增）：AI 出预评审意见，<b>人工保留最终拍板权</b>。
+     *
+     * <p>回答产品口径里"③ 的 Skill 现在是占位 prompt"那条：接通真实 AI 后，
+     * ③ 由「人工自己看」变成「AI 先给预评审意见，人再拍板」，11 阶段口径才自洽。</p>
+     *
+     * <p><b>只读</b>：不推进状态机、不改需规内容。评审结论由人看完后走既有 confirm 接口。</p>
+     */
+    @PostMapping("/{id}/spec/pre-review")
+    public ApiResponse<Object> specPreReview(@PathVariable Long id) {
+        SpecDocument doc = specDocService.latestOf(id);
+        return ApiResponse.ok(specDocService.preReview(id, doc));
     }
 
     /**

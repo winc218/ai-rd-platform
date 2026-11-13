@@ -45,6 +45,10 @@ public class PipelineService {
     private final StageBlockRecordRepository blockRecordRepository;
     private final TestReportRepository testReportRepository;
     private final GenerationTaskRepository generationTaskRepository;
+    /** v1.2：AI 门面（按模式路由到 Mock 或真实 Skill 执行）。 */
+    private final com.bank.aird.ai.AiGateway aiGateway;
+    /** v1.2：产物签名组装。 */
+    private final com.bank.aird.ai.AiArtifactSignature aiArtifactSignature;
     private final IdGenerator idGenerator;
 
     public PipelineService(StateMachineService stateMachine, ReviewService reviewService,
@@ -56,6 +60,8 @@ public class PipelineService {
                            StageBlockRecordRepository blockRecordRepository,
                            TestReportRepository testReportRepository,
                            GenerationTaskRepository generationTaskRepository,
+                           com.bank.aird.ai.AiGateway aiGateway,
+                           com.bank.aird.ai.AiArtifactSignature aiArtifactSignature,
                            IdGenerator idGenerator) {
         this.stateMachine = stateMachine;
         this.reviewService = reviewService;
@@ -69,6 +75,8 @@ public class PipelineService {
         this.blockRecordRepository = blockRecordRepository;
         this.testReportRepository = testReportRepository;
         this.generationTaskRepository = generationTaskRepository;
+        this.aiGateway = aiGateway;
+        this.aiArtifactSignature = aiArtifactSignature;
         this.idGenerator = idGenerator;
     }
 
@@ -191,6 +199,13 @@ public class PipelineService {
     public void generateTestReport(Requirement requirement, GenerationContext ctx) {
         List<UserStory> stories = userStoryRepository.findByRequirementId(requirement.getId());
         int totalCases = 0;
+        // 覆盖率从真实执行结果聚合（v1.2：替换原来写死的 93.5 / 100.0 / 100.0）
+        double lineSum = 0;
+        double branchSum = 0;
+        double apiSum = 0;
+        int lineCount = 0;
+        int branchCount = 0;
+        int apiCount = 0;
         for (MergedStageEnum stage : new MergedStageEnum[]{MergedStageEnum.UNIT_TEST_VERIFY, MergedStageEnum.API_CASE_TEST}) {
             var groups = artifactResultService.groupByStory(requirement.getId(), stage);
             for (var g : groups) {
@@ -198,13 +213,38 @@ public class PipelineService {
                 List<java.util.Map<String, Object>> files = (List<java.util.Map<String, Object>>) g.get("files");
                 for (var f : files) {
                     Object metrics = f.get("metrics");
-                    if (metrics instanceof java.util.Map<?, ?> m && m.get("caseCount") instanceof Number n) {
-                        totalCases += n.intValue();
+                    if (metrics instanceof java.util.Map<?, ?> m) {
+                        if (m.get("caseCount") instanceof Number n) {
+                            totalCases += n.intValue();
+                        }
+                        // 只认执行器真实回填的覆盖率字段；缺失就不计入，绝不补一个"好看的数字"
+                        if (m.get("lineCoverage") instanceof Number n) {
+                            lineSum += n.doubleValue();
+                            lineCount++;
+                        }
+                        if (m.get("branchCoverage") instanceof Number n) {
+                            branchSum += n.doubleValue();
+                            branchCount++;
+                        }
+                        if (m.get("apiCoverage") instanceof Number n) {
+                            apiSum += n.doubleValue();
+                            apiCount++;
+                        }
                     }
                 }
             }
         }
-        String report = mockAiService.generateTestReport(requirement, stories.size(), totalCases, 93.5, 100.0, 100.0);
+        // 无采样时为 0（如实表达"没有执行结果"），不编造达标值
+        double avgLine = lineCount == 0 ? 0.0 : lineSum / lineCount;
+        double avgBranch = branchCount == 0 ? 0.0 : branchSum / branchCount;
+        double apiCoverage = apiCount == 0 ? 0.0 : apiSum / apiCount;
+
+        com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
+                com.bank.aird.enums.SkillStageEnum.TEST_REPORT, MergedStageEnum.TEST_REPORT,
+                requirement.getId());
+        com.bank.aird.ai.AiResult<String> result = aiGateway.testReport(aiCtx, requirement, stories.size(),
+                totalCases, avgLine, avgBranch, apiCoverage);
+        String report = result.value();
         int nextVersion = testReportRepository.findTopByRequirementIdOrderByVersionDesc(requirement.getId())
                 .map(r -> r.getVersion() + 1).orElse(1);
         TestReport tr = new TestReport();
@@ -214,6 +254,10 @@ public class PipelineService {
         tr.setVersion(nextVersion);
         tr.setGenerationTaskId(ctx == null ? null : ctx.generationTaskId());
         tr.setCreatedAt(Instant.now());
+        // v1.2：记录本条产物的真实来源（MOCK / REAL）与对应留痕
+        tr.setAiMode(result.meta() == null || result.meta().mode() == null
+                ? "MOCK" : result.meta().mode().name());
+        tr.setSkillRunId(result.meta() == null ? null : result.meta().runId());
         testReportRepository.save(tr);
         requirement.setUpdatedAt(Instant.now());
         requirementRepository.save(requirement);
@@ -241,7 +285,9 @@ public class PipelineService {
                 .orElse(null);
         return new TestReportVO(report.getId(), report.getRequirementId(), report.getVersion(),
                 report.getCreatedAt(), report.getGenerationTaskId(), revisionNote,
-                report.getContentMarkdown());
+                report.getContentMarkdown(),
+                report.getAiMode() == null ? "MOCK" : report.getAiMode(),
+                aiArtifactSignature.of(report.getAiMode(), report.getSkillRunId(), report.getCreatedAt()));
     }
 
     /** 最新测试报告版本号（⑧ 打回重跑完成后回写 generation_task.version_to）。 */

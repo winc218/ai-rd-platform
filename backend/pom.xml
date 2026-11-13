@@ -169,6 +169,15 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- v1.2：异步编排用例需要 Awaitility（轮询"任务真的被执行到"）。
+             仓库里已有 4.2.1，离线可解析；test scope，不进产物。 -->
+        <dependency>
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <version>4.2.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

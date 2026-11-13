@@ -177,9 +177,11 @@ public class RepoScopeResolver {
         payload.put("persisted", moduleHits(result.persisted()));
         payload.put("suggestions", moduleHits(result.suggestions()));
         String raw = JsonUtil.toJson(payload);
+        // 仓库范围推测本轮仍是本地启发式（未纳入 v1.2 第一批真实阶段），因此模型名如实标
+        // "heuristic-local" 而不是 "mock-model" —— 前者说的是"本地规则算的"，不冒充 AI 产物。
         aiStructuredOutputService.parseStage(
                 com.bank.aird.service.parse.AiStructuredOutputService.STAGE_REPO_SCOPE,
-                requirementId, "mock-model", raw, Map.class);
+                requirementId, "heuristic-local", raw, Map.class);
         return result;
     }
 

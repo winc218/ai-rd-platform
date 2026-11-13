@@ -28,30 +28,53 @@ public class ReviewService {
     private final MockAiService mockAiService;
     private final HtmlSanitizerService sanitizer;
     private final AiStructuredOutputService aiStructuredOutputService;
+    /** v1.2：AI 门面（模式判定用；真实模式解析失败必须抛错，不得沿用旧对象）。 */
+    private final com.bank.aird.ai.AiGateway aiGateway;
+    /** v1.2：产物签名组装（review/spec/report 共用）。 */
+    private final com.bank.aird.ai.AiArtifactSignature aiArtifactSignature;
     private final IdGenerator idGenerator;
 
     public ReviewService(ReviewRecordRepository reviewRecordRepository, MockAiService mockAiService,
                          HtmlSanitizerService sanitizer,
                          AiStructuredOutputService aiStructuredOutputService,
+                         com.bank.aird.ai.AiGateway aiGateway,
+                         com.bank.aird.ai.AiArtifactSignature aiArtifactSignature,
                          IdGenerator idGenerator) {
         this.reviewRecordRepository = reviewRecordRepository;
         this.mockAiService = mockAiService;
         this.sanitizer = sanitizer;
         this.aiStructuredOutputService = aiStructuredOutputService;
+        this.aiGateway = aiGateway;
+        this.aiArtifactSignature = aiArtifactSignature;
         this.idGenerator = idGenerator;
     }
 
     /** 执行 AI 可行性评审并落库（同时回填需求评分字段）。 */
     @Transactional
     public ReviewRecord runAiReview(Requirement requirement) {
-        MockAiService.ReviewOutput out = mockAiService.generateReview(requirement);
-        // #5 多级容错解析链：AI 原始文本 → L1~L5 解析（评审评分/意见）；命中 L4/L5 需人工确认（§26.5/§26.6）
-        String raw = JsonUtil.toJson(out);
-        AiStructuredOutputService.StageParseResult<MockAiService.ReviewOutput> parsed =
-                aiStructuredOutputService.parseStage(AiStructuredOutputService.STAGE_REQ_REVIEW,
-                        requirement.getId(), "mock-model", raw, MockAiService.ReviewOutput.class);
-        if (parsed.value() != null) {
-            out = parsed.value();
+        // v1.2：生成入口必须走 AiGateway 门面（对照 ④ 的同类缺陷：直调 mockAiService 会让
+        // 「applied=true 但实际跑 Mock」的造假风险重现）
+        com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
+                com.bank.aird.enums.SkillStageEnum.REQUIREMENT_REVIEW,
+                com.bank.aird.enums.MergedStageEnum.REQUIREMENT_REVIEW, requirement.getId());
+        com.bank.aird.ai.AiResult<com.bank.aird.ai.model.ReviewOutput> aiResult =
+                aiGateway.review(aiCtx, requirement);
+        com.bank.aird.ai.model.ReviewOutput out = aiResult.value();
+        // v1.2：<b>不再重复解析</b>。门面（RealAiGateway / MockAiGateway）内部已完成
+        // 「调用 → 解析链 → fail-closed」全过程：成功后 aiResult.value() 就是解析结果，
+        // 失败已在门面内抛异常。此前这里再调一次 parseStage 会通过 ParseQualityRecorder
+        // 多写一条空留痕（aiMode=null、latencyMs=0、无 token），导致
+        // 「每次评审产生两条记录」且按阶段聚合成本时多算一次。
+        boolean realCall = aiResult.meta() != null
+                && aiResult.meta().mode() == com.bank.aird.ai.AiMode.REAL;
+        if (out == null) {
+            // 兜底：门面返回空值（理论上不应发生）。真实模式按 fail-closed 处理，
+            // 绝不沿用旧对象伪造成功。
+            if (realCall) {
+                throw new com.bank.aird.ai.AiOutputInvalidException(
+                        "模型输出为空，无法解析为评审结构；请重试或改为人工评审（真实模式不沿用旧对象）");
+            }
+            throw new com.bank.aird.ai.AiOutputInvalidException("评审产出为空，请重试");
         }
         ReviewRecord record = new ReviewRecord();
         record.setId(idGenerator.nextId());
@@ -66,6 +89,12 @@ public class ReviewService {
         record.setReviewOpinion(out.reviewOpinion());
         record.setModificationSuggestionsJson(JsonUtil.toJson(out.modificationSuggestions()));
         record.setClarificationQuestionsJson(JsonUtil.toJson(out.clarificationQuestions()));
+        // v1.2：必须回填 aiMode 与 skillRunId，否则落到实体默认值 "MOCK"、签名条缺
+        // modelName/tokens/耗时/Skill 版本，导致「真实 AI 跑了 24 秒、页面却显示
+        // 『演示生成器 · 内容为拟真产出』」——用户会被误导，H1/H2 判据也无法核对。
+        record.setAiMode(aiResult.meta() != null && aiResult.meta().mode() != null
+                ? aiResult.meta().mode().name() : null);
+        record.setSkillRunId(aiResult.meta() == null ? null : aiResult.meta().runId());
         record.setCreatedAt(Instant.now());
         record.setUpdatedAt(Instant.now());
         reviewRecordRepository.save(record);
@@ -147,6 +176,9 @@ public class ReviewService {
         vo.put("clarificationQuestions", JsonUtil.toStringList(r.getClarificationQuestionsJson()));
         vo.put("richContent", r.getRichContent());
         vo.put("createdAt", r.getCreatedAt());
+        // v1.2：产物签名（前端签名条一次拿到，避免 N+1）
+        vo.put("aiMode", r.getAiMode() == null ? "MOCK" : r.getAiMode());
+        vo.put("signature", aiArtifactSignature.of(r.getAiMode(), r.getSkillRunId(), r.getCreatedAt()));
         return vo;
     }
 

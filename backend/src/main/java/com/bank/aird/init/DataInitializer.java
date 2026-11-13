@@ -1051,7 +1051,7 @@ public class DataInitializer implements ApplicationRunner {
         cfg.setModel("mock-llm-v1");
         cfg.setTemperature(new BigDecimal("0.30"));
         cfg.setSupportsJsonSchema(true);
-        cfg.setTimeout(60);
+        cfg.setTimeout(300);
         cfg.setMaxRetries(2);
         cfg.setDefaultFlag(true);
         cfg.setActive(true);

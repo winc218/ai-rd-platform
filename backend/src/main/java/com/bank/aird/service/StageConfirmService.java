@@ -43,6 +43,10 @@ public class StageConfirmService {
     private final IdGenerator idGenerator;
     private final StageRejectService stageRejectService;
     private final RepoScopeResolver repoScopeResolver;
+    /** v1.2：§7.3 needsHumanConfirm 的查询来源（此前该标记无人消费）。 */
+    private final com.bank.aird.ai.AiRunQueryService aiRunQueryService;
+    /** v1.2：自动编排派发（SYNC 内联 / ASYNC 建任务）。 */
+    private final AiOrchestrationDispatcher orchestrationDispatcher;
 
     public StageConfirmService(RequirementRepository requirementRepository,
                                StateMachineService stateMachine,
@@ -52,7 +56,9 @@ public class StageConfirmService {
                                RbacService rbacService,
                                IdGenerator idGenerator,
                                StageRejectService stageRejectService,
-                               RepoScopeResolver repoScopeResolver) {
+                               RepoScopeResolver repoScopeResolver,
+                               com.bank.aird.ai.AiRunQueryService aiRunQueryService,
+                               AiOrchestrationDispatcher orchestrationDispatcher) {
         this.requirementRepository = requirementRepository;
         this.stateMachine = stateMachine;
         this.stageRolePolicy = stageRolePolicy;
@@ -62,15 +68,33 @@ public class StageConfirmService {
         this.idGenerator = idGenerator;
         this.stageRejectService = stageRejectService;
         this.repoScopeResolver = repoScopeResolver;
+        this.aiRunQueryService = aiRunQueryService;
+        this.orchestrationDispatcher = orchestrationDispatcher;
     }
 
     /**
      * 确认放行（①③④⑧）。
      *
+     * <p><b>保留 4 参重载</b>以兼容既有调用与回归用例；{@code humanReviewed} 缺省为
+     * {@code true}（既有调用方没有"需人工核对"的语义，视作已核对，行为零漂移）。
+     * 需要严格执行 §7.3 校验的入口（Controller）走 5 参重载。</p>
+     *
      * @param stageKey REQ_REVIEW / SPEC_REVIEW / FEATURE_STORY / TEST_REPORT
      */
     @Transactional
     public Requirement confirm(Long requirementId, String stageKey, User operator, String comment) {
+        return confirm(requirementId, stageKey, operator, comment, true);
+    }
+
+    /**
+     * 确认放行（带「已人工核对」标记）。
+     *
+     * @param humanReviewed 确认人是否已勾选「已人工核对」；当阶段产物有
+     *                      {@code needsHumanConfirm=true} 时必须为 {@code true}，否则 409
+     */
+    @Transactional
+    public Requirement confirm(Long requirementId, String stageKey, User operator, String comment,
+                               boolean humanReviewed) {
         MergedStageEnum stage = parseStage(stageKey);
         Requirement requirement = getOrThrow(requirementId);
         // 双重校验：StageRolePolicy 角色（RBAC 权限点由 Controller @PreAuthorize 承担）
@@ -91,6 +115,9 @@ public class StageConfirmService {
         if (stage == MergedStageEnum.FEATURE_STORY) {
             repoScopeResolver.assertRepoScopeConfirmedBeforeFeatureConfirm(requirementId);
         }
+        // v1.2 §7.3：AI 产物「需人工确认」（L4/L5 解析降级）时，确认人必须显式勾选「已人工核对」。
+        // 位置同样在 transition 之前：抛 409 时状态未变，不会出现"提示失败但数据已改"的错觉。
+        assertHumanReviewedWhenRequired(requirementId, stage, humanReviewed);
         // 状态机流转 + 留痕
         RequirementStatus approvedStatus = switch (stage) {
             case REQUIREMENT_REVIEW -> RequirementStatus.REVIEWED;
@@ -102,16 +129,11 @@ public class StageConfirmService {
         stateMachine.transition(requirement, approvedStatus, operator.getId(), operator.getName(),
                 "STAGE_CONFIRM", Map.of("stage", stage.name(), "comment", comment == null ? "" : comment));
         writeApproval(requirement.getId(), stage, StageAction.APPROVE, operator, comment);
-        // 触发后续 AI 自动编排
-        switch (stage) {
-            case REQUIREMENT_REVIEW -> pipelineService.afterReqReviewConfirmed(requirement);
-            case SPEC_REVIEW -> pipelineService.afterSpecReviewConfirmed(requirement);
-            case FEATURE_STORY -> pipelineService.afterFeatureStoryConfirmed(requirement);
-            case TEST_REPORT -> {
-                // ⑧ 确认完成 = 全流程完成，需求 → 已完成（终态），特性可进入提测（12 阶段）
-            }
-            default -> throw new IllegalStateException("非卡点阶段");
-        }
+        // 触发后续 AI 自动编排。
+        // v1.2（D4/A 方案）：改走 AiOrchestrationDispatcher —— SYNC 内联（与 v1.1 逐字一致），
+        // ASYNC 只建任务 + 派发（真实模型下确认接口不再被 60s 超时打断）。
+        // 顺序铁律：transition → writeApproval → 才是 dispatch，三者相对位置不可换。
+        orchestrationDispatcher.dispatchAutoAdvance(requirement, stage, operator.getId());
         return requirementRepository.save(requirement);
     }
 
@@ -197,8 +219,28 @@ public class StageConfirmService {
                 (comment == null ? "" : comment) + "（taskId=" + codeGenTaskId + "）");
     }
 
-    private void writeApproval(Long requirementId, MergedStageEnum stage, StageAction action,
-                               User operator, String comment) {
+    /**
+     * §7.3：阶段产物若被解析链判定「需人工确认」（L4/L5 降级），确认人必须显式勾选「已人工核对」。
+     *
+     * <p><b>为什么必须在这里（transition 之前）</b>：若放在 transition 之后，状态已经流转、
+     * StageApproval 已经写库，再抛 409 会让用户看到"操作失败"但数据其实已变——比不拦更糟。</p>
+     *
+     * <p>数据来源：{@code skill_execution_log} 中该需求该阶段最近一条成功记录里的
+     * {@code exec_result_json.needsHumanConfirm}。查不到记录（例如全部是 Mock 播种）视为
+     * <b>不需要</b>人工核对，不阻塞既有流程。</p>
+     */
+    private void assertHumanReviewedWhenRequired(Long requirementId, MergedStageEnum stage,
+                                                 boolean humanReviewed) {
+        if (humanReviewed) {
+            return;
+        }
+        if (aiRunQueryService.needsHumanConfirm(requirementId, stage)) {
+            throw BusinessException.conflict(
+                    "该阶段 AI 产物为「需人工确认」（解析降级）：请先核对内容并勾选「已人工核对」后再确认");
+        }
+    }
+
+    private void writeApproval(Long requirementId, MergedStageEnum stage, StageAction action,                               User operator, String comment) {
         writeApprovalRecord(requirementId, stage.name(), action, operator, comment);
     }
 
