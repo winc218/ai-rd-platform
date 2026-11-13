@@ -210,6 +210,11 @@ public class RealAiGateway implements AiGateway {
         // 评审结论：必须经 SkillOutputAdapter 归一化后再读 passed。
         // SKILL（e2e_code_review/SKILL.md「输出约束」）给的是顶层 overallPassed，平台旧 schema 要 passed。
         // 直接用 verdict.get("passed") 会在模型照 SKILL 输出时恒为 null → 评审永远不通过且零痕迹（卡点 C）。
+        //
+        // 【有意的对外行为变更，非回归】「能解析成 JSON 但既无 overallPassed 也无 passed」这条路径，
+        // 旧实现是 putAll 后 reviewPassed=false → 静默进入自闭环重试，用户只看到「一直不过」；
+        // 新实现是 recordFailure + 抛 AiOutputInvalidException（502）→ 页面上是一条明确失败留痕，可转人工。
+        // 依据：没有结论字段就等于没给结论，不该假装还能重试出一份结论来。
         Map<String, Object> verdict = revParsed.value() == null
                 ? null
                 : SkillOutputAdapter.toReviewVerdict(revParsed.value());
