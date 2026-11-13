@@ -241,6 +241,15 @@ public class RealAiGateway implements AiGateway {
         summary.put("reviewIssues", verdict.get("issues"));
         summary.put("reviewSummary", verdict.get("summary"));
         summary.put("aiMode", AiMode.REAL.name());
+
+        // 第三步：把评审的逐文件结论合并回生成侧 files（卡点 B）。
+        // AutoLoopOrchestrator 的放行判据读的是 files 里每项的 passed，而生成侧 SKILL
+        //（e2e_code_generate/SKILL.md）的 files[] 只有 fileName/changeType/content/storyRefs/taskRefs,
+        // 根本没有 passed。不合并的话真实模式下 passed 恒 null → 每轮都判「未达标」→
+        // 重试到 maxRetry 阻断，用户看到「代码质量不过」，实际是我们漏合字段。
+        // 评审侧漏评的文件保持 passed 缺失（继续 fail-closed），适配器内已 WARN。
+        files = SkillOutputAdapter.mergeFileVerdicts(files, verdict);
+
         AiRunMeta meta = genOut.meta(genRunId).withReview(revRunId, revOut.response);
         return new AiResult<>(files, meta, revParsed.needsHumanConfirm(), revParsed.level());
     }

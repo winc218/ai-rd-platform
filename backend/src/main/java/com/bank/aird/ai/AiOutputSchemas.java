@@ -177,6 +177,14 @@ public final class AiOutputSchemas {
      * <b>只声明结构，不制造数字</b>：{@code metrics} 各指标在 SKILL 里明确「没有证据填 null」，
      * 因此这里不设 minimum，也不要求必有——聚合侧（{@code PipelineService}）缺指标时按 0.0 并标注未采集，
      * 不允许为了好看补值。</p>
+     *
+     * <p><b>TODO（放开 ⑧⑩ 真跑之前必须做）</b>：⑧⑩ 的结论字段是 {@code status}
+     * （{@code PASS}/{@code FAIL}/{@code NOT_VERIFIED}），而 {@code SkillOutputAdapter.toReviewVerdict}
+     * 目前只认 {@code overallPassed} / {@code passed}，<b>根本不读 status</b>。
+     * 若直接把这些阶段加进 {@code AiStagePolicy.REAL_STAGES}，会重现卡点 C 的同类错位：
+     * 模型按 SKILL 给 {@code status: PASS} → 适配器判「无结论字段」→ fail-closed 502。
+     * 所以必须先补一层 status → passed 的映射，并明确 {@code NOT_VERIFIED} 不得映射为通过
+     *（应保持缺失或按未通过处理）。本文件只声明 schema，不含判定逻辑，判定补在适配器里。</p>
      */
     private static String verifySchema() {
         return """

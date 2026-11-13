@@ -4,6 +4,8 @@ import com.bank.aird.ai.model.FeatureDraft;
 import com.bank.aird.ai.model.StoryDraft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,6 +33,8 @@ import java.util.Map;
  * 无 {@code features} 但只有 stories 时，包一层同名特征兜底，保证下游能落库。</p>
  */
 public final class SkillOutputAdapter {
+
+    private static final Logger log = LoggerFactory.getLogger(SkillOutputAdapter.class);
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -264,6 +268,97 @@ public final class SkillOutputAdapter {
             }
         }
         return null;
+    }
+
+    /**
+     * 把评审的<b>逐文件</b>结论按 {@code fileName} 合并进生成侧文件列表（卡点 B）。
+     *
+     * <p><b>为什么需要这一步</b>：{@code AutoLoopOrchestrator} 的放行判据是
+     * {@code !Boolean.TRUE.equals(fr.get("passed"))} → 未达标，而它读的 files 来自<b>生成侧</b>响应。
+     * {@code e2e_code_generate/SKILL.md} 的 {@code files[]} 只有
+     * {@code fileName/changeType/content/storyRefs/taskRefs}，<b>没有 passed</b>；
+     * 评审结论落在 verdict 的 {@code files[]} 里，两者此前没有任何合并点。
+     * 结果是真实模式下 {@code passed} 恒 null → 每轮都判「未达标」→ 重试到上限阻断，
+     * 用户在页面上看到的是「代码质量不过」，实际是字段没合上——正是共识三要防的假信号。</p>
+     *
+     * <p><b>合并规则</b>：</p>
+     * <ol>
+     *   <li>按 {@code fileName} 精确匹配（两侧都已过 {@link #normalizeFileNames}，名字可直接比），
+     *       命中则并入 {@code passed} / {@code score} / {@code detailText} / {@code issues}
+     *       ——后三个正是 {@code ArtifactResultService.upsertAll} 落库要读的字段，
+     *       不并入的话 artifact 行会是空的，⑤ 详情页与 ⑧ 聚合都看不到内容。</li>
+     *   <li>评审侧<b>没有提及</b>的生成侧文件：<b>保持 {@code passed} 缺失</b>，
+     *       既<b>不补 true</b>（那是假通过），也<b>不补 false</b>（那是假不通过），
+     *       让上游继续 fail-closed 阻断，同时 {@code WARN} 一条——「模型漏评了这个文件」
+     *       是必须让人看见的事实，不能静默。</li>
+     *   <li>评审侧有、生成侧没有的 {@code fileName}：只 {@code WARN}，不塞进结果。</li>
+     *   <li>verdict 没有逐文件 {@code files[]}（只有顶层 {@code overallPassed}）时，
+     *       <b>不</b>把顶层结论摊到每个文件上——那会把「整体通过」放大成「每个文件都通过」，
+     *       属于造数据。此时原样返回。</li>
+     * </ol>
+     *
+     * @param genFiles 生成侧文件级结果（可为 null / 含 null 元素）
+     * @param verdict  评审结论（{@link #toReviewVerdict} 的产物，可为 null）
+     * @return 合并后的新列表（不修改入参）；{@code genFiles} 为 null 时返回 null
+     */
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> mergeFileVerdicts(List<Map<String, Object>> genFiles,
+                                                              Map<String, Object> verdict) {
+        if (genFiles == null) {
+            return null;
+        }
+        Map<String, Map<String, Object>> reviewed = new LinkedHashMap<>();
+        Object rawFiles = verdict == null ? null : verdict.get("files");
+        if (rawFiles instanceof List<?> list) {
+            int index = 0;
+            for (Object o : list) {
+                if (!(o instanceof Map<?, ?> m)) {
+                    continue;
+                }
+                Map<String, Object> entry = (Map<String, Object>) m;
+                String name = resolveFileName(entry, index);
+                reviewed.put(name, entry);
+                index++;
+            }
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>(genFiles.size());
+        for (Map<String, Object> f : genFiles) {
+            if (f == null) {
+                continue;
+            }
+            Map<String, Object> merged = new LinkedHashMap<>(f);
+            String name = textOf(merged.get("fileName"));
+            Map<String, Object> review = name == null ? null : reviewed.get(name);
+            if (review == null) {
+                // 保留 passed 缺失状态：上游继续 fail-closed，不替模型做决定
+                log.warn("评审未涉及文件 {}，保持 passed 缺失（该文件不会被判为通过）", name);
+                out.add(merged);
+                continue;
+            }
+            reviewed.remove(name);
+            Boolean passed = boolOfValue(review.get("passed"));
+            if (passed == null) {
+                log.warn("评审里文件 {} 没有可判读的 passed，保持缺失（按未通过处理）", name);
+            } else {
+                merged.put("passed", passed);
+            }
+            copyIfPresent(review, merged, "score");
+            copyIfPresent(review, merged, "detailText");
+            copyIfPresent(review, merged, "issues");
+            out.add(merged);
+        }
+        for (String leftover : reviewed.keySet()) {
+            log.warn("评审给出了生成结果里不存在的文件 {}，已忽略", leftover);
+        }
+        return out;
+    }
+
+    private static void copyIfPresent(Map<String, Object> from, Map<String, Object> to, String key) {
+        Object v = from.get(key);
+        if (v != null) {
+            to.put(key, v);
+        }
     }
 
     /** 单个 story → {@link StoryDraft}；{@code acceptanceCriteria} 兼容数组与单字符串。 */

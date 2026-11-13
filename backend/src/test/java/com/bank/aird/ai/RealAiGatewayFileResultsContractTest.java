@@ -17,7 +17,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,7 +130,7 @@ class RealAiGatewayFileResultsContractTest {
     }
 
     @Test
-    @DisplayName("SKILL 原样输出（overallPassed）时不再抛异常，文件正常返回")
+    @DisplayName("SKILL 原样输出（overallPassed）时不再抛异常，且逐文件 passed 合并进 files")
     void skillShapeReviewIsAcceptedInsteadOfSilentlyFailing() {
         stubTwoCalls(GEN_WITH_SKILL_FIELDS, REVIEW_SKILL_SHAPE);
 
@@ -138,8 +140,41 @@ class RealAiGatewayFileResultsContractTest {
         assertNotNull(result);
         assertEquals(1, result.value().size());
         assertEquals("src/main/java/Demo.java", result.value().get(0).get("fileName"));
-        // SKILL 的 overallPassed=true 被适配成 passed=true；旧实现这里恒为 null → 永远不通过
+        // 卡点 B：AutoLoopOrchestrator 判据读的就是这个键，不合并就会永远判「未达标」
+        assertEquals(Boolean.TRUE, result.value().get(0).get("passed"),
+                "评审通过必须合并进生成侧 files，否则真实模式下 passed 恒 null（卡点 B）");
+        assertEquals(92, result.value().get(0).get("score"), "评分也要合并，artifact 行才有内容");
         verify(runRecorder, times(0)).recordFailure(any(), any(), any(), anyString(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("评审漏评某个文件时，该文件 passed 保持缺失且整体不放行")
+    void fileMissingFromReviewStaysUnresolvedAndBlocksRelease() {
+        String genTwo = """
+                {"files":[
+                  {"fileName":"A.java","content":"class A {}"},
+                  {"fileName":"B.java","content":"class B {}"}]}""";
+        String revOne = """
+                {"overallPassed":true,"issues":[],
+                 "files":[{"fileName":"A.java","score":90,"passed":true}]}""";
+        stubTwoCalls(genTwo, revOne);
+
+        AiResult<List<Map<String, Object>>> result = gateway.fileResults(ctx, req, null,
+                MergedStageEnum.CODE_GEN_REVIEW, 1, false);
+
+        assertEquals(2, result.value().size());
+        assertEquals(Boolean.TRUE, result.value().get(0).get("passed"));
+        assertNull(result.value().get(1).get("passed"),
+                "模型漏评 B.java：不能补 true（假通过）也不能补 false（假不通过），必须保持缺失");
+
+        // 复刻 AutoLoopOrchestrator 的放行判据，确认这种情况确实会阻断
+        boolean allPassed = true;
+        for (Map<String, Object> fr : result.value()) {
+            if (!Boolean.TRUE.equals(fr.get("passed"))) {
+                allPassed = false;
+            }
+        }
+        assertFalse(allPassed, "存在漏评文件时必须阻断，让人看见问题");
     }
 
     @Test
