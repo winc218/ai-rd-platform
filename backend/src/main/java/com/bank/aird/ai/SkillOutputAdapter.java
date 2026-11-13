@@ -310,30 +310,37 @@ public final class SkillOutputAdapter {
         Map<String, Map<String, Object>> reviewed = new LinkedHashMap<>();
         Object rawFiles = verdict == null ? null : verdict.get("files");
         if (rawFiles instanceof List<?> list) {
-            int index = 0;
             for (Object o : list) {
                 if (!(o instanceof Map<?, ?> m)) {
                     continue;
                 }
                 Map<String, Object> entry = (Map<String, Object>) m;
-                String name = resolveFileName(entry, index);
-                reviewed.put(name, entry);
-                index++;
+                // 只按模型真给出的名字建索引（fileName 或 path）。不参与 unknown-<i> 兜底：
+                // 双方都没有名字时按序号硬配，等于用位置猜对应关系，猜错了就是给错文件发通过。
+                String name = explicitNameOf(entry);
+                if (name != null && !reviewed.containsKey(name)) {
+                    reviewed.put(name, entry);
+                }
             }
         }
 
         List<Map<String, Object>> out = new ArrayList<>(genFiles.size());
+        int index = 0;
         for (Map<String, Object> f : genFiles) {
             if (f == null) {
                 continue;
             }
             Map<String, Object> merged = new LinkedHashMap<>(f);
-            String name = textOf(merged.get("fileName"));
+            // 自己兜底，不假设调用方已经过 normalizeFileNames：
+            // 生产路径里 parseFiles 会先归一化，但单独调用本方法（或将来换了调用点）时
+            // 生成侧可能只有 path，那时若只读 fileName 就会静默匹配不上。
+            String name = explicitNameOf(merged);
             Map<String, Object> review = name == null ? null : reviewed.get(name);
             if (review == null) {
                 // 保留 passed 缺失状态：上游继续 fail-closed，不替模型做决定
                 log.warn("评审未涉及文件 {}，保持 passed 缺失（该文件不会被判为通过）", name);
                 out.add(merged);
+                index++;
                 continue;
             }
             reviewed.remove(name);
@@ -347,11 +354,18 @@ public final class SkillOutputAdapter {
             copyIfPresent(review, merged, "detailText");
             copyIfPresent(review, merged, "issues");
             out.add(merged);
+            index++;
         }
         for (String leftover : reviewed.keySet()) {
             log.warn("评审给出了生成结果里不存在的文件 {}，已忽略", leftover);
         }
         return out;
+    }
+
+    /** 只看模型真给出的名字：{@code fileName} 优先生效，其次 {@code path}；都没有返回 null。 */
+    private static String explicitNameOf(Map<String, Object> entry) {
+        String name = textOf(entry.get("fileName"));
+        return name != null ? name : textOf(entry.get("path"));
     }
 
     private static void copyIfPresent(Map<String, Object> from, Map<String, Object> to, String key) {

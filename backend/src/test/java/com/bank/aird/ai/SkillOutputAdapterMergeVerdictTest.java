@@ -187,4 +187,60 @@ class SkillOutputAdapterMergeVerdictTest {
                 "没有逐文件结论时不得用 overallPassed 覆盖每一项——那会把「整体通过」放大成"
                         + "「每个文件都通过」，是造数据");
     }
+
+    @Test
+    void matchesWhenGenerationUsesPathAndReviewUsesFileName() {
+        // 真实场景：新旧 SKILL 版本混用，生成侧给 path、评审侧给 fileName
+        Map<String, Object> gen = new LinkedHashMap<>();
+        gen.put("path", "src/main/java/A.java");
+        gen.put("content", "class A {}");
+        List<Map<String, Object>> files = new ArrayList<>();
+        files.add(gen);
+
+        List<Map<String, Object>> merged = SkillOutputAdapter.mergeFileVerdicts(
+                files, verdict(true, Map.of("src/main/java/A.java", true)));
+
+        assertEquals(Boolean.TRUE, merged.get(0).get("passed"),
+                "生成侧只有 path、评审侧给 fileName 时，两边兜底成同名后必须能匹配上；"
+                        + "匹配不上会静默判成未达标");
+        assertEquals(95, merged.get(0).get("score"), "命中后 score 也要合并");
+    }
+
+    @Test
+    void matchesWhenReviewUsesPathAndGenerationUsesFileName() {
+        // 反方向：评审侧退回旧 schema 给 path
+        Map<String, Object> revFile = new LinkedHashMap<>();
+        revFile.put("path", "src/main/java/A.java");
+        revFile.put("passed", true);
+        revFile.put("score", 88);
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("overallPassed", true);
+        v.put("files", List.of(revFile));
+
+        List<Map<String, Object>> merged = SkillOutputAdapter.mergeFileVerdicts(
+                genFiles("src/main/java/A.java"), v);
+
+        assertEquals(Boolean.TRUE, merged.get(0).get("passed"));
+        assertEquals(88, merged.get(0).get("score"));
+    }
+
+    @Test
+    void namelessEntriesAreNotMatchedByPosition() {
+        // 两边都没名字：不许按序号硬配（猜错就是给错文件发通过）
+        Map<String, Object> gen = new LinkedHashMap<>();
+        gen.put("content", "class A {}");
+        List<Map<String, Object>> files = new ArrayList<>();
+        files.add(gen);
+
+        Map<String, Object> revFile = new LinkedHashMap<>();
+        revFile.put("content", "whatever");
+        revFile.put("passed", true);
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("files", List.of(revFile));
+
+        List<Map<String, Object>> merged = SkillOutputAdapter.mergeFileVerdicts(files, v);
+
+        assertNull(merged.get(0).get("passed"),
+                "双方都没有可识别文件名时不得按位置配对——那等于用顺序猜文件身份");
+    }
 }
