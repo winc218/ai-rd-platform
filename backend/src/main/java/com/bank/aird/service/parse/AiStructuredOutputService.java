@@ -1,6 +1,7 @@
 package com.bank.aird.service.parse;
 
 import com.bank.aird.config.AiParseConfig;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +41,20 @@ public class AiStructuredOutputService {
     private final ParseQualityRecorder qualityRecorder;
     private final AiPromptEnhancer promptEnhancer;
     private final AiParseConfig config;
-    private final ObjectMapper mapper = new ObjectMapper();
+    /**
+     * 绑定用 mapper，<b>与 {@code ResilientJsonParser} 里那个是两个实例</b>。
+     *
+     * <p>两处都必须容忍未知字段，否则会出现自相矛盾的组合：解析链判「L1 直接解析成立」，
+     * 绑定却抛 {@code UnrecognizedPropertyException} 被 {@link #bind} 吞成 null → 上层看到
+     * L5 → 502。④ 特性故事就踩在这条缝里（它在 {@code AiStagePolicy.REAL_STAGES} 内，
+     * 且平台 schema 是扁平数组，不走 {@code SkillOutputAdapter} 的结构适配）。</p>
+     *
+     * <p>未知字段在业务上是常态——模型普遍会比契约多给字段（SKILL 自己就要求给
+     * {@code assumptions}/{@code alternatives}）。因此不启用 {@code FAIL_ON_UNKNOWN_PROPERTIES}，
+     * 也不用 {@code @JsonIgnoreProperties} 逐个给 record 打补丁：出入口各一处，影响面最小。</p>
+     */
+    private final ObjectMapper mapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     public AiStructuredOutputService(ResilientJsonParser parser,
                                      ParseQualityRecorder qualityRecorder,
