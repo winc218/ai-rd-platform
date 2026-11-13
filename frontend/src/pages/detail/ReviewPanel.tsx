@@ -5,6 +5,8 @@ import {
 import { DownloadOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { requirementApi } from '../../api';
 import { DecisionTag } from '../../components/Common';
+import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
+import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
 import RichEditor from '../../components/RichEditor';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
@@ -24,6 +26,13 @@ export default function ReviewPanel({ ctx }: { ctx: DetailContext }) {
     }).catch(() => setReview(null));
   }, [requirement.id, requirement.updatedAt]);
 
+  // 解析链 L4/L5 的「需人工确认」标记（后端 /ai/executions 提供，产物 VO 不含该字段）
+  const humanFlag = useHumanConfirmFlag(
+    requirement.id,
+    SKILL_STAGES_OF_FLOW.REQUIREMENT_REVIEW || [],
+    ctx.dataEpoch,
+  );
+
   if (!review) {
     return <Alert type="info" message="该需求暂无 AI 评审记录" />;
   }
@@ -32,6 +41,14 @@ export default function ReviewPanel({ ctx }: { ctx: DetailContext }) {
 
   return (
     <div>
+      {/* v1.2 §0.2 第 2 条：产物签名条（真实五要素 / Mock 固定文案）
+          + 解析链 L4/L5 的「需人工确认」标记（数据源 /ai/executions） */}
+      <ArtifactSignatureBar
+        signature={review.signature}
+        aiMode={review.aiMode}
+        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        parseLevel={humanFlag.parseLevel}
+      />
       <Row gutter={16}>
         <Col span={8}>
           <Card size="small" title="AI 评审评分">

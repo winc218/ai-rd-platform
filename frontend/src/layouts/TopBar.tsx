@@ -4,6 +4,8 @@ import { LogoutOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom';
 import { requirementApi } from '../api';
 import { StatusTag } from '../components/Common';
+import AiModeBadge from '../components/AiModeBadge';
+import { useAiMode } from '../hooks/useAiMode';
 import type { UserInfo } from '../stores/auth';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -147,6 +149,10 @@ export default function TopBar({ user, onLogout }: { user: UserInfo | null; onLo
 
   const [reqCode, setReqCode] = useState('');
 
+  // v1.2 AI 模式徽标（§5.3）：全站唯一数据源 `GET /ai/runtime-status`。
+  // 只认后端下发的 mode / stageSkills[].applied，前端不推断；不可用时整体不渲染（不让顶栏报错）。
+  const { badgeMode, mockStageOrders, modelName } = useAiMode(true);
+
   // 详情页面包屑显示真实需求编号（P2-7）：从路径取 id，静默拉详情，失败退回「需求详情」
   useEffect(() => {
     const m = location.pathname.match(/^\/requirements\/(\d+)/);
@@ -204,17 +210,25 @@ export default function TopBar({ user, onLogout }: { user: UserInfo | null; onLo
           </div>
         )}
       </div>
-      <Dropdown
-        menu={{
-          items: [{ key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: onLogout }],
-        }}
-      >
-        <div className="topbar-user">
-          <Avatar icon={<UserOutlined />} style={{ background: 'var(--aird-primary)' }} />
-          <span>{user?.name}</span>
-          <Tag color="blue">{ROLE_LABELS[user?.role || ''] || user?.role}</Tag>
-        </div>
-      </Dropdown>
+      {/* 右侧操作区：AI 模式徽标 + 用户菜单。
+          两者包进同一个 flex 容器，保持 `.layout-header` 仍是「面包屑 / 搜索 / 操作区」三段式，
+          不改变既有 space-between 布局（v1.1 已验收形态）。 */}
+      <div className="topbar-actions">
+        {badgeMode && (
+          <AiModeBadge mode={badgeMode} mockStageOrders={mockStageOrders} modelName={modelName} />
+        )}
+        <Dropdown
+          menu={{
+            items: [{ key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: onLogout }],
+          }}
+        >
+          <div className="topbar-user">
+            <Avatar icon={<UserOutlined />} style={{ background: 'var(--aird-primary)' }} />
+            <span>{user?.name}</span>
+            <Tag color="blue">{ROLE_LABELS[user?.role || ''] || user?.role}</Tag>
+          </div>
+        </Dropdown>
+      </div>
     </div>
   );
 }

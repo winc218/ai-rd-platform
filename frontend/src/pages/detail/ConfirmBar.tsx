@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Divider, Input, Modal, Radio, Select, Space, Tag, Tooltip, message } from 'antd';
+import { Alert, Button, Checkbox, Divider, Input, Modal, Radio, Select, Space, Tag, Tooltip, message } from 'antd';
 import { CheckOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { requirementApi } from '../../api';
+import { aiApi } from '../../api/ai';
+import type { AiExecutionVO } from '../../api/ai';
+import { SKILL_STAGES_OF_FLOW } from '../../hooks/useHumanConfirmFlag';
 import {
   REJECT_TARGET_LABEL, STAGE_API_KEY, defaultRejectTarget, rejectOptionsOf,
 } from '../../api/reject';
@@ -32,6 +35,54 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
   const [storiesLoading, setStoriesLoading] = useState(false);
   const [storiesUnavailable, setStoriesUnavailable] = useState(false);
   const [loading, setLoading] = useState(false);
+  /**
+   * 本阶段最近一次 AI 产物是否需要人工核对（解析链 L4/L5）。
+   *
+   * <p>数据源：`GET /ai/executions?requirementId=&stage=` 的最近一条 `needsHumanConfirm`。
+   * 为 `true` 时确认按钮旁必须出现「已人工核对」勾选——否则用户点确认会撞后端 409 却
+   * 不知道该做什么（产品口径 §10 第 2 条：`needsHumanConfirm` 必须被消费）。</p>
+   *
+   * <p>`null` = 还没查到 / 接口不可用 → 不显示勾选（后端仍会兜底校验）。</p>
+   */
+  const [needsHuman, setNeedsHuman] = useState<boolean | null>(null);
+  const [humanReviewed, setHumanReviewed] = useState(false);
+
+  /** 当前阶段对应的 `SkillStageEnum` 候选（一个流程阶段可能覆盖多个 Skill 阶段，如 ⑤⑥⑦）。 */
+  const SKILL_STAGES_OF: Record<string, string[]> = SKILL_STAGES_OF_FLOW;
+
+  // 拉最近一条留痕，判断是否需要人工核对（只对卡点阶段有意义）
+  useEffect(() => {
+    const flowStage = stage?.stage;
+    const candidates = flowStage ? SKILL_STAGES_OF[flowStage] : undefined;
+    if (!candidates || candidates.length === 0) {
+      setNeedsHuman(null);
+      return undefined;
+    }
+    let alive = true;
+    setNeedsHuman(null);
+    setHumanReviewed(false);
+    (async () => {
+      try {
+        // 一个流程阶段可能对应多个 Skill 阶段：逐个查，取最近一条（id 最大）的标记
+        const results = await Promise.all(candidates.map((s) =>
+          aiApi.executions({ requirementId: requirement.id, stage: s, page: 1, size: 1 })
+            .then((resp) => resp.data?.data?.records?.[0] as AiExecutionVO | undefined)
+            .catch(() => undefined)));
+        if (!alive) {
+          return;
+        }
+        const latest = results
+          .filter((r): r is AiExecutionVO => !!r)
+          .sort((a, b) => Number(b.id) - Number(a.id))[0];
+        setNeedsHuman(latest ? Boolean(latest.needsHumanConfirm) : false);
+      } catch {
+        if (alive) {
+          setNeedsHuman(null);   // 接口不可用：不擅自加校验，后端兜底
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, [requirement.id, stage?.stage]);
 
   // A2 脏检查：打回弹窗打开期间视为有未提交内容，阶段推进不自动切走
   useEffect(() => {
@@ -105,7 +156,14 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     }
     setLoading(true);
     try {
-      await requirementApi.confirm(requirement.id, stageKey as string, '');
+      // 需人工核对时带上勾选结果：后端在 stateMachine.transition 之前校验，
+      // 未勾选会 409 且状态不变（不会出现「页面说失败、库里已推进」）。
+      await requirementApi.confirm(
+        requirement.id,
+        stageKey as string,
+        '',
+        needsHuman === true ? humanReviewed : undefined,
+      );
       message.success('确认成功，流程已推进');
       // ⑧ 确认完成 = 全流程完成 → 自动跳提测管理页
       if (stage.stage === 'TEST_REPORT') {
@@ -114,6 +172,16 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
       } else {
         ctx.reload();
       }
+    } catch (err: any) {
+      // 409 = 需人工核对未勾选（后端在 transition 之前拦截，状态未变）。
+      // 直接勾选会触发重新渲染，让用户看到勾选框后自己确认，避免"点了没反应"。
+      const msg = err?.response?.data?.message;
+      if (err?.response?.status === 409 && /人工核对|人工确认/.test(String(msg || ''))) {
+        setNeedsHuman(true);
+        setHumanReviewed(false);
+        message.warning('该阶段 AI 产物需要人工核对：请先核对产物内容，勾选「已人工核对」后再确认');
+      }
+      // 其它 409 已由全局拦截器提示后端 message
     } finally {
       setLoading(false);
     }
@@ -166,7 +234,12 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     }
   };
 
-  const disabled = !allowed || !stage.canConfirm;
+  const disabled = !allowed || !stage.canConfirm
+    // 需人工核对但未勾选 → 置灰，避免用户点了才撞 409
+    || (needsHuman === true && !humanReviewed);
+  const blockReason = needsHuman === true && !humanReviewed
+    ? '该阶段 AI 产物判定为「需人工确认」，请先勾选「已人工核对」'
+    : '当前角色无权确认该阶段（按钮已置灰）';
   const button = (
     <Button
       type="primary"
@@ -189,8 +262,21 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
       <Space>
         <Tag color="gold">待人工确认（卡点）</Tag>
+        {/* v1.2：解析链判定「需人工确认」（L4/L5）时，必须勾选后才能确认。
+            后端在 stateMachine.transition 之前校验，未勾选 409 且状态不变。 */}
+        {needsHuman === true && (
+          <Tooltip title="该阶段 AI 产物的解析链命中 L4/L5（字段级正则 / 人工校验），存在字段缺失或错位风险。请先核对产物内容再勾选。">
+            <Checkbox
+              checked={humanReviewed}
+              onChange={(e) => setHumanReviewed(e.target.checked)}
+              data-testid="human-reviewed-checkbox"
+            >
+              <span style={{ fontSize: 12 }}>已人工核对</span>
+            </Checkbox>
+          </Tooltip>
+        )}
         {disabled ? (
-          <Tooltip title="当前角色无权确认该阶段（按钮已置灰）">{button}</Tooltip>
+          <Tooltip title={blockReason}>{button}</Tooltip>
         ) : button}
         {allowed && stage.canConfirm && (
           <Button danger icon={<RollbackOutlined />} onClick={openReject}>

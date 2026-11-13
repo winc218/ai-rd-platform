@@ -78,6 +78,12 @@ body {
 .sider-version { font-size: 10.5px; color: var(--aird-text-tertiary); line-height: 1.5; text-align: center; }
 .sider-auto-hint { text-align: center; color: var(--aird-text-tertiary); padding: 6px 0; }
 .layout-header {
+  /* v1.2 D1 修复：外层 <Layout height:100vh> 是纵向 flex，页头原先只有 height:56px
+     而没有 flex-shrink 约束，内容总高超过 100vh 时会被按比例压缩
+     （/sprints 两个表格时实测压到 37px、/submit-test 49px、审计 50px）。
+     flex: 0 0 auto = 不伸不缩、按内容高度固定，页头恒 56px，溢出交由 .layout-content 滚动承担。
+     字号/间距/2K 断点参数一律未动。 */
+  flex: 0 0 auto;
   height: 56px; background: var(--aird-bg-container); padding: 0 20px;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   border-bottom: 1px solid var(--aird-border);
@@ -100,6 +106,29 @@ body {
 }
 .top-search-empty { padding: 12px; font-size: 12px; color: var(--aird-text-tertiary); text-align: center; }
 .topbar-user { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--aird-text); }
+
+/* v1.2 AI 模式徽标所在的操作区（徽标 + 用户菜单）。
+   - 右侧收缩优先级最低：徽标自身 flex:0 0 auto + nowrap，永不换行/不被压窄；
+   - 宽度不够时先压面包屑（.topbar-crumb 加 min-width:0 + 省略号），符合 UI 规格 §2.3
+     「先缩标题 max-width 加省略号，不缩徽标、不换行」；
+   - 不设高度，页头 56px 与三档布局不受影响（徽标 22px 由组件内联样式固定）。 */
+.topbar-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-width: 0; }
+.topbar-actions .ant-tag { margin-inline-end: 0; }
+.layout-header > .topbar-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* v1.2 产物签名条（真实五要素 / Mock 固定文案）。
+   - 单行不换行，过长时整条省略（不挤压标题：位于卡片正文顶部，独占一行）
+   - 字号 12 与徽标一致，不放大；不使用 colorTextTertiary 承载正文（对比度不足） */
+.artifact-signature {
+  display: flex; align-items: center; gap: 4px;
+  margin-bottom: 10px; padding: 6px 10px;
+  border-radius: 6px; background: var(--aird-bg-layout);
+  border: 1px solid var(--aird-border-secondary);
+  font-size: 12px; line-height: 20px; color: var(--aird-text-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.artifact-signature .sig-sep { color: var(--aird-text-tertiary); }
+.artifact-signature .sig-missing { font-style: normal; color: var(--aird-warning); }
 .layout-content { padding: 16px 20px; overflow: auto; background: var(--aird-bg-layout); }
 
 /* 页面通用 */

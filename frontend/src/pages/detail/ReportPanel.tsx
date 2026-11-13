@@ -4,6 +4,8 @@ import { requirementApi } from '../../api';
 import { formatTime, triggerWordOf } from '../../api/reject';
 import type { DetailContext } from '../RequirementDetail';
 import MarkdownView from '../../components/MarkdownView';
+import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
+import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
 import ParseLevelTag from '../../components/ParseLevelTag';
 
 /**
@@ -32,6 +34,13 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
       })
       .catch(() => setError(true));
   }, [requirement.id, requirement.status, requirement.updatedAt, ctx.dataEpoch]);
+
+  // 解析链 L4/L5 的「需人工确认」标记（后端 /ai/executions 提供，产物 VO 不含该字段）
+  const humanFlag = useHumanConfirmFlag(
+    requirement.id,
+    SKILL_STAGES_OF_FLOW.TEST_REPORT || [],
+    ctx.dataEpoch,
+  );
 
   const revisionNote: string | null = useMemo(() => {
     if (report?.revisionNote) return String(report.revisionNote);
@@ -74,6 +83,14 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
         </Space>
       }
     >
+      {/* v1.2 §0.2 第 2 条：产物签名条（真实五要素 / Mock 固定文案）
+          + 解析链 L4/L5 的「需人工确认」标记（数据源 /ai/executions） */}
+      <ArtifactSignatureBar
+        signature={report?.signature}
+        aiMode={report?.aiMode}
+        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        parseLevel={humanFlag.parseLevel}
+      />
       {/* ⑧ 打回后：退回 ⑤ 重跑状态条（返工故事 / 轮次由后端 progressText 给出） */}
       {running && (
         <Alert

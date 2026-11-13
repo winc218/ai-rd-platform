@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table,
-  Tabs, Tag, Tree, message,
+  Alert, Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Spin, Switch, Table,
+  Tabs, Tag, Tooltip, Tree, message,
 } from 'antd';
 import { DeleteOutlined, KeyOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { menuApi, modelApi, roleApi, systemApi, userApi } from '../api';
 import type { DbStatusVO } from '../api';
+import { aiApi } from '../api/ai';
 import { identityApi } from '../api/identity';
 import { useAuthStore, usePermission } from '../stores/auth';
 import { tablePagination } from '../components/tablePagination';
@@ -544,42 +545,205 @@ function ModelConfig() {
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [form] = Form.useForm();
+  /** 正在测试的配置 id（防止重复点击）。 */
+  const [testingId, setTestingId] = useState<number | null>(null);
+  /** 各配置的测试结果（id → {ok, latencyMs, message, errorCode, model}）；不落库，刷新即清空。 */
+  const [testResults, setTestResults] = useState<Record<number, any>>({});
+  /** 运行时状态（`/ai/runtime-status`）：当前模式 + 命中配置 + 逐阶段真实情况。 */
+  const [runtime, setRuntime] = useState<any>(null);
+  const [runtimeUnavailable, setRuntimeUnavailable] = useState(false);
 
   const load = async () => {
     const resp = await modelApi.list();
     setList(resp.data.data || []);
   };
 
+  const loadRuntime = async () => {
+    try {
+      const resp = await aiApi.runtimeStatus();
+      setRuntime(resp.data.data || null);
+      setRuntimeUnavailable(false);
+    } catch {
+      setRuntime(null);
+      setRuntimeUnavailable(true);
+    }
+  };
+
   useEffect(() => {
     load().catch(() => undefined);
+    loadRuntime();
   }, []);
 
+  /** 执行连通性测试。 */
+  const runTest = async (r: any) => {
+    setTestingId(r.id);
+    try {
+      const resp = await modelApi.test(r.id);
+      const result = resp.data?.data || null;
+      setTestResults((prev) => ({ ...prev, [r.id]: result }));
+      // 测试可能改变"是否可真实调用"的认知：同步刷新顶部状态
+      loadRuntime();
+    } catch (err: any) {
+      setTestResults((prev) => ({
+        ...prev,
+        [r.id]: {
+          ok: false,
+          latencyMs: 0,
+          message: err?.response?.data?.message || err?.message || '测试请求失败',
+          errorCode: 'AI_UNKNOWN',
+        },
+      }));
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  /** 运行时状态条（当前模式 / 原因 / 命中配置）。 */
+  const runtimeBar = (() => {
+    if (runtimeUnavailable) {
+      return (
+        <Alert
+          type="warning" showIcon style={{ marginBottom: 12 }}
+          message="运行时状态不可用"
+          description="无法读取 /ai/runtime-status，当前模式未知。这不影响配置表格，但请确认后端已提供该接口。"
+        />
+      );
+    }
+    if (!runtime) {
+      return null;
+    }
+    const real = runtime.mode === 'REAL';
+    const allReal = real && (runtime.stageSkills || []).every((s: any) => s.applied);
+    const mockStages = real
+      ? (runtime.stageSkills || []).filter((s: any) => !s.applied)
+      : [];
+    return (
+      <Alert
+        type={real ? (allReal ? 'success' : 'warning') : 'info'}
+        showIcon
+        style={{ marginBottom: 12 }}
+        data-testid="model-runtime-status"
+        message={(
+          <Space size={8} wrap>
+            <b>当前模式：{real ? '真实 AI' : '演示生成器（Mock）'}</b>
+            {real && runtime.model && <Tag color="blue">{runtime.model}</Tag>}
+            {!real && <Tag>未调用真实模型</Tag>}
+            {runtime.apiKeyConfigured
+              ? <Tag color="green">已配置 API Key（来源 {runtime.apiKeySource || 'DB'}）</Tag>
+              : <Tag color="orange">未配置 API Key</Tag>}
+            {runtime.degradedConfig && (
+              <Tooltip title="检测到多条 defaultFlag=true 的配置，取 id 最大的一条；其余配置应清理，否则切换行为不可预期">
+                <Tag color="warning">存在多条默认配置</Tag>
+              </Tooltip>
+            )}
+          </Space>
+        )}
+        description={(
+          <div style={{ fontSize: 12, lineHeight: 1.8 }}>
+            <div>
+              判定原因：<code>{runtime.reason || '—'}</code>
+              {runtime.forceMock && '（app.ai.default-mock=true 强制 Mock）'}
+              {runtime.baseUrl && `　Base URL：${runtime.baseUrl}`}
+            </div>
+            {real && mockStages.length > 0 && (
+              <div style={{ color: 'var(--aird-text)' }}>
+                <b>混合态：</b>
+                仍有 {mockStages.length} 个阶段为演示生成 —— {mockStages
+                  .map((s: any) => String.fromCharCode(0x2460 + (s.order || 1) - 1) + ' ' + s.stageName)
+                  .join('、')}
+              </div>
+            )}
+            {!real && (
+              <div>
+                未配置真实模型时全链路走拟真产出。要启用真实 AI：
+                新增一条 Base URL 指向模型服务的配置 → 填入 API Key → 设为默认并启用 →
+                关闭 <code>app.ai.default-mock</code> 后重启。
+              </div>
+            )}
+          </div>
+        )}
+      />
+    );
+  })();
+
   const columns: any[] = [
-    { title: '名称', dataIndex: 'name', width: 220, ellipsis: { showTitle: true } },
+    { title: '名称', dataIndex: 'name', width: 200, ellipsis: { showTitle: true } },
     {
-      title: 'Base URL', dataIndex: 'baseUrl', width: 280, ellipsis: { showTitle: true },
-      render: (v: string) => <code>{v}</code>,
+      title: 'Base URL', dataIndex: 'baseUrl', width: 240, ellipsis: { showTitle: true },
+      render: (v: string) => <code style={{ fontSize: 12 }}>{v}</code>,
     },
-    { title: '模型', dataIndex: 'model', width: 160, ellipsis: { showTitle: true } },
+    { title: '模型', dataIndex: 'model', width: 150, ellipsis: { showTitle: true } },
     {
-      title: '默认', dataIndex: 'defaultFlag', width: 70,
-      render: (d: boolean) => (d ? <Tag color="green">默认</Tag> : null),
+      // v1.2 G0：接口不再回 apiKeyEnc，只回 apiKeyConfigured / apiKeyMasked
+      title: 'API Key', dataIndex: 'apiKeyConfigured', width: 130,
+      render: (configured: boolean, r: any) => (
+        configured
+          ? <Tag color="green" style={{ marginInlineEnd: 0 }}>已配置{r.apiKeyMasked ? ` ${r.apiKeyMasked}` : ''}</Tag>
+          : <Tooltip title="未配置 Key 时，真实模式下调用会报鉴权失败；Mock 模式不受影响">
+            <Tag color="orange" style={{ marginInlineEnd: 0 }}>未配置</Tag>
+          </Tooltip>
+      ),
     },
     {
-      title: '启用', dataIndex: 'active', width: 70,
-      render: (a: boolean) => <Tag color={a ? 'blue' : 'default'}>{a ? '启用' : '停用'}</Tag>,
+      title: '默认', dataIndex: 'defaultFlag', width: 74,
+      render: (d: boolean) => (d ? <Tag color="green" style={{ marginInlineEnd: 0 }}>默认</Tag> : null),
     },
     {
-      title: '操作', width: 130,
+      title: '启用', dataIndex: 'active', width: 74,
+      render: (a: boolean) => (
+        <Tag color={a ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>{a ? '启用' : '停用'}</Tag>
+      ),
+    },
+    {
+      title: '连通性', width: 210,
+      render: (_: any, r: any) => {
+        const res = testResults[r.id];
+        if (testingId === r.id) {
+          return <Space size={6}><Spin size="small" /><span style={{ fontSize: 12 }}>测试中…</span></Space>;
+        }
+        if (!res) {
+          return <span style={{ fontSize: 12, color: 'var(--aird-text-tertiary)' }}>未测试</span>;
+        }
+        if (res.ok) {
+          return (
+            <Tooltip title={`模型 ${res.model || r.model}　实测耗时 ${res.latencyMs} ms`}>
+              <Tag color="green" style={{ marginInlineEnd: 0 }}>
+                连通正常 · {res.latencyMs} ms
+              </Tag>
+            </Tooltip>
+          );
+        }
+        return (
+          <Tooltip title={res.message || '测试失败'}>
+            <Tag color="red" style={{ marginInlineEnd: 0, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {res.errorCode || '失败'}：{res.message || '未知错误'}
+            </Tag>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      title: '操作', width: 190,
       render: (_: any, r: any) => (
         <Space size={0}>
+          <Tooltip title="发一次最小请求验证 Base URL / Key / 模型名是否可用；结果不落库">
+            <Button
+              type="link" size="small"
+              loading={testingId === r.id}
+              disabled={testingId !== null && testingId !== r.id}
+              onClick={() => runTest(r)}
+              data-testid={`model-test-${r.id}`}
+            >
+              测试连接
+            </Button>
+          </Tooltip>
           <Button
             type="link" size="small"
             onClick={() => { setEditing(r); form.setFieldsValue({ ...r, apiKey: '' }); setEditOpen(true); }}
           >
             编辑
           </Button>
-          <Popconfirm title="删除该配置？" onConfirm={async () => { await modelApi.remove(r.id); load(); }}>
+          <Popconfirm title="删除该配置？" onConfirm={async () => { await modelApi.remove(r.id); load(); loadRuntime(); }}>
             <Button type="link" size="small" danger icon={<DeleteOutlined />} />
           </Popconfirm>
         </Space>
@@ -591,17 +755,22 @@ function ModelConfig() {
     <Card
       size="small" title="AI 模型配置（OpenAI 兼容接口；未配置真实模型时默认走 Mock 模式）"
       extra={
-        <Button
-          type="primary" size="small" icon={<PlusOutlined />}
-          onClick={() => { setEditing(null); form.resetFields(); setEditOpen(true); }}
-        >
-          新增配置
-        </Button>
+        <Space size={8}>
+          <Button size="small" onClick={() => { load(); loadRuntime(); }}>刷新</Button>
+          <Button
+            type="primary" size="small" icon={<PlusOutlined />}
+            onClick={() => { setEditing(null); form.resetFields(); setEditOpen(true); }}
+          >
+            新增配置
+          </Button>
+        </Space>
       }
     >
+      {runtimeBar}
       <Table
+        className="b-table"
         rowKey="id" columns={columns} dataSource={list} pagination={false} size="small"
-        scroll={{ x: 'max-content' }}
+        scroll={{ x: 1200 }}
       />
       <Modal
         title={editing ? '编辑模型配置' : '新增模型配置'}

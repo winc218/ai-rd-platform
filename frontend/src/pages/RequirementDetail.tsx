@@ -25,6 +25,7 @@ import ConfirmBar from './detail/ConfirmBar';
 import CodeGenStagePanel from './detail/CodeGenStagePanel';
 import GenerationStatusBanner, { buildGeneratedText } from './detail/GenerationStatusBanner';
 import StageHistoryCard from './detail/StageHistoryCard';
+import AiExecutionsCard from './detail/AiExecutionsCard';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
@@ -112,6 +113,13 @@ export default function RequirementDetail() {
   const [searchParams] = useSearchParams();
   const [detail, setDetail] = useState<any>(null);
   const [stages, setStages] = useState<any[]>([]);
+  /**
+   * 关键接口（detail / stages）的加载错误文案。
+   *
+   * <p>v1.2 Bug 2：没有它时，`Promise.all` 一失败页面就永远显示「加载中…」，
+   * 用户分不清"在加载"和"已经失败"。有值即渲染错误态 + 重试按钮。</p>
+   */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<StageApprovalRecord[]>([]);
   const [approvalsLoading, setApprovalsLoading] = useState(false);
   const [approvalsUnavailable, setApprovalsUnavailable] = useState(false);
@@ -152,20 +160,53 @@ export default function RequirementDetail() {
   }, [reqId]);
 
   const reload = useCallback(async () => {
-    const [detailResp, stagesResp, scopeResp] = await Promise.all([
-      requirementApi.detail(reqId),
-      requirementApi.stages(reqId),
-      repoScopeApi.get(reqId).catch(() => null),
-    ]);
-    setDetail(detailResp.data.data);
-    setRepoScope(scopeResp?.data?.data || null);
-    const stageList = stagesResp.data.data || [];
-    setStages(stageList);
-    // 阶段定位交由 useStageFollow 统一处理（A2）：首次进入落当前阶段，
-    // 此后只在 detail.status 跨阶段流转时跟随；不再在这里保留旧 activeStage。
-    // 兜底：任何一次 reload（打回成功 / 生成完成 / 用户手动刷新）都推进数据代，
-    // 保证面板不依赖 `updatedAt` 是否真的变化（缺陷 P1-1 根因 A）。
-    bumpDataEpoch();
+    /**
+     * v1.2 Bug 2 修复：`Promise.all` 原先没有 catch。
+     *
+     * <p>失败时（401 / 网络错误 / 后端 500）`setDetail` 永不执行 → `detail` 恒为 null
+     * → 页面永久停在「加载中…」，且<b>没有任何错误提示</b>，用户只能反复刷新。
+     * 后端重启导致 token 失效时这是必现路径。</p>
+     *
+     * <p>现在区分两类失败：</p>
+     * <ul>
+     *   <li><b>关键接口</b>（detail / stages）失败 → 记录错误并渲染错误态（含重试按钮）；</li>
+     *   <li><b>可选接口</b>（repo-scope）失败 → 保持既有降级（null），不阻断页面。</li>
+     * </ul>
+     *
+     * <p>401 由 `client.ts` 拦截器统一跳登录，这里只需不再静默。</p>
+     */
+    setLoadError(null);
+    try {
+      const [detailResp, stagesResp, scopeResp] = await Promise.all([
+        requirementApi.detail(reqId),
+        requirementApi.stages(reqId),
+        // 可选接口：失败不影响主体（交付设定的门禁真值，缺失时显示「状态未知」）
+        repoScopeApi.get(reqId).catch(() => null),
+      ]);
+      setDetail(detailResp.data.data);
+      setRepoScope(scopeResp?.data?.data || null);
+      const stageList = stagesResp.data.data || [];
+      setStages(stageList);
+      // 阶段定位交由 useStageFollow 统一处理（A2）：首次进入落当前阶段，
+      // 此后只在 detail.status 跨阶段流转时跟随；不再在这里保留旧 activeStage。
+      // 兜底：任何一次 reload（打回成功 / 生成完成 / 用户手动刷新）都推进数据代，
+      // 保证面板不依赖 `updatedAt` 是否真的变化（缺陷 P1-1 根因 A）。
+      bumpDataEpoch();
+    } catch (err: any) {
+      // 401 时拦截器已在跳转，此处不再刷错误文案（页面即将离开）
+      if (err?.__airdUnauthorized) {
+        return;
+      }
+      const status = err?.response?.status;
+      const serverMsg = err?.response?.data?.message;
+      setLoadError(
+        status
+          ? `加载失败（HTTP ${status}）：${serverMsg || '请稍后重试'}`
+          : `加载失败：${err?.message || '网络异常，请检查服务是否可用'}`,
+      );
+      // eslint-disable-next-line no-console
+      console.error('[requirement-detail] 关键接口加载失败', err);
+    }
   }, [reqId, bumpDataEpoch]);
 
   useEffect(() => {
@@ -335,6 +376,36 @@ export default function RequirementDetail() {
   }, [generation.running]);
 
   if (!detail) {
+    // 加载失败必须明确说出来，不能一直显示「加载中…」让用户反复刷新
+    if (loadError) {
+      return (
+        <div style={{ padding: 40 }} data-testid="detail-load-error">
+          <Alert
+            type="error"
+            showIcon
+            message="需求详情加载失败"
+            description={(
+              <div>
+                <div>{loadError}</div>
+                <div style={{ marginTop: 8, color: 'var(--aird-text-secondary)', fontSize: 12 }}>
+                  若刚重启过服务，登录态会失效（H2 内存库每次重启清空），请重新登录后再试。
+                </div>
+              </div>
+            )}
+            action={(
+              <Space direction="vertical" size={6}>
+                <Button size="small" type="primary" onClick={() => { setLoadError(null); reload(); }}>
+                  重试
+                </Button>
+                <Button size="small" onClick={() => navigate('/requirements')}>
+                  返回列表
+                </Button>
+              </Space>
+            )}
+          />
+        </div>
+      );
+    }
     return <div style={{ padding: 40, textAlign: 'center' }}>加载中…</div>;
   }
 
@@ -528,7 +599,15 @@ export default function RequirementDetail() {
               {
                 key: 'history',
                 label: '操作记录',
-                children: <StageHistoryCard ctx={ctx} />,
+                children: (
+                  <div>
+                    {/* v1.2 §0.2 第 3 条：执行留痕可查（不新增页签，卡放在既有「操作记录」内） */}
+                    <div style={{ marginBottom: 12 }}>
+                      <AiExecutionsCard requirementId={reqId} />
+                    </div>
+                    <StageHistoryCard ctx={ctx} />
+                  </div>
+                ),
               },
             ]}
           />

@@ -85,8 +85,18 @@ export const requirementApi = {
   stages: (id: number) => client.get(`/requirements/${id}/stages`),
   milestones: (id: number, data: any) => client.put(`/requirements/${id}/milestones`, data),
   archive: (id: number, archived: boolean) => client.put(`/requirements/${id}/archive`, { archived }),
-  confirm: (id: number, stage: string, comment?: string) =>
-    client.post(`/requirements/${id}/stages/${stage}/confirm`, { comment }),
+  /**
+   * 阶段确认（v1.2 新增 `humanReviewed`）。
+   *
+   * <p>当该阶段 AI 产物被解析链判定为「需人工确认」（L4/L5）时，后端会 409 拦截，
+   * 除非请求体带 `humanReviewed: true`（用户在确认前勾选了「已人工核对」）。
+   * 校验在 `stateMachine.transition` <b>之前</b>，因此 409 时状态不会变。</p>
+   */
+  confirm: (id: number, stage: string, comment?: string, humanReviewed?: boolean) =>
+    client.post(`/requirements/${id}/stages/${stage}/confirm`, {
+      comment,
+      ...(humanReviewed ? { humanReviewed: true } : {}),
+    }),
   /**
    * 打回（§3.1 扩展现有）。
    *
@@ -305,6 +315,13 @@ export const modelApi = {
   list: () => client.get('/model-configs'),
   save: (data: any) => client.post('/model-configs', data),
   remove: (id: number) => client.delete(`/model-configs/${id}`),
+  /**
+   * 连通性测试（v1.2）：发一次最小请求，结果**不落库**。
+   *
+   * <p>不落库是刻意的：否则「测通过一次」会被当成持久状态，掩盖之后 key 失效。
+   * 失败不抛异常，返回 `ok=false` + 分类文案，供表格内联展示。</p>
+   */
+  test: (id: number) => client.post(`/model-configs/${id}/test`),
 };
 /**
  * 通用分页响应（对齐后端 `com.bank.aird.dto.repo.PageVO`：`records/total/page/size`）。

@@ -5,6 +5,8 @@ import { requirementApi } from '../../api';
 import { formatTime } from '../../api/reject';
 import type { DetailContext } from '../RequirementDetail';
 import RichEditor from '../../components/RichEditor';
+import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
+import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
 import ParseLevelTag from '../../components/ParseLevelTag';
 import { usePermission } from '../../stores/auth';
 
@@ -40,6 +42,13 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
       setHtml(resp.data.data?.contentHtml || '');
     }).catch(() => setError(true));
   }, [requirement.id, requirement.status, requirement.updatedAt, ctx.dataEpoch]);
+
+  // 需规生成（②）与需规评审（③）都会读同一份需规产物，取两阶段最近一条留痕的标记
+  const humanFlag = useHumanConfirmFlag(
+    requirement.id,
+    [...(SKILL_STAGES_OF_FLOW.SPEC_GENERATE || []), ...(SKILL_STAGES_OF_FLOW.SPEC_REVIEW || [])],
+    ctx.dataEpoch,
+  );
 
   /** 生成说明/触发原因：优先后端字段，其次生成任务，最后打回记录（都为只读展示）。 */
   const revisionNote: string | null = useMemo(() => {
@@ -146,6 +155,14 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
         </Space>
       }
     >
+      {/* v1.2 §0.2 第 2 条：产物签名条（真实五要素 / Mock 固定文案）
+          + 解析链 L4/L5 的「需人工确认」标记（数据源 /ai/executions） */}
+      <ArtifactSignatureBar
+        signature={spec?.signature}
+        aiMode={spec?.aiMode}
+        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        parseLevel={humanFlag.parseLevel}
+      />
       {running && (
         <Alert
           type="info"

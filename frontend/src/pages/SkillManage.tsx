@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, Card, Checkbox, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Tooltip,
+  Alert, Button, Card, Checkbox, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Spin, Tooltip,
   Upload, message,
 } from 'antd';
 import { FileMarkdownOutlined, UploadOutlined } from '@ant-design/icons';
@@ -29,6 +29,10 @@ import { formatTime } from '../api/reject';
  */
 export default function SkillManage() {
   const [groups, setGroups] = useState<any[]>([]);
+  /** 是否已完成首次加载（区分「还没加载」与「加载完确实为空」）。 */
+  const [loaded, setLoaded] = useState(false);
+  /** 列表加载失败文案（null = 无错误）。 */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<string>('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [detailOf, setDetailOf] = useState<any>(null);
@@ -47,12 +51,38 @@ export default function SkillManage() {
   const [editForm] = Form.useForm();
 
   const load = async () => {
-    const resp = await skillApi.list();
-    setGroups(resp.data.data || []);
+    /**
+     * v1.2 Bug 1：原先 `resp.data.data || []` 会把失败响应的 null 静默变成空数组，
+     * 叠加 `load().catch(() => undefined)`，用户看到的是「无匹配 Skill」（像是系统里一个都没有），
+     * 而不是「加载失败 / 请重新登录」。
+     *
+     * <p>现在区分三态：成功有数据 / 成功但确实为空 / 加载失败（含 401 由拦截器跳登录）。</p>
+     */
+    setLoadError(null);
+    try {
+      const resp = await skillApi.list();
+      const data = resp.data?.data;
+      setGroups(Array.isArray(data) ? data : []);
+      setLoaded(true);
+    } catch (err: any) {
+      if (err?.__airdUnauthorized) {
+        return;   // 拦截器已跳登录页
+      }
+      const status = err?.response?.status;
+      setGroups([]);
+      setLoaded(true);
+      setLoadError(
+        status
+          ? `Skill 列表加载失败（HTTP ${status}）：${err?.response?.data?.message || '请稍后重试'}`
+          : `Skill 列表加载失败：${err?.message || '网络异常'}`,
+      );
+      // eslint-disable-next-line no-console
+      console.error('[skill-manage] 列表加载失败', err);
+    }
   };
 
   useEffect(() => {
-    load().catch(() => undefined);
+    load();
   }, []);
 
   /** 全部阶段选项（来自后端 11 阶段分组，保序）。 */
@@ -396,7 +426,26 @@ export default function SkillManage() {
             </div>
           </div>
         ))}
-        {visibleGroups.length === 0 && <div className="skg-empty">无匹配 Skill</div>}
+        {visibleGroups.length === 0 && (
+          loadError ? (
+            <Alert
+              type="error" showIcon data-testid="skill-load-error"
+              message="Skill 列表加载失败"
+              description={loadError}
+              action={(
+                <Button size="small" type="primary" onClick={() => { setLoaded(false); load(); }}>
+                  重试
+                </Button>
+              )}
+            />
+          ) : !loaded ? (
+            <div className="skg-empty"><Spin size="small" /> 加载中…</div>
+          ) : stageFilter ? (
+            <div className="skg-empty">该阶段下暂无匹配的 Skill（当前筛选：{stageFilter}）</div>
+          ) : (
+            <div className="skg-empty">系统内暂无任何 Skill，请点击右上角「上传 Skill」</div>
+          )
+        )}
         {visibleGroups.length > 0 && (
           <div style={{ paddingTop: 2 }}>
             <div className="obs-note">
