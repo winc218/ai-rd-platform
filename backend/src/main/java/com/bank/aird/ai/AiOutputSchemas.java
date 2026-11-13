@@ -82,32 +82,129 @@ public final class AiOutputSchemas {
                            "priority":{"type":"integer","minimum":1,"maximum":5}}}}}}}""";
             case CODE_GENERATE, UNIT_TEST_GENERATE, API_CASE_GENERATE ->
                     fileResultsSchema();
-            case CODE_REVIEW, UNIT_TEST_VERIFY, API_TEST ->
+            case CODE_REVIEW ->
                     reviewSchema();
+            case UNIT_TEST_VERIFY, API_TEST ->
+                    verifySchema();
             default -> null;
         };
     }
 
-    /** ⑤⑥⑦ 生成类：文件级结果。 */
+    /**
+     * ⑤ 代码生成 / ⑦ 单测生成：文件级结果，<b>按 SKILL 契约</b>（{@code e2e_code_generate/SKILL.md}「输出约束」、
+     * {@code e2e_unit_test_generate/SKILL.md}「输出约束」）。
+     *
+     * <p><b>为什么改成 SKILL 的字段名</b>：这段 schema 由 {@link PromptAssembler} 拼进 system prompt，
+     * 而同一 prompt 里的 SKILL 正文要求 {@code fileName/changeType/storyRefs/taskRefs}。原 schema 写
+     * {@code path/language}，等于同一条提示里给模型两套互相矛盾的字段名（卡点 A），模型给哪套都「合规」。
+     * 外部契约（SKILL.md）是被独立维护的一方，平台应服从它；因此<b>主字段用 SKILL 命名</b>，
+     * 同时保留 {@code path}/{@code language} 作为<b>兼容别名</b>写在 properties 里——
+     * 这样按旧 schema 缓存的调用方式或历史 Skill 版本仍能被接受，由
+     * {@link SkillOutputAdapter#toFileResults} / {@link SkillOutputAdapter#normalizeFileNames} 统一兜底。
+     * {@code required} 只保留 {@code content}：文件名允许缺（适配器会补 {@code unknown-<i>}），
+     * 但内容缺了就没有可落库的东西。</p>
+     *
+     * <p><b>已知未对齐（本轮不做）</b>：⑨ {@code e2e_api_case_generate} 的 SKILL 输出是
+     * {@code cases[]/coverageMatrix/traceability}，根本不是文件级结构。要真对齐得同时改
+     * {@code RealAiGateway.parseFiles}（只认 {@code files} 数组）与落库结构，属于第 2 步的范围。
+     * ⑨ 目前不在真实执行名单里，先用本 schema，避免本轮扩面。</p>
+     */
     private static String fileResultsSchema() {
         return """
                 {"type":"object","required":["files"],
-                 "properties":{"files":{"type":"array","items":{"type":"object",
-                   "required":["path","content"],
-                   "properties":{
-                     "path":{"type":"string"},
-                     "content":{"type":"string"},
-                     "language":{"type":"string"}}}}}}""";
+                 "properties":{
+                   "summary":{"type":"string"},
+                   "files":{"type":"array","items":{"type":"object",
+                     "required":["content"],
+                     "properties":{
+                       "fileName":{"type":"string","description":"目标文件路径（相对仓库根），优先"},
+                       "path":{"type":"string","description":"fileName 的兼容别名"},
+                       "changeType":{"type":"string","enum":["CREATE","MODIFY"]},
+                       "content":{"type":"string"},
+                       "language":{"type":"string"},
+                       "targetClass":{"type":"string","description":"⑦ 单测生成的目标类"},
+                       "storyRefs":{"type":"array","items":{"type":"string"}},
+                       "taskRefs":{"type":"array","items":{"type":"string"}},
+                       "testNames":{"type":"array","items":{"type":"string"}}}}}}}""";
     }
 
-    /** ⑤⑥⑦ 评审类：通过与否 + 问题清单。 */
+    /**
+     * ⑥ 代码评审：按 SKILL 契约（{@code e2e_code_review/SKILL.md}「输出约束」）。
+     *
+     * <p><b>这处曾经最危险（卡点 C）</b>：SKILL 给的是顶层 {@code overallPassed}，原 schema 要 {@code passed}。
+     * 两条指令并存时模型照 SKILL 输出，而 {@code RealAiGateway} 用 {@code Map.class} 解析<b>永不报错</b>，
+     * 于是 {@code verdict.get("passed")} 恒为 {@code null} → 评审永远不通过、且不留任何痕迹。
+     * 现在 schema 主字段改为 {@code overallPassed}（与 SKILL 一致），{@code passed} 保留为兼容别名；
+     * 读取侧统一走 {@link SkillOutputAdapter#toReviewVerdict}（{@code overallPassed} 优先、缺失返回 null 交调用方 fail-closed）。</p>
+     */
     private static String reviewSchema() {
         return """
-                {"type":"object","required":["passed","issues","summary"],
+                {"type":"object","required":["overallPassed","summary"],
                  "properties":{
-                   "passed":{"type":"boolean","description":"是否达到放行标准"},
-                   "issues":{"type":"array","items":{"type":"string"}},
-                   "summary":{"type":"string"}}}""";
+                   "overallPassed":{"type":"boolean",
+                     "description":"所有文件均通过且无未闭环 Blocker/Critical 时才为 true"},
+                   "passed":{"type":"boolean","description":"overallPassed 的兼容别名"},
+                   "summary":{"type":"string"},
+                   "issues":{"type":"array","items":{"type":"object",
+                     "properties":{
+                       "id":{"type":"string"},
+                       "severity":{"type":"string","enum":["Blocker","Critical","Major","Minor"]},
+                       "fileName":{"type":"string"},
+                       "location":{"type":"string"},
+                       "evidence":{"type":"string"},
+                       "impact":{"type":"string"},
+                       "recommendation":{"type":"string"},
+                       "status":{"type":"string","enum":["OPEN","RESOLVED"]}}}},
+                   "files":{"type":"array","items":{"type":"object",
+                     "properties":{
+                       "fileName":{"type":"string"},
+                       "score":{"type":"number","minimum":0,"maximum":100},
+                       "passed":{"type":"boolean"},
+                       "issues":{"type":"array","items":{"type":"string"}},
+                       "detailText":{"type":"string"}}}}}}""";
+    }
+
+    /**
+     * ⑧ 单测验证 / ⑩ 接口测试：按 SKILL 契约（{@code e2e_unit_test_verify/SKILL.md}、
+     * {@code e2e_api_test/SKILL.md}「输出约束」）。
+     *
+     * <p><b>为什么要单独一份，不能复用 {@link #reviewSchema()}</b>：这两个阶段的结论字段是
+     * {@code status}（{@code PASS/FAIL/NOT_VERIFIED}）加 {@code gateResults}，不是 {@code overallPassed}。
+     * 复用代码评审 schema 会让 prompt 再次与 SKILL 打架——那正是卡点 A 的成因。</p>
+     *
+     * <p>合并 ⑧⑩ 为一份：两者的公共核心相同（{@code status/summary/evidence/files/gateResults/limitations}），
+     * ⑩ 多出的 {@code environment/caseResults/coverage/contractViolations} 作为可选属性列出。
+     * <b>只声明结构，不制造数字</b>：{@code metrics} 各指标在 SKILL 里明确「没有证据填 null」，
+     * 因此这里不设 minimum，也不要求必有——聚合侧（{@code PipelineService}）缺指标时按 0.0 并标注未采集，
+     * 不允许为了好看补值。</p>
+     */
+    private static String verifySchema() {
+        return """
+                {"type":"object","required":["status","summary"],
+                 "properties":{
+                   "status":{"type":"string","enum":["PASS","FAIL","NOT_VERIFIED"]},
+                   "summary":{"type":"string"},
+                   "environment":{"type":"object"},
+                   "evidence":{"type":"object"},
+                   "files":{"type":"array","items":{"type":"object",
+                     "properties":{
+                       "fileName":{"type":"string"},
+                       "metrics":{"type":"object","description":"无证据的指标填 null，不得补造"},
+                       "passed":{"type":"boolean"},
+                       "detailText":{"type":"string"}}}},
+                   "caseResults":{"type":"array","items":{"type":"object"}},
+                   "coverage":{"type":"object"},
+                   "gateResults":{"type":"array","items":{"type":"object",
+                     "properties":{
+                       "name":{"type":"string"},
+                       "threshold":{"type":"string"},
+                       "actual":{"type":"string"},
+                       "unit":{"type":"string"},
+                       "result":{"type":"string","enum":["PASS","FAIL","NOT_VERIFIED"]}}}},
+                   "contractViolations":{"type":"array","items":{"type":"object"}},
+                   "failures":{"type":"array","items":{"type":"object"}},
+                   "limitations":{"type":"array","items":{"type":"string"}},
+                   "assumptions":{"type":"array","items":{"type":"string"}}}}""";
     }
 
     /** Markdown 契约（②⑪）；JSON 阶段用 {@link AiPromptEnhancer 的 outputContract}。 */

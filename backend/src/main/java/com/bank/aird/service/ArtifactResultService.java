@@ -8,6 +8,8 @@ import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.repository.ArtifactResultRepository;
 import com.bank.aird.repository.UserStoryRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,8 @@ import java.util.Map;
  */
 @Service
 public class ArtifactResultService {
+
+    private static final Logger log = LoggerFactory.getLogger(ArtifactResultService.class);
 
     private final ArtifactResultRepository artifactResultRepository;
     private final UserStoryRepository userStoryRepository;
@@ -38,8 +42,20 @@ public class ArtifactResultService {
     @Transactional
     public void upsertAll(Long requirementId, MergedStageEnum stage, Long userStoryId,
                           List<Map<String, Object>> fileResults, int round) {
+        if (fileResults == null || fileResults.isEmpty()) {
+            return;
+        }
         for (Map<String, Object> fr : fileResults) {
-            String fileName = (String) fr.get("fileName");
+            // 防御：fileName 是唯一键的一部分，且 artifact_result.file_name 为 NOT NULL。
+            // 模型输出可能缺文件名、给空白串，或列表里混入 null 元素；这些行不能落库，
+            // 但也不能让一条坏数据把整批结果（其余有效文件）一起炸掉整条流水线——
+            // 正常路径已由 SkillOutputAdapter.normalizeFileNames 补齐，走到这里说明有异常输入，记 WARN 留痕。
+            String fileName = normalizeFileName(fr);
+            if (fileName == null) {
+                log.warn("跳过缺少文件名的结果行（requirementId={}, stage={}, userStoryId={}）：{}",
+                        requirementId, stage, userStoryId, fr);
+                continue;
+            }
             ArtifactResult ar = artifactResultRepository
                     .findByRequirementIdAndStageAndUserStoryIdAndFileName(requirementId, stage, userStoryId, fileName)
                     .orElseGet(() -> {
@@ -52,6 +68,7 @@ public class ArtifactResultService {
                         created.setCreatedAt(Instant.now());
                         return created;
                     });
+            ar.setFileName(fileName);
             ar.setMetricsJson(JsonUtil.toJson(fr.get("metrics")));
             ar.setDetailText((String) fr.get("detailText"));
             ar.setPassed(Boolean.TRUE.equals(fr.get("passed")));
@@ -59,6 +76,19 @@ public class ArtifactResultService {
             ar.setUpdatedAt(Instant.now());
             artifactResultRepository.save(ar);
         }
+    }
+
+    /** 取 fileName 并 trim；null 元素 / 非字符串 / 空白一律返回 null（交调用方跳过）。 */
+    private String normalizeFileName(Map<String, Object> fr) {
+        if (fr == null) {
+            return null;
+        }
+        Object raw = fr.get("fileName");
+        if (!(raw instanceof String s)) {
+            return null;
+        }
+        String trimmed = s.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /**

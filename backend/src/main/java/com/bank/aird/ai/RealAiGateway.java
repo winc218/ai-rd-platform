@@ -207,20 +207,28 @@ public class RealAiGateway implements AiGateway {
         Long revRunId = recordSuccess(revCtx, revOut, stage.name(),
                 revParsed.value(), revParsed.level(), revParsed.needsHumanConfirm());
 
-        // 评审结论并入结果：passed=false 时由自闭环（AutoLoopOrchestrator）决定重试
-        Map<String, Object> verdict = new LinkedHashMap<>();
-        if (revParsed.value() != null) {
-            verdict.putAll(revParsed.value());
-        } else {
-            // 评审输出不可解析 → 真实模式 fail-closed，不假装通过；
-            // 同样必须先留痕再抛（否则「调用成功、解析失败」在页面上完全看不到）
+        // 评审结论：必须经 SkillOutputAdapter 归一化后再读 passed。
+        // SKILL（e2e_code_review/SKILL.md「输出约束」）给的是顶层 overallPassed，平台旧 schema 要 passed。
+        // 直接用 verdict.get("passed") 会在模型照 SKILL 输出时恒为 null → 评审永远不通过且零痕迹（卡点 C）。
+        Map<String, Object> verdict = revParsed.value() == null
+                ? null
+                : SkillOutputAdapter.toReviewVerdict(revParsed.value());
+        if (verdict == null) {
+            // 两种情形都 fail-closed，绝不假装通过，且必须先留痕再抛
+            //（否则「调用成功、解析失败」在页面上完全看不到）：
+            // ① 输出压根不可解析（revParsed.value() == null）；
+            // ② 能解析成 JSON 但既无 overallPassed 也无 passed —— 没有结论字段就等于没给结论。
+            String why = revParsed.value() == null
+                    ? "模型输出无法解析为评审结构"
+                    : "模型输出缺少评审结论字段（overallPassed / passed 均无）";
             runRecorder.recordFailure(revCtx, revOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
-                    "模型输出无法解析为评审结构（" + reviewStage.getLabel()
-                            + "，解析级别 L" + revParsed.level() + "）",
+                    why + "（" + reviewStage.getLabel() + "，解析级别 L" + revParsed.level() + "）",
                     revOut.latencyMs(), revOut.startedAt());
-            throw new AiOutputInvalidException("模型输出无法解析为评审结构（" + reviewStage.getLabel()
+            throw new AiOutputInvalidException(why + "（" + reviewStage.getLabel()
                     + "），已重试仍失败，可退回人工处理");
         }
+        // 注：该 map 目前无下游读取（仅留作观测线索），不要拿它当「已通过」的证据——
+        // 放行判定在 AutoLoopOrchestrator 里按文件级 passed 逐条进行。
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("generateRunId", genRunId);
         summary.put("reviewRunId", revRunId);
@@ -388,8 +396,12 @@ public class RealAiGateway implements AiGateway {
             onFailure.run();
             throw new AiOutputInvalidException("模型输出缺少 files 数组（" + stage.getLabel() + "）");
         }
-        return list.stream().filter(Map.class::isInstance)
+        List<Map<String, Object>> raw = list.stream().filter(Map.class::isInstance)
                 .map(o -> (Map<String, Object>) o).toList();
+        // 文件名归一化必须在这里完成：下游 ArtifactResultService.upsertAll 里
+        // artifact_result.file_name 是 NOT NULL，缺了就撞约束炸 500（第六个坑）。
+        // SKILL 给 fileName、旧 schema 给 path、都没有则 unknown-<i>。
+        return SkillOutputAdapter.normalizeFileNames(raw);
     }
 
     @SuppressWarnings("unchecked")
