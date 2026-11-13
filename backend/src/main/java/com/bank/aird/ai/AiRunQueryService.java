@@ -139,6 +139,12 @@ public class AiRunQueryService {
         Map<String, Object> result = JsonUtil.fromJson(r.getExecResultJson(), Map.class);
         boolean needsHumanConfirm = result != null
                 && Boolean.TRUE.equals(result.get("needsHumanConfirm"));
+        // 失败原因：留痕时已过 AiErrorSanitizer（去 key/Bearer、截断 1200），这里不再二次加工。
+        // 只有失败行才有 message，成功行为 null——前端据此决定是否显示「失败原因」。
+        String errorMessage = null;
+        if (result != null && result.get("message") != null) {
+            errorMessage = String.valueOf(result.get("message"));
+        }
 
         String prompt = null;
         boolean promptTruncated = false;
@@ -160,7 +166,7 @@ public class AiRunQueryService {
                 r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(),
                 needsHumanConfirm, r.getLatencyMs(), r.getParseCostMs(),
                 r.getPromptTokens(), r.getCompletionTokens(), r.getFinishReason(), r.getErrorCode(),
-                r.getRound(), r.getStartedAt(), r.getFinishedAt(),
+                errorMessage, r.getRound(), r.getStartedAt(), r.getFinishedAt(),
                 prompt, promptTruncated, output, outputTruncated);
     }
 
