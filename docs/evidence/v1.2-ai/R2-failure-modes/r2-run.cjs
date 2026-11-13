@@ -66,7 +66,9 @@ const BACKUP_FILE = path.join(OPTS.out, 'model-config-backup.json');
  *   http         期望的 API 状态码（注意：AiUnavailableException 一律 503，不是上游的 401/429）
  *   errorCode    期望落库的 errorCode
  *   specText     口径原文文案（用于比对，不要求逐字相等，脚本会算"是否同义"）
- *   actualText   README 里记录的实现文案（跑出来以实际为准，这里是先验期望）
+ *   actualText   实现文案（跑出来以实际为准，这里是先验期望）
+ *   expectStatusInMessage  上游 HTTP 状态码，要求出现在文案里（口径 §4.1「可追溯原始状态码」）。
+ *                  commit 4 之后 401/403、404、429、400 才补上，之前只有 >=500 带。留 null 表示不判。
  */
 const CASES = {
   'auth': {
@@ -76,7 +78,8 @@ const CASES = {
     expected: {
       http: 503, errorCode: 'AI_AUTH',
       specText: 'AI 服务鉴权失败：请检查 API Key 是否有效',
-      actualText: '模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效',
+      actualText: '模型服务鉴权失败（HTTP 401）：请到「AI 模型配置」检查 API Key 是否有效',
+      expectStatusInMessage: 401,
     },
   },
   'rate-limit': {
@@ -86,7 +89,8 @@ const CASES = {
     expected: {
       http: 503, errorCode: 'AI_RATE_LIMIT',
       specText: 'AI 服务限流，请稍后重试（已自动重试 N 次）',
-      actualText: '模型服务限流，已自动重试仍失败，请稍后再试',
+      actualText: '模型服务限流（HTTP 429），已自动重试仍失败，请稍后再试',
+      expectStatusInMessage: 429,
     },
   },
   'upstream-5xx': {
@@ -97,6 +101,7 @@ const CASES = {
       http: 503, errorCode: 'AI_UPSTREAM_5XX',
       specText: 'AI 服务异常（HTTP 5xx），可稍后重试',
       actualText: '模型服务异常（HTTP 500），已自动重试仍失败',
+      expectStatusInMessage: 500,
     },
   },
   'timeout': {
@@ -130,15 +135,67 @@ const CASES = {
     },
     expectedHits: 1,
     dependsOnBackendFix: true,
+    // 四列口径（§6.1 第二档）：上游返回的是合法 JSON，model 与 usage 都在响应体里，
+    // 但 parseSuccess 在 content 为空时先抛异常、没构造 AiResponse，所以落库为 null。
+    // 这是「有数据、实现提前抛出未回填」，属已知缺口，不是「无值可记」。
+    expectFourColumns: 'gap',
     expected: {
       http: 502, errorCode: 'AI_OUTPUT_INVALID',
       specText: 'AI 未返回有效内容，请重试',
       actualText: '模型返回内容为空，请重试或检查 prompt',
     },
   },
+  // 口径第 5 类的**正解**：上游 HTTP 200 + 合法 chat.completion 信封，正文是纯中文散文（无 JSON、无围栏、
+  // 无括号、无任何字段名），解析链一路降到 L5。与 non-json 类不是同一条路径——
+  // non-json 在 OpenAiCompatAiClient.parseSuccess 就抛了，根本没进解析链。
+  'prose-l5': {
+    title: '正文是散文，解析链降到 L5 仍无法解析（口径第 5 类正解）',
+    upstream: {
+      kind: 'json', status: 200,
+      body: {
+        id: 'r2-l5', object: 'chat.completion', model: 'fake-model',
+        choices: [{
+          index: 0, finish_reason: 'stop',
+          message: {
+            role: 'assistant',
+            content: '这份需求整体上是可以做的。从业务价值看，它能够解决当前人工登记效率低的问题，'
+              + '预计每月可节省约四十个工时。从技术可行性看，现有的权限体系和流程引擎足以支撑，'
+              + '不需要引入新的中间件。风险主要集中在数据迁移环节，历史数据字段不统一，'
+              + '需要先做一轮清洗。建议先做小范围试点，验证通过后再全面推广。'
+              + '另外要和合规部门确认客户信息的留存周期。',
+          },
+        }],
+        usage: { prompt_tokens: 1200, completion_tokens: 180 },
+      },
+    },
+    expectedHits: 1,                       // AI_OUTPUT_INVALID 不可重试；① 评审 reinvoker=null 也不重试
+    dependsOnBackendFix: true,
+    expectParseLevel: 5,
+    // 四列口径（§6.1 第一档）：这一类是唯一「有响应、我们解析失败」的路径，
+    // 四列必须有值 —— 这是 commit 1（4af4022）的验证点。
+    expectFourColumns: true,
+    construction: '本地假上游 HTTP 200 + 合法 chat.completion 信封，content 为纯中文散文（无 JSON 结构）',
+    expected: {
+      http: 502, errorCode: 'AI_OUTPUT_INVALID',
+      specText: 'AI 输出无法解析为约定结构（已重试 N 次），请人工确认或重试',
+      actualText: '模型输出无法解析为约定的结构（需求评审，解析级别 L5），可重试或改为人工编辑',
+    },
+    // 口径第 5 类要求落库为 VALIDATION_FAILED + 需人工确认标记。实现走的是
+    // requireParsedRecorded → writeFailureRow（硬写 FAILED，且不写 parseLevel/needsHumanConfirm）。
+    // 这条差异记为 observations（观测），不参与 pass/fail —— 是否算缺陷由 Chief 判。
+    observe: row => [
+      {
+        item: '口径第5类要求落库 VALIDATION_FAILED + 需人工确认标记',
+        measured: 'execStatus=' + (row && row.execStatus) + '，parseLevel=' + (row && row.parseLevel)
+          + '，needsHumanConfirm=' + (row && row.needsHumanConfirm),
+        note: 'AiRunRecorder.writeFailureRow 走 STATUS_FAILED，且不设 parseLevel/needsHumanConfirm；'
+          + 'VALIDATION_FAILED 只由 recordSuccess 在 needsHumanConfirm 时写入',
+      },
+    ],
+  },
 };
 
-const CASE_ORDER = ['auth', 'rate-limit', 'upstream-5xx', 'timeout', 'non-json', 'empty-output'];
+const CASE_ORDER = ['auth', 'rate-limit', 'upstream-5xx', 'timeout', 'non-json', 'empty-output', 'prose-l5'];
 
 // ---------------- 通用工具 ----------------
 const nowIso = () => new Date().toISOString();
@@ -321,7 +378,9 @@ function summarizeRow(row) {
   return {
     id: row.id, stage: row.stage, skillCode: row.skillCode, skillVersion: row.skillVersion,
     modelName: row.modelName, aiMode: row.aiMode, execStatus: row.execStatus,
-    errorCode: row.errorCode, latencyMs: row.latencyMs, parseLevel: row.parseLevel,
+    errorCode: row.errorCode, errorMessage: row.errorMessage,
+    latencyMs: row.latencyMs, parseLevel: row.parseLevel,
+    promptTokens: row.promptTokens, completionTokens: row.completionTokens,
     needsHumanConfirm: row.needsHumanConfirm, finishReason: row.finishReason,
     startedAt: row.startedAt, finishedAt: row.finishedAt, spanMs: span,
     spanVsLatencyDiffMs: (span != null && row.latencyMs != null) ? Math.abs(span - row.latencyMs) : null,
@@ -341,7 +400,7 @@ async function runCase(caseId, backup, ctx) {
   const result = {
     case: caseId, title: def.title, startedAt: nowIso(),
     base: OPTS.base, target: {}, upstream: null, trigger: null,
-    before: {}, after: {}, evidence: {}, checks: [], conclusion: 'INCONCLUSIVE', notes: [],
+    before: {}, after: {}, evidence: {}, checks: [], observations: [], conclusion: 'INCONCLUSIVE', notes: [],
   };
 
   log('==== 场景 ' + caseId + ' — ' + def.title + ' ====');
@@ -426,6 +485,52 @@ async function runCase(caseId, backup, ctx) {
       runCheck(result, '⑦ 重试次数符合策略（上游被调用 ' + def.expectedHits + ' 次）',
         fake.hits.length === def.expectedHits, '实测上游命中 ' + fake.hits.length + ' 次');
     }
+    // 路径类断言：证明「真的走到了解析链的哪一级」，而不只是「报了个错」。
+    if (def.expectParseLevel != null) {
+      const msg = String(result.evidence.triggerMessage || '');
+      runCheck(result, '⑧ 确实落到解析链 L' + def.expectParseLevel + '（不是更早的响应层失败）',
+        msg.includes('解析级别 L' + def.expectParseLevel),
+        '文案含「解析级别 L' + def.expectParseLevel + '」= ' + msg.includes('解析级别 L' + def.expectParseLevel)
+        + '；上游响应本身是合法 chat.completion 信封');
+    }
+    // 口径 §4.1「可追溯：能查到原始状态码」——commit 4 之后 401/403、404、429、400 才在文案里带状态码。
+    if (def.expected.expectStatusInMessage != null) {
+      const msg = String(result.evidence.triggerMessage || '');
+      const want = 'HTTP ' + def.expected.expectStatusInMessage;
+      runCheck(result, '⑨ 文案含上游原始状态码（' + want + '）',
+        msg.includes(want),
+        '实测文案「' + msg.slice(0, 120) + '」，含「' + want + '」= ' + msg.includes(want));
+    }
+    // 四列口径（§6.1 三档）：
+    //   prose-l5（有响应、解析失败）→ 四列必须有值，这是 commit 1 的验证点；
+    //   empty-output → 有数据但实现提前抛出，null 属已知缺口，单独观测、不判 FAIL；
+    //   其余 5 类 → 无值可记，null 是正确语义，不做断言。
+    if (def.expectFourColumns === true && row) {
+      const got = {
+        modelName: row.modelName, promptTokens: row.promptTokens,
+        completionTokens: row.completionTokens, finishReason: row.finishReason,
+      };
+      const okAll = got.modelName != null && got.promptTokens != null
+        && got.completionTokens != null && got.finishReason != null;
+      runCheck(result, '⑩ 失败留痕四列有值（modelName/tokens/finishReason）', okAll,
+        '实测 ' + JSON.stringify(got));
+    } else if (def.expectFourColumns === 'gap' && row) {
+      const got = [row.modelName, row.promptTokens, row.completionTokens, row.finishReason];
+      runCheck(result, '⑩ 失败留痕四列为 null（已知实现缺口，非设计如此）', got.every(v => v == null),
+        '实测 ' + JSON.stringify(got) + '；上游响应体里有 model 与 usage，但 parseSuccess 在构造 AiResponse 前已抛出'
+        + ' → 属「有数据、实现提前抛出未回填」');
+    }
+    // 观测项：口径与实现的差异，记录但不判 pass/fail
+    if (typeof def.observe === 'function') {
+      try {
+        result.observations = def.observe(latest) || [];
+        for (const o of result.observations) {
+          log('  ○ 观测：' + o.item + ' —— ' + o.measured);
+        }
+      } catch (e) {
+        log('  ○ 观测采集失败：' + (e && e.message));
+      }
+    }
 
     // ---- §4.2 三条全局硬规则 ----
     runCheck(result, '硬规则1 不得伪造成功', trig.status !== 200 && !!row && row.execStatus === 'FAILED',
@@ -444,10 +549,14 @@ async function runCase(caseId, backup, ctx) {
       '本次新增 ' + newRows.length + ' 行，其中 MOCK ' + mockRows.length + ' 行' +
       (newRows.length ? '，aiMode=' + JSON.stringify(newRows.map(r => r.aiMode)) : ''));
     // 硬规则3 的「可追溯」判据不用 total（total 不带 stage 过滤，见矩阵 §5.1），
-    // 用「本次新增的那条留痕确实落库」+ 需求仍可再次提交。
-    runCheck(result, '硬规则3 可重试且可追溯（新增留痕已落库、需求可再次提交）',
-      !!latest && latest.execStatus === 'FAILED' && (stAfter === 'PENDING_REVIEW' || stAfter === 'SUPPLEMENTING'),
-      '新增留痕 id=' + (latest && latest.id) + '，execStatus=' + (latest && latest.execStatus) + '，需求状态 ' + stAfter);
+    // 用「本次新增的那条留痕确实落库」+ 需求状态未被推进（即仍停留在原卡点、可再次提交）。
+    // 注意：不能用「状态 ∈ {PENDING_REVIEW, SUPPLEMENTING}」这种白名单 ——
+    // updateDocument 是状态无关入口，需求处于 FEATURE_STORY_PENDING_CONFIRM 等更后段状态时同样能触发 ①，
+    // 全量连跑复用需求时会撞上，那是判据写窄了（脚本缺陷），不是产品缺陷。
+    runCheck(result, '硬规则3 可重试且可追溯（新增留痕已落库、需求未被推进可再次提交）',
+      !!latest && latest.execStatus === 'FAILED' && stAfter === target.status,
+      '新增留痕 id=' + (latest && latest.id) + '，execStatus=' + (latest && latest.execStatus)
+      + '，需求状态 ' + target.status + ' → ' + stAfter);
 
     const failedChecks = result.checks.filter(c => !c.ok);
     result.conclusion = failedChecks.length === 0 ? 'PASS' : 'FAIL';
@@ -516,12 +625,16 @@ async function main() {
       const c = CASES[id];
       plan.push({
         case: id, title: c.title,
-        构造: c.upstream ? ('本地假上游 ' + (c.upstream.kind === 'status' ? 'HTTP ' + c.upstream.status
+        构造: c.construction || (c.upstream ? ('本地假上游 ' + (c.upstream.kind === 'status' ? 'HTTP ' + c.upstream.status
           : c.upstream.kind === 'raw' ? 'HTTP 200 非 JSON' : 'HTTP 200 空 content'))
-          : ('baseUrl=http://' + OPTS.timeoutHost + ':81 不可路由 → 连接超时 10s'),
+          : ('baseUrl=http://' + OPTS.timeoutHost + ':81 不可路由 → 连接超时 10s')),
         期望状态码: c.expected.http,
         期望错误码: c.expected.errorCode,
         期望上游命中次数: c.expectedHits,
+        期望解析级别: c.expectParseLevel || null,
+        要求文案含上游状态码: c.expected.expectStatusInMessage ? 'HTTP ' + c.expected.expectStatusInMessage : null,
+        四列口径: c.expectFourColumns === true ? '必须有值（唯一验证点）'
+          : c.expectFourColumns === 'gap' ? 'null，且标为已知实现缺口' : 'null 属正确语义（无值可记）',
         依赖后端解析留痕修复: !!c.dependsOnBackendFix,
       });
     }
@@ -579,6 +692,7 @@ async function main() {
       checks: (r.checks || []).map(c => ({ name: c.name, ok: c.ok, detail: c.detail })),
       record: r.evidence && r.evidence.record,
       triggerMessage: r.evidence && r.evidence.triggerMessage,
+      observations: r.observations || [],
       notes: r.notes,
     })),
   };

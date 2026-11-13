@@ -110,7 +110,20 @@ cd frontend && npm run typecheck && npm run build
 
 **AI 多级容错解析链（沿用 v1.1）**：L1 直接解析 → L2 代码块 → L3 首尾截取 → L4 字段级正则 → L5 人工校验；**L4/L5 必须在确认前勾选「已人工复核」**（前端先拦一次，后端 409 兜底）。
 
-**验收数字**：`mvn clean test` **393/0/0**（v1.1.1 基线 307）；12 条 DoD 11 通过 + 1 部分覆盖（八类失败场景本轮覆盖 6 类）；三档布局 **113/113**；G0 密钥边界通过（`apiKeyEnc` 不再出网，页面只显示 `已配置/未配置`）。
+**验收数字**：`mvn clean test` **406/0/0**（v1.1.1 基线 307，v1.2 首轮 393，修正轮 +13）；12 条 DoD 11 通过 + 1 部分覆盖（八类失败场景**实测 7 类全 PASS、103 条断言 0 失败**，第 7 类源码无对应文案判为不可构造）；三档布局 **113/113**；G0 密钥边界通过（`apiKeyEnc` 不再出网，页面只显示 `已配置/未配置`）。
+
+**修正轮（2026-11-14）：留痕可核验、分页口径修正**
+
+首轮验收后补测八类失败场景时，暴露出四个「测得出来但看不出来」的问题，已修：
+
+| 问题 | 现象 | 修法 |
+|---|---|---|
+| 失败留痕缺四列 | 解析失败的行 `modelName` / `promptTokens` / `completionTokens` / `finishReason` 全为 null，事后无法判断是哪次调用、花了多少 token | `AiRunRecorder` 加可空 `AiRunMeta` 入参，解析失败分支把已有响应元信息带进去 |
+| 失败原因读不到 | 错误原文只躺在 `execResultJson` 里，卡片上只能看到枚举名 | `AiExecutionVO` 加 `errorMessage`（additive，不改既有字段语义） |
+| `total` 不是本页条件口径 | `stage=REQUIREMENT_REVIEW` 查出 2 条却 `total=25`，翻到第 2 页是空的 | 过滤下沉到仓库层 `findByRequirementIdAndStageAndAiMode`，`total` 与 `records` 同口径 |
+| 部分错误文案不含状态码 | 401/403/404/429/400 的文案查不到原始 HTTP 状态码，只在服务端日志里 | `classify()` 四组分支文案补 `（HTTP <status>）`；`AiErrorCode` 不动，`AiErrorSanitizer` 一行不改 |
+
+**四列口径按三档验收，不能笼统写「都验了」**：`prose-l5`（模型回合法信封但正文不是约定结构）四列**有值**，是唯一验证点；`empty-output`（正文为空）四列 **null 属已知实现缺口**——响应体里有 `model`/`usage`/`finish_reason`，但 `parseSuccess` 在 `content` 为空时先抛异常、没构造 `AiResponse`，要补得让异常携带元信息，记第三批；其余 5 类（鉴权/限流/上游 5xx/超时/响应非 JSON）异常抛出时还没有响应对象，**按设计为 null**。脚本已把三档固化成断言，未来补上缺口时 `empty-output` 那条会从「必须全 null」变红，提醒改回「必须有值」。
 
 **演示账号与演示数据不变**，见下节。真实模型接入步骤见 [`docs/v1.2-部署手册.md`](docs/v1.2-部署手册.md)。
 

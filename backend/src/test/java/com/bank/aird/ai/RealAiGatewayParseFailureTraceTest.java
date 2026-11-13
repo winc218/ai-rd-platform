@@ -10,11 +10,14 @@ import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.service.ModelConfigService;
 import com.bank.aird.service.parse.AiStructuredOutputService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,8 +110,16 @@ class RealAiGatewayParseFailureTraceTest {
         assertThrows(AiOutputInvalidException.class, () -> gateway.review(ctx, req));
 
         // 关键判据：失败留痕必须写且只写一条（旧实现是一条都没有 → total=0）
+        ArgumentCaptor<AiRunMeta> metaCaptor = ArgumentCaptor.forClass(AiRunMeta.class);
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any());
+                anyString(), anyLong(), any(), metaCaptor.capture());
+        // v1.2 final15：调用成功才解析失败 → 上游确实花过钱，四列必须落值
+        AiRunMeta meta = metaCaptor.getValue();
+        assertNotNull(meta, "解析失败时上游已返回响应，meta 不能为 null");
+        assertEquals("deepseek-flash", meta.modelName());
+        assertEquals(100, meta.promptTokens());
+        assertEquals(50, meta.completionTokens());
+        assertEquals("stop", meta.finishReason());
         // 失败路径不得写成功留痕（否则页面上会出现「成功」和「失败」两条）
         verify(runRecorder, never()).recordSuccess(any(), any(), any(), anyString(), anyString(), any());
     }
@@ -122,8 +133,10 @@ class RealAiGatewayParseFailureTraceTest {
 
         assertThrows(AiOutputInvalidException.class, () -> gateway.specReview(ctx, req, null));
 
+        ArgumentCaptor<AiRunMeta> metaCaptor = ArgumentCaptor.forClass(AiRunMeta.class);
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any());
+                anyString(), anyLong(), any(), metaCaptor.capture());
+        assertNotNull(metaCaptor.getValue(), "②同样要带上游已返回的元数据");
     }
 
     @Test
@@ -150,7 +163,10 @@ class RealAiGatewayParseFailureTraceTest {
                 () -> gateway.specMarkdown(ctx, req));
 
         assertTrue(e.getMessage().contains("截断"), "截断必须给出可操作的提示");
+        ArgumentCaptor<AiRunMeta> metaCaptor = ArgumentCaptor.forClass(AiRunMeta.class);
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any());
+                anyString(), anyLong(), any(), metaCaptor.capture());
+        // 截断 = finish_reason=length，这条事实必须进留痕（否则调 max_tokens 时无从判断）
+        assertEquals("length", metaCaptor.getValue().finishReason());
     }
 }
