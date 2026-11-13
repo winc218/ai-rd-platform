@@ -43,3 +43,6 @@ _delivery/
 *.iml
 .DS_Store
 Thumbs.db
+
+# ---------- 本地临时预览构建（.harness*，可随时重建） ----------
+frontend/.harness*/
