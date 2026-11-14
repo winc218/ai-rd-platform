@@ -994,6 +994,49 @@ for (const s of ['补充接口异常场景说明', '完善权限矩阵']) {
 // （「补充说明，建议通过」——补说明是建议，不是放行前提）。
 check('R13 跨小句「补充说明，建议通过」不构成隐含条件', toneOf('补充说明，建议通过'), 'pass');
 
+// ---------- R14. D11b：延后型句子的动词覆盖面 ----------
+//
+// D11 上面那十条**全部带结论词**（后可放行 / 后同意 / 后可通过），走的是
+// IMPLICIT_CONDITION 那条出口。同一个动词在**没有结论词**的句子里
+// （`修改后重新评审`）走的是另一条出口 DEFER_HINT，而 DEFER_HINT 是逐字硬编码的，
+// 只写进了「补充后」「澄清后」两个动词。
+//
+// 结果：`补充后重新评审` → conditional，`修改后重新评审` → neutral。
+// 同一句意、换个动词就换个颜色，而 neutral 显示的是「AI 未给出明确结论」——
+// 模型其实说了「改完再来一轮」，页面说「什么都没说」，用户不知道下一轮在哪。
+//
+// 为什么能错到今天还没被发现：D11 十条一条都不落这个出口，
+// 「11 个动词」这个面在无结论词的句子上从来没被测过。
+console.log('\n---------- R14. D11b：延后型句子的动词覆盖面 ----------');
+
+const DEFER_VERBS = [
+  '补充', '修改', '完善', '补齐', '调整', '修正', '优化', '澄清', '修复', '更新', '整改',
+];
+
+// R14a 双侧锁（照 M 段的库存式）：源码多一个动词而这里没覆盖 → 红；
+// 这里留着而源码删了 → 红。只锁一侧的话，新加的动词会静默漏在覆盖面外，
+// 而漏掉的动词正是这个缺陷当初的样子。
+{
+  const src = readFileSync(ENTRY, 'utf8');
+  const block = src.match(/const IMPLICIT_CONDITION_VERBS = \[([\s\S]*?)\];/);
+  const inSource = block ? [...block[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+  check('R14a 断言里的动词清单与源码 IMPLICIT_CONDITION_VERBS 逐字一致', inSource, DEFER_VERBS);
+}
+
+// R14b：无结论词时，每个动词都必须落 conditional，不许漏。
+for (const v of DEFER_VERBS) {
+  const s = `${v}后重新评审`;
+  check(`R14b 「${s}」→ conditional`, toneOf(s), 'conditional');
+}
+
+// R14c 反例：动词成面之后**不许**顺手把「条件已满足」的句子降级。
+// `补充后重新评审通过` 的条件已经满足，结论就是通过（D11 注释里写的就是这个理由）；
+// 十一个动词在这里必须同色，否则就是「改一个动词修好一个问题、又改坏另一个」。
+for (const v of DEFER_VERBS) {
+  const s = `${v}后重新评审通过`;
+  check(`R14c 条件已满足「${s}」→ pass`, toneOf(s), 'pass');
+}
+
 console.log('\n---------- I. D9：多重否定 / 无结论词的否定句 ----------');
 
 for (const s of [

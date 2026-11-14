@@ -191,16 +191,7 @@ const DERIVED_NEGATIVE_HINTS = [
  * 「补充后重新评审通过」（条件早已满足、结论就是通过）。把它们算条件词，
  * 会把已经通过的结论降级成有条件——从一个错误换成另一个错误。</p>
  */
-const CONDITIONAL_HINT = /[需待][^，。；！？,;!?、\n]{0,3}?(补充|补全|澄清|复核|完善|确认后)|有条件|条件通过|澄清后/;
-
-/**
- * 「补充之后再评审」这类**没有结论词**的延后型句子：我们确实拿到了倾向
- * （「现在不行，改完再来一轮」），不是「没拿到结论」。
- *
- * <p>只在这个分支里认「补充后」，不放进 {@link CONDITIONAL_HINT}——理由同上，
- * 「补充后重新评审通过」已经是通过。</p>
- */
-const DEFER_HINT = /补充后|待补充|需补充|澄清后|后再评审|再评审/;
+const CONDITIONAL_HINT = /[需待][^，。；！？,;!?、\n]{0,3}?(补充|补全|澄清|复核|完善|确认后)|有条件|条件通过/;
 
 /** 句子是否带「这个肯定还不完整」的条件词。 */
 function hasConditionalHint(raw: string): boolean {
@@ -253,6 +244,27 @@ const IMPLICIT_CONDITION = new RegExp(
 function hasImplicitCondition(raw: string): boolean {
   return IMPLICIT_CONDITION.test(raw);
 }
+
+/**
+ * 「补充之后再评审」这类**没有结论词**的延后型句子：我们确实拿到了倾向
+ * （「现在不行，改完再来一轮」），不是「没拿到结论」。
+ *
+ * <p>只在这个分支里认「动词 + 后」，不放进 {@link CONDITIONAL_HINT}——理由同上，
+ * 「补充后重新评审通过」已经是通过。</p>
+ *
+ * <p><b>动词表必须与 {@link IMPLICIT_CONDITION_VERBS} 同源，不许再逐字硬编码。</b>
+ * 这里原来写死的是 {@code /补充后|待补充|需补充|澄清后|后再评审|再评审/}，只覆盖了两个动词；
+ * 于是 {@code 补充后重新评审} 判 conditional 而 {@code 修改后重新评审} 判 neutral——
+ * 同一句意换个动词就换个颜色，而 neutral 显示成「AI 未给出明确结论」，
+ * 模型明明说了「改完再来一轮」，页面说「什么都没说」。
+ * D11 那十条一条都不落这个出口，所以这个洞在「动词」这个面上一直没被测到（R14 补上）。</p>
+ *
+ * <p>定义必须在这个文件里的动词表之后：{@code const} 在模块顶层同样受 TDZ 约束，
+ * 提前引用会直接抛 {@code Cannot read properties of undefined (reading 'join')}。</p>
+ */
+const DEFER_HINT = new RegExp(
+  `(?:${IMPLICIT_CONDITION_VERBS.join('|')})后|待补充|需补充|后再评审|再评审`,
+);
 
 /**
  * 句子是否表达了「这个肯定还不完整」。
