@@ -5,6 +5,7 @@ import { aiApi } from '../../api/ai';
 import type { AiExecutionVO } from '../../api/ai';
 import { formatTime } from '../../api/reject';
 import { tablePagination } from '../../components/tablePagination';
+import { PARSE_LEVEL_UNKNOWN_TEXT, parseLevelLabel, toParseLevel } from '../../utils/specPreReview';
 
 /**
  * AI 执行留痕（v1.2 §0.2 第 3 条「执行留痕可查」）。
@@ -143,10 +144,15 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
     },
     {
       title: '解析级别', dataIndex: 'parseLevel', width: 92,
-      render: (v: number | null) => (
-        v == null ? <span style={{ color: 'var(--aird-text-tertiary)' }}>—</span>
-          : <Tag color={v >= 4 ? 'orange' : 'default'} style={{ marginInlineEnd: 0 }}>L{v}</Tag>
-      ),
+      // `0` 是哨兵，不是级别：AiResult.of() 硬写 0，而 parseLevel 合法域是 1~5。
+      // 早先这里只判 `v == null`，于是 0 会渲染成灰 Tag「L0」——一个不存在的档位。
+      // 统一走 toParseLevel（唯一出口），它已经把 0 / 越界 / 非整数全部归成 null。
+      render: (v: unknown) => {
+        const level = toParseLevel(v);
+        return level === null
+          ? <span style={{ color: 'var(--aird-text-tertiary)' }} title={PARSE_LEVEL_UNKNOWN_TEXT}>—</span>
+          : <Tag color={level >= 4 ? 'orange' : 'default'} style={{ marginInlineEnd: 0 }}>L{level}</Tag>;
+      },
     },
     {
       title: '状态', dataIndex: 'execStatus', width: 118,
@@ -155,7 +161,7 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
         const tag = <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
         return r.needsHumanConfirm
           ? (
-            <Tooltip title="解析链判定需人工核对（L4/L5）；该产物在真实模式下不得当作成功沿用">
+            <Tooltip title={`解析链判定需人工核对（${parseLevelLabel(r.parseLevel)}）；该产物在真实模式下不得当作成功沿用`}>
               {tag}
             </Tooltip>
           ) : tag;

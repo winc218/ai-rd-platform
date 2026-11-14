@@ -59,6 +59,18 @@ export const PRE_REVIEW_TRIGGER_HINT =
  */
 export const PARSE_LEVEL_UNKNOWN_TEXT = '解析级别未记录';
 
+/**
+ * 级别的唯一文案出口：`L3` / `解析级别未记录`。
+ *
+ * <p>为什么要有这个函数，而不是让每处自己写 `parseLevel === null ? ... : \`L${n}\``：
+ * 这句话本轮已经出现过四份实现（utils 算 0、两个 Panel 算 5、签名条算出区间 `L4/L5`），
+ * 四份里有三份在编数字。**同一件事只要还有第二份实现，迟早会漂移回编数字那条路。**</p>
+ */
+export function parseLevelLabel(raw: unknown): string {
+  const level = toParseLevel(raw);
+  return level === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${level}`;
+}
+
 /** 演示态的说明（沿用 AiModeBadge 的口径，不自造「模拟」「测试数据」这类词）。 */
 const DEMO_NOTE = '演示生成器 · 本意见为拟真数据，非真实模型生成';
 
@@ -558,8 +570,8 @@ export function normalizePreReview(resp: any): PreReviewResult {
   // 所以不能只靠 `Number.isFinite`——那样后端明确返回 null（我们确实不知道）时
   // 会得到 0，而 L0 在解析链里根本不存在，等于把「不知道」说成「降到了 0 档」。
   const parseLevel = toParseLevel(raw.parseLevel);
-  // 级别未知时的诚实说法：不写 L0、不写 L5、更不写「L4/L5」这种区间猜测。
-  const parseLevelText = parseLevel === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${parseLevel}`;
+  // 级别未知时的诚实说法：不写 L0、不写 L5、更不写区间猜测（如「L4/L5」）。
+  const parseLevelText = parseLevelLabel(raw.parseLevel);
 
   const humanConfirmNote = needsHumanConfirm
     // 级别未知时不许出现数字（详见 PARSE_LEVEL_UNKNOWN_TEXT）。

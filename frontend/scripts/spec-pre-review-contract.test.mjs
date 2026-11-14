@@ -854,5 +854,42 @@ for (const [tag, raw] of [['null', null], ['空串', ''], ['undefined', undefine
   check(`K7 toParseLevel(${tag}) → null（越界/非整数一律未知）`, m.toParseLevel(raw), null);
 }
 
+// ---------- L. 留痕表「解析级别」列：0 是哨兵不是级别（读源码，不渲染） ----------
+//
+// K 段只覆盖了三个渲染点，漏了第四处：`AiExecutionsCard.tsx` 的
+// `v == null ? '—' : <Tag color={v>=4?...}>L{v}</Tag>`。它不嵌在任何
+// needsHumanConfirm 分支里，所以后端 `AiResult.of()` 硬写的 0 会直接渲染成灰 Tag「L0」——
+// 一个解析链里根本不存在的档位，而且用户点开需求详情就能看到。
+console.log('\n---------- L. 留痕表解析级别列：0 不许渲染成 L0 ----------');
+const CARD_SRC = readFileSync(
+  join(FRONTEND, 'src', 'pages', 'detail', 'AiExecutionsCard.tsx'), 'utf8');
+const CARD_CODE = stripComments(CARD_SRC);
+
+checkTrue('L1 留痕表用 toParseLevel 归一（0/越界一律归 null）',
+  /toParseLevel\(/.test(CARD_CODE), 'AiExecutionsCard 未用 toParseLevel');
+checkTrue('L2 留痕表不再只判 `== null`（那会把 0 放过去）',
+  !/v\s*==\s*null\s*\?[\s\S]{0,80}L\{v\}/.test(CARD_CODE),
+  '仍存在「只判 null 就直接渲染 L{v}」的写法');
+checkTrue('L3 留痕表代码中无编造区间字面量',
+  !/L\s*4\s*\/\s*L?5/.test(CARD_CODE), 'AiExecutionsCard 代码中仍含 L4/L5');
+// L4 只数 import 行是不够的：import 了不用也照样命中。
+// 要证明的是「未知时的占位带着说明」，所以必须出现在 import 之外的使用位置。
+const CARD_NON_IMPORT = CARD_CODE.split('\n')
+  .filter((l) => !/^\s*import\b/.test(l))
+  .join('\n');
+checkTrue('L4 未知时的占位带说明文字，不只是一个破折号',
+  /PARSE_LEVEL_UNKNOWN_TEXT/.test(CARD_NON_IMPORT),
+  '未知时没有可读说明（悬停也看不出「未记录」与「加载失败」的区别）');
+
+// L5 直接验行为：0 与越界值都不许产出 L 数字
+for (const [tag, raw] of [['0', 0], ['-1', -1], ['6', 6], ['2.5', 2.5], ['null', null], ['空串', '']]) {
+  const label = m.parseLevelLabel(raw);
+  checkTrue(`L5 parseLevelLabel(${tag}) 不含 L0/L 数字（实际 ${JSON.stringify(label)}）`,
+    !/^L\d/.test(label), `产出了 ${label}`);
+}
+for (const [raw, want] of [[1, 'L1'], [4, 'L4'], [5, 'L5'], ['3', 'L3']]) {
+  check(`L5b parseLevelLabel(${JSON.stringify(raw)}) → ${want}`, m.parseLevelLabel(raw), want);
+}
+
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
