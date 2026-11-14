@@ -923,10 +923,23 @@ for (const file of walkSource(SRC_ROOT)) {
 foundL45.sort();
 
 // 已知未修的两处（冻结令：只登记不改）。解冻修完一处就删一行。
+// `why` 不是装饰：这两处的严重程度不一样，排期不能一起排。
+// ConfirmBar 那条位于 ④ 门禁的放行勾选框旁——用户正要决定「这个阶段能不能过」，
+// 系统却告诉他「解析链命中 L4/L5」。在放行决策点给一个我们并不知道的事实，
+// 比在展示位说错更严重：它会改变用户敢不敢往下点。所以标 P0，先修它。
 const KNOWN_L45 = [
-  'components/LinkSourceTag.tsx',      // :79  ParseQualityBar 的 Tooltip（用户可见）
-  'pages/detail/ConfirmBar.tsx',       // :268 ④ 放行勾选框旁 Tooltip（用户可见，最严重）
-].sort();
+  {
+    file: 'components/LinkSourceTag.tsx',
+    prio: 'P1',
+    why: '解析质量标识条的展示 Tooltip，只影响阅读，不影响任何操作',
+  },
+  {
+    file: 'pages/detail/ConfirmBar.tsx',
+    prio: 'P0',
+    why: '④ 门禁放行勾选框旁：用户在决定放不放行时，被告知一个系统并不知道的级别',
+  },
+].sort((a, b) => a.file.localeCompare(b.file));
+const KNOWN_FILES = KNOWN_L45.map((k) => k.file);
 
 // 先把欠账逐条打印出来再断言。为什么不用「一条恒红的断言」来记：
 // 恒红会把套件变成「总是失败」，于是没人再读它，留痕反而消失。
@@ -968,13 +981,24 @@ function codeLines(src) {
   });
   return out;
 }
-for (const file of KNOWN_L45) {
-  const hit = codeLines(readFileSync(join(SRC_ROOT, file), 'utf8'))
+for (const k of KNOWN_L45) {
+  const hit = codeLines(readFileSync(join(SRC_ROOT, k.file), 'utf8'))
     .find((l) => L45.test(l.text));
-  console.log(`RED  待修（已登记，冻结期不改）: src/${file}:${hit ? hit.line : '?'}`);
+  console.log(`RED  ${k.prio} 待修（已登记，冻结期不改）: src/${k.file}:${hit ? hit.line : '?'}`);
+  console.log(`        ${k.why}`);
 }
 check('M1 代码级「L4/L5」库存与清单逐字一致（新出现=红，修掉没销账=红）',
-  foundL45, KNOWN_L45);
+  foundL45, KNOWN_FILES);
+// M1b：P0/P1 的排序必须自成证据——「先修放行门禁那处」这个判断不能只写在注释里，
+// 否则下一个人按文件名字母序排期，会把 P1 排到 P0 前面。
+// 注意：KNOWN_L45 是按文件名排序的（这样 M1 的 diff 稳定），所以这里不能断言数组顺序，
+// 要断言的是「按优先级排完之后，第一位是门禁那处」。
+check('M1b 按优先级排序后，门禁那处（ConfirmBar P0）排第一',
+  [...KNOWN_L45].sort((a, b) => a.prio.localeCompare(b.prio))[0]?.file,
+  'pages/detail/ConfirmBar.tsx');
+checkTrue('M1b-2 两处优先级不同（不许一起排期）',
+  new Set(KNOWN_L45.map((k) => k.prio)).size === KNOWN_L45.length,
+  '两处被标成了同一优先级');
 
 // M2：`?? 5` 这类「未知说成最低合法档」的兜底，全仓代码里必须一处不剩。
 // 与 M1 不同，这一条没有豁免清单——它不是待修项，是零容忍项。
