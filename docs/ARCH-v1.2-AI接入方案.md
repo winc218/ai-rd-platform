@@ -2,7 +2,7 @@
 
 > 版本：v1.2 方案稿 · 2026-11-12
 > 基线：`main`（v1.1 交付版；本机为 zip 快照，无 `.git`）
-> 范围：把 `MockAiService` 拟真链路换成可切换的真实模型链路（OpenAI 兼容 / DeepSeek `deepseek-v4.1-flash`），11 阶段各自绑定并执行本阶段 Skill
+> 范围：把 `MockAiService` 拟真链路换成可切换的真实模型链路（OpenAI 兼容 / DeepSeek `deepseek-flash`），11 阶段各自绑定并执行本阶段 Skill
 > 约束：不改 v1.1 已验收 UI 规格；新增色值先入 tokens；key 不进代码/配置/仓库/日志；**真实失败不得伪造成功，也不得自动回退 Mock**
 > 关联：[`product/v1.2-AI真实接入验收口径.md`](product/v1.2-AI真实接入验收口径.md) · [`ARCH-v1.1-改造方案.md`](ARCH-v1.1-改造方案.md) · [`product/04-Skill体系设计.md`](product/04-Skill体系设计.md) · [`product/03-AI模型服务接入规范样例.md`](product/03-AI模型服务接入规范样例.md)
 
@@ -175,13 +175,30 @@ public record AiRunMeta(Long runId, AiMode mode, String modelName,
 
 **baseURL 归一**：配置值可能带或不带 `/v1`。规则：`trim` 去尾斜杠；若已以 `/v1` 结尾 → 直拼 `/chat/completions`；否则拼 `/v1/chat/completions`。DeepSeek 官方 `https://api.deepseek.com` 与 `https://api.deepseek.com/v1` 两种写法都能用。
 
+**模型名纪律（实测踩过的坑，必须写死）**：`ModelConfig.model` 里放的必须是 **API 模型 id**，不是产品显示名。DeepSeek 当前只认两个 id：`deepseek-flash`、`deepseek-v4-pro`。传 `deepseek-v4.1-flash` 会直接 HTTP 400：
+
+```
+The supported API model names are deepseek-flash, deepseek-v4-pro,
+but you passed deepseek-v4.1-flash
+```
+
+这条错误的实际代价：`AiLiveProbeTest` 两个活体用例原本硬编码 `deepseek-v4.1-flash`，**无论 key 多正确都必然失败**，而失败信息是 400 不是 401，很容易被误判成"key 或环境有问题"而去查网络。同理，验收口径里凡把 `deepseek-v4.1-flash` 当断言值的，都会误判真实产物为不合格（真实留痕里是 `deepseek-flash`）。
+
+因此定三条纪律：
+
+1. **`model` 字段只接受 API id**。产品若要显示中文名（如"DeepSeek-V4.1-Flash"），属前端展示层职责，不得回写 `ModelConfig.model`。
+2. **错误分类必须区分 400 与 401**（§3.3）。`AI_BAD_REQUEST` 的文案要能指向"模型名/参数不对"，而不是笼统的"调用失败"——否则用户会一直怀疑 key。
+3. **测试与验收文档里的模型名一律用 `deepseek-flash`**。活体用例（`AI_LIVE_PROBE=true`）断言的是"真能发出去且被正确分类"，模型名写错会让它变成永远红的假失败。
+
+> 备注：本方案早期版本通篇写的是 `deepseek-v4.1-flash`（把它当成了 API id），2026-11-14 由真实调用证伪并全量更正。此处保留说明，是为了让后来者知道这个名字为什么不能再改回去。
+
 ### 3.2 请求 / 响应
 
 请求体（只放必要字段，多一个字段都可能被某些网关拒收）：
 
 ```json
 {
-  "model": "deepseek-v4.1-flash",
+  "model": "deepseek-flash",
   "messages": [
     {"role": "system", "content": "<Skill prompt + 输出契约>"},
     {"role": "user",   "content": "<输入数据块>"}
@@ -203,8 +220,10 @@ public record AiRunMeta(Long runId, AiMode mode, String modelName,
 | 上游现象 | 内部 code | 是否重试 | HTTP | 用户看到（中文，直接可用） |
 |---|---|---|---|---|
 | 401 / 403 | `AI_AUTH` | 否 | 502 | 模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效 |
-| 404 + 模型不存在 | `AI_MODEL_NOT_FOUND` | 否 | 502 | 模型 `deepseek-v4.1-flash` 在服务端不存在或未开通，请核对模型名 |
+| 404，或 400 且响应体提到 `model`（DeepSeek 传错模型名返回的是 **400** 而非 404） | `AI_MODEL_NOT_FOUND` | 否 | 502 | 模型 `deepseek-flash` 在服务端不存在或未开通，请核对模型名（DeepSeek 只认 `deepseek-flash` / `deepseek-v4-pro`） |
 | 400（其余） | `AI_BAD_REQUEST` | 否 | 502 | 模型服务拒绝了请求（参数不合法），请检查模型名与参数 |
+
+> 上表第 2 行已按实测修正过一次：DeepSeek 传错模型名返回的是 **400**（不是 404），响应体里带 `model` 字样。分类实现见 `OpenAiCompatAiClient.java:184-192`——`status == 400 && upstream.toLowerCase().contains("model")` → `AI_MODEL_NOT_FOUND`，其余 400 才归 `AI_BAD_REQUEST`。不加这条判断的话，用户看到的是"参数不合法"，会跑去改 temperature / max_tokens，而不是改模型名。
 | 429 | `AI_RATE_LIMIT` | **是**（指数退避 + `Retry-After`） | 502 | 模型服务限流，已自动重试 N 次仍失败，请稍后再试 |
 | 5xx | `AI_UPSTREAM_5XX` | **是** | 502 | 模型服务异常（HTTP 5xx），已自动重试 N 次仍失败 |
 | 连接失败 / DNS | `AI_CONNECT` | **是**（1 次） | 502 | 无法连接模型服务，请检查 Base URL 与网络 |
@@ -478,7 +497,7 @@ public AiMode current() {
   "modelConfigId": 9001,
   "modelConfigName": "DeepSeek 生产",
   "baseUrl": "https://api.deepseek.com",
-  "model": "deepseek-v4.1-flash",
+  "model": "deepseek-flash",
   "apiKeyConfigured": true,
   "apiKeySource": "DB",
   "degradedConfig": false,
@@ -572,7 +591,7 @@ if (needsHumanConfirm(...) && !confirmCheck) {
     "id": 123456789,
     "stage": "SPEC_GENERATE", "stageName": "需规生成",
     "skillCode": "spec_writing", "skillVersion": "1.0.0",
-    "modelName": "deepseek-v4.1-flash", "aiMode": "REAL",
+    "modelName": "deepseek-flash", "aiMode": "REAL",
     "execStatus": "SUCCESS", "parseLevel": 1, "needsHumanConfirm": false,
     "latencyMs": 8421, "parseCostMs": 12,
     "promptTokens": 3120, "completionTokens": 2870,
@@ -602,7 +621,9 @@ if (needsHumanConfirm(...) && !confirmCheck) {
 
 规则：
 
-1. 页头只显示 `aiMode` + 一句话，例如：`当前模式：真实（DeepSeek deepseek-v4.1-flash）；仍未真实的阶段：⑤⑥⑦⑧⑨⑩`——数据来自 `runtime-status.stageSkills[].applied`，**前端不写死文案**。
+1. 页头只显示 `aiMode` + 一句话，例如：`当前模式：真实（DeepSeek deepseek-flash）；仍未真实的阶段：<按接口返回填写>`——数据来自 `runtime-status.stageSkills[].applied`，**前端不写死文案**。
+
+   > 这句示例**故意不列举具体阶段号**。本方案早期版本在这里写死了「⑤⑥⑦⑧⑨⑩」，而 ⑥ 一旦真实化，示范句本身就成了错话——示范句写死什么，读到它的人就会照抄什么。列举性内容一律以接口返回为准，本文档任何示例都不作为断言来源。
 2. 每个产物（评审记录 / 需规 / 特性故事 / 测试报告）带自己的 `ai_mode`，详情页在产物标题旁显示「演示」或「真实」徽标。这样即使用户滚到旧数据，也不会把 v1.1 的 Mock 记录当成真实产出。
 3. 「演示」徽标用中性色（灰），不制造焦虑；不新增色值，复用 v1.1 tokens 的 `--aird-text-3` / `--aird-border`。若确需新色，先入 `docs/design/v1.1/tokens-B.json`（沿用既定铁律）。
 4. **不新增页面结构、不改 2K 参数、不改组件结构**——只在既有标题行加一个 `Tag`。
@@ -729,7 +750,7 @@ ALTER TABLE artifact_result ADD COLUMN skill_run_id BIGINT;
 **风险**
 
 1. **真实模型延迟不可控**：`maxRetries=2` + `timeout=60` 最坏 187s/调用。第一批 ①②③④⑧ 各 1 次调用，可接受；⑤⑥⑦ 真实化前必须重估（可能要把 `timeout` 降到 30s + 减少重试）。
-2. **`deepseek-v4.1-flash` 的 JSON 遵循度未知**：L1/L2 命中率是第一周要盯的指标（`ParseQualityRecorder.stats()` 已能算）。若 L1/L2 < 80%，优先调 Prompt（`AiPromptEnhancer`）而不是加解析放宽。
+2. **`deepseek-flash` 的 JSON 遵循度未知**：L1/L2 命中率是第一周要盯的指标（`ParseQualityRecorder.stats()` 已能算）。若 L1/L2 < 80%，优先调 Prompt（`AiPromptEnhancer`）而不是加解析放宽。
 3. **长需求截断**：`max-input-chars=60000` 会让超长需求被截断，属已知限制，页面必须提示。
 4. **`aiExecutor` 只有 8 线程**：多用户同时确认会排队。第一批可接受，记为 v1.3 容量风险。
 5. **`skill_execution_log` 行数增长**：一次模型调用一行（比现状少——现状是"解析一行"），但真实模式多了 ⑤⑥⑦ 潜在 6 次调用/故事。需在 v1.3 加清理策略（当前不删）。
