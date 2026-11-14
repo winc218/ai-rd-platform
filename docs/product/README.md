@@ -95,6 +95,14 @@ PRD（01） → 架构设计 + 任务分解（02、04、05、06）
 | `24-前端验证报告01-仓库与交付设定.md` | 仓库域 + 交付设定页 |
 | `25-前端验证报告02-代码生成与身份认领.md` | 代码生成 + 身份认领 |
 
+### 口径文档（v1.2 / v1.3，先于验收读）
+
+| 文件 | 内容 |
+|---|---|
+| `v1.2-AI真实接入验收口径.md` | 真实 AI 接入的硬判据 H1~H6、DoD、三态徽标规格 |
+| `v1.2-真实链路验收步骤.md` | S0→S6 逐步执行、失败场景、可重复验收 |
+| `26-证据分级与平台定位口径.md` | **证据等级 E0~E5 / 身份锚 A0~A2、「流程账本」vs「测试验证平台」的定位取舍、CICD 三种配合度下的诚实表述、10 条 AC** |
+
 ### 图表（`diagrams/`，Mermaid 源文件）
 
 `class-diagram`、`sequence-diagram`、`commit-claim-class-diagram`、`commit-claim-sequence-diagram`、`repo-codegen-class-diagram`、`repo-codegen-sequence-diagram`、`sprint-class-diagram`、`sprint-sequence-diagram`
