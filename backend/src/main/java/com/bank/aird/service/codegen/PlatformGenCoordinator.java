@@ -11,6 +11,7 @@ import com.bank.aird.entity.Requirement;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.IdentityCheckResult;
+import com.bank.aird.infra.CommitFileActions;
 import com.bank.aird.infra.CommitPublisher;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.CommitIdentitySnapshotRepository;
@@ -208,7 +209,10 @@ public class PlatformGenCoordinator {
         try {
             gitLabSyncService.createBranch(repoId, branchName, null);
             List<CommitPublisher.FileBlob> blobs = artifacts.stream()
-                    .map(a -> new CommitPublisher.FileBlob("create", a.filePath(), a.content()))
+                    // changeType 交给模型/SKILL 决定（模板产物为 null → 默认 create）；
+                    // 此前硬编码 "create" 会让「改动已有文件」被当成新建提交，上游必然拒绝。
+                    .map(a -> new CommitPublisher.FileBlob(
+                            CommitFileActions.actionOf(a.changeType()), a.filePath(), a.content()))
                     .toList();
             // 代码生成的 commit message 元数据：本轮 ⑤ 仍是模板拼装（未接真实模型），
             // 模型名如实标 "template-local"，不冒充某个真实模型（H1 判据要求模型名可信）。
@@ -223,6 +227,23 @@ public class PlatformGenCoordinator {
             // 路径B pushCredential=null → 回退服务账号 Token（committer = 服务账号，如实记录于快照）
             commit = gitLabSyncService.commitFiles(repoId, branchName, blobs, message,
                     identity.author(), identity.pushCredential());
+            // 【第二层防线】上游返回 2xx 却没有 commit id（响应被代理改写 / 空体 / 版本差异）时，
+            // 这一层必须拦住：sha 为空说明<b>我们无法证明代码真的进了仓库</b>，绝不能据此标「已推送分支」。
+            // 第一层防线（GitLabApiClient.call 非 2xx 抛错）挡不住这种「成功但空」的形态。
+            // 留痕走 REQUIRES_NEW：外层事务回滚后用户仍能在审计里看到到底哪一步没成。
+            if (commit == null || commit.sha() == null || commit.sha().isBlank()) {
+                log.error("提交结果不可信（sha 为空，按失败处理）：repoId={} requirementId={} branch={} fileCount={}",
+                        repoId, requirement.getId(), branchName, commit == null ? -1 : commit.fileCount());
+                auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                        "CODEGEN_COMMIT_UNVERIFIED", CodeGenStatus.GENERATED.name(), CodeGenStatus.BLOCKED.name(),
+                        Map.of("repoId", String.valueOf(repoId),
+                                "branch", branchName,
+                                "fileCount", String.valueOf(commit == null ? 0 : commit.fileCount()),
+                                "reason", "提交返回成功但缺少 commit id，无法证明代码已入仓"));
+                throw new BusinessException(502,
+                        "代码提交未获确认：仓库未返回 commit id，本次提交不能视为成功。"
+                                + "请到仓库确认该分支是否已有内容，再决定重试。");
+            }
             task.setCommitSha(commit.sha());
             task.setStatus(CodeGenStatus.PUSHED);
             task.setUpdatedAt(Instant.now());
@@ -370,18 +391,25 @@ public class PlatformGenCoordinator {
                 "package " + basePkg.replace('/', '.') + ";\n\n"
                         + "// 由平台模式A 生成（需求 " + repo.getRepoKey() + "）\n"
                         + "public class Gen" + suffix + "Service {\n    public void execute() {\n    }\n}\n",
-                false));
+                false, null));
         artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Controller.java",
                 "Gen" + suffix + "Controller",
                 "package " + basePkg.replace('/', '.') + ";\n\n"
                         + "// 由平台模式A 生成的接口层\n"
                         + "public class Gen" + suffix + "Controller {\n    public void create() {\n    }\n}\n",
-                true));
+                true, null));
         return artifacts;
     }
 
-    /** 生成产物（文件路径 + 类名 + 内容 + 是否接口变更）。 */
-    private record GenArtifact(String filePath, String className, String content, boolean apiChange) {
+    /**
+     * 生成产物（文件路径 + 类名 + 内容 + 是否接口变更 + 变化类型）。
+     *
+     * <p>{@code changeType} 取自模型输出（{@code CREATE}/{@code MODIFY} 或 SKILL 的
+     * {@code create}/{@code update}）；当前模板拼装路径恒为 {@code null}，
+     * 由 {@link CommitFileActions#actionOf} 落到 {@code create}——模板产物确实是新建文件。</p>
+     */
+    private record GenArtifact(String filePath, String className, String content, boolean apiChange,
+                               String changeType) {
     }
 
     /** MR 结果持有（解耦内部类型）。 */
