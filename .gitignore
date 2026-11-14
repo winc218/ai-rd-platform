@@ -21,6 +21,11 @@ frontend/dist/
 .env
 .env.*
 !.env.example
+# 登录凭证 / 探测用的令牌落盘（curl 取 token 存盘时最容易漏在仓库根）
+.tok
+.tok-*
+.tok_*
+*.token
 
 # ---------- 日志与临时文件 ----------
 *.log
