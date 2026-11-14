@@ -164,6 +164,22 @@ public class GitLabApiClient {
         JsonNode node = call("POST", base() + "/projects/" + enc(projectRef) + "/repository/commits",
                 toJson(body), token);
         String sha = node == null ? null : node.path("id").asText(null);
+        if (sha == null || sha.isBlank()) {
+            // 【红线】没有 commit id 就不是一次成功的提交。
+            //
+            // 这里必须抛，不能返回 CommitResult(sha=null)：
+            // 调用方 PlatformGenCoordinator 已有一层防线，但那是<b>调用方</b>的防线，
+            // 任何其它调用方（或将来复用的新调用方）拿到 sha=null 都会当成提交成功，
+            // 于是「上游拒绝提交」在页面上显示成「已推送」。
+            //
+            // 为什么落 502 而不是 400：请求本身可能完全合法，问题出在上游没给出可确认的结果，
+            // 属于「网关/上游未能确认」，前端按网关错误态提示比按参数错误更准确。
+            log.error("GitLab 提交未返回 commit id：{} 分支 {} 文件数 {}，响应 {}",
+                    projectRef, branchName, safeFiles.size(), node);
+            throw new BusinessException(502,
+                    "代码提交未获确认：仓库未返回 commit id，本次提交不能视为成功。"
+                            + "请到仓库确认该分支是否已有内容，再决定重试。");
+        }
         return new CommitPublisher.CommitResult(sha, endpoint() + "/commit/" + sha, safeFiles.size());
     }
 

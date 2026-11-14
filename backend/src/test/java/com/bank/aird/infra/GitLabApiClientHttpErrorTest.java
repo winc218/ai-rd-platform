@@ -141,14 +141,18 @@ class GitLabApiClientHttpErrorTest {
     }
 
     @Test
-    void commitFilesUpstreamOkWithoutShaStillYieldsNullSha() {
-        // 上游 200 但响应体不含 id：这一层不抛（状态码是成功的），
-        // 但 sha 会是 null —— 正是 PlatformGenCoordinator 第二层防线要挡的形态。
+    void commitFilesUpstreamOkWithoutShaNowThrows() {
+        // 【契约已收紧】上游 200 但响应体不含 id：这一层<b>必须抛</b>。
+        //
+        // 旧契约是「返回 sha=null 的成功，由调用方守卫」。实践下来那是把风险
+        // 推给每一个调用方，而任何新调用方都会踩：拿到 CommitResult 就当提交成功，
+        // 于是「上游拒绝」在页面显示成「已推送」。现在提交动作没拿到 id 即视为未确认。
         respond("POST", COMMITS_PATH, "{}");
 
-        CommitPublisher.CommitResult result = commit(oneFile());
-        assertNull(result.sha(), "上游 200 却无 id 时 sha 为空；这一层不抛，由调用方守卫");
-        assertEquals(1, result.fileCount(), "文件数按入参记录，与上游是否返回 sha 无关");
+        BusinessException ex = assertThrows(BusinessException.class, () -> commit(oneFile()),
+                "没有 commit id 就不是一次成功的提交");
+        assertEquals(502, ex.getCode());
+        assertTrue(ex.getMessage().contains("未返回 commit id"), ex.getMessage());
     }
 
     @Test
@@ -246,11 +250,14 @@ class GitLabApiClientHttpErrorTest {
     }
 
     @Test
-    void emptySuccessBodyIsTreatedAsEmptyObjectNotError() {
-        // GitLab 某些端点成功时返回空体（204 语义）；不能因此判失败
+    void emptySuccessBodyForCommitThrowsBecauseNoCommitId() {
+        // 空体在读取类端点是正常的（204 语义），但<b>提交</b>拿到空体意味着
+        // 我们无法证明这次提交真的发生了——没有 id 就没有可核对的对象。
+        // 这与「读不到某项」不同：读不到可以返回空，提交没有回执不能当成功。
         respond("POST", COMMITS_PATH, "");
 
-        CommitPublisher.CommitResult result = commit(oneFile());
-        assertNull(result.sha(), "空体没有 sha，但状态是成功的——不抛错，交给调用方守卫");
+        BusinessException ex = assertThrows(BusinessException.class, () -> commit(oneFile()),
+                "提交没有回执不能视为成功");
+        assertEquals(502, ex.getCode());
     }
 }
