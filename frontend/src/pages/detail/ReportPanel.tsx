@@ -6,7 +6,6 @@ import type { DetailContext } from '../RequirementDetail';
 import MarkdownView from '../../components/MarkdownView';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
-import ParseLevelTag from '../../components/ParseLevelTag';
 
 /**
  * ⑧ 测试报告：Markdown 在线查看 + 右上角「确认完成全流程」（确认后跳提测管理页）。
@@ -117,10 +116,6 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
           description="当前为演示生成器：重跑后报告门禁数值不会变化，本次可见差异为版本号、返工故事与轮次记录。"
         />
       )}
-      <ParseLevelTag
-        presetKey="api_case"
-        onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
-      />
       <MarkdownView markdown={markdown || ''} />
     </Card>
   );

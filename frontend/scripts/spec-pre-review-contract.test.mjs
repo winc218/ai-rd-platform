@@ -1131,5 +1131,43 @@ for (const file of walkSource(SRC_ROOT)) {
 }
 check('N2 代码里不再出现「已留痕 N 项」（N 由前端数，后端从未收到这些字段）', fabricatedCount, []);
 
+// ---------- O. ParseLevelTag 整条演示链已被移除 ----------
+//
+// 为什么不是「改成 quality={undefined}」而是整段删：留一个永远 undefined 的 prop，
+// 下一个人会以为"这里本来要传数据、忘了传"，真相是整个组件都是 v1.1 演示态。
+//
+// 为什么用「文件必须不存在」而不是「grep 某个字符串为 0」：
+// 字符串判据能靠换个写法绕过（把文案抽成常量、把值藏进 map），而
+// **文件不在，就没法渲染任何东西**。这是唯一绕不过的判据。
+//
+// 它同时也是「不许从 git 历史里捞回来」的闸：有人恢复这个文件，这条立刻红。
+console.log('\n---------- O. ParseLevelTag 演示链已移除 ----------');
+const PARSE_TAG_FILE = join(SRC_ROOT, 'components', 'ParseLevelTag.tsx');
+let parseTagExists = true;
+try { readFileSync(PARSE_TAG_FILE); } catch { parseTagExists = false; }
+checkTrue('O1 ParseLevelTag.tsx 必须不存在（整条演示链已删，不许从历史捞回）',
+  !parseTagExists, '文件仍在');
+
+// O2：调用点归零。O1 已保证组件不在，这条防的是「有人重建组件后忘了这条规矩」时
+// 至少还有一道闸——两道一起才叫"组件和用法都不许回来"。
+const callSites = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  const src = readFileSync(file, 'utf8');
+  if (/<ParseLevelTag\b/.test(src)) callSites.push(rel);
+}
+check('O2 全仓无 <ParseLevelTag 调用点', callSites, []);
+
+// O3：`PARSE_PRESETS` 必须一处不剩（组件删了，这个常量表也该随之消失）。
+// Chief 提到的「= 1」是清理完成后的副产物；这里直接断 0 更严格，
+// 因为连定义都不该留——留着就是一份没人读的假数据，正等着下一个人接回去。
+const presets = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  const src = readFileSync(file, 'utf8');
+  if (/PARSE_PRESETS/.test(src)) presets.push(rel);
+}
+check('O3 全仓无 PARSE_PRESETS（假数据表随组件一起删，不留悬空定义）', presets, []);
+
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

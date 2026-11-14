@@ -16,7 +16,6 @@ import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AcStatusTag, HasPermission } from '../../components/Common';
 import { ConfidenceTag, LinkSourceTag } from '../../components/LinkSourceTag';
-import ParseLevelTag from '../../components/ParseLevelTag';
 import RepoSelect from '../../components/RepoSelect';
 import ModuleSelect from '../../components/ModuleSelect';
 import { usePermission } from '../../stores/auth';
@@ -506,12 +505,6 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
             description="当前为演示生成器，内容差异需接入真实 AI 后体现；本次可见差异为版本号、操作记录与生成说明。"
           />
         )}
-      </Col>
-      <Col span={24} style={{ marginBottom: 12 }}>
-        <ParseLevelTag
-          presetKey="feature_story"
-          onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
-        />
       </Col>
       <Col span={24} style={{ marginBottom: 12 }}>
         <Card

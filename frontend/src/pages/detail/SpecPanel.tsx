@@ -7,7 +7,6 @@ import type { DetailContext } from '../RequirementDetail';
 import RichEditor from '../../components/RichEditor';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
-import ParseLevelTag from '../../components/ParseLevelTag';
 import { usePermission } from '../../stores/auth';
 import SpecPreReviewPanel from './SpecPreReviewPanel';
 
@@ -178,10 +177,6 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
           description="生成完成后本页会自动刷新并展示新版本号与生成说明；如需修改请等待生成结束。"
         />
       )}
-      <ParseLevelTag
-        presetKey="spec_generate"
-        onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
-      />
       {/* ③ 需规评审：AI 预评审意见块（v1.2 §5.2）。
           只在评审阶段（无 readOnlyHint）出现；② 生成阶段还没进入评审，不提供入口。
           与下方正文编辑器并存：AI 意见要看，正文也要能改，两者不是替代关系。 */}
