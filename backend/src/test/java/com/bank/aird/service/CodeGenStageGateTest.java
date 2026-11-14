@@ -135,6 +135,10 @@ class CodeGenStageGateTest {
         assertTrue(msg.contains("测试报告待确认"), "要列出合法来源，实际：" + msg);
         assertTrue(msg.contains("已完成"), "要列出合法来源，实际：" + msg);
         assertTrue(msg.contains("forceStageGate"), "要指出显式通道，实际：" + msg);
+        // 强制通道只跳过「状态」这一道卡点，不代替 ④ 的故事确认——消息必须当场说清，
+        // 否则用户按提示传了 forceStageGate=true，又在第二道闸门撞上 409，只会以为开关坏了。
+        assertTrue(msg.contains("不代替") && msg.contains("故事确认"),
+                "要说明强制通道跳不过 ④ 的故事确认，实际：" + msg);
 
         // 抛之前不许改状态、不许落库
         assertEquals(RequirementStatus.SPEC_PENDING_REVIEW, r.getStatus());

@@ -40,12 +40,14 @@ public final class AiStagePolicy {
      *       把它放进真实名单，只会得到「AI 说通过了」而没有任何执行证据，比走 Mock 更危险。
      *       （口径见 PRD：覆盖率与测试结论的唯一来源是客户 CICD 或开发人员本机报告，
      *       平台只做接收 → 校验 → 展示。）</li>
-     *   <li><b>⑥⑦ 的产物不落仓库</b>：它们走 {@code AutoLoopOrchestrator → aiGateway.fileResults}，
-     *       结果只写 {@code artifact_result} 表。这与 ⑤ 改造前的形态相同，而 ⑤ 之所以能做，
-     *       是因为它有一条真的会提交仓库的路径（{@code PlatformGenCoordinator}）可以接上。
-     *       ⑥⑦ 没有这条路径，打开真实模型只会让「AI 说生成了单测」与「仓库里没有单测」并存——
-     *       比保持 Mock 更难向用户解释。要给 ⑥⑦ 打通，先得回答「单测和接口用例落到哪个目录、
-     *       跟哪份代码一起提交」，这是独立的一块工作，不是调名单。</li>
+     *   <li><b>⑥ 单测生成 / ⑦ 接口案例生成的产物不落仓库</b>：它们走
+     *       {@code AutoLoopOrchestrator → aiGateway.fileResults}，结果只写 {@code artifact_result} 表。
+     *       这与 ⑤ 改造前的形态相同，而 ⑤ 之所以能做，是因为它有一条真的会提交仓库的路径
+     *       （{@code PlatformGenCoordinator}）可以接上。</li>
+     *   <li><b>⑥⑦ 缺的不是网关，是落盘位置</b>：它们的生成入口已经走门面了，但「单测和接口用例
+     *       落到哪个目录、跟哪份代码一起提交」这个问题没答案。打开真实模型只会让
+     *       「AI 说生成了单测」与「仓库里没有单测」并存——比保持 Mock 更难向用户解释。
+     *       这是一块独立的工作，不是调名单。</li>
      * </ol>
      *
      * <p><b>补一条实现边界</b>：{@code gitLabSyncService.createBranch} 已按 {@code repo.provider}
@@ -63,7 +65,14 @@ public final class AiStagePolicy {
             SkillStageEnum.TEST_REPORT,
             // ⑤ 代码生成：产物现在真的会落进仓库，模型给出的每一个文件都要能被审计。
             // 走 Mock 就等于让「已推送」背后是一段没人写过的代码。
-            SkillStageEnum.CODE_GENERATE);
+            SkillStageEnum.CODE_GENERATE,
+            // ⑤ 内部第二步的评审。它从不出现在 delegate(stage) 的入参里——⑥ 的路由只看
+            // CODE_GENERATE 一个枚举——所以把它加进来对路由是 no-op，只影响徽标。
+            //
+            // 不加的代价是「真跑过却说没跑」：2026-11-14 15:18–15:43 两次真实任务共 28 条留痕，
+            // 其中 14 条是 CODE_REVIEW | REAL | deepseek-flash | SUCCESS，徽标却把 ⑥ 标成
+            // 「演示中」。用户看到的是「这一步是模拟的」，而账上已经扣了 259,808 token。
+            SkillStageEnum.CODE_REVIEW);
 
     private AiStagePolicy() {
     }

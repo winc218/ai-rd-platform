@@ -154,10 +154,15 @@ public class StateMachineService {
     }
 
     /**
-     * 门禁拒绝时的错误消息：一次说清三件事，用户看完就知道下一步做什么。
+     * 门禁拒绝时的错误消息：一次说清四件事，用户看完就知道下一步做什么。
      *
      * <p>只说「非法状态流转」是不够的——用户既不知道卡在哪，也不知道允许从哪进，
      * 更不知道确需跳过时该动哪个开关，只能去问人。</p>
+     *
+     * <p><b>为什么第四件事（强制通道的边界）不能省</b>：这道门禁只卡「状态」，而 ⑤ 前面
+     * 还有第二道闸门（④ 的故事确认）。只承诺 {@code forceStageGate=true} 能过，用户照着做了，
+     * 转身撞上第二道 409 —— 他不会认为「那是另一道门」，只会认为这个开关坏了，下次连试都不试。
+     * 一句「不代替 ④」把两道门的分工当场讲清，代价是一句话，收益是用户不再把正常拦截当成故障。</p>
      */
     private String illegalEntryMessage(RequirementStatus from) {
         List<String> allowed = allowedEntryStatuses().stream()
@@ -166,7 +171,9 @@ public class StateMachineService {
         return "当前需求处于「" + from.getLabel() + "」(" + from.name()
                 + ")，不能发起代码生成。允许的来源状态：" + String.join("、", allowed)
                 + "。请先完成对应的前置确认；确需跳过卡点时，用显式强制通道"
-                + "（请求体 forceStageGate=true），本次会留痕以便事后追溯。";
+                + "（请求体 forceStageGate=true），本次会留痕以便事后追溯。"
+                + "注意：强制通道只跳过这道「状态」卡点，不代替 ④ 的特性故事确认——"
+                + "两者都缺时，绕过本道门禁后仍会在发起 ⑤ 时被要求先完成故事拆分与确认。";
     }
 
     /**
