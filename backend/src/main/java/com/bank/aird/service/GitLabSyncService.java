@@ -233,6 +233,40 @@ public class GitLabSyncService {
     }
 
     /**
+     * 按源分支查是否已有 open 的 MR（两平台共用 {@link GitLabApiClient.MrInfo} 出参）。
+     *
+     * <p><b>为什么恢复路径必须先调它</b>：建 MR 不幂等。「上次建成功了、只是没等到响应」时
+     * 不查再建，同一需求就会长出两条评审线，认领的人不知道哪条算数。
+     * 所以顺序恒为「先查，查到就认领那个 iid；查不到才建」。</p>
+     */
+    public GitLabApiClient.MrInfo findOpenMrByBranch(Long repoId, String branchName) {
+        Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            return gitHubApiClient.findOpenMergeRequestByBranch(projectRef(repo), branchName,
+                    resolveToken(repo));
+        }
+        return gitLabApiClient.findOpenMergeRequestByBranch(projectRef(repo), branchName,
+                resolveToken(repo));
+    }
+
+    /**
+     * 读取分支上某个文件的<b>完整内容</b>（恢复任务核对内容哈希用）。
+     *
+     * <p>{@code null} 表示该文件在分支上不存在。<b>这个返回值不能和「读失败」混为一谈</b>：
+     * 调用失败会抛异常（401/403/5xx），只有确认不存在才是 {@code null}。
+     * 把「读不了」当成「没有」会让恢复任务把一次其实成功的提交判成没提交。</p>
+     */
+    public String getFileContent(Long repoId, String branchName, String filePath) {
+        Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            return gitHubApiClient.getFileContent(projectRef(repo), filePath, branchName,
+                    resolveToken(repo));
+        }
+        return gitLabApiClient.getFileContent(projectRef(repo), filePath, branchName,
+                resolveToken(repo));
+    }
+
+    /**
      * 查询 commit（两平台共用 {@link GitLabApiClient.CommitInfo} 出参）。
      *
      * <p><b>为什么必须共用同一个出参类型</b>：回查链路只有一条

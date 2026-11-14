@@ -3,6 +3,7 @@ package com.bank.aird.controller;
 import com.bank.aird.common.ApiResponse;
 import com.bank.aird.dto.codegen.CodeGenTaskRequest;
 import com.bank.aird.dto.codegen.CodeGenTaskVO;
+import com.bank.aird.dto.codegen.CommitVerifyVO;
 import com.bank.aird.dto.codegen.ConfirmLocalRequest;
 import com.bank.aird.dto.codegen.RegisterBranchRequest;
 import com.bank.aird.dto.codegen.TerminateRequest;
@@ -18,6 +19,7 @@ import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
 import com.bank.aird.service.codegen.PlatformGenCoordinator;
+import com.bank.aird.service.codegen.PublishRecoveryJob;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,17 +42,20 @@ public class CodeGenController extends BaseController {
     private final CodeGenModeResolver modeResolver;
     private final CodeGenTaskRepository codeGenTaskRepository;
     private final RepoRepository repoRepository;
+    private final PublishRecoveryJob publishRecoveryJob;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
                              CodeGenModeResolver modeResolver,
                              CodeGenTaskRepository codeGenTaskRepository,
-                             RepoRepository repoRepository) {
+                             RepoRepository repoRepository,
+                             PublishRecoveryJob publishRecoveryJob) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
         this.codeGenTaskRepository = codeGenTaskRepository;
         this.repoRepository = repoRepository;
+        this.publishRecoveryJob = publishRecoveryJob;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -110,6 +115,22 @@ public class CodeGenController extends BaseController {
         GitLabSyncService.VerifyResult result =
                 localAgentGenCoordinator.verify(id, user.getId(), user.getName());
         return ApiResponse.ok(BranchVerifyVO.of(result));
+    }
+
+    /**
+     * 36b. 核对提交（孤儿提交的人工出口）。
+     *
+     * <p>{@code «提交结果未知»} 的行不能靠「点一下按钮改成通过」——这里走的仍是那条回查逻辑：
+     * 取分支当前内容、逐文件比哈希，<b>比对结论与定时恢复完全同一套</b>。无论结论是认领、
+     * 不符还是未落地，都落一条审计（含回查到的 sha），事后能回答「凭什么改成已推送」。</p>
+     */
+    @PostMapping("/code-gen/tasks/{id}/verify-commit")
+    @PreAuthorize("hasAuthority('codegen:verify-branch')")
+    public ApiResponse<CommitVerifyVO> verifyCommit(@PathVariable Long id) {
+        User user = currentUser();
+        PublishRecoveryJob.RecoveryOutcome outcome =
+                publishRecoveryJob.verifyAndClaim(id, user.getId(), user.getName());
+        return ApiResponse.ok(new CommitVerifyVO(outcome.name(), outcome.getLabel()));
     }
 
     /** 37. 回查记录。 */

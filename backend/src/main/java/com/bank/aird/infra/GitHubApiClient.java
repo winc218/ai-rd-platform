@@ -69,8 +69,12 @@ public class GitHubApiClient {
     private final Map<String, Map<String, GitLabApiClient.BranchInfo>> mockBranches = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> mockPrSeq = new ConcurrentHashMap<>();
     private final Map<String, GitLabApiClient.MrInfo> mockPulls = new ConcurrentHashMap<>();
+    /** PR 的 head 分支（mock：键 repoRef+"#"+iid → head 分支），供「按分支查已有 open PR」。 */
+    private final Map<String, String> mockPullHeads = new ConcurrentHashMap<>();
     /** Mock 模式下登记过的 commit（键：repoRef + "|" + sha），供 getCommit 回查。 */
     private final Map<String, GitLabApiClient.CommitInfo> mockCommits = new ConcurrentHashMap<>();
+    /** Mock：ref → (路径 → 内容)，供恢复任务核对内容哈希。 */
+    private final Map<String, Map<String, String>> mockRefFiles = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -178,6 +182,16 @@ public class GitHubApiClient {
                     authorName, authorEmail, authorName, authorEmail, message, safeFiles.size(), paths));
             mockBranches.computeIfAbsent(repoRef, k -> new ConcurrentHashMap<>())
                     .put(branchName, new GitLabApiClient.BranchInfo(true, branchName, sha));
+            // 内容也留下，理由同 GitLab 侧：恢复任务要按分支上的真实内容算哈希认领一次提交。
+            Map<String, String> refFiles = mockRefFiles.computeIfAbsent(refKey(repoRef, branchName),
+                    k -> new ConcurrentHashMap<>());
+            for (CommitPublisher.FileBlob f : safeFiles) {
+                if ("delete".equalsIgnoreCase(f.action())) {
+                    refFiles.remove(f.filePath());
+                } else {
+                    refFiles.put(f.filePath(), f.content() == null ? "" : f.content());
+                }
+            }
             record("commitFiles " + repoRef + " " + branchName + " files=" + safeFiles.size());
             return new CommitPublisher.CommitResult(sha, endpoint() + "/" + repoRef + "/commit/" + sha,
                     safeFiles.size());
@@ -269,6 +283,7 @@ public class GitHubApiClient {
             String iid = String.valueOf(num);
             String url = endpoint() + "/" + repoRef + "/pull/" + iid;
             mockPulls.put(repoRef + "#" + iid, new GitLabApiClient.MrInfo(true, iid, url, "open"));
+            mockPullHeads.put(repoRef + "#" + iid, sourceBranch);
             record("createMergeRequest " + repoRef + " " + sourceBranch + "->" + targetBranch);
             return new GitLabApiClient.MrInfo(true, iid, url, "open");
         }
@@ -285,6 +300,50 @@ public class GitHubApiClient {
         }
         return new GitLabApiClient.MrInfo(true, node.path("number").asText(null),
                 node.path("html_url").asText(null), node.path("state").asText(null));
+    }
+
+    /**
+     * 按<b>head 分支</b>查该分支上是否已有 open 的 PR（恢复任务补建 MR 前的查重）。
+     *
+     * <p>与 GitLab 侧同一纪律：建 MR 在 HTTP 层面不幂等，「上次其实建成功了只是没等到响应」
+     * 时不查再建就会造出第二个 PR，同一需求出现两条评审线。先查、查到就认领那个 number。</p>
+     *
+     * <p>只认 {@code state=open}：closed / merged 不算「已经有了」。GitHub 的 PR 状态字段是
+     * {@code open}/{@code closed}（没有 {@code merged}，合并后即 closed），所以这里
+     * 同时接受 {@code open} 与 {@code opened}（后者是 GitLab 的叫法，出参类型共用）。</p>
+     */
+    public GitLabApiClient.MrInfo findOpenMergeRequestByBranch(String repoRef, String sourceBranch, String token) {
+        if (sourceBranch == null || sourceBranch.isBlank()) {
+            return new GitLabApiClient.MrInfo(false, null, null, "unknown");
+        }
+        if (isMock()) {
+            record("findOpenMergeRequestByBranch " + repoRef + " " + sourceBranch);
+            for (Map.Entry<String, GitLabApiClient.MrInfo> e : mockPulls.entrySet()) {
+                if (!sourceBranch.equals(mockPullHeads.get(e.getKey()))) {
+                    continue;
+                }
+                GitLabApiClient.MrInfo info = e.getValue();
+                if (info != null && info.exists() && isOpenState(info.state())) {
+                    return info;
+                }
+            }
+            return new GitLabApiClient.MrInfo(false, null, null, "unknown");
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/pulls"
+                + "?state=open&head=" + enc(repoRef.contains("/")
+                        ? repoRef.split("/")[0] + ":" + sourceBranch : sourceBranch);
+        JsonNode node = call("GET", url, null, token, true);
+        if (node == null || !node.isArray() || node.isEmpty()) {
+            return new GitLabApiClient.MrInfo(false, null, null, "unknown");
+        }
+        JsonNode first = node.get(0);
+        return new GitLabApiClient.MrInfo(true, first.path("number").asText(null),
+                first.path("html_url").asText(null), first.path("state").asText(null));
+    }
+
+    /** GitHub 的 PR 状态是 {@code open}；GitLab 共用出参时会返回 {@code opened}。 */
+    private static boolean isOpenState(String state) {
+        return "open".equalsIgnoreCase(state) || "opened".equalsIgnoreCase(state);
     }
 
     /**
@@ -385,6 +444,50 @@ public class GitHubApiClient {
                 commit.path("message").asText(null), changed.size(), changed, parents);
     }
 
+    /**
+     * 读取<b>某个 ref 上某个文件的完整内容</b>（恢复任务核对内容哈希用）。
+     *
+     * <p>GitLab 侧用 {@code repository/files/:path/raw}，GitHub 侧用 Contents API 的
+     * {@code Accept: application/vnd.github.raw}——同为「拿原始内容」语义，故两侧方法名统一。</p>
+     *
+     * <p><b>为什么不用 {@code getCommit} 的 files[]</b>：那里只有路径和 patch，
+     * 且大文件会被上游省略。恢复任务要证明的是「分支上的内容与我要提交的逐字节相同」，
+     * 只有原始内容能给出这个保证；哈希算在拿到的原文上，不能算在 diff 上。</p>
+     *
+     * @return 文件内容；文件在该 ref 上不存在时返回 {@code null}（与「调用失败」区分开）
+     */
+    public String getFileContent(String repoRef, String filePath, String ref, String token) {
+        if (isMock()) {
+            Map<String, String> files = mockRefFiles.get(refKey(repoRef, ref));
+            record("getFileContent " + repoRef + " " + ref + " " + filePath);
+            return files == null ? null : files.get(filePath);
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/contents/" + encodePath(filePath)
+                + "?ref=" + enc(ref);
+        HttpUrl parsed = HttpUrl.parse(url);
+        Request.Builder rb = new Request.Builder().url(Objects.requireNonNull(parsed, "非法 GitHub URL"))
+                .header("Accept", "application/vnd.github.raw")
+                .header("X-GitHub-Api-Version", "2022-11-28");
+        if (token != null && !token.isBlank()) {
+            rb.header("Authorization", "Bearer " + token);
+        }
+        try (Response resp = http().newCall(rb.build()).execute()) {
+            if (resp.code() == 404) {
+                return null;
+            }
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw new BusinessException(mapStatus(resp.code()),
+                        "GitHub 读取文件内容失败（HTTP " + resp.code() + "）：" + repoRef + " " + filePath);
+            }
+            return resp.body().string();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitHub 读取文件内容异常 {} {}@{}", repoRef, filePath, ref, e);
+            throw new BusinessException(500, "GitHub 读取文件内容失败：" + e.getMessage());
+        }
+    }
+
     /** 调用记录快照（Mock 模式断言用）。 */
     public List<String> callLog() {
         synchronized (callLog) {
@@ -398,6 +501,8 @@ public class GitHubApiClient {
         mockBranches.clear();
         mockPrSeq.clear();
         mockPulls.clear();
+        mockPullHeads.clear();
+        mockRefFiles.clear();
         synchronized (callLog) {
             callLog.clear();
         }
@@ -545,6 +650,26 @@ public class GitHubApiClient {
 
     private String enc(String s) {
         return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+    }
+
+    /** 路径编码：逐段 encode，保留 {@code /}——整体编码会把路径分隔符也吞掉。 */
+    private String encodePath(String filePath) {
+        String p = filePath == null ? "" : filePath.replace('\\', '/');
+        StringBuilder sb = new StringBuilder();
+        for (String seg : p.split("/")) {
+            if (seg.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('/');
+            }
+            sb.append(enc(seg));
+        }
+        return sb.toString();
+    }
+
+    private String refKey(String repoRef, String ref) {
+        return repoRef + "|" + ref;
     }
 
     private String trimTrailingSlash(String s) {

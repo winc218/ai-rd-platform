@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 发布 outbox 的读写入口。
@@ -210,6 +211,38 @@ public class PublishOutboxService {
         }));
     }
 
+    /**
+     * MR 阶段起跑：<b>打建 MR 的 HTTP 之前</b>先把 {@code step} 推到 {@link OutboxStep#MR_PENDING}。
+     *
+     * <p>和 {@code markSending} 是同一个道理，也是同一个理由：建 MR 也是一次网络调用，
+     * 也会超时、也会因为进程重启而中断。不发这一步就发 HTTP，崩溃后库里只剩
+     * {@code COMMITTED}，恢复任务认不出「代码在仓里但 MR 没建」，于是这一行永远躺着——
+     * 用户看到「已推送分支」，页面上却没有任何 review 入口。</p>
+     *
+     * <p>前置条件是 {@code state == COMMITTED}：代码都还没确认进仓就进 MR 阶段，
+     * 只能是调用顺序错了；静默改数据会把「这次到底做到哪一步」又变成猜的。</p>
+     */
+    public void markMrPending(Long id) {
+        tx.executeWithoutResult(status -> {
+            CodegenPublishOutbox row = outboxRepository.findById(id)
+                    .orElseThrow(() -> new BusinessException(404, "发布记录不存在：" + id));
+            if (row.getStep() == OutboxStep.MR_CREATED) {
+                throw new IllegalStateException("MR 已建，step 不能回退到 " + OutboxStep.MR_PENDING + "：" + id);
+            }
+            if (row.getState() != OutboxState.COMMITTED) {
+                throw new IllegalStateException("提交未确认（state=" + row.getState()
+                        + "）不能进入 MR 阶段：" + id);
+            }
+            if (row.getStep() == OutboxStep.MR_PENDING) {
+                return;
+            }
+            row.setStep(OutboxStep.MR_PENDING);
+            row.setUpdatedAt(Instant.now());
+            outboxRepository.save(row);
+            log.info("[publish-outbox] 进入 MR 阶段 task={} branch={}", row.getCodeGenTaskId(), row.getBranchName());
+        });
+    }
+
     /** MR 已创建：写 MR 信息并把 step 推到终点。 */
     public void markMrCreated(Long id, String mrIid, String mrUrl) {
         tx.executeWithoutResult(status -> outboxRepository.findById(id).ifPresent(row -> {
@@ -222,6 +255,19 @@ public class PublishOutboxService {
     }
 
     // ---------- 恢复任务用 ----------
+
+    /**
+     * 取某个代码任务最近一次的发布记录。
+     *
+     * <p>一个任务正常只会有一行；但重试路径会重新 {@code open}，所以按创建时间取最新那一行——
+     * 拿旧行去核对等于拿上一次的期望去比这一次的分支。</p>
+     */
+    public Optional<CodegenPublishOutbox> findByTaskId(Long taskId) {
+        if (taskId == null) {
+            return Optional.empty();
+        }
+        return outboxRepository.findFirstByCodeGenTaskIdOrderByCreatedAtDesc(taskId);
+    }
 
     /**
      * 找出「状态存疑且超过阈值没动过」的行。
@@ -243,6 +289,31 @@ public class PublishOutboxService {
     public boolean claimForRecovery(Long id, int expectedAttempt) {
         Integer updated = tx.execute(status ->
                 outboxRepository.claimForRecovery(id, expectedAttempt, Instant.now()));
+        return updated != null && updated > 0;
+    }
+
+    // ---------- 补建 MR 用（口子二） ----------
+
+    /**
+     * 找出「代码已进仓、MR 还没建、且超过阈值没动过」的行。
+     *
+     * <p>与 {@link #findStale} 是两个互不相交的集合：那边挑的是「提交结果未知」
+     * （{@code SENDING}/{@code UNKNOWN}），这边挑的是「提交已确认、MR 阶段没走完」。
+     * 一行同时只会落在一个集合里——{@code state} 只有一个值。</p>
+     */
+    public List<CodegenPublishOutbox> findMrPendingStale(Instant before) {
+        return outboxRepository.findMrPendingStale(before);
+    }
+
+    /**
+     * 认领一行用于补建 MR（乐观锁，同 {@link #claimForRecovery}）。
+     *
+     * <p>补建 MR 不是幂等的——上游会照着同一条请求造出第二个 MR，所以两个线程必须
+     * 只有一个真的去发请求。条件更新是这里的唯一保障。</p>
+     */
+    public boolean claimMrRecovery(Long id, int expectedAttempt) {
+        Integer updated = tx.execute(status ->
+                outboxRepository.claimMrRecovery(id, expectedAttempt, Instant.now()));
         return updated != null && updated > 0;
     }
 

@@ -16,3 +16,9 @@ app:
     dispatch: SYNC
   stage-reject:
     max-rounds: 3
+  codegen:
+    publish-recovery:
+      # 发布恢复任务会在后台改 outbox 与任务状态（且默认每 2 分钟扫一次）。
+      # 测试上下文里必须默认关闭，否则它会在别的用例跑到一半时把行认领走，
+      # 造成「同一行被处理两次」的幽灵失败。需要它的用例自己调 recover()。
+      enabled: false

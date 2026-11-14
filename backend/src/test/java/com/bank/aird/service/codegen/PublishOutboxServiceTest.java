@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -235,6 +236,79 @@ class PublishOutboxServiceTest {
         assertEquals(OutboxStep.MR_CREATED, reloaded.getStep());
         assertEquals("12", reloaded.getMrIid());
         assertEquals("https://gitlab/mr/12", reloaded.getMrUrl());
+    }
+
+    // ---------- MR 阶段：口子二（commit 成功但 MR 没建成） ----------
+
+    @Test
+    void markMrPending_只推进step_不改state() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markCommitted(row.getId(), "abc123");
+
+        outboxService.markMrPending(row.getId());
+
+        CodegenPublishOutbox reloaded = outboxRepository.findById(row.getId()).orElseThrow();
+        assertEquals(OutboxStep.MR_PENDING, reloaded.getStep(),
+                "MR 的 HTTP 马上要发出去，step 必须先把「可能已经发出」这件事落进库——"
+                        + "否则进程崩在这里，库里只有 COMMITTED，谁也不知道 MR 是不是已经建了");
+        assertEquals(OutboxState.COMMITTED, reloaded.getState(),
+                "state 表达的是「代码已进仓」这个事实，建 MR 的成败不改变它");
+    }
+
+    @Test
+    void markMrPending_提交未确认时不许调用() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+
+        assertThrows(IllegalStateException.class, () -> outboxService.markMrPending(row.getId()),
+                "代码都还没确认进仓就进 MR 阶段，只能是调用顺序错了；"
+                        + "静默改数据会把「这次到底做到哪一步」又变成猜的");
+    }
+
+    @Test
+    void markMrPending_MR已建不许回退() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markCommitted(row.getId(), "abc123");
+        outboxService.markMrCreated(row.getId(), "12", "https://gitlab/mr/12");
+
+        assertThrows(IllegalStateException.class, () -> outboxService.markMrPending(row.getId()),
+                "step 单向前进，回退会让「MR 到底建没建」重新变得不可知");
+    }
+
+    @Test
+    void claimMrRecovery_只认领已提交且MR未建的行() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markCommitted(row.getId(), "abc123");
+        int attempt = outboxRepository.findById(row.getId()).orElseThrow().getAttempt();
+
+        assertTrue(outboxService.claimMrRecovery(row.getId(), attempt), "第一次认领应当成功");
+        assertFalse(outboxService.claimMrRecovery(row.getId(), attempt),
+                "同一个 attempt 的第二次认领必须失败，否则两个线程会同时去补建 MR");
+    }
+
+    @Test
+    void claimMrRecovery_不认领MR已建的行() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markCommitted(row.getId(), "abc123");
+        outboxService.markMrCreated(row.getId(), "12", "https://gitlab/mr/12");
+        int attempt = outboxRepository.findById(row.getId()).orElseThrow().getAttempt();
+
+        assertFalse(outboxService.claimMrRecovery(row.getId(), attempt),
+                "MR 已建的行一步都没落下，再补建一次只会往仓库里灌重复 MR");
+    }
+
+    @Test
+    void claimMrRecovery_不认领提交未确认的行() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        int attempt = outboxRepository.findById(row.getId()).orElseThrow().getAttempt();
+
+        assertFalse(outboxService.claimMrRecovery(row.getId(), attempt),
+                "提交还没确认的行属于回查路径，不能走补建 MR：代码可能压根没进去");
     }
 
     private static int countOccurrences(String haystack, String needle) {

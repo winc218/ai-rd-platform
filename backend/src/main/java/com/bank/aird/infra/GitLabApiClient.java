@@ -49,9 +49,13 @@ public class GitLabApiClient {
     // ---------- Mock 状态（内存，仅 mock 模式使用） ----------
     private final Map<String, Map<String, BranchInfo>> mockBranches = new ConcurrentHashMap<>();
     private final Map<String, CommitInfo> mockCommits = new ConcurrentHashMap<>();
+    /** Mock：分支 → (路径 → 内容)，供恢复任务核对内容哈希。 */
+    private final Map<String, Map<String, String>> mockBranchFiles = new ConcurrentHashMap<>();
     private final Map<String, MrInfo> mockMrs = new ConcurrentHashMap<>();
     /** MR 描述快照（mock：供「MR 互带回填」断言用）。 */
     private final Map<String, String> mockMrDescriptions = new ConcurrentHashMap<>();
+    /** MR 源分支（mock：键 mrKey → source_branch），供恢复任务「按分支查是否已有 open MR」。 */
+    private final Map<String, String> mockMrSources = new ConcurrentHashMap<>();
     /** MR approve 状态快照（mock：供认领感知测试驱动 approve/unapprove）。 */
     private final Map<String, ApprovalsInfo> mockMrApprovals = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> mockMrSeq = new ConcurrentHashMap<>();
@@ -142,6 +146,18 @@ public class GitLabApiClient {
                     message, safeFiles.size(), paths));
             mockBranches.computeIfAbsent(projectRef, k -> new ConcurrentHashMap<>())
                     .put(branchName, new BranchInfo(true, branchName, sha));
+            // 内容也留下：恢复任务要按「分支上的真实内容」算哈希去认领一次提交，
+            // 只留路径的话 mock 下这条路径永远只能判「不一致」，测试也就测不出真东西。
+            Map<String, String> branchFiles =
+                    mockBranchFiles.computeIfAbsent(branchKey(projectRef, branchName),
+                            k -> new ConcurrentHashMap<>());
+            for (CommitPublisher.FileBlob f : safeFiles) {
+                if ("delete".equalsIgnoreCase(f.action())) {
+                    branchFiles.remove(f.filePath());
+                } else {
+                    branchFiles.put(f.filePath(), f.content() == null ? "" : f.content());
+                }
+            }
             record("commitFiles " + projectRef + " " + branchName + " files=" + safeFiles.size());
             return new CommitPublisher.CommitResult(sha, endpoint() + "/commit/" + sha, safeFiles.size());
         }
@@ -192,6 +208,7 @@ public class GitLabApiClient {
             String url = endpoint() + "/-/merge_requests/" + iid;
             mockMrs.put(mrKey(projectRef, iid), new MrInfo(true, iid, url, "opened"));
             mockMrDescriptions.put(mrKey(projectRef, iid), description);
+            mockMrSources.put(mrKey(projectRef, iid), sourceBranch);
             record("createMergeRequest " + projectRef + " " + sourceBranch + "->" + targetBranch);
             return new MrInfo(true, iid, url, "opened");
         }
@@ -279,9 +296,83 @@ public class GitLabApiClient {
                 node.path("state").asText(null));
     }
 
-    /** 查询 commit。 */
-    public CommitInfo getCommit(String projectRef, String sha, String token) {
+    /**
+     * 按<b>源分支</b>查该分支上是否已有 open 的 MR（恢复任务补建 MR 前的查重）。
+     *
+     * <p><b>为什么补建 MR 之前必须真去查一次</b>：建 MR 在 HTTP 层面不是幂等的——同分支同 base
+     * 再调一次，上游要么拒（重复 MR），要么在允许的分支上有自己的策略。更糟的是「上次其实建成功了，
+     * 只是没等到响应」，此时不查就建会造出<b>第二个 MR</b>：同一个需求出现两条评审线，
+     * 认领的人不知道哪条算数。所以恢复路径的顺序永远是「先查，查到就认领那个 iid；查不到才建」。</p>
+     *
+     * <p>只认 {@code state=opened}：merged / closed 的 MR 不能算「已经有了」，
+     * 那段代码仍然没有人评审。查不到返回 {@code exists=false}。</p>
+     */
+    public MrInfo findOpenMergeRequestByBranch(String projectRef, String sourceBranch, String token) {
+        if (sourceBranch == null || sourceBranch.isBlank()) {
+            return new MrInfo(false, null, null, "unknown");
+        }
         if (isMock()) {
+            record("findOpenMergeRequestByBranch " + projectRef + " " + sourceBranch);
+            for (Map.Entry<String, MrInfo> e : mockMrs.entrySet()) {
+                if (!sourceBranch.equals(mockMrSources.get(e.getKey()))) {
+                    continue;
+                }
+                MrInfo info = e.getValue();
+                if (info != null && info.exists() && "opened".equalsIgnoreCase(info.state())) {
+                    return info;
+                }
+            }
+            return new MrInfo(false, null, null, "unknown");
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/merge_requests"
+                + "?source_branch=" + enc(sourceBranch) + "&state=opened";
+        JsonNode node = call("GET", url, null, token, 404);
+        if (node == null || !node.isArray() || node.isEmpty()) {
+            return new MrInfo(false, null, null, "unknown");
+        }
+        JsonNode first = node.get(0);
+        return new MrInfo(true, first.path("iid").asText(null), first.path("web_url").asText(null),
+                first.path("state").asText(null));
+    }
+
+    /**
+     * 读取<b>某个 ref 上某个文件的完整内容</b>（恢复任务核对内容哈希用）。
+     *
+     * <p><b>为什么必须另加这个能力</b>：{@link #getCommit} 的 {@code changedFiles} 只有路径，
+     * {@code diff} 语义也不是完整文件（大文件会截断、二进制走不通）。设计文档 §7 第 4 条
+     * 把「回查接口能否提供足够信息」列为未验证项，结论就是<b>不能</b>——只凭 commit 元数据
+     * 认不出「这次提交是不是我那次」，而认不出就只能重投，重投会造出第二个 commit。
+     * 所以恢复路径改为逐文件取内容、自己算哈希。</p>
+     *
+     * @param ref 分支名 / commit sha / tag
+     * @return 文件内容；文件在该 ref 上不存在时返回 {@code null}（与「调用失败」区分开）
+     */
+    public String getFileContent(String projectRef, String filePath, String ref, String token) {
+        if (isMock()) {
+            Map<String, String> files = mockBranchFiles.get(branchKey(projectRef, ref));
+            record("getFileContent " + projectRef + " " + ref + " " + filePath);
+            return files == null ? null : files.get(filePath);
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/files/" + enc(filePath)
+                + "/raw?ref=" + enc(ref);
+        try (Response resp = exec("GET", url, null, token)) {
+            if (resp.code() == 404) {
+                return null;
+            }
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw upstreamFailure("GET", url, resp.code(), resp.body() == null ? "" : resp.body().string());
+            }
+            return resp.body().string();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitLab 读取文件内容异常 {} {}@{}", projectRef, filePath, ref, e);
+            throw new BusinessException(503, "GitLab 读取文件内容失败：" + e.getMessage());
+        }
+    }
+
+    /** 查询 commit。 */
+    public CommitInfo getCommit(String projectRef, String sha, String token) {        if (isMock()) {
             CommitInfo info = sha == null ? null : mockCommits.get(commitKey(projectRef, sha));
             record("getCommit " + projectRef + " " + sha);
             return info == null ? new CommitInfo(false, sha, null, null, null, null, null, 0, List.of()) : info;
@@ -457,8 +548,10 @@ public class GitLabApiClient {
     public void resetMock() {
         mockBranches.clear();
         mockCommits.clear();
+        mockBranchFiles.clear();
         mockMrs.clear();
         mockMrDescriptions.clear();
+        mockMrSources.clear();
         mockMrApprovals.clear();
         mockMrSeq.clear();
         synchronized (callLog) {
@@ -629,6 +722,10 @@ public class GitLabApiClient {
 
     private String commitKey(String projectRef, String sha) {
         return projectRef + "@" + sha;
+    }
+
+    private String branchKey(String projectRef, String ref) {
+        return projectRef + "|" + ref;
     }
 
     private String mrKey(String projectRef, String iid) {

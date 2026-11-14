@@ -79,6 +79,8 @@ public class PlatformGenCoordinator {
     private final ConflictPrecheckService conflictPrecheckService;
     /** 发布 outbox：把「打算提交什么」先落成库里的事实，再做外部调用。 */
     private final PublishOutboxService publishOutboxService;
+    /** MR 标题/描述的唯一产出口（正常链路与恢复任务补建共用，文案只有一份）。 */
+    private final MergeRequestComposer mergeRequestComposer;
 
     /** 仓库索引（只读）：提交前判断产物里的路径是否已存在于仓库，用于推断 changeType。 */
     private final RepoMemoryChunkRepository repoMemoryChunkRepository;
@@ -113,6 +115,7 @@ public class PlatformGenCoordinator {
                                   RepoMemoryChunkRepository repoMemoryChunkRepository,
                                   RepoMemoryIndexRepository repoMemoryIndexRepository,
                                   PublishOutboxService publishOutboxService,
+                                  MergeRequestComposer mergeRequestComposer,
                                   CodeGenModeResolver modeResolver,
                                   CommitMessageMetaBuilder commitMessageMetaBuilder,
                                   CodeGenTaskRepository codeGenTaskRepository,
@@ -133,6 +136,7 @@ public class PlatformGenCoordinator {
         this.repoMemoryChunkRepository = repoMemoryChunkRepository;
         this.repoMemoryIndexRepository = repoMemoryIndexRepository;
         this.publishOutboxService = publishOutboxService;
+        this.mergeRequestComposer = mergeRequestComposer;
         this.modeResolver = modeResolver;
         this.commitMessageMetaBuilder = commitMessageMetaBuilder;
         this.codeGenTaskRepository = codeGenTaskRepository;
@@ -328,14 +332,18 @@ public class PlatformGenCoordinator {
                     task.getId(), requirement.getId(), repoId, branchName, repo.getDefaultBranch(),
                     toOutboxFiles(blobs));
 
-            // ================= 事务外：建分支（幂等，不持锁） =================
-            gitLabSyncService.createBranch(repoId, branchName, null);
-
             // ================= 事务 2：先落地 SENDING，再打网络 =================
             // 【关键约束，别调换这两行的顺序】markSending 必须<b>真提交进库</b>之后才能发 HTTP。
             // 它是崩溃后唯一能说明「可能已经提交了」的证据；顺序反了，这行永远不会存在，
             // 恢复任务也就无从知道有过这次尝试——outbox 立即退化成装饰品。
             publishOutboxService.markSending(outbox.getId());
+
+            // ================= 事务外：建分支（幂等） =================
+            // 【为什么建分支在 markSending 之后】它也是一次外部调用：分支可能已经建出来了，
+            // 而调用方只看到异常。放在 markSending 之前的话，失败时 outbox 停在 PENDING，
+            // 而 PENDING 的语义是「还没打过网络」——恢复任务不认它，这一行就永远没人管。
+            // 挪到 SENDING 之后，这一行落进「状态存疑」，回查时会连分支一起核（建分支本身幂等）。
+            gitLabSyncService.createBranch(repoId, branchName, null);
 
             // ================= 事务外：唯一的外部写调用 =================
             try {
@@ -395,6 +403,12 @@ public class PlatformGenCoordinator {
             identity.clearSecret();
         }
 
+        // ================= 事务 3.5：MR 阶段起跑 =================
+        // 建 MR 同样是一次 HTTP：不发这一步就发，进程崩在这里库里只剩 COMMITTED，
+        // 恢复任务认不出「代码在仓里但 MR 没建」，用户看到「已推送分支」却没有 review 入口。
+        if (outbox != null) {
+            publishOutboxService.markMrPending(outbox.getId());
+        }
         MrResult mr = createMr(requirement, repo, branchName, report, xrepoGroupId);
         // ================= 事务 4：MR 已建 =================
         if (outbox != null) {
@@ -472,29 +486,29 @@ public class PlatformGenCoordinator {
         return snapshot.getId();
     }
 
-    /** 建 MR（描述注入冲突预检 + 本需求涉及仓库 + 关联 MR 占位）。 */
-    private MrResult createMr(Requirement requirement, Repo repo, String branchName,                                              ConflictPrecheckService.ConflictReport report, String xrepoGroupId) {
-        String title = "[REQ-" + requirement.getCode().replaceFirst("^REQ-", "") + "] "
-                + requirement.getTitle() + " @" + repo.getRepoKey();
-        StringBuilder desc = new StringBuilder();
-        desc.append("## 本需求涉及仓库\n");
-        for (Repo r : involvedRepos(requirement.getId())) {
-            desc.append("- ").append(r.getRepoKey()).append("（").append(r.getName()).append("）\n");
+    /**
+     * 建 MR。
+     *
+     * <p>标题与描述交给 {@link MergeRequestComposer}：MR 现在有两个产出口（正常链路 + 恢复任务补建），
+     * 文案只留一份，否则补建出来的 MR 与正常建出来的会不一样。</p>
+     *
+     * <p><b>建之前先查一次</b>「这个分支上是否已有 open MR」：建 MR 在 HTTP 层面不幂等，
+     * 「上次其实建成功了、只是没等到响应」时不查再建，同一需求就会长出两条评审线，
+     * 认领的人不知道哪条算数。查到就认领那个 iid，而不是再造一个。</p>
+     */
+    private MrResult createMr(Requirement requirement, Repo repo, String branchName,
+                              ConflictPrecheckService.ConflictReport report, String xrepoGroupId) {
+        var existing = gitLabSyncService.findOpenMrByBranch(repo.getId(), branchName);
+        if (existing != null && existing.exists() && existing.iid() != null) {
+            log.info("[platform-gen] 分支上已有 open MR，复用而不新建 repo={} branch={} iid={}",
+                    repo.getRepoKey(), branchName, existing.iid());
+            return new MrResult(existing.iid(), existing.webUrl());
         }
-        desc.append("\n## 冲突预检结果\n```json\n").append(report.toJson()).append("\n```\n");
-        desc.append("\n## 关联 MR\n跨仓库统一提交组：").append(xrepoGroupId).append("（关联 MR 占位，T05 互带回填）\n");
-        desc.append("\n> 由平台模式A 自动生成；认领状态与提交身份见后续回填。\n");
-
-        var mr = gitLabSyncService.createMergeRequest(repo.getId(), branchName, null, title, desc.toString());
+        String title = mergeRequestComposer.title(requirement, repo);
+        String desc = mergeRequestComposer.description(requirement,
+                report == null ? null : report.toJson(), xrepoGroupId);
+        var mr = gitLabSyncService.createMergeRequest(repo.getId(), branchName, null, title, desc);
         return new MrResult(mr.iid(), mr.webUrl());
-    }
-
-    private List<Repo> involvedRepos(Long requirementId) {
-        List<Repo> repos = new ArrayList<>();
-        for (ReqRepoLink link : reqRepoLinkRepository.findByRequirementId(requirementId)) {
-            repoRepository.findById(link.getRepoId()).ifPresent(repos::add);
-        }
-        return repos;
     }
 
     private List<Long> resolveRepoIds(Long requirementId, List<Long> repoIds) {
