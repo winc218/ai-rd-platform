@@ -34,6 +34,24 @@ public final class JsonUtil {
         }
     }
 
+    /**
+     * 带泛型的反序列化（{@code List<Foo>} 这种）。
+     *
+     * <p>{@link #fromJson(String, Class)} 收不住泛型：{@code List.class} 读出来是一堆
+     * {@code LinkedHashMap}，取字段时才会在运行时炸——那种错发生在离原因很远的地方。
+     * 需要保泛型时用这一个。</p>
+     */
+    public static <T> T fromJson(String json, TypeReference<T> type) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return MAPPER.readValue(json, type);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public static List<String> toStringList(String json) {
         if (json == null || json.isBlank()) {
             return List.of();

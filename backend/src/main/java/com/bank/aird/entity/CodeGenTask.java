@@ -57,6 +57,22 @@ public class CodeGenTask {
     @Column(columnDefinition = "TEXT")
     private String conflictReportJson;
 
+    /**
+     * 被路径闸门打回的文件明细（JSON 数组，元素 {@code {rawPath, reason}}）。
+     *
+     * <p><b>为什么要单独存一列，而不是塞进 {@link #errorMessage}</b>：那一列是
+     * {@code VARCHAR(2000)}，放的是「模型产出 N 个文件，其中 M 个无法安全提交」这样一句
+     * 给用户一眼看懂的话。明细塞进去会把这句话本身截断，任务列表整行变成乱码。</p>
+     *
+     * <p>空值有含义：{@code null} 表示「这次失败没记录明细」（历史上没这一列的任务），
+     * 与「记录了、但一条都没被拒」是两件事，回查接口据此区分。</p>
+     */
+    @Column(columnDefinition = "TEXT")
+    private String artifactRejectionsJson;
+
+    /** 闸门判定时模型一共产出了几个文件。与明细同批写，未记录时为 null。 */
+    private Integer artifactTotalFiles;
+
     /** 模式B：登记人。 */
     @Column(length = 128)
     private String registeredBy;

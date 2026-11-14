@@ -1,6 +1,7 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.dto.codegen.CodeGenArtifactsRejectedVO;
 import com.bank.aird.dto.codegen.CodeGenOutboxVO;
 import com.bank.aird.dto.codegen.CodeGenTaskRequest;
 import com.bank.aird.dto.codegen.CodeGenTaskVO;
@@ -17,6 +18,7 @@ import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
 import com.bank.aird.service.codegen.PlatformGenCoordinator;
@@ -44,19 +46,22 @@ public class CodeGenController extends BaseController {
     private final CodeGenTaskRepository codeGenTaskRepository;
     private final RepoRepository repoRepository;
     private final PublishRecoveryJob publishRecoveryJob;
+    private final ArtifactRejectionService artifactRejectionService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
                              CodeGenModeResolver modeResolver,
                              CodeGenTaskRepository codeGenTaskRepository,
                              RepoRepository repoRepository,
-                             PublishRecoveryJob publishRecoveryJob) {
+                             PublishRecoveryJob publishRecoveryJob,
+                             ArtifactRejectionService artifactRejectionService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
         this.codeGenTaskRepository = codeGenTaskRepository;
         this.repoRepository = repoRepository;
         this.publishRecoveryJob = publishRecoveryJob;
+        this.artifactRejectionService = artifactRejectionService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -150,6 +155,30 @@ public class CodeGenController extends BaseController {
     @PreAuthorize("hasAuthority('codegen:verify-branch')")
     public ApiResponse<CodeGenOutboxVO> outbox(@PathVariable Long id) {
         return ApiResponse.ok(publishRecoveryJob.inspect(id));
+    }
+
+    /**
+     * 36d. 被拒文件明细（{@code 闸门打回了哪几个文件、为什么}）。
+     *
+     * <p><b>为什么要有这个端点</b>：闸门阻断时任务上只有一句
+     * 「模型产出 N 个文件，其中 M 个无法安全提交」。这句话说清了「出事了」，
+     * 但说不出「是哪几个」。而这两种情况的处置完全不同——模型产出了
+     * {@code unknown-0} 这种垃圾路径要让它重试；两个故事各自写了同一个公共类
+     * 却内容不同，那是平台「逐故事独立生成」的结构问题，要修合并规则而不是放宽闸门。
+     * 没有明细，这两者在页面上长得一模一样。</p>
+     *
+     * <p><b>这是一次查询，不是一次判定</b>：不改任何状态、不写审计、不动
+     * {@code updated_at}，与 outbox 那条同一条规矩。同理，权限点也用
+     * {@code codegen:verify-branch}——能核对提交内容的人，才需要看被拒内容。</p>
+     *
+     * <p><b>{@code recorded=false} 时不要读成「没有文件被拒」</b>：明细这一列是后加的，
+     * 历史上失败的任务确实没记。那种情况下 {@code totalFiles} 返回 {@code null}，
+     * 一个数都不编——把「不知道」说成「没有」比不给数据更糟。</p>
+     */
+    @GetMapping("/code-gen/tasks/{id}/artifacts-rejected")
+    @PreAuthorize("hasAuthority('codegen:verify-branch')")
+    public ApiResponse<CodeGenArtifactsRejectedVO> artifactsRejected(@PathVariable Long id) {
+        return ApiResponse.ok(artifactRejectionService.inspect(id));
     }
 
     /** 37. 回查记录。 */

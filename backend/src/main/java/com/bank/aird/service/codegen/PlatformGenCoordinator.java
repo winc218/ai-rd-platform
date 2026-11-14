@@ -106,6 +106,11 @@ public class PlatformGenCoordinator {
     private final CommitIdentitySnapshotRepository commitIdentitySnapshotRepository;
     private final AuditLogService auditLogService;
     private final IdGenerator idGenerator;
+    /**
+     * 被拒明细的落库与回查。协调器只用它的写半边（失败路径），
+     * 读半边在 {@link com.bank.aird.controller.CodeGenController} 的只读端点上。
+     */
+    private final ArtifactRejectionService artifactRejectionService;
 
     /**
      * 失败留痕用的独立事务（{@code REQUIRES_NEW} 语义）。
@@ -139,6 +144,7 @@ public class PlatformGenCoordinator {
                                   CommitIdentitySnapshotRepository commitIdentitySnapshotRepository,
                                   AuditLogService auditLogService,
                                   IdGenerator idGenerator,
+                                  ArtifactRejectionService artifactRejectionService,
                                   PlatformTransactionManager transactionManager) {
         this.requirementRepository = requirementRepository;
         this.userStoryRepository = userStoryRepository;
@@ -163,6 +169,7 @@ public class PlatformGenCoordinator {
         this.commitIdentitySnapshotRepository = commitIdentitySnapshotRepository;
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
+        this.artifactRejectionService = artifactRejectionService;
         this.failureTx = new TransactionTemplate(transactionManager);
         // REQUIRES_NEW：调用方（CrossRepoCoordinator.submitCrossRepo）带着事务，
         // 用默认的 REQUIRED 会加入它的事务，然后随它的异常一起回滚掉——等于没留痕。
@@ -632,6 +639,10 @@ public class PlatformGenCoordinator {
             // 留痕与状态都要写（REQUIRES_NEW，不回滚），页面才说得出「发生了什么、原文在哪」。
             task.setSkillRunId(e.skillRunId() == null ? skillRunId : e.skillRunId());
             task.setErrorMessage(e.getMessage());
+            // 明细单独落一列：errorMessage 只是一句汇总，用户在页面上要认出「改哪个文件」，
+            // 靠的是 rawPath 与理由。这一列的写入在失败路径上，不是回查端点的一部分——
+            // 回查端点仍然是纯读（不改状态、不写审计）。
+            artifactRejectionService.record(task, e);
             task.setUpdatedAt(Instant.now());
             codeGenTaskRepository.save(task);
             auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
