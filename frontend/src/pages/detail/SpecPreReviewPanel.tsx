@@ -224,8 +224,10 @@ export default function SpecPreReviewPanel({
       {result && <AiModeBadge mode={result.badgeMode} modelName={result.modelName} />}
       {result && evaluatedVersion != null && <Tag>评的是 v{evaluatedVersion}</Tag>}
       {result && result.needsHumanConfirm && (
-        <Tooltip title="解析链判定本次输出需人工核对（L4/L5）">
-          <Tag color="orange">需人工核对 · L{result.parseLevel ?? 5}</Tag>
+        <Tooltip title={`解析链判定本次输出需人工核对（${result.parseLevelText}）`}>
+          {/* 级别文案由 utils 统一出（parseLevelText），面板不自己算 ——
+              同一个 null 原来 utils 算 0、这里算 5，同一份数据两个答案。 */}
+          <Tag color="orange">{result.humanConfirmBadge}</Tag>
         </Tooltip>
       )}
       {staleVersion && (
@@ -346,7 +348,7 @@ export default function SpecPreReviewPanel({
               type="error"
               showIcon
               style={{ marginBottom: 10 }}
-              message={`本次意见解析级别 L${result.parseLevel ?? 5}，需人工核对后才能确认`}
+              message={`本次意见${result.parseLevelText}，需人工核对后才能确认`}
               description={
                 <span style={{ fontSize: 12.5 }}>
                   {result.humanConfirmNote}

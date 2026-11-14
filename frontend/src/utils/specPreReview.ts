@@ -49,6 +49,16 @@ export const PRE_REVIEW_TRIGGER_LABEL = '发起 AI 预评审（约 16 秒）';
 export const PRE_REVIEW_TRIGGER_HINT =
   '调用一次真实模型，约 16 秒出结果；只读，不改需规正文、不推进阶段状态。';
 
+/**
+ * 解析级别未知时的展示文案（**全站唯一出处**）。
+ *
+ * <p>为什么必须是这句话而不是某个级别：解析链只使用 L1–L5，没有 L0。
+ * 后端没给级别时，写 L0 是把「不知道」说成「降到 0 档」，写 L5 是说成「降到最低档」，
+ * 写「L4/L5」是把不确定渲染成一个区间猜测——三个都是在编事实。
+ * 「未记录」才是这一刻唯一成立的说法。</p>
+ */
+export const PARSE_LEVEL_UNKNOWN_TEXT = '解析级别未记录';
+
 /** 演示态的说明（沿用 AiModeBadge 的口径，不自造「模拟」「测试数据」这类词）。 */
 const DEMO_NOTE = '演示生成器 · 本意见为拟真数据，非真实模型生成';
 
@@ -424,8 +434,18 @@ export interface PreReviewResult {
   needsHumanConfirm: boolean;
   /** `needsHumanConfirm` 为真时的提示（说清确认前必须勾什么）；否则 `''`。 */
   humanConfirmNote: string;
-  /** 解析级别 1~5。 */
+  /** 解析级别 1~5；后端没给（或给了非法值）时为 `null`，表示**不知道**，不是「最低档」。 */
   parseLevel: number | null;
+  /**
+   * 级别的展示文案，**唯一来源**。
+   *
+   * <p>为什么由 utils 出而不是让各渲染点自己拼：同一个 null 原来有两套兜底，
+   * utils 算出 `0`、两个 Panel 算出 `5`、`ArtifactSignatureBar` 算出 `'L4/L5'` 区间
+   * ——同一份数据四个答案。级别未知时这里给「解析级别未记录」，一个数字都不出现。</p>
+   */
+  parseLevelText: string;
+  /** 结论是否已确定（`needsHumanConfirm` 是确定的，级别才是不确定的，两件事分开）。 */
+  humanConfirmBadge: string;
   /** 命中的模型名（签名缺失时退回顶层字段）。 */
   modelName: string | null;
   /** 签名条文案（真实态五要素 / 演示态固定文案）。 */
@@ -450,6 +470,33 @@ function fmtLatency(ms: unknown): string | null {
     return null;
   }
   return `${(Number(ms) / 1000).toFixed(1)}s`;
+}
+
+/**
+ * 解析级别归一：只认 1~5 的真实整数，其它一律 `null`（= 不知道）。
+ *
+ * <p><b>不能用 {@code Number.isFinite(Number(raw))} 直接判</b>：`Number(null)` 与
+ * `Number('')` 都是 <b>0</b>，而 `Number.isFinite(0)` 为 true。后端明确返回 `null`
+ * （最典型的「我们确实不知道」）时会被算成 0，于是界面显示「降到 L0」——L0 在
+ * 解析链里根本不存在。0 也要当未知处理，不能当「第 0 档」。</p>
+ */
+export function toParseLevel(raw: unknown): number | null {
+  // 只接受 number 与「纯数字字符串」。不能直接 Number(raw)：`Number(true)` 是 1、
+  // `Number([3])` 是 3，会把布尔真值当成「命中了 L1」。先把类型挡在门外。
+  if (raw == null || raw === '') {
+    return null;
+  }
+  if (typeof raw !== 'number' && typeof raw !== 'string') {
+    return null;
+  }
+  if (typeof raw === 'string' && !/^\s*\d+\s*$/.test(raw)) {
+    return null;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) {
+    return null;
+  }
+  return n >= 1 && n <= 5 ? n : null;
 }
 
 /** 把可能是数字/数字字符串的分数归一；其它一律 `null`。 */
@@ -507,10 +554,19 @@ export function normalizePreReview(resp: any): PreReviewResult {
   const suggestions = toStringArray(raw.suggestions);
   const sig = raw.signature && typeof raw.signature === 'object' ? raw.signature : null;
   const needsHumanConfirm = raw.needsHumanConfirm === true;
-  const parseLevel = Number.isFinite(Number(raw.parseLevel)) ? Number(raw.parseLevel) : null;
+  // 解析级别只认 1~5 的**真实整数**。`Number(null)` 是 0、`Number('')` 是 0，
+  // 所以不能只靠 `Number.isFinite`——那样后端明确返回 null（我们确实不知道）时
+  // 会得到 0，而 L0 在解析链里根本不存在，等于把「不知道」说成「降到了 0 档」。
+  const parseLevel = toParseLevel(raw.parseLevel);
+  // 级别未知时的诚实说法：不写 L0、不写 L5、更不写「L4/L5」这种区间猜测。
+  const parseLevelText = parseLevel === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${parseLevel}`;
 
   const humanConfirmNote = needsHumanConfirm
-    ? `本次意见的解析级别降到 L${parseLevel ?? 5}（判定为不可信输出）：`
+    // 级别未知时不许出现数字（详见 PARSE_LEVEL_UNKNOWN_TEXT）。
+    // 「需人工核对」这个结论是确定的、级别是不确定的，句子里把两件事分开说。
+    ? `本次意见${parseLevel === null
+      ? '已被判定为不可信输出（解析级别未记录）'
+      : `的解析级别降到 L${parseLevel}（判定为不可信输出）`}：`
       + `确认阶段前必须勾选「${HUMAN_REVIEWED_LABEL}」，否则后端会拒绝确认（409），阶段状态不会变。`
     : '';
 
@@ -537,6 +593,8 @@ export function normalizePreReview(resp: any): PreReviewResult {
     needsHumanConfirm,
     humanConfirmNote,
     parseLevel,
+    parseLevelText,
+    humanConfirmBadge: needsHumanConfirm ? `需人工核对 · ${parseLevelText}` : '',
     modelName: (sig?.modelName ? String(sig.modelName) : null) || (raw.modelName ? String(raw.modelName) : null),
     signatureText: isDemo ? SIGNATURE_MOCK_TEXT : buildRealSignature(sig),
     demoNote: isDemo ? DEMO_NOTE : '',

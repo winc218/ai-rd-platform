@@ -160,6 +160,40 @@ checkContains('按钮文案提示耗时', m.PRE_REVIEW_TRIGGER_LABEL, '秒');
 const reqBody = m.buildPreReviewRequest();
 check('预评审请求不带任何越权字段（只读）', Object.keys(reqBody).length, 0);
 
+// ---------- 5b. 降级提示里不许替后端编一个解析级别（D10） ----------
+//
+// 后端没给 parseLevel 时不许编一个数字出来。L1~L5 在解析链里都是**真实级别**，
+// 只有说「不知道」才诚实。注意根因不是 `?? 5` 那么简单——`Number(null)` 是 **0**，
+// 所以后端显式返回 null / 空串时编出来的是 **L0**（解析链里根本不存在的级别），
+// 只有字段整个缺失（undefined → NaN）才落到 L5。只钉「不含 L5」会漏掉 L0。
+const lv = (patch) => m.normalizePreReview({ ...REAL_RESP, needsHumanConfirm: true, ...patch });
+
+checkContains('J1 有级别时显示真实值 L5', lv({ parseLevel: 5 }).humanConfirmNote, 'L5');
+checkContains('J2 有级别时显示真实值 L3（不是写死的 5）', lv({ parseLevel: 3 }).humanConfirmNote, 'L3');
+checkNotContains('J2b 有 L3 时不得同时出现 L5', lv({ parseLevel: 3 }).humanConfirmNote, 'L5');
+check('J2c 真实级别字段原样透出', lv({ parseLevel: 3 }).parseLevel, 3);
+
+// 后端没给值的四种形态，都必须归成 null 且文案里不出现任何级别数字
+for (const [tag, patch] of [
+  ['显式 null', { parseLevel: null }],
+  ['空串', { parseLevel: '' }],
+  ['字段缺失', { parseLevel: undefined }],
+  ['非数字', { parseLevel: 'abc' }],
+]) {
+  const r = lv(patch);
+  check(`J3 无级别（${tag}）归一成 null`, r.parseLevel, null);
+  checkTrue(`J4 无级别（${tag}）文案不含任何 L+数字`, !/L\s*\d/.test(r.humanConfirmNote),
+    JSON.stringify(r.humanConfirmNote));
+  checkTrue(`J5 无级别（${tag}）仍明确告知输出不可信（警示不能丢）`,
+    /不可信|降级|已降/.test(r.humanConfirmNote), JSON.stringify(r.humanConfirmNote));
+}
+
+// J6 反向守卫：级别数字只在真有时出现，不能一路兜底成「L0」这种不存在的级别
+const allNotes = [null, '', undefined, 'abc', 1, 3, 5].map((v) => lv({ parseLevel: v }).humanConfirmNote);
+checkTrue('J6 任何输入都不产生 L0（L1~L5 之外无级别）', !allNotes.some((s) => /L\s*0/.test(s)),
+  JSON.stringify(allNotes));
+
+// ---------- 5c. 条件词的动词不对称（D11）留到下一批单独修，见缺陷清单 ----------
 // ---------- 7. 空回包/坏回包不许崩 ----------
 const empty = m.normalizePreReview(null);
 check('null 回包 → aiMode 退化为 UNKNOWN', empty.aiMode, 'UNKNOWN');
@@ -768,6 +802,56 @@ for (const s of [
 // （「不知道」不许被造出来）。「待补充」已移出本组 —— D8 之后它属于 conditional 正例。
 for (const s of ['复审', '相关说明见附件']) {
   check(`I3 「${s}」仍 neutral（没结论就是没结论）`, toneOf(s), 'neutral');
+}
+
+// ---------- K. 级别未知时，四个渲染点都不许编数字（读源码，不渲染） ----------
+//
+// 这一段存在的理由和 G 段一样：J 段只验了 utils 一个函数。可「编数」这件事
+// 真正伤人的地方是**渲染点**——同一个 null 原来 utils 算 0、两个 Panel 算 5、
+// 签名条算 'L4/L5'，四处四个答案。只验 utils 的话，明天有人把 `?? 5` 加回面板里，
+// J 段照样全绿。
+console.log('\n---------- K. 级别未知时四个渲染点都不许编数字 ----------');
+const UTILS_SRC = readFileSync(join(FRONTEND, 'src', 'utils', 'specPreReview.ts'), 'utf8');
+
+// 注释里谈论「不许写 L4/L5」是合法的，甚至必要——把规则的历史写清楚。
+// 真正要钉的是**代码**：字符串字面量、JSX 表达式、兜底分支都不能编级别。
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')       // 块注释
+    .replace(/^\s*\/\/.*$/gm, '')           // 整行行注释
+    .replace(/([^:])\/\/.*$/gm, '$1');      // 行尾行注释（避开 http:// 这类）
+}
+
+for (const [label, src, file] of [
+  ['utils', UTILS_SRC, 'specPreReview.ts'],
+  ['预评审面板', PANEL_SRC, 'SpecPreReviewPanel.tsx'],
+  ['签名条', BADGE_SRC, 'ArtifactSignatureBar.tsx'],
+]) {
+  const code = stripComments(src);
+  // K1 不许再出现「空值 → 编一个数字」的兜底写法
+  checkTrue(`K1 ${label} 无 \`?? 5\` 兜底（未知不许说成最低档）`,
+    !/\?\?\s*5/.test(code), `${file} 仍含 ?? 5`);
+  // K2 不许出现编造区间的字面量（只看代码，注释里不许提这条规则反倒不近人情）
+  checkTrue(`K2 ${label} 代码中无「L4/L5」区间猜测`,
+    !/L\s*4\s*\/\s*L?5/.test(code), `${file} 代码中仍含 L4/L5`);
+}
+
+// K3 面板与签名条必须复用 utils 出的字段，不自己判 null（四份实现迟早漂移）
+checkTrue('K3 预评审面板用 parseLevelText / humanConfirmBadge，不自己判 null',
+  /parseLevelText|humanConfirmBadge/.test(PANEL_SRC),
+  '未见复用 utils 的级别文案字段');
+checkTrue('K4 面板里不再出现 `${...parseLevel ?? ...}` 形态的自算',
+  !/parseLevel\s*\?\?\s*\d/.test(PANEL_SRC), '仍有面板侧自算兜底');
+checkTrue('K5 签名条未知时不许附带「字段级正则 / 人工校验」这类无依据括注',
+  /解析级别未记录/.test(BADGE_SRC), '未出现「解析级别未记录」的诚实说法');
+
+// K6 utils 只认 1~5：0 必须是「未知」，不是「第 0 档」
+check('K6 toParseLevel(0) → null（L0 在解析链里不存在）', m.toParseLevel(0), null);
+for (const [raw, want] of [[1, 1], [5, 5], ['3', 3]]) {
+  check(`K6b toParseLevel(${JSON.stringify(raw)}) → ${want}`, m.toParseLevel(raw), want);
+}
+for (const [tag, raw] of [['null', null], ['空串', ''], ['undefined', undefined], ['2.5', 2.5], ['6', 6], ['-1', -1], ['true', true]]) {
+  check(`K7 toParseLevel(${tag}) → null（越界/非整数一律未知）`, m.toParseLevel(raw), null);
 }
 
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
