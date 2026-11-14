@@ -71,6 +71,30 @@ export function parseLevelLabel(raw: unknown): string {
   return level === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${level}`;
 }
 
+/**
+ * 级别 → **当初是怎么解析出来的**，全站唯一出处。
+ *
+ * <p><b>为什么不能把过程写死在文案里</b>：「命中 L4/L5（字段级正则 / 人工校验）」
+ * 这句话在 L4 下成立，在 L5 下完全相反。按 `ResilientJsonParser.java:41-50`
+ * 的逐级降级口径：L1 整体即合法 JSON、L2 代码块、L3 括号截取、L4 字段级正则、
+ * <b>L5 是「全部失败 → 转人工校验/补录（保留 AI 原文）」</b>。所以在 L5 下写
+ * 「字段级正则」等于把「只剩一段模型原文」说成「一次成功的降级解析」——
+ * 这比「未知时说错」更糟，因为它看起来有真值支撑。</p>
+ *
+ * <p>D10 修的是未知那一支（不许编 L0/L5/区间），这一段修的是已知那一支
+ * （不许把过程说反）。两支都用同一个出口，下一级消费点只显示、不自己判断。</p>
+ */
+export function parseLevelMethodText(level: number | null): string {
+  switch (level) {
+    case 1: return '模型整体输出即合法 JSON，无需降级';
+    case 2: return '从代码块或分隔块中提取后解析';
+    case 3: return '截取首尾括号后解析';
+    case 4: return '逐字段用正则抽取后重新组装（字段级正则）';
+    case 5: return '各级解析全部失败，已保留模型原文，需人工校验或补录';
+    default: return PARSE_LEVEL_UNKNOWN_TEXT;
+  }
+}
+
 /** 演示态的说明（沿用 AiModeBadge 的口径，不自造「模拟」「测试数据」这类词）。 */
 const DEMO_NOTE = '演示生成器 · 本意见为拟真数据，非真实模型生成';
 

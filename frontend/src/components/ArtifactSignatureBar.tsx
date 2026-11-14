@@ -1,6 +1,7 @@
 import React from 'react';
 import { Space, Tag, theme, Tooltip } from 'antd';
 import { formatTime } from '../api/reject';
+import { parseLevelMethodText } from '../utils/specPreReview';
 
 /**
  * 「需人工确认」标记的底色 `#fff7e6`（与 AI 模式徽标混合态同一常量，避免二次定义）。
@@ -109,10 +110,11 @@ export default function ArtifactSignatureBar({
   const humanFlag = needsHumanConfirm ? (
     <Tooltip
       // 级别未知时不许出现任何 L 数字，也不许写成「L4/L5」这种区间猜测——
-      // 那是把不确定渲染成看起来像事实的东西。「字段级正则 / 人工校验」这句解释
-      // 只在真命中时才是事实，未知时一并去掉，不留一句无依据的括注。
+      // 那是把不确定渲染成看起来像事实的东西。
+      // 已知时同样不能写死过程：L4 是字段级正则，L5 是「全部失败、只剩原文」，
+      // 两者相反；过程说明一律由 parseLevelMethodText 按级别算出来。
       title={`该产物的解析链${parseLevel
-        ? `命中 L${parseLevel}（字段级正则 / 人工校验）`
+        ? `命中 L${parseLevel}（${parseLevelMethodText(parseLevel)}）`
         : '判定需人工核对，解析级别未记录'}，`
         + '存在字段缺失或错位风险。确认为最终结果前请先核对内容。'}
     >

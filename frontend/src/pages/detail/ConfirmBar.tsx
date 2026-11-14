@@ -11,6 +11,7 @@ import {
 } from '../../api/reject';
 import type { RejectRequest, RejectTarget } from '../../api/reject';
 import { usePermission } from '../../stores/auth';
+import { parseLevelMethodText, toParseLevel } from '../../utils/specPreReview';
 import type { DetailContext } from '../RequirementDetail';
 
 /**
@@ -45,6 +46,14 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
    * <p>`null` = 还没查到 / 接口不可用 → 不显示勾选（后端仍会兜底校验）。</p>
    */
   const [needsHuman, setNeedsHuman] = useState<boolean | null>(null);
+  /**
+   * 同一条留痕记录上的解析级别（`AiExecutionVO.parseLevel`）。
+   *
+   * <p>它本来就在 `latest` 那个对象上，取 `needsHumanConfirm` 的时候顺手就能拿到，
+   * 之前被丢掉了，于是文案只能写死「L4/L5」这个区间——值就在手边，没人接。
+   * 这和 `RealAiGateway` 里硬写 `0` 是同一个形状，属于接线缺陷，不是配色决策。</p>
+   */
+  const [parseLevel, setParseLevel] = useState<number | null>(null);
   const [humanReviewed, setHumanReviewed] = useState(false);
 
   /** 当前阶段对应的 `SkillStageEnum` 候选（一个流程阶段可能覆盖多个 Skill 阶段，如 ⑤⑥⑦）。 */
@@ -56,10 +65,13 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     const candidates = flowStage ? SKILL_STAGES_OF[flowStage] : undefined;
     if (!candidates || candidates.length === 0) {
       setNeedsHuman(null);
+      setParseLevel(null);
       return undefined;
     }
     let alive = true;
     setNeedsHuman(null);
+    // 切阶段时必须一起清：否则停在上一个阶段的级别上，说的是另一份产物的事
+    setParseLevel(null);
     setHumanReviewed(false);
     (async () => {
       try {
@@ -75,9 +87,12 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
           .filter((r): r is AiExecutionVO => !!r)
           .sort((a, b) => Number(b.id) - Number(a.id))[0];
         setNeedsHuman(latest ? Boolean(latest.needsHumanConfirm) : false);
+        // 同一个对象上顺手取，不另外查一次，也不猜
+        setParseLevel(toParseLevel(latest?.parseLevel));
       } catch {
         if (alive) {
           setNeedsHuman(null);   // 接口不可用：不擅自加校验，后端兜底
+          setParseLevel(null);
         }
       }
     })();
@@ -265,7 +280,9 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
         {/* v1.2：解析链判定「需人工确认」（L4/L5）时，必须勾选后才能确认。
             后端在 stateMachine.transition 之前校验，未勾选 409 且状态不变。 */}
         {needsHuman === true && (
-          <Tooltip title="该阶段 AI 产物的解析链命中 L4/L5（字段级正则 / 人工校验），存在字段缺失或错位风险。请先核对产物内容再勾选。">
+          <Tooltip title={`该阶段 AI 产物的解析链${parseLevel
+            ? `命中 L${parseLevel}（${parseLevelMethodText(parseLevel)}）`
+            : '判定需人工核对，解析级别未记录'}，存在字段缺失或错位风险。请先核对产物内容再勾选。`}>
             <Checkbox
               checked={humanReviewed}
               onChange={(e) => setHumanReviewed(e.target.checked)}

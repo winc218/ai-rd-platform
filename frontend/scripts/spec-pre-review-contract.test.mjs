@@ -1121,6 +1121,82 @@ for (const [tag, raw] of [['null', null], ['空串', ''], ['undefined', undefine
   check(`K7 toParseLevel(${tag}) → null（越界/非整数一律未知）`, m.toParseLevel(raw), null);
 }
 
+// ---------- T. D16：括注必须按级别分支（L5 不是「字段级正则」） ----------
+//
+// D10 修的是「**未知**时说错」：null 被渲染成 L0 / L5 / 'L4/L5'。
+// 这一段修的是「**已知**时说反」，它比前者更糟——因为它看起来有真值支撑。
+//
+// 后端真相（`ResilientJsonParser.java:41-50`，逐级降级、命中即止）：
+//   L1 整体即合法 JSON   L2 代码块/分隔块   L3 首尾括号截取
+//   L4 字段级正则逐字段抽取
+//   L5 **全部失败** → 转人工校验/补录（保留 AI 原文）
+//
+// 所以 `命中 L4/L5（字段级正则 / 人工校验）` 这句在 L5 下完全不成立：
+// 它把「全部解析都失败、只剩一段回复原文」说成「字段级正则解析成功」。
+// 判据只有一条：**级别→过程的说明必须由级别算出来，不许写死在文案里。**
+console.log('\n---------- T. D16：括注按级别分支（L5 不是字段级正则） ----------');
+const CONFIRM_SRC = readFileSync(join(FRONTEND, 'src', 'pages', 'detail', 'ConfirmBar.tsx'), 'utf8');
+
+// T1 出口必须是唯一的：两个渲染点都从 utils 拿，不在各自的 JSX 里拼。
+checkTrue('T1 utils 导出 parseLevelMethodText，作为「级别→解析过程」的唯一出口',
+  typeof m.parseLevelMethodText === 'function',
+  'utils 未导出 parseLevelMethodText，说明各处仍在自己拼过程说明');
+
+// T2 L4 才能说字段级正则；L5 必须说「全部失败」而不是任何成功语气。
+// 这两条是同一件事的两面，缺一面就会出现「未知改对了、已知说反了」。
+// 用 <缺失> 兜住「函数还不存在」：否则第一次跑是 TypeError 中断，
+// 看起来像「崩了」而不是「红了 8 条」，和今天那条 TDZ 是同一个坑。
+// 但兜住之后有个副作用要一起处理：**否定式断言会在 <缺失> 上假绿**
+// （「<缺失>」里当然没有「字段级正则」）。所以否定式断言必须额外要求
+// 「这一项确实是量出来的」，否则它们只是碰巧通过。
+const methodText = (lv) => (typeof m.parseLevelMethodText === 'function'
+  ? String(m.parseLevelMethodText(lv))
+  : '<缺失>');
+const methodTextReady = (s) => s !== '<缺失>';
+{
+  const t4 = methodText(4);
+  const t5 = methodText(5);
+  checkTrue('T2 L4 的说明里必须出现「字段级正则」（L4 就是它，不能含糊）',
+    /字段级正则/.test(t4), `L4 说明缺少「字段级正则」：${JSON.stringify(t4)}`);
+  checkTrue('T2b L5 的说明里不许出现「字段级正则」（L5 是全部失败，不是字段级正则）',
+    methodTextReady(t5) && !/字段级正则/.test(t5), `L5 说明仍在说字段级正则：${JSON.stringify(t5)}`);
+  checkTrue('T2c L5 必须说清「全部失败」（这是它和 L1–L4 的唯一区别）',
+    /全部失败|均失败|解析失败/.test(t5), `L5 说明未表达失败：${JSON.stringify(t5)}`);
+  // L1–L3 是「解析成功」的三档，同样不许借用 L4 的词，否则级别分支形同虚设。
+  for (const lv of [1, 2, 3]) {
+    const s = methodText(lv);
+    checkTrue(`T2d L${lv} 说明里不许出现「字段级正则」（那是 L4 独有的降级手段）`,
+      methodTextReady(s) && !/字段级正则/.test(s), `L${lv} 说明借用了 L4 的词：${JSON.stringify(s)}`);
+  }
+  // 未知仍是未知，不能因为加了「过程说明」就顺手给一个默认过程。
+  check('T2e 级别未知时，过程说明就是「解析级别未记录」，不给任何默认过程',
+    methodText(null), m.PARSE_LEVEL_UNKNOWN_TEXT);
+}
+
+// T3 渲染层不许再写死过程词。注释里解释这条规则是合法的（甚至是必要的），所以只看代码。
+for (const [label, src, file] of [
+  ['签名条', BADGE_SRC, 'components/ArtifactSignatureBar.tsx'],
+  ['确认条', CONFIRM_SRC, 'pages/detail/ConfirmBar.tsx'],
+]) {
+  const code = stripComments(src);
+  checkTrue(`T3 ${label} 代码里不写死「字段级正则」（必须由级别算出来）`,
+    !/字段级正则/.test(code),
+    `${file} 代码中仍有写死的「字段级正则」`);
+  checkTrue(`T3b ${label} 复用 utils 的 parseLevelMethodText，不在 JSX 里自己拼过程`,
+    /parseLevelMethodText/.test(code),
+    `${file} 未复用 utils 的 parseLevelMethodText`);
+}
+
+// T4 `ConfirmBar` 那处是接线缺陷，不是配色决策：`AiExecutionVO` 里本来就有 `parseLevel`，
+// 取 `needsHumanConfirm` 的时候在同一个对象上，顺手就能拿到，却被丢掉了。
+//
+// 判据不能只是「出现了 setParseLevel(」——实测那样写成 `setParseLevel(null)` 也命中，
+// 变异不红。要钉住的是「把记录上的真实值归一进去」，所以要求实参里出现 toParseLevel：
+// 写死 null 或写死一个数字都会红。
+checkTrue('T4 确认条把最近一条留痕的 parseLevel 归一接出（不是写死 null/数字）',
+  /setParseLevel\s*\(\s*toParseLevel\s*\(/.test(stripComments(CONFIRM_SRC)),
+  'ConfirmBar 未从留痕记录的 parseLevel 接线，级别永远只能显示未知或区间');
+
 // ---------- L. 留痕表「解析级别」列：0 是哨兵不是级别（读源码，不渲染） ----------
 //
 // K 段只覆盖了三个渲染点，漏了第四处：`AiExecutionsCard.tsx` 的
@@ -1228,7 +1304,7 @@ for (const file of walkSource(SRC_ROOT)) {
 }
 foundL45.sort();
 
-// 已知未修的两处（冻结令：只登记不改）。解冻修完一处就删一行。
+// 已知未修的一处（冻结令：只登记不改）。解冻修完一处就删一行。
 //
 // `prio` 的依据是**用户能不能看到**，不是文件名字母序、也不是「都在同一批顺手改」：
 // - `P0`：用户真的会看到，而且是在做决定的那一刻看到。
@@ -1236,19 +1312,12 @@ foundL45.sort();
 //   是另一种东西——它要么随组件一起删，要么等人接线时带着谎话上线。
 // 把它错标成 `P1` 会误导排期：「P1 = 比 P0 轻一点但仍会出现」，而它根本不会出现。
 //
-// ConfirmBar.tsx:268 位于 ④ 门禁的放行勾选框旁——用户正要决定「这个阶段能不能过」，
-// 系统却告诉他「解析链命中 L4/L5」。在放行决策点给一个我们并不知道的事实，
-// 比在展示位说错更严重：它会改变用户敢不敢往下点。所以 P0，先修它。
-// 声明顺序即优先级顺序：P0 在前。M1b 直接检查这个顺序，所以它必须是有意义的顺序，
-// 不能为了 diff 稳定去按文件名排——那是让排序规则冒充严重程度。
-// （M1 比较时自己会 copy + sort，见 KNOWN_FILES。）
+// 已经销账的一条：`pages/detail/ConfirmBar.tsx`（原 P0）。它曾在 ④ 门禁的放行勾选框旁
+// 写死「命中 L4/L5（字段级正则 / 人工校验）」——在用户决定放不放行的那一刻，给了
+// 一个我们并不知道的级别。修法见 T 段：`parseLevel` 从同一条留痕记录上接出来，
+// 过程说明由 `parseLevelMethodText` 按级别算。**销账和修复合在同一笔提交里**，
+// 否则清单会自己腐烂成一个永远吓人的数字。
 const KNOWN_L45 = [
-  {
-    file: 'pages/detail/ConfirmBar.tsx',
-    component: 'ConfirmBar',
-    prio: 'P0',
-    why: '④ 门禁放行勾选框旁：用户在决定放不放行时，被告知一个系统并不知道的级别',
-  },
   {
     file: 'components/LinkSourceTag.tsx',
     component: 'ParseQualityBar',
