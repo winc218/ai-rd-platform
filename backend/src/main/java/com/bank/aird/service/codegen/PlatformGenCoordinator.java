@@ -4,6 +4,7 @@ import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.CommitIdentitySnapshot;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Repo;
@@ -14,6 +15,7 @@ import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.IdentityCheckResult;
 import com.bank.aird.enums.IndexStatus;
+import com.bank.aird.enums.OutboxState;
 import com.bank.aird.infra.CommitFileActions;
 import com.bank.aird.infra.CommitPublisher;
 import com.bank.aird.repository.CodeGenTaskRepository;
@@ -75,6 +77,9 @@ public class PlatformGenCoordinator {
     private final GitLabSyncService gitLabSyncService;
     private final CodeGenConcurrencyService concurrencyService;
     private final ConflictPrecheckService conflictPrecheckService;
+    /** 发布 outbox：把「打算提交什么」先落成库里的事实，再做外部调用。 */
+    private final PublishOutboxService publishOutboxService;
+
     /** 仓库索引（只读）：提交前判断产物里的路径是否已存在于仓库，用于推断 changeType。 */
     private final RepoMemoryChunkRepository repoMemoryChunkRepository;
     /** 仓库索引记录（只读）：用于判断索引是否<b>可用</b>——空片段列表不等于索引可用。 */
@@ -107,6 +112,7 @@ public class PlatformGenCoordinator {
                                   ConflictPrecheckService conflictPrecheckService,
                                   RepoMemoryChunkRepository repoMemoryChunkRepository,
                                   RepoMemoryIndexRepository repoMemoryIndexRepository,
+                                  PublishOutboxService publishOutboxService,
                                   CodeGenModeResolver modeResolver,
                                   CommitMessageMetaBuilder commitMessageMetaBuilder,
                                   CodeGenTaskRepository codeGenTaskRepository,
@@ -126,6 +132,7 @@ public class PlatformGenCoordinator {
         this.conflictPrecheckService = conflictPrecheckService;
         this.repoMemoryChunkRepository = repoMemoryChunkRepository;
         this.repoMemoryIndexRepository = repoMemoryIndexRepository;
+        this.publishOutboxService = publishOutboxService;
         this.modeResolver = modeResolver;
         this.commitMessageMetaBuilder = commitMessageMetaBuilder;
         this.codeGenTaskRepository = codeGenTaskRepository;
@@ -300,8 +307,10 @@ public class PlatformGenCoordinator {
             throw e;
         }
         CommitPublisher.CommitResult commit;
+        // outbox 行在 try 外持有：建 MR 在 try/finally 之后（凭据已在 finally 里清空），
+        // 而事务 4 要写它，所以作用域必须跨过 finally。
+        CodegenPublishOutbox outbox = null;
         try {
-            gitLabSyncService.createBranch(repoId, branchName, null);
             List<CommitPublisher.FileBlob> blobs = toFileBlobs(artifacts, indexedPaths(repoId));
             // 代码生成的 commit message 元数据：本轮 ⑤ 仍是模板拼装（未接真实模型），
             // 模型名如实标 "template-local"，不冒充某个真实模型（H1 判据要求模型名可信）。
@@ -312,10 +321,34 @@ public class PlatformGenCoordinator {
             String message = commitMessageMetaBuilder.build(requirement.getTitle(), requirement.getCode(), mode,
                     skillMeta, metaIdentity,
                     "模式A 平台自动生成（命中片段 " + hitCount + " 条）");
-            // author 注入为牵头人；路径A 携带本人凭据（push 账号 = 牵头人本人）；
-            // 路径B pushCredential=null → 回退服务账号 Token（committer = 服务账号，如实记录于快照）
-            commit = gitLabSyncService.commitFiles(repoId, branchName, blobs, message,
-                    identity.author(), identity.pushCredential());
+            // ================= 事务 1：先把「打算提交什么」落成库里的事实 =================
+            // 顺序刻意如此：开单必须在任何外部调用<b>之前</b>。理由见 PublishOutboxService 的 javadoc——
+            // 没有这行，进程在 HTTP 中途崩掉时程序只能猜，而两种猜法都会骗人。
+            outbox = publishOutboxService.open(
+                    task.getId(), requirement.getId(), repoId, branchName, repo.getDefaultBranch(),
+                    toOutboxFiles(blobs));
+
+            // ================= 事务外：建分支（幂等，不持锁） =================
+            gitLabSyncService.createBranch(repoId, branchName, null);
+
+            // ================= 事务 2：先落地 SENDING，再打网络 =================
+            // 【关键约束，别调换这两行的顺序】markSending 必须<b>真提交进库</b>之后才能发 HTTP。
+            // 它是崩溃后唯一能说明「可能已经提交了」的证据；顺序反了，这行永远不会存在，
+            // 恢复任务也就无从知道有过这次尝试——outbox 立即退化成装饰品。
+            publishOutboxService.markSending(outbox.getId());
+
+            // ================= 事务外：唯一的外部写调用 =================
+            try {
+                // author 注入为牵头人；路径A 携带本人凭据（push 账号 = 牵头人本人）；
+                // 路径B pushCredential=null → 回退服务账号 Token（committer = 服务账号，如实记录于快照）
+                commit = gitLabSyncService.commitFiles(repoId, branchName, blobs, message,
+                        identity.author(), identity.pushCredential());
+            } catch (RuntimeException e) {
+                // 失败也要落进 outbox：否则库里永远停在 SENDING，恢复任务会去回查，
+                // 而这次其实<b>明确失败</b>了——那是把「已知」重新变成「未知」。
+                publishOutboxService.markFailed(outbox.getId(), classifyPublishFailure(e), e.getMessage());
+                throw e;
+            }
             // 【第二层防线】上游返回 2xx 却没有 commit id（响应被代理改写 / 空体 / 版本差异）时，
             // 这一层必须拦住：sha 为空说明<b>我们无法证明代码真的进了仓库</b>，绝不能据此标「已推送分支」。
             // 第一层防线（GitLabApiClient.call 非 2xx 抛错）挡不住这种「成功但空」的形态。
@@ -329,10 +362,15 @@ public class PlatformGenCoordinator {
                                 "branch", branchName,
                                 "fileCount", String.valueOf(commit == null ? 0 : commit.fileCount()),
                                 "reason", "提交返回成功但缺少 commit id，无法证明代码已入仓"));
+                // 「2xx 但没 sha」不是网络抖动，重试多半还是一样：标终态，等人工去仓库看一眼。
+                publishOutboxService.markFailed(outbox.getId(), OutboxState.FAILED_TERMINAL,
+                        "上游返回成功但缺少 commit id，无法证明代码已入仓");
                 throw new BusinessException(502,
                         "代码提交未获确认：仓库未返回 commit id，本次提交不能视为成功。"
                                 + "请到仓库确认该分支是否已有内容，再决定重试。");
             }
+            // ================= 事务 3：结果落地 =================
+            publishOutboxService.markCommitted(outbox.getId(), commit.sha());
             task.setCommitSha(commit.sha());
             task.setStatus(CodeGenStatus.PUSHED);
             task.setUpdatedAt(Instant.now());
@@ -358,6 +396,10 @@ public class PlatformGenCoordinator {
         }
 
         MrResult mr = createMr(requirement, repo, branchName, report, xrepoGroupId);
+        // ================= 事务 4：MR 已建 =================
+        if (outbox != null) {
+            publishOutboxService.markMrCreated(outbox.getId(), mr.iid(), mr.url());
+        }
         task.setMrIid(mr.iid());
         task.setMrUrl(mr.url());
         task.setStatus(CodeGenStatus.MR_CREATED);
@@ -548,6 +590,44 @@ public class PlatformGenCoordinator {
             blobs.add(new CommitPublisher.FileBlob(action, a.filePath(), a.content()));
         }
         return blobs;
+    }
+
+    /**
+     * 待提交文件 → outbox 快照项。
+     *
+     * <p>内容哈希在这里算（{@code OutboxFile.of} 负责算），不另外维护一份——两份哈希口径
+     * 稍有差别，恢复任务就比对不上，而那时现场已经过去了。</p>
+     */
+    private static List<PublishOutboxService.OutboxFile> toOutboxFiles(List<CommitPublisher.FileBlob> blobs) {
+        return blobs.stream()
+                .map(b -> PublishOutboxService.OutboxFile.of(b.filePath(), b.content(), b.action()))
+                .toList();
+    }
+
+    /**
+     * 提交失败分类，决定自动重试还是叫人来。
+     *
+     * <p>判据按错误性质而不是按异常类型：<b>5xx / 429 / 网络超时</b>是「这次没成，下次可能成」；
+     * <b>401/403</b> 是凭据问题、<b>400/409</b> 是内容与仓库现状冲突——这些重试一百次也还是同一个结果，
+     * 标成可重试只会让任务在队列里空转并把用户挡在「正在重试」后面。</p>
+     */
+    static OutboxState classifyPublishFailure(Throwable error) {
+        Throwable cursor = error;
+        while (cursor != null) {
+            if (cursor instanceof BusinessException be) {
+                int code = be.getCode();
+                if (code >= 500 || code == 429) {
+                    return OutboxState.FAILED_RETRYABLE;
+                }
+                if (code == 401 || code == 403 || code == 400 || code == 404 || code == 409) {
+                    return OutboxState.FAILED_TERMINAL;
+                }
+            }
+            cursor = cursor.getCause() == cursor ? null : cursor.getCause();
+        }
+        // 判断不了的一律当可重试：标终态会让用户以为「已经有人处理过了」。
+        // 可重试有退避上限，最坏也就是放弃后留给人工，不会永远占着。
+        return OutboxState.FAILED_RETRYABLE;
     }
 
     /** 把「推不出来」的三种成因写成用户看得懂、且指向不同动作的说明。 */
