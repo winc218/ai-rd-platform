@@ -46,7 +46,7 @@ java -Djava.io.tmpdir=<工作区>/tmp -jar ai-rd-platform-1.0.0.jar
 - 空库守卫在 `backend/src/main/java/com/bank/aird/init/DataInitializer.java:215`：`if (userRepository.count() > 0) return;` —— 有用户就跳过全量种子，只跑幂等补齐（演示用户 Git 身份、演示仓库、ReqRepoLink）。所以**file 模式下重启不会重复灌数据**。
 - `DB_CLOSE_DELAY=-1` 只对 `mem` 模式有意义（保持内存库不随最后一个连接关闭），file 模式**不要带**这个参数。
 - 库类型判定在 `backend/src/main/java/com/bank/aird/service/SystemConfigService.java:125`（`lower.contains("jdbc:h2")`），file 与 mem 走同一分支，行为一致。
-- 测试侧 `backend/src/test/resources/application-test.yml` **不含 jdbc 配置**，继承主 `application.yml` 的内存库，所以 406 条单测的行为不受影响。
+- 测试侧 `backend/src/test/resources/application-test.yml` **不含 jdbc 配置**，继承主 `application.yml` 的内存库，所以单测的行为不受影响（2026-11-14 全量 691 条）。
 
 **上线口径**：正式发布（生产/预生产）仍按《切换到 GoldenDB》一节走 MySQL/GoldenDB profile，H2 file 只是**试用/演示/验收**期的持久化方案。选 H2 file 时注意：
 
