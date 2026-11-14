@@ -14,6 +14,7 @@
  * 3. aiMode 不是 REAL 时必须自报是演示产出（沿用 AiModeBadge 口径，不新造词）。
  */
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,6 +22,30 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // 路径全部从脚本自身位置推导，不依赖 cwd（从仓库根跑也不会误报）
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FRONTEND = join(HERE, '..');
+
+// ---------- 版本指纹：任何一次贴出去的输出都必须自带「跑的是哪一版」 ----------
+//
+// 为什么要有这一行：2026-11-15 一天之内，「拿旧提交当现状」把同一件事讨论了七次
+// （G 段、becff5d、`:26`、G15、脚本崩溃、59fd4dd、21beef8）。每一次纠正都要花一轮，
+// 而且**没有一次是判据写得不好，全是版本对不上**。
+//
+// 光靠"下次记得先看 git log"没用——今天每个人都记得，照样错。所以把版本号
+// 打在输出的第一行：以后谁把这屏贴进群里，哈希就跟着走，不需要再问"你跑的是哪版"。
+//
+// 也顺带钉住一个更隐蔽的情形：工作区有未提交改动时，`HEAD` 和实际跑到的源码不同。
+// 所以既打印 HEAD，也打印工作区是否有改动——两者不一致时，读者一眼能看出来。
+function headFingerprint() {
+  const git = (args) => execFileSync('git', args, { cwd: FRONTEND, encoding: 'utf8' }).trim();
+  try {
+    const hash = git(['rev-parse', '--short', 'HEAD']);
+    const dirty = git(['status', '--porcelain', '--', 'src', 'scripts']).length > 0;
+    return `${hash}${dirty ? ' + 工作区有未提交改动' : ''}`;
+  } catch {
+    // 不在 git 仓库里（例如导出的快照）时不能崩——崩溃会把"还没跑"伪装成"跑完了"。
+    return 'unknown（不在 git 工作树内）';
+  }
+}
+console.log(`=== 版本指纹: ${headFingerprint()} ===\n`);
 const ENTRY = join(FRONTEND, 'src', 'utils', 'specPreReview.ts');
 
 let failures = 0;
