@@ -32,7 +32,11 @@ public class Repo {
     @Column(nullable = false, unique = true, length = 64)
     private String repoKey;
 
-    /** GitLab 仓库地址。 */
+    /** 代码托管平台：GITLAB（默认）/ GITHUB。存量仓库一律 GITLAB，见 V24 迁移。 */
+    @Column(nullable = false, length = 16)
+    private String provider = "GITLAB";
+
+    /** 仓库地址（GitLab 或 GitHub，按 provider 解释）。字段名保留 gitlabUrl 以兼容既有库表与接口。 */
     @Column(nullable = false, length = 512)
     private String gitlabUrl;
 

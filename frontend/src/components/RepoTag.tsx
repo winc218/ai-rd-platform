@@ -16,6 +16,28 @@ export function RepoStatusTag({ status, label }: { status?: string; label?: stri
   return <Tag color={REPO_STATUS_COLOR[status || ''] || 'default'}>{text}</Tag>;
 }
 
+/**
+ * 托管平台标签（RepoProvider：GITLAB / GITHUB）。
+ *
+ * <p><b>配色取舍</b>：GitLab 是存量默认平台，用中性 `default`；GitHub 用 `geekblue` 以示区分——
+ * 两者不是「正常/异常」关系，不该用红绿表达。没有用橙色：`Tag color="orange"` 实测
+ * 3.34:1 不过 AA（本项目 V1.2 已有先例）。</p>
+ *
+ * <p>文案<b>优先取后端 `providerLabel`</b>（与 typeLabel/statusLabel 同一约定），
+ * 不在前端另起一套映射。</p>
+ */
+const REPO_PROVIDER_COLOR: Record<string, string> = {
+  GITLAB: 'default',
+  GITHUB: 'geekblue',
+};
+
+/** 托管平台标签（RepoProvider）。 */
+export function RepoProviderTag({ provider, label }: { provider?: string; label?: string }) {
+  if (!provider && !label) return null;
+  const text = label || { GITLAB: 'GitLab', GITHUB: 'GitHub' }[provider || ''] || provider || '-';
+  return <Tag color={REPO_PROVIDER_COLOR[provider || ''] || 'default'}>{text}</Tag>;
+}
+
 const REPO_TYPE_COLOR: Record<string, string> = {
   BACKEND: 'blue',
   FRONTEND: 'purple',

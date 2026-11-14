@@ -3,6 +3,7 @@ import { Alert, Button, Card, Empty, Form, Input, Modal, Space, Table, Tag, Tool
 import { PlusOutlined, ReloadOutlined, SwapOutlined, DeleteOutlined } from '@ant-design/icons';
 import { repoLinkApi } from '../../api/repo';
 import RepoSelect from '../../components/RepoSelect';
+import { RepoProviderTag } from '../../components/RepoTag';
 import { ConfidenceTag, LinkSourceTag, LowConfHint } from '../../components/LinkSourceTag';
 import { usePermission } from '../../stores/auth';
 
@@ -20,12 +21,21 @@ export default function RepoLinkPanel({
   readOnly = false,
   onChanged,
   compact = false,
+  repoProviders,
 }: {
   requirementId: number;
   readOnly?: boolean;
   onChanged?: () => void;
   /** 详情页「交付设定」页签内嵌用：中列仅 ~616px，表格改固定布局按百分比分配，避免横向滚动 */
   compact?: boolean;
+  /**
+   * repoId → 平台信息的补充表。
+   *
+   * <p>`RepoLinkVO` 不含 provider（后端按需最小暴露），本面板自己也没有 `repo:manage`
+   * 权限去取 `GET /repos`。调用方（交付设定页）有权限时可另取一份建表传进来；
+   * 拿不到就不显示平台——<b>不推测</b>，否则会把 GitHub 仓库标成 GitLab，选错平台整套交付动作都会失败。</p>
+   */
+  repoProviders?: Record<number, { provider?: string; providerLabel?: string }>;
 }) {
   const [links, setLinks] = useState<any[]>([]);
   const canRun = usePermission('codegen:run');
@@ -126,18 +136,23 @@ export default function RepoLinkPanel({
       dataIndex: 'repoName',
       width: compact ? '30%' : 220,
       ellipsis: { showTitle: true },
-      render: (n: string, r: any) =>
-        compact ? (
+      render: (n: string, r: any) => {
+        const p = repoProviders?.[r.repoId];
+        const providerTag = p?.provider ? <RepoProviderTag provider={p.provider} label={p.providerLabel} /> : null;
+        return compact ? (
           <div>
             <b>{n}</b>
             {r.repoKey && <div><code style={{ fontSize: 11 }}>{r.repoKey}</code></div>}
+            {providerTag}
           </div>
         ) : (
-          <Space size={6}>
+          <Space size={6} wrap>
             <b>{n}</b>
             {r.repoKey && <code style={{ fontSize: 11 }}>{r.repoKey}</code>}
+            {providerTag}
           </Space>
-        ),
+        );
+      },
     },
     {
       title: '来源 / 置信度',
@@ -289,7 +304,7 @@ export default function RepoLinkPanel({
         />
         <Form layout="vertical">
           <Form.Item label="选择仓库" required>
-            <RepoSelect value={addRepoId} onChange={(v) => setAddRepoId(v)} style={{ width: '100%' }} />
+            <RepoSelect value={addRepoId} onChange={(v) => setAddRepoId(v)} style={{ width: '100%' }} repoProviders={repoProviders} />
           </Form.Item>
           <Form.Item label="用途说明 reason">
             <Input.TextArea
@@ -326,7 +341,7 @@ export default function RepoLinkPanel({
             <Input disabled value={`${overrideLink?.repoName || ''}（来源 ${overrideLink?.source || ''}）`} />
           </Form.Item>
           <Form.Item label="覆盖为" required>
-            <RepoSelect value={overrideRepoId} onChange={(v) => setOverrideRepoId(v)} style={{ width: '100%' }} />
+            <RepoSelect value={overrideRepoId} onChange={(v) => setOverrideRepoId(v)} style={{ width: '100%' }} repoProviders={repoProviders} />
           </Form.Item>
         </Form>
       </Modal>

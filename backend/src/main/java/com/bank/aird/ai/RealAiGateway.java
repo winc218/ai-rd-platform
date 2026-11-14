@@ -102,6 +102,19 @@ public class RealAiGateway implements AiGateway {
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
                         ReviewOutput.class, null, false);
         ReviewOutput value = requireParsedRecorded(ctx, out, parsed, "需求评审");
+        // ① 的附加门禁：结论缺失即判失败。
+        // 依据是一次真实事故的页面表现——解析链退到 L4 后绑定「成功」但字段残缺，结果是
+        // 「78 分 / 决策灰色『-』/ P0 未闭环 0」，用户读成「78 分零问题」。而 p0Open=0 会写进
+        // requirement.p0Unclosed，问题清单被系统性抹平。留痕层其实标了 VALIDATION_FAILED，
+        // 但那个橙色小标签救不了一个看起来正常的评审结论——所以必须在产物层拦住。
+        if (value.decision() == null) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出缺少可判读的评审结论（decision/conclusion 均缺失或无法识别，解析级别 L"
+                            + parsed.level() + "），不能按「零问题」入库",
+                    out.latencyMs(), out.startedAt(), out.meta(null));
+            throw new AiOutputInvalidException("模型输出缺少可判读的评审结论（需求评审，解析级别 L"
+                    + parsed.level() + "），请重试或改为人工评审");
+        }
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_REQ_REVIEW, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
@@ -131,9 +144,45 @@ public class RealAiGateway implements AiGateway {
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
                         SpecReviewDraft.class, null, false);
         SpecReviewDraft value = requireParsedRecorded(ctx, out, parsed, "需规预评审");
+        // ③ 的空壳门禁（与 ① 的 decision==null 同构，但判据不能照抄一条）。
+        // SpecReviewDraftDeserializer 只要 root 是 JSON 对象就 new 一个真实例，不校验任何字段，
+        // 于是 {"foo":"bar"} 也能绑成 score=null/decision=null/issues=[]/summary=null 的非 null 对象，
+        // requireParsedRecorded 只看 value != null，就一路 recordSuccess。页面上那会是一条
+        // 「预评审成功、零问题、零结论」的记录——用户读成「AI 看过了，没问题」。
+        // 判据取两段或：① 结论缺失必拦；② 结论蒙对但内容全空也拦。
+        // 不要求 score 必有：SKILL 里 score 只是可选提示，不能因为模型没给分数就判失败。
+        if (isSpecReviewShell(value)) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出不是预评审结构（decision/summary/score/issues 均无可判读内容，解析级别 L"
+                            + parsed.level() + "），不能按「零问题」入库",
+                    out.latencyMs(), out.startedAt(), out.meta(null));
+            throw new AiOutputInvalidException("模型输出不是约定的预评审结构（需规预评审，解析级别 L"
+                    + parsed.level() + "），请重试或改为人工评审");
+        }
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_REVIEW, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    /**
+     * ③ 的空壳判定：结论缺失，或（分数、问题、摘要三者全空）。
+     *
+     * <p>为什么不是只判 {@code decision == null}：模型可能把 decision 蒙对（比如照抄示例里的 PASS），
+     * 但一个字段都没真答——那种「壳子对了、内容全空」的结果比明显失败更危险，因为它长得像成功。
+     * 为什么不要求 {@code score} 必有：SKILL 把 score 定义为可选提示，强制它会误伤正常输出。</p>
+     */
+    private static boolean isSpecReviewShell(SpecReviewDraft value) {
+        if (value == null) {
+            return true;
+        }
+        String decision = value.decision();
+        if (decision == null || decision.isBlank()) {
+            return true;
+        }
+        boolean scoreBlank = value.score() == null || value.score().isBlank();
+        boolean issuesEmpty = value.issues() == null || value.issues().isEmpty();
+        boolean summaryBlank = value.summary() == null || value.summary().isBlank();
+        return scoreBlank && issuesEmpty && summaryBlank;
     }
 
     // ---------- ④ 特性与用户故事 ----------
@@ -164,10 +213,46 @@ public class RealAiGateway implements AiGateway {
                     + parsed.level() + "），可重试或改为人工编辑");
         }
         FeatureDraft[] raw = parsed.value();
+        // ④ 的空壳门禁：数组元素「全部」既没有 name 也没有 stories 时判失败。
+        // 严格绑定链对 [{}] 这种输入不会抛异常，它老老实实绑出一个 name=null/stories=[] 的真元素，
+        // 于是 parsed.value() != null 就算「解析成功」。放行的后果与 ③ 同类：页面上多出一批
+        // 无名无内容的特性和故事，看起来像「AI 生成了」。
+        // 判据必须是「全部为空」而不是「存在空」：合法的「只有特性没有故事」是 stories 空但 name 有值；
+        // 一条有内容、另一条是空壳也属正常输出，整体判死会把正常结果也拦掉，那比不拦更糟。
+        if (isFeatureStoryShell(raw)) {
+            runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                    "模型输出不是特性故事结构（" + raw.length
+                            + " 个元素均无 name/stories 内容，解析级别 L" + parsed.level() + "），不能按生成成功入库",
+                    out.latencyMs(), out.startedAt(), out.meta(null));
+            throw new AiOutputInvalidException("模型输出不是约定的特性故事结构（解析级别 L"
+                    + parsed.level() + "），可重试或改为人工编辑");
+        }
         List<FeatureDraft> value = normalizeFeatures(raw);
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, value,
                 parsed.level(), parsed.needsHumanConfirm());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
+    }
+
+    /**
+     * ④ 的空壳判定：所有元素都既无 {@code name} 也无 {@code stories}。
+     *
+     * <p>空数组也判为空壳（模型什么都没给），但只要有一个元素带 name 或 stories 就放行。</p>
+     */
+    private static boolean isFeatureStoryShell(FeatureDraft[] drafts) {
+        if (drafts == null || drafts.length == 0) {
+            return true;
+        }
+        for (FeatureDraft draft : drafts) {
+            if (draft == null) {
+                continue;
+            }
+            boolean hasName = draft.name() != null && !draft.name().isBlank();
+            boolean hasStories = draft.stories() != null && !draft.stories().isEmpty();
+            if (hasName || hasStories) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------- ⑤⑥⑦ 生成 + 评审（两次调用） ----------
@@ -207,20 +292,33 @@ public class RealAiGateway implements AiGateway {
         Long revRunId = recordSuccess(revCtx, revOut, stage.name(),
                 revParsed.value(), revParsed.level(), revParsed.needsHumanConfirm());
 
-        // 评审结论并入结果：passed=false 时由自闭环（AutoLoopOrchestrator）决定重试
-        Map<String, Object> verdict = new LinkedHashMap<>();
-        if (revParsed.value() != null) {
-            verdict.putAll(revParsed.value());
-        } else {
-            // 评审输出不可解析 → 真实模式 fail-closed，不假装通过；
-            // 同样必须先留痕再抛（否则「调用成功、解析失败」在页面上完全看不到）
+        // 评审结论：必须经 SkillOutputAdapter 归一化后再读 passed。
+        // SKILL（e2e_code_review/SKILL.md「输出约束」）给的是顶层 overallPassed，平台旧 schema 要 passed。
+        // 直接用 verdict.get("passed") 会在模型照 SKILL 输出时恒为 null → 评审永远不通过且零痕迹（卡点 C）。
+        //
+        // 【有意的对外行为变更，非回归】「能解析成 JSON 但既无 overallPassed 也无 passed」这条路径，
+        // 旧实现是 putAll 后 reviewPassed=false → 静默进入自闭环重试，用户只看到「一直不过」；
+        // 新实现是 recordFailure + 抛 AiOutputInvalidException（502）→ 页面上是一条明确失败留痕，可转人工。
+        // 依据：没有结论字段就等于没给结论，不该假装还能重试出一份结论来。
+        Map<String, Object> verdict = revParsed.value() == null
+                ? null
+                : SkillOutputAdapter.toReviewVerdict(revParsed.value());
+        if (verdict == null) {
+            // 两种情形都 fail-closed，绝不假装通过，且必须先留痕再抛
+            //（否则「调用成功、解析失败」在页面上完全看不到）：
+            // ① 输出压根不可解析（revParsed.value() == null）；
+            // ② 能解析成 JSON 但既无 overallPassed 也无 passed —— 没有结论字段就等于没给结论。
+            String why = revParsed.value() == null
+                    ? "模型输出无法解析为评审结构"
+                    : "模型输出缺少评审结论字段（overallPassed / passed 均无）";
             runRecorder.recordFailure(revCtx, revOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
-                    "模型输出无法解析为评审结构（" + reviewStage.getLabel()
-                            + "，解析级别 L" + revParsed.level() + "）",
+                    why + "（" + reviewStage.getLabel() + "，解析级别 L" + revParsed.level() + "）",
                     revOut.latencyMs(), revOut.startedAt(), revOut.meta(null));
-            throw new AiOutputInvalidException("模型输出无法解析为评审结构（" + reviewStage.getLabel()
+            throw new AiOutputInvalidException(why + "（" + reviewStage.getLabel()
                     + "），已重试仍失败，可退回人工处理");
         }
+        // 注：该 map 目前无下游读取（仅留作观测线索），不要拿它当「已通过」的证据——
+        // 放行判定在 AutoLoopOrchestrator 里按文件级 passed 逐条进行。
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("generateRunId", genRunId);
         summary.put("reviewRunId", revRunId);
@@ -228,6 +326,15 @@ public class RealAiGateway implements AiGateway {
         summary.put("reviewIssues", verdict.get("issues"));
         summary.put("reviewSummary", verdict.get("summary"));
         summary.put("aiMode", AiMode.REAL.name());
+
+        // 第三步：把评审的逐文件结论合并回生成侧 files（卡点 B）。
+        // AutoLoopOrchestrator 的放行判据读的是 files 里每项的 passed，而生成侧 SKILL
+        //（e2e_code_generate/SKILL.md）的 files[] 只有 fileName/changeType/content/storyRefs/taskRefs,
+        // 根本没有 passed。不合并的话真实模式下 passed 恒 null → 每轮都判「未达标」→
+        // 重试到 maxRetry 阻断，用户看到「代码质量不过」，实际是我们漏合字段。
+        // 评审侧漏评的文件保持 passed 缺失（继续 fail-closed），适配器内已 WARN。
+        files = SkillOutputAdapter.mergeFileVerdicts(files, verdict);
+
         AiRunMeta meta = genOut.meta(genRunId).withReview(revRunId, revOut.response);
         return new AiResult<>(files, meta, revParsed.needsHumanConfirm(), revParsed.level());
     }
@@ -388,8 +495,12 @@ public class RealAiGateway implements AiGateway {
             onFailure.run();
             throw new AiOutputInvalidException("模型输出缺少 files 数组（" + stage.getLabel() + "）");
         }
-        return list.stream().filter(Map.class::isInstance)
+        List<Map<String, Object>> raw = list.stream().filter(Map.class::isInstance)
                 .map(o -> (Map<String, Object>) o).toList();
+        // 文件名归一化必须在这里完成：下游 ArtifactResultService.upsertAll 里
+        // artifact_result.file_name 是 NOT NULL，缺了就撞约束炸 500（第六个坑）。
+        // SKILL 给 fileName、旧 schema 给 path、都没有则 unknown-<i>。
+        return SkillOutputAdapter.normalizeFileNames(raw);
     }
 
     @SuppressWarnings("unchecked")

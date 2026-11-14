@@ -33,12 +33,15 @@ export default function RepoQuickLinkDrawer({
   scope,
   onClose,
   onLinked,
+  repoProviders,
 }: {
   open: boolean;
   requirementId: number;
   scope: RepoScopeState | null;
   onClose: () => void;
   onLinked: () => Promise<void> | void;
+  /** repoId → 平台信息；由有 repo:manage 的调用方另取 GET /repos 建表，拿不到就不显示平台。 */
+  repoProviders?: Record<number, { provider?: string; providerLabel?: string }>;
 }) {
   const canConfirm = usePermission('repo:link-confirm');
   const [links, setLinks] = useState<any[]>([]);
@@ -163,7 +166,7 @@ export default function RepoQuickLinkDrawer({
         {!confirmed && (
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>手动关联仓库（人工指定即视为确认）</div>
-            <RepoSelect value={repoId} onChange={(v) => setRepoId(v)} style={{ width: '100%' }} placeholder="选择仓库" />
+            <RepoSelect value={repoId} onChange={(v) => setRepoId(v)} style={{ width: '100%' }} placeholder="选择仓库" repoProviders={repoProviders} />
             <Input
               style={{ marginTop: 8 }}
               placeholder="关联原因（可选，留痕展示）"

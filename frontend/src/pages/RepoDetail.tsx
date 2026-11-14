@@ -8,7 +8,8 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { repoApi, repoLeaderApi } from '../api/repo';
 import { userApi } from '../api';
-import { GitVerifiedTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
+import { GitVerifiedTag, RepoProviderTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
+import { providerLabelOf } from '../utils/repoProvider';
 import { LeaderSourceTag } from '../components/LinkSourceTag';
 import { usePermission } from '../stores/auth';
 import RepoMemoryPanel from './RepoMemoryPanel';
@@ -183,10 +184,12 @@ export default function RepoDetail() {
           <Button icon={<ArrowLeftOutlined />} type="text" onClick={() => navigate('/repos')} />
           <span className="page-title" style={{ margin: 0 }}>{repo.name}</span>
           <code style={{ fontSize: 12 }}>{repo.repoKey}</code>
+          <RepoProviderTag provider={repo.provider} label={repo.providerLabel} />
           <RepoTypeTag type={repo.type} label={repo.typeLabel} />
           <RepoStatusTag status={repo.status} label={repo.statusLabel} />
         </Space>
         <Descriptions size="small" column={2} bordered>
+          <Descriptions.Item label="托管平台">{providerLabelOf(repo)}</Descriptions.Item>
           <Descriptions.Item label="GitLab 地址">{repo.gitlabUrl}</Descriptions.Item>
           <Descriptions.Item label="默认分支">{repo.defaultBranch || '—'}</Descriptions.Item>
           <Descriptions.Item label="技术栈">{repo.techStack || '—'}</Descriptions.Item>

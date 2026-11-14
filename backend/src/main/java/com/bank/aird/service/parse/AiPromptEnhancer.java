@@ -54,7 +54,8 @@ public class AiPromptEnhancer {
                 【输出要求】
                 1. 只输出一个 JSON 对象，以 %s 开头、%s 结尾，中间为合法 JSON；不要任何解释文字或前后缀。
                 2. 严格按上方 JSON Schema 输出：字段名、类型、必填项一致。
-                3. 禁止使用 Markdown 表格、禁止注释、禁止尾逗号、禁止中文标点冒号。
+                3. 若模板正文中的字段说明与【输出 JSON Schema】不一致，一律以【输出 JSON Schema】为准。
+                4. 禁止使用 Markdown 表格、禁止注释、禁止尾逗号、禁止中文标点冒号。
                 """.formatted(OPEN_MARKER, CLOSE_MARKER);
     }
 

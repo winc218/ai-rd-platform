@@ -7,6 +7,7 @@ import com.bank.aird.dto.repo.RepoOptionVO;
 import com.bank.aird.dto.repo.RepoUpdateRequest;
 import com.bank.aird.dto.repo.RepoVO;
 import com.bank.aird.entity.Repo;
+import com.bank.aird.enums.RepoProvider;
 import com.bank.aird.enums.RepoStatus;
 import com.bank.aird.enums.RepoType;
 import com.bank.aird.repository.CodeGenTaskRepository;
@@ -91,6 +92,7 @@ public class RepoService {
         r.setRepoKey(req.repoKey());
         r.setGitlabUrl(req.gitlabUrl());
         r.setProjectId(req.projectId());
+        r.setProvider(normalizeProvider(req.provider(), "GITLAB"));
         r.setDefaultBranch((req.defaultBranch() == null || req.defaultBranch().isBlank())
                 ? "main" : req.defaultBranch());
         r.setResponsibility(req.responsibility());
@@ -112,6 +114,8 @@ public class RepoService {
         if (req.name() != null && !req.name().isBlank()) r.setName(req.name());
         if (req.gitlabUrl() != null && !req.gitlabUrl().isBlank()) r.setGitlabUrl(req.gitlabUrl());
         if (req.projectId() != null) r.setProjectId(req.projectId());
+        // provider 为 null = 不修改（切换平台会换掉整套 API 协议，不能被「没带这个字段」悄悄重置）
+        if (req.provider() != null) r.setProvider(normalizeProvider(req.provider(), null));
         if (req.defaultBranch() != null && !req.defaultBranch().isBlank()) r.setDefaultBranch(req.defaultBranch());
         if (req.responsibility() != null) r.setResponsibility(req.responsibility());
         if (req.techStack() != null) r.setTechStack(req.techStack());
@@ -123,8 +127,7 @@ public class RepoService {
         return repoRepository.save(r);
     }
 
-    /** 变更状态（启停/索引态）。 */
-    @Transactional
+    /** 变更状态（启停/索引态）。 */    @Transactional
     public Repo updateStatus(Long id, RepoStatus status) {
         if (status == null) {
             throw new BusinessException(400, "仓库状态不能为空");
@@ -196,5 +199,23 @@ public class RepoService {
         boolean hasProfile = repoProfileRepository
                 .findFirstByRepoIdAndHumanConfirmedTrueOrderByVersionDesc(r.getId()).isPresent();
         return RepoVO.base(r, userService.nameOf(r.getOwnerId()), moduleCount, hasProfile);
+    }
+
+    /**
+     * 归一化托管平台。
+     *
+     * @param raw        原始入参；{@code null}/空白返回 {@code fallback}
+     * @param fallback   未指定时的取值（新建用 "GITLAB"；更新传 {@code null} 表示「不修改」，
+     *                   但那种情况调用方已先行判空，不会走到这里）
+     * @throws BusinessException 取值不在 GITLAB / GITHUB 之内——<b>明确 400，而不是静默回退</b>：
+     *                   静默回退会让用户以为建的是 GitHub 仓库，实际路由仍走 GitLab
+     */
+    private String normalizeProvider(String raw, String fallback) {
+        try {
+            RepoProvider p = RepoProvider.parseOrNull(raw);
+            return p == null ? fallback : p.name();
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(400, e.getMessage());
+        }
     }
 }

@@ -7,7 +7,10 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { REPO_STATUS_OPTIONS, REPO_TYPE_OPTIONS, repoApi, repoIndexApi } from '../api/repo';
-import { EmbeddingModeTag, IndexStatusTag, ProfileStatusTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
+import { RepoProviderTag, EmbeddingModeTag, IndexStatusTag, ProfileStatusTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
+import {
+  REPO_PROVIDER_OPTIONS, providerPatchForSave, resolveEditProvider,
+} from '../utils/repoProvider';
 import { usePermission } from '../stores/auth';
 
 /**
@@ -55,15 +58,23 @@ export default function RepoManage() {
       form.setFieldsValue({
         name: r.name, repoKey: r.repoKey, gitlabUrl: r.gitlabUrl, responsibility: r.responsibility,
         techStack: r.techStack, type: r.type, defaultBranch: r.defaultBranch, ownerId: r.ownerId,
+        // provider 必须取自这条记录本身，不能写死默认值：否则编辑一个 GitHub 仓库时
+        // 表单显示 GitLab，用户不碰这一项直接保存，就把平台悄悄改回去了。
+        provider: resolveEditProvider(r),
       });
     } else {
-      form.setFieldsValue({ type: 'BACKEND', defaultBranch: 'main' });
+      form.setFieldsValue({ type: 'BACKEND', defaultBranch: 'main', provider: 'GITLAB' });
     }
     setEditOpen(true);
   };
 
   const save = async (values: any) => {
     const payload = { ...values };
+    // 托管平台：编辑时未改动就不带这个字段（后端 update 里 null = 不修改，
+    // 但显式传值会覆盖，所以「没改」必须是真的不带，而不是「带一个相同值」）。
+    const providerPatch = providerPatchForSave(editing?.provider, values.provider, Boolean(editing?.id));
+    delete payload.provider;
+    Object.assign(payload, providerPatch);
     if (editing?.id) {
       delete payload.repoKey;
       await repoApi.update(editing.id, payload);
@@ -146,6 +157,7 @@ export default function RepoManage() {
             <Space size={6} wrap>
               <b>{r.name}</b>
               <code style={{ fontSize: 11 }}>{r.repoKey}</code>
+              <RepoProviderTag provider={r.provider} label={r.providerLabel} />
               <RepoTypeTag type={r.type} label={r.typeLabel} />
               <RepoStatusTag status={r.status} label={r.statusLabel} />
             </Space>
@@ -193,6 +205,10 @@ export default function RepoManage() {
       ),
     },
     { title: 'repoKey', dataIndex: 'repoKey', width: 150, render: (k: string) => <code style={{ fontSize: 12 }}>{k}</code> },
+    {
+      title: '平台', dataIndex: 'provider', width: 110,
+      render: (p: string, r: any) => <RepoProviderTag provider={p} label={r.providerLabel} />,
+    },
     { title: 'GitLab 地址', dataIndex: 'gitlabUrl', width: 240, ellipsis: { showTitle: true }, render: (u: string) => <span style={{ fontSize: 11.5 }}>{u}</span> },
     { title: '类型', dataIndex: 'type', width: 140, render: (t: string, r: any) => <RepoTypeTag type={t} label={r.typeLabel} /> },
     { title: '技术栈', dataIndex: 'techStack', width: 180, ellipsis: { showTitle: true }, render: (t: string) => <span style={{ fontSize: 12, color: '#5d7894' }}>{t || '—'}</span> },
@@ -340,7 +356,20 @@ export default function RepoManage() {
               <Input placeholder="如：order-backend" disabled={!!editing} />
             </Form.Item>
           </div>
-          <Form.Item name="gitlabUrl" label="GitLab 地址" rules={[{ required: true, message: '请输入 GitLab 地址' }]}>
+          <Form.Item
+            name="provider"
+            label="托管平台 provider"
+            tooltip="决定下方地址的形态与平台后续调用的 API 协议（建分支/提交走哪套接口）。切换平台会换掉整套协议，请确认后再改。"
+            rules={[{ required: true, message: '请选择托管平台' }]}
+          >
+            <Select options={REPO_PROVIDER_OPTIONS as any} />
+          </Form.Item>
+          <Form.Item
+            name="gitlabUrl"
+            label="GitLab 地址"
+            rules={[{ required: true, message: '请输入 GitLab 地址' }]}
+            tooltip="仓库地址；托管平台为 GitHub 时填 GitHub 仓库地址，字段名与校验沿用既有口径。"
+          >
             <Input placeholder="http://gitlab.intra/group/repo.git" />
           </Form.Item>
           <Form.Item

@@ -1,6 +1,7 @@
 package com.bank.aird.service.parse;
 
 import com.bank.aird.config.AiParseConfig;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +58,22 @@ public class ResilientJsonParser implements AiJsonParser {
                     Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
 
     private final AiParseConfig config;
-    private final ObjectMapper mapper = new ObjectMapper();
+
+    /**
+     * 解析链自己的 mapper，<b>与 {@code AiStructuredOutputService} 里那个是两个实例</b>。
+     *
+     * <p><b>为什么必须关掉 {@code FAIL_ON_UNKNOWN_PROPERTIES}</b>：{@link #binds} 用这个 mapper
+     * 判定「L1 直接解析能否成立」。裸 {@code new ObjectMapper()} 默认开启该开关，于是模型
+     * 只要多给一个 schema 没声明的键（而 SKILL 恰恰要求给 {@code assumptions}/{@code alternatives}），
+     * L1/L2/L3 全部判不成立，一路退到 L4 字段级正则；L4 只按 record 组件名抽取，
+     * 不认识的键被丢掉，重组出的 JSON 半截，绑定「成功」但字段残缺 → {@code parseLevel=4}
+     * 被当成「成功降级」放行。这是「合法输出被我们自己判残」的完整链路。</p>
+     *
+     * <p>改这一处就够，不需要动 Spring 全局 {@code spring.jackson}：未知字段在业务上是常态
+     * （模型会比契约多给字段），而在解析链这个入口上容忍它，影响面最小且可解释。</p>
+     */
+    private final ObjectMapper mapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     public ResilientJsonParser(AiParseConfig config) {
         this.config = config;

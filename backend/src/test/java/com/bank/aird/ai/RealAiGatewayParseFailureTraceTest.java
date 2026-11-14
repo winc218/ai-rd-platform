@@ -152,7 +152,47 @@ class RealAiGatewayParseFailureTraceTest {
         gateway.review(ctx, req);
 
         // 防呆：不能把成功也记成失败（那会让「失败率」指标失真）
-        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+    }
+
+    @Test
+    void reviewWithMissingDecisionFailsClosedInsteadOfSavingZeroProblems() {
+        // 这就是 L4 残缺绑定的真实产物形状：score 有值、decision 为 null、P0/P1 都是 0。
+        // 若放行，页面显示「78 分 / 决策- / P0 未闭环 0」，用户读成「78 分零问题」，
+        // 而 p0Open=0 还会写进 requirement.p0Unclosed —— 问题清单被系统性抹平。
+        stubSuccessfulCall("{}", false);
+        ReviewOutput halfBaked = new ReviewOutput(new BigDecimal("78"), null, 0, 0,
+                List.of(), List.of(), List.of(), null, List.of(), List.of());
+        doReturn(new AiStructuredOutputService.StageParseResult<>(
+                halfBaked, "{}", 4, true, true, false, 5L)).when(structuredOutput).parseStage(
+                eq(AiStructuredOutputService.STAGE_REQ_REVIEW), any(), anyString(), anyString(),
+                any(), any(), anyBoolean());
+
+        AiOutputInvalidException e = assertThrows(AiOutputInvalidException.class,
+                () -> gateway.review(ctx, req));
+
+        assertTrue(e.getMessage().contains("评审结论"), "文案要说清是缺结论，而不是笼统的解析失败");
+        // 先留痕再抛：否则页面上这个阶段看起来「从没执行过」
+        verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
+                anyString(), anyLong(), any(), any());
+        verify(runRecorder, never()).recordSuccess(any(), any(), any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void reviewWithDecisionButZeroCountsStillPasses() {
+        // 反向防呆：decision 有值时不能因为 p0Open=0 就被判失败——「确实没有 P0」是合法结果，
+        // 判据只能盯 conclusion 是否可判读，不能拿计数当缺失信号。
+        stubSuccessfulCall("{}", false);
+        ReviewOutput ok = new ReviewOutput(new BigDecimal("92"), DecisionEnum.READY, 0, 0,
+                List.of(), List.of(), List.of(), "无问题", List.of(), List.of());
+        doReturn(new AiStructuredOutputService.StageParseResult<>(
+                ok, "{}", 1, false, false, false, 5L)).when(structuredOutput).parseStage(
+                eq(AiStructuredOutputService.STAGE_REQ_REVIEW), any(), anyString(), anyString(),
+                any(), any(), anyBoolean());
+
+        gateway.review(ctx, req);
+
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
     }
 
     @Test
