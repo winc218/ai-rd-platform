@@ -29,7 +29,8 @@ import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -75,6 +76,15 @@ public class PlatformGenCoordinator {
     private final AuditLogService auditLogService;
     private final IdGenerator idGenerator;
 
+    /**
+     * 失败留痕用的独立事务（{@code REQUIRES_NEW} 语义）。
+     *
+     * <p>用 {@link TransactionTemplate} 而不是在私有方法上加 {@code @Transactional}：
+     * {@code @Transactional} 靠代理生效，同一个类内部的自调用<b>不会</b>经过代理，
+     * 加了也等于没加——那会造出「以为失败了会留痕、其实会随外层回滚」的假保障。</p>
+     */
+    private final TransactionTemplate failureTx;
+
     public PlatformGenCoordinator(RequirementRepository requirementRepository,
                                   ReqRepoLinkRepository reqRepoLinkRepository,
                                   RepoRepository repoRepository,
@@ -90,7 +100,8 @@ public class PlatformGenCoordinator {
                                   GitIdentityResolver gitIdentityResolver,
                                   CommitIdentitySnapshotRepository commitIdentitySnapshotRepository,
                                   AuditLogService auditLogService,
-                                  IdGenerator idGenerator) {
+                                  IdGenerator idGenerator,
+                                  PlatformTransactionManager transactionManager) {
         this.requirementRepository = requirementRepository;
         this.reqRepoLinkRepository = reqRepoLinkRepository;
         this.repoRepository = repoRepository;
@@ -107,14 +118,29 @@ public class PlatformGenCoordinator {
         this.commitIdentitySnapshotRepository = commitIdentitySnapshotRepository;
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
+        this.failureTx = new TransactionTemplate(transactionManager);
+        // REQUIRES_NEW：调用方（CrossRepoCoordinator.submitCrossRepo）带着事务，
+        // 用默认的 REQUIRED 会加入它的事务，然后随它的异常一起回滚掉——等于没留痕。
+        this.failureTx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
      * 执行模式A 全链路（一需求多仓库 → 多任务）。
      *
+     * <p><b>本方法刻意不带 {@code @Transactional}</b>：它内部有四次外部 HTTP 调用
+     * （建分支、提交、回查提交作者、建 MR），把 HTTP 关在一个数据库事务里有两个具体后果——
+     * 一是事务在整个网络往返期间持有连接（超时上限 30 秒，见 {@code app.gitlab.timeout-seconds}），
+     * 二是任何一步失败都会把<b>任务行一起回滚掉</b>，用户只收到一个 500，回到页面看不到任何任务，
+     * 既不知道哪个仓库失败、也不知道失败在哪一步，只能盲目重试。</p>
+     *
+     * <p>现在每次落库各自提交，失败时由 {@link #markTaskFailed} 用<b>独立事务</b>
+     * （{@code REQUIRES_NEW}）写下 {@code FAILED} 状态与审计——之所以必须独立，
+     * 是因为调用方 {@code CrossRepoCoordinator.submitCrossRepo} 仍带着事务，
+     * 在它的事务里写的任何东西都会随异常一起消失。</p>
+     *
      * @return 逐仓库的代码生成任务（终态 {@code REVIEWING}，已进入 ⑥ 代码评审）
      */
-    @Transactional
     public List<CodeGenTask> run(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName) {
         Requirement requirement = requirementRepository.findById(requirementId)
                 .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
@@ -134,12 +160,64 @@ public class PlatformGenCoordinator {
             String xrepoGroupId = "XREQ-" + requirement.getId();
             List<CodeGenTask> tasks = new ArrayList<>();
             for (Long repoId : targets) {
-                tasks.add(runOne(requirement, repoId, mode, handle.workspacePath(), xrepoGroupId,
-                        operatorId, operatorName));
+                try {
+                    tasks.add(runOne(requirement, repoId, mode, handle.workspacePath(), xrepoGroupId,
+                            operatorId, operatorName));
+                } catch (RuntimeException e) {
+                    // 失败必须先落到可见处再往外抛：否则用户只看到 500，页面上连「哪个仓库失败了」都没有
+                    markTaskFailed(requirement.getId(), repoId, operatorId, operatorName, e);
+                    throw e;
+                }
             }
             return tasks;
         } finally {
             concurrencyService.release(handle);
+        }
+    }
+
+    /**
+     * 失败留痕：把该仓库最新的任务标成 {@code FAILED} 并写审计，两者都在<b>独立事务</b>里完成。
+     *
+     * <p><b>为什么必须 REQUIRES_NEW</b>：本方法可能被 {@code CrossRepoCoordinator.submitCrossRepo}
+     * （带 {@code @Transactional}）间接调用，在当前事务里写下的状态会随上层异常一起回滚；
+     * 那正是「失败后页面上什么都没有」的成因。独立事务提交后，即使用户立刻重试也能看到上一次为什么失败。</p>
+     *
+     * <p><b>为什么不无条件标 FAILED</b>：如果代码<b>已经推进仓库</b>（{@code commitSha} 有值）才在后续步骤失败，
+     * 标成「失败」会反过来误导用户以为仓库里没有东西。这种情况保留实际状态，只在审计里如实记录后续步骤失败。</p>
+     */
+    private void markTaskFailed(Long requirementId, Long repoId, Long operatorId, String operatorName,
+                                RuntimeException cause) {
+        String reason = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+        try {
+            CodeGenTask failed = failureTx.execute(status -> {
+                CodeGenTask latest = codeGenTaskRepository.findByRequirementId(requirementId).stream()
+                        .filter(t -> repoId.equals(t.getRepoId()))
+                        .max((a, b) -> a.getId().compareTo(b.getId()))
+                        .orElse(null);
+                if (latest == null) {
+                    return null;
+                }
+                if (latest.getCommitSha() == null || latest.getCommitSha().isBlank()) {
+                    latest.setStatus(CodeGenStatus.FAILED);
+                }
+                latest.setUpdatedAt(Instant.now());
+                return codeGenTaskRepository.save(latest);
+            });
+            Map<String, Object> detail = new java.util.LinkedHashMap<>();
+            detail.put("repoId", String.valueOf(repoId));
+            detail.put("reason", reason);
+            detail.put("pushed", failed != null && failed.getCommitSha() != null ? "true" : "false");
+            detail.put("note", failed != null && failed.getCommitSha() != null
+                    ? "代码已推送仓库，后续步骤失败；任务状态保留为实际进度，不标失败"
+                    : "未产生提交，任务标为失败");
+            auditLogService.logRequiresNew(requirementId, operatorId, operatorName,
+                    "CODEGEN_TASK_FAILED",
+                    failed == null || failed.getStatus() == null ? null : failed.getStatus().name(),
+                    CodeGenStatus.FAILED.name(), detail);
+        } catch (RuntimeException e) {
+            // 留痕本身失败不能掩盖原始异常：原始失败才是用户要处理的问题
+            log.error("写失败留痕时再次出错（原始异常将被继续抛出）：requirementId={} repoId={} cause={}",
+                    requirementId, repoId, reason, e);
         }
     }
 
