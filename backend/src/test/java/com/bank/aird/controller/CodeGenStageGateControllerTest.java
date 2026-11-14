@@ -134,10 +134,48 @@ class CodeGenStageGateControllerTest {
 
         assertEquals(200, resp.getStatusCode().value(),
                 "特性故事已确认是合法来源，实际响应体：" + resp.getBody());
-        JsonNode data = objectMapper.readTree(resp.getBody()).path("data");
-        assertTrue(data.get(0).path("stageGateBypassed").isNull(),
-                "正常推进不应留下「跳过」痕迹");
-        assertNull(data.get(0).path("stageGateBypassFrom").textValue());
+
+        // 断实体，不断 JSON。
+        //
+        // 这里原来写的是 `data.get(0).path("stageGateBypassed").isNull()`：它问的不是「这次有没有跳过
+        // ④」，而是「序列化器有没有把这个字段输出成 null」。当前全局没配
+        // `default-property-inclusion`，null 字段会被显式输出，所以它碰巧成立；但只要有人给全局加上
+        // NON_NULL，字段整个消失，`MissingNode.isNull()` 返回 false，这条断言会假红，而失败信息
+        // 写的是「正常推进不应留下跳过痕迹」——看的人会以为是业务倒退，实际只是序列化策略换了。
+        // 「没留下痕迹」是任务行上的领域事实，就该在实体上断言。
+        List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(req.getId());
+        assertEquals(1, tasks.size(), "应产生一个任务行");
+        assertNull(tasks.get(0).getStageGateBypassed(), "正常推进不应留下「跳过」痕迹");
+        assertNull(tasks.get(0).getStageGateBypassFrom(), "没跳过就没有「从哪跳」");
+    }
+
+    @Test
+    @DisplayName("模式A（PLATFORM）显式强制 → 任务行同样留下跳过痕迹，且第二道闸门挡住时不花钱")
+    void platformMode_withForce_recordsBypassOnTaskRow() {
+        // 这条补的是「模式A 那条写库分支」的覆盖缺口：
+        // LocalAgentGenCoordinator.java:128-129 与 PlatformGenCoordinator.java:360-361 都能写
+        // stageGateBypassed/stageGateBypassFrom，但此前所有断言都只走 LOCAL（create(...) 里 mode 写死），
+        // 模式A 那一支等于没有任何测试碰过它。
+        Requirement req = requirement(RequirementStatus.FEATURE_STORY_PENDING_CONFIRM);
+        Repo repo = repo("gate-e");
+        link(req.getId(), repo.getId());
+
+        ResponseEntity<String> resp = create(login("dev"), req.getId(), repo.getId(), Boolean.TRUE, "PLATFORM");
+
+        // 第二道闸门：这个需求还没有特性故事。它必须排在模型调用之前——
+        // 所以「409 + 零真实计费」是这条用例顺带钉住的事实（PlatformGenCoordinator.java:657-662）。
+        assertEquals(409, resp.getStatusCode().value(),
+                "没有特性故事时应被第二道闸门挡下，实际响应体：" + resp.getBody());
+        assertTrue(resp.getBody().contains("特性故事"),
+                "409 文案要指向用户该做的事（④ 的故事确认），实际：" + resp.getBody());
+
+        // 跳过痕迹在第一道门禁通过时就落到了任务行上，即使后面被第二道闸门打回也留得下来。
+        List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(req.getId());
+        assertEquals(1, tasks.size(), "强制通道放行后应留下任务行（失败也要留，才能事后追溯）");
+        assertEquals(Boolean.TRUE, tasks.get(0).getStageGateBypassed(),
+                "模式A 也必须把「跳过了 ④ 确认」写进任务行");
+        assertEquals("FEATURE_STORY_PENDING_CONFIRM", tasks.get(0).getStageGateBypassFrom(),
+                "模式A 也要能看出从哪个状态跳过的");
     }
 
     @Test
@@ -167,12 +205,17 @@ class CodeGenStageGateControllerTest {
     }
 
     private ResponseEntity<String> create(String token, Long requirementId, Long repoId, Boolean forceStageGate) {
+        return create(token, requirementId, repoId, forceStageGate, "LOCAL");
+    }
+
+    private ResponseEntity<String> create(String token, Long requirementId, Long repoId, Boolean forceStageGate,
+                                          String mode) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(token);
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("requirementId", requirementId);
-        payload.put("mode", "LOCAL");
+        payload.put("mode", mode);
         payload.put("repoIds", List.of(repoId));
         if (forceStageGate != null) {
             payload.put("forceStageGate", forceStageGate);
