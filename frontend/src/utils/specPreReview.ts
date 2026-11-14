@@ -74,18 +74,61 @@ const PASS_DECISIONS = ['PASS', 'APPROVE', 'APPROVED', 'OK'];
 const REJECT_DECISIONS = ['REJECT', 'FAIL', 'REJECTED', 'DENY', 'BLOCK'];
 
 /**
- * 自由文本结论里的否定线索。
+ * 自由文本结论里的**否定结论词**。
  *
- * <p><b>必须先于肯定线索判断</b>：「不通过」这四个字里也含「通过」，
- * 顺序反过来会把打回读成放行，方向错得比不显示更远。</p>
+ * <p><b>只放结论词，不放过程词</b>。这里曾经混进「重新评审 / 重新提交 / 复审 / 待补充 /
+ * 补充后」五个过程词，它们说的是「流程还没走完」，不是「结论没通过」。旧判定又是
+ * 「先查负向、命中即 reject」，于是「复审通过，可以进入开发」被「复审」两个字拖成
+ * 红色打回色——文案显示通过、颜色显示打回，用户读文字对、看颜色错。
+ * 颜色是页面自己加的判断，它替模型改口，比吞字更隐蔽。</p>
  */
 const NEGATIVE_HINTS = [
   '不通过', '未通过', '不予通过', '不满足', '不合格', '不可作为', '无法作为',
-  '退回', '打回', '驳回', '重新评审', '重新提交', '复审', '需修改', '待补充', '补充后',
+  '退回', '打回', '驳回', '需修改',
 ];
 
-/** 自由文本结论里的肯定线索。 */
+/** 自由文本结论里的肯定结论词。 */
 const POSITIVE_HINTS = ['通过', '满足', '合格', '同意', '可以放行', '可放行'];
+
+/**
+ * 找出句子里所有出现位置（含重叠，用于屏蔽「不通过」内部的「通过」）。
+ *
+ * @returns 每个命中词的 [起始, 结束) 区间及其起始下标
+ */
+function findHits(hints: string[], raw: string): { start: number; end: number }[] {
+  const hits: { start: number; end: number }[] = [];
+  for (const h of hints) {
+    for (let i = raw.indexOf(h); i >= 0; i = raw.indexOf(h, i + 1)) {
+      hits.push({ start: i, end: i + h.length });
+    }
+  }
+  return hits;
+}
+
+/**
+ * 按句子里的**最后一个决定性结论词**判倾向。
+ *
+ * <p>为什么取最后一个：中文结论句的判定词通常落在后半句，前面是条件和过程
+ * （「需修改后通过」——条件在前，结论「通过」在后）。</p>
+ *
+ * <p>为什么要屏蔽被否定的肯定词：「不通过」里的「通过」是同一个词的一部分，
+ * 不算肯定证据，否则打回会被读成放行。</p>
+ */
+function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
+  const negHits = findHits(NEGATIVE_HINTS, raw);
+  const lastNeg = negHits.reduce((m, h) => Math.max(m, h.start), -1);
+
+  // 落在否定词区间内部的肯定词是词的一部分（「不通过」的「通过」），不算数
+  const posHits = findHits(POSITIVE_HINTS, raw).filter(
+    (p) => !negHits.some((n) => p.start >= n.start && p.start < n.end),
+  );
+  const lastPos = posHits.reduce((m, h) => Math.max(m, h.start), -1);
+
+  if (lastNeg < 0 && lastPos < 0) return 'neutral';
+  if (lastNeg < 0) return 'pass';
+  if (lastPos < 0) return 'reject';
+  return lastPos > lastNeg ? 'pass' : 'reject';
+}
 
 /** 结论缺失/给不出时的占位：不许编一个结论，也不许留空。 */
 const DECISION_UNKNOWN_LABEL = 'AI 未给出明确结论（请人工判断）';
@@ -125,14 +168,7 @@ function resolveDecision(decision: string | null): { label: string; tone: PreRev
   }
   // 自由文本：原样显示模型的话，只补归属后缀
   const label = raw.includes('人工') ? raw : `${raw}${DECISION_SUFFIX}`;
-  const negative = NEGATIVE_HINTS.some((h) => raw.includes(h));
-  if (negative) {
-    return { label, tone: 'reject' };
-  }
-  if (POSITIVE_HINTS.some((h) => raw.includes(h))) {
-    return { label, tone: 'pass' };
-  }
-  return { label, tone: 'neutral' };
+  return { label, tone: decideToneFromFreeText(raw) };
 }
 
 /**

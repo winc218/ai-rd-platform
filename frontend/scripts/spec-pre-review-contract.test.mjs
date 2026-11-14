@@ -223,5 +223,61 @@ checkTrue('通过类结论与打回类结论文案不同',
   passLike.decisionLabel !== rejectLike.decisionLabel,
   `两者都是 ${JSON.stringify(passLike.decisionLabel)}`);
 
+// ---------- 10. 结论标签配色（tone）不许替模型改口 ----------
+// 第 9 组只守住了「文案不吞字」。文案对了、颜色错了，用户读文字对、看颜色错，两处互相打脸，
+// 而颜色是页面自己加的判断——它比文案更容易替模型改口。
+//
+// 根因（2026-11-15 Chief 实测）：原 NEGATIVE_HINTS 里混进了「重新评审 / 重新提交 / 复审 /
+// 补充后 / 待补充」这五个**过程词**。它们说的是「流程还没走完」，不是「结论没通过」。
+// 判定又是「先查负向、命中即 reject」，于是「复审通过」被「复审」拖成红色打回色。
+const TONE_CASES = [
+  // 真机原话：结论就是打回，必须红
+  ['不通过，需修改后重新评审', 'reject'],
+  // 下面四条是同句内先出现过程词/条件词、结论其实是「通过」，必须绿
+  ['复审通过，可以进入开发', 'pass'],
+  ['补充后重新评审通过', 'pass'],
+  ['需修改后通过', 'pass'],
+  ['待补充材料后同意', 'pass'],
+  // 过程词单独出现、没有任何结论词：既不能说通过也不能说打回
+  ['建议补充后复审', 'neutral'],
+  ['退回修改，补充后复审', 'reject'],
+  // 空结论沿用占位，中立色
+  ['', 'neutral'],
+];
+
+for (const [text, expected] of TONE_CASES) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: text });
+  check(`tone: ${JSON.stringify(text)} → ${expected}`, r.decisionTone, expected);
+}
+
+// 机制性守卫（比逐条枚举更值钱）：文案与颜色方向必须一致。
+// 模型写的是「……通过」而页面没看到任何否定结论词时，标签不许是打回色。
+const NEGATED_PASS = /不通过|未通过|不予通过/;
+for (const [text] of TONE_CASES) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: text });
+  const saysPass = r.decisionLabel.includes('通过') && !NEGATED_PASS.test(r.decisionLabel);
+  if (!saysPass) continue;
+  checkTrue(
+    `守卫: ${JSON.stringify(text)} 文案含「通过」且无否定 → tone 不得是 reject`,
+    r.decisionTone !== 'reject',
+    `文案 ${JSON.stringify(r.decisionLabel)} 却给了 tone=${r.decisionTone}（红色打回色）`,
+  );
+  checkTrue(
+    `守卫: ${JSON.stringify(text)} 文案说通过 → tone 必须是 pass`,
+    r.decisionTone === 'pass',
+    `实际 tone=${r.decisionTone}`,
+  );
+}
+
+// 过程词不得单独触发打回色：它们是流程词，不是结论词
+for (const word of ['复审', '重新评审', '补充材料']) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: `建议${word}后再提交` });
+  checkTrue(
+    `过程词「${word}」单独出现 → 不判 reject`,
+    r.decisionTone !== 'reject',
+    `实际 tone=${r.decisionTone}`,
+  );
+}
+
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
