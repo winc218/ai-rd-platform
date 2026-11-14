@@ -61,7 +61,9 @@ public final class AiOutputSchemas {
                     {"type":"object","required":["score","decision","issues","suggestions","summary"],
                      "properties":{
                        "score":{"type":"number","minimum":0,"maximum":100},
-                       "decision":{"type":"string"},
+                       "decision":{"type":"string",
+                         "enum":["PASS","CONDITIONAL_PASS","REJECT"],
+                         "description":"PASS=建议通过；CONDITIONAL_PASS=需修订后复审；REJECT=建议打回。只有这三个值"},
                        "issues":{"type":"array","items":{"type":"string"}},
                        "suggestions":{"type":"array","items":{"type":"string"}},
                        "summary":{"type":"string"}}}""";

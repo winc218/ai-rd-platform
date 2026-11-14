@@ -46,9 +46,24 @@ class AiOutputSchemasContractTest {
     }
 
     @Test
+    @DisplayName("③ 需规评审 decision 必须有 enum，且值只能是 SKILL 的 PASS/CONDITIONAL_PASS/REJECT")
+    void specReviewDecisionHasSkillEnum() {
+        String schema = AiOutputSchemas.of(SkillStageEnum.SPEC_REVIEW);
+        assertNotNull(schema);
+        // 依据 e2e_spec_review/SKILL.md:60「decision：仅 PASS、CONDITIONAL_PASS、REJECT」。
+        // 曾经这里只有 {"type":"string"} 没有 enum：模型返回 CONDITIONAL_PASS 时前端查表查不到，
+        // 落进自由文本分支变成 neutral 灰 —— 模型说了「有条件通过」，页面既不显示通过也不显示打回。
+        assertTrue(schema.contains("\"enum\":[\"PASS\",\"CONDITIONAL_PASS\",\"REJECT\"]"),
+                "③ decision 必须钉死 SKILL 的三个值；CONDITIONAL_PASS 不得漏（它是中间态）");
+        for (String alias : new String[]{"APPROVED", "OK", "REJECTED", "DENY", "BLOCK", "NEED_MORE"}) {
+            assertFalse(schema.contains(alias),
+                    "schema 里不得出现合同外的猜测值 " + alias + "（那是第二份契约）");
+        }
+    }
+
+    @Test
     @DisplayName("⑧⑩ 验证类用自己的 status 契约，不复用代码评审的 overallPassed")
-    void verifyStagesUseOwnSchema() {
-        String unitVerify = AiOutputSchemas.of(SkillStageEnum.UNIT_TEST_VERIFY);
+    void verifyStagesUseOwnSchema() {        String unitVerify = AiOutputSchemas.of(SkillStageEnum.UNIT_TEST_VERIFY);
         String apiTest = AiOutputSchemas.of(SkillStageEnum.API_TEST);
         assertNotNull(unitVerify);
         assertNotNull(apiTest);
