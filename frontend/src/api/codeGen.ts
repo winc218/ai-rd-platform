@@ -1,4 +1,5 @@
 import client from './client';
+import { applyTaskOrder } from '../utils/codegenTaskOrder';
 
 /**
  * 代码生成域 API（批②：双模式任务 / 分支登记 / GitLab 回查 / 身份与元数据 / 系统配置）。
@@ -54,7 +55,23 @@ export const codeGenApi = {
   // ---- 任务（接口 31~33） ----
   create: (data: CodeGenTaskCreateParams) => client.post('/code-gen/tasks', data),
   task: (id: number) => client.get(`/code-gen/tasks/${id}`),
-  tasksOfRequirement: (reqId: number) => client.get(`/requirements/${reqId}/code-gen/tasks`),
+  /**
+   * 需求下全部代码生成任务（按仓库）。
+   *
+   * <p><b>顺序在前端定为「最新的在前」</b>：后端 `findByRequirementId` 没有 `OrderBy`，
+   * 接口按插入顺序返回，第一行是最老那条。而 `CodeGenModePanel` 的 `tasks[0]` 同时决定
+   * 「显示哪条任务」和「拿谁的 `skillRunId` 去查产出归属」——顺序不定，徽标就会拿一个
+   * 从没跑过的任务去问留痕，把真跑过真实模型的 ⑤ 显示成「未确认」。
+   * 细节与实测数据见 `utils/codegenTaskOrder.ts` 顶部注释。</p>
+   *
+   * <p>排序放在接口层，让三个消费点（`CodeGenModePanel` / `CodeGenStagePanel` /
+   * `DeliverySetting`）看到同一语义，不靠各页面自己记得排。</p>
+   */
+  tasksOfRequirement: (reqId: number) =>
+    client.get(`/requirements/${reqId}/code-gen/tasks`).then((resp) => {
+      resp.data = applyTaskOrder(resp.data);
+      return resp;
+    }),
 
   // ---- 模式B 分支登记 / 手动确认（接口 34~35） ----
   /** 登记分支：携带 branchName → WAIT_MANUAL_CONFIRM；不携带 → 进入登记环节（BLOCKED → WAIT_REGISTER）。 */
