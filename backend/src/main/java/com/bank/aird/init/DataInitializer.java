@@ -836,13 +836,76 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
+    /**
+     * 种子测试报告：覆盖率<b>从已播种的 artifact_result 聚合</b>，与
+     * {@code PipelineService.generateTestReport:199-270} 走同一条路。
+     *
+     * <p><b>为什么不能写死数字</b>：原来这里传的是
+     * {@code CoverageSample.of(93.5) / of(100.0) / of(100.0)}，而 {@link #passAllAutoLoopStages}
+     * 已经把 ⑤⑥⑦ 的真实文件级结果落进了 {@code artifact_result}。结果是同一份演示数据里，
+     * 报告表格写着「93.5% 达标」，而下游 ⑥⑦ 面板显示的是另一组数字——两处都自称来自执行结果。</p>
+     *
+     * <p>更要紧的是口径：写死的 93.5 与「未采集不是 0」那套三态没有任何关系。三态改完之后，
+     * 只有<b>新生成的</b>报告会走新口径，种子报告还停在旧口径上——用户打开 8080 看到的第一份
+     * 报告，恰好是全篇「达标」的那一份，会以为改了个寂寞。</p>
+     *
+     * <p>聚合不出来时如实给「未采集」，绝不补一个好看的默认值。聚合逻辑与 PipelineService
+     * 重复是这次刻意接受的：种子数据在启动早期执行，直接复用 {@link PipelineService} 会引入
+     * 对整个 AI 网关与状态机的依赖。两边读的是同一批 {@code artifact_result} 行、同一组
+     * metrics 键，所以数字一致；差异只在于这里不做版本号递增与状态推进。</p>
+     */
     private void testReportOf(Requirement r) {
+        List<UserStory> stories = userStoryRepository.findByRequirementId(r.getId());
+
+        int totalCases = 0;
+        double lineSum = 0;
+        double branchSum = 0;
+        double apiSum = 0;
+        int lineCount = 0;
+        int branchCount = 0;
+        int apiCount = 0;
+
+        for (MergedStageEnum stage : new MergedStageEnum[]{
+                MergedStageEnum.UNIT_TEST_VERIFY, MergedStageEnum.API_CASE_TEST}) {
+            for (Map<String, Object> group : artifactResultService.groupByStory(r.getId(), stage)) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> files = (List<Map<String, Object>>) group.get("files");
+                for (Map<String, Object> f : files) {
+                    if (!(f.get("metrics") instanceof Map<?, ?> m)) {
+                        continue;
+                    }
+                    if (m.get("caseCount") instanceof Number n) {
+                        totalCases += n.intValue();
+                    }
+                    // 只认真实回填的字段；缺了就不计入计数，不补 0
+                    if (m.get("lineCoverage") instanceof Number n) {
+                        lineSum += n.doubleValue();
+                        lineCount++;
+                    }
+                    if (m.get("branchCoverage") instanceof Number n) {
+                        branchSum += n.doubleValue();
+                        branchCount++;
+                    }
+                    if (m.get("apiCoverage") instanceof Number n) {
+                        apiSum += n.doubleValue();
+                        apiCount++;
+                    }
+                }
+            }
+        }
+
+        CoverageSample avgLine = lineCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(lineSum / lineCount);
+        CoverageSample avgBranch = branchCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(branchSum / branchCount);
+        CoverageSample apiCoverage = apiCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(apiSum / apiCount);
+
         TestReport tr = new TestReport();
         tr.setId(idGenerator.nextId());
         tr.setRequirementId(r.getId());
-        tr.setContentMarkdown(mockAiService.generateTestReport(r,
-                userStoryRepository.findByRequirementId(r.getId()).size(), 96,
-                CoverageSample.of(93.5), CoverageSample.of(100.0), CoverageSample.of(100.0)));
+        tr.setContentMarkdown(mockAiService.generateTestReport(r, stories.size(), totalCases,
+                avgLine, avgBranch, apiCoverage));
         tr.setVersion(1);
         tr.setCreatedAt(Instant.now());
         testReportRepository.save(tr);

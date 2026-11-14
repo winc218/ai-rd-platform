@@ -196,6 +196,43 @@
             </plugin>
 
             <!-- ============================================================
+                 打包前清掉 target/classes/static（必须在 copy-frontend-dist 之前执行）
+
+                 为什么需要：copy-resources 是「覆盖式拷贝，不清理目标目录里多余的文件」。
+                 target/classes 若没被 clean 过（例如在工作树里反复 package），历史上每一个
+                 带 hash 的前端产物都会原样留着，然后被一起打进 jar。
+
+                 后果不是功能故障（index.html 只引用其中一个），而是：
+                   ① jar 每打一次就大一点，白攒；
+                   ② 包里同时存着几个修过的旧版本——将来谁在 jar 里翻出一个旧 hash，
+                      会以为那个已经修掉的缺陷还在。
+
+                 这里用 excludeDefaultDirectories=true + fileset 精确删除，
+                 不用默认的「清空整个 outputDirectory」，因为那会把编译产物一起删掉。
+                 ============================================================ -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>clean-stale-frontend-assets</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.outputDirectory}/static</directory>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- ============================================================
                  一体化部署·默认路径：把已构建好的前端产物拷进 jar
                  ============================================================
                  作用：将 ${frontend.dist.dir}（默认 ../frontend/dist）整目录拷贝到
