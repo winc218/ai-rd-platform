@@ -76,6 +76,38 @@ public class OpenAiCompatAiClient implements AiClient {
 
     @Override
     public AiResponse chat(String baseUrl, String apiKey, int timeoutSeconds, AiRequest request) {
+        // 真实调用必须有正文：空 content 就是空产物，落库会让下游把"没生成"当"生成成功"。
+        return send(baseUrl, apiKey, timeoutSeconds, request, true);
+    }
+
+    /**
+     * 连通性检查：<b>HTTP 200 且有 choices 即连通，正文为空不算失败</b>。
+     *
+     * <p>判定放宽只针对探测，理由有三条：</p>
+     * <ol>
+     *   <li>探测的目的是验证「地址对、鉴权通、能拿到一条合法响应」，不要求模型产出正文；</li>
+     *   <li>推理模型（{@code deepseek-flash}）的思维链长度没有上界，{@code max_tokens} 调多大
+     *       都只是把失败概率后移，靠加预算治不了；</li>
+     *   <li>失败代价极高：用户刚重录完 key 就去点「测试连接」，看到 {@code AI_OUTPUT_INVALID}
+     *       会以为 key 填错、再重录一轮，最后得出「这个平台 key 配不进去」。</li>
+     * </ol>
+     *
+     * <p>但「没有 choices」仍然判失败——那说明拿到的不是一条模型响应（有的网关 200 + error）。</p>
+     */
+    @Override
+    public AiResponse ping(String baseUrl, String apiKey, int timeoutSeconds, String model) {
+        AiRequest probe = new AiRequest(model, null, "ping", 0.0, PING_MAX_TOKENS, false);
+        return send(baseUrl, apiKey, timeoutSeconds, probe, false);
+    }
+
+    /**
+     * 发一次 chat/completions。
+     *
+     * @param requireContent 是否要求正文非空：{@code chat} 为 {@code true}（空正文是事故），
+     *                       {@code ping} 为 {@code false}（空正文只说明模型没产出，不影响连通判定）
+     */
+    private AiResponse send(String baseUrl, String apiKey, int timeoutSeconds,
+                            AiRequest request, boolean requireContent) {
         if (apiKey == null || apiKey.isBlank()) {
             // 与 401 同一类：配置了真实模型但没 key —— 明确报鉴权失败，不静默降级成 Mock
             throw new AiUnavailableException(AiErrorCode.AI_AUTH,
@@ -94,27 +126,13 @@ public class OpenAiCompatAiClient implements AiClient {
             body.put("response_format", Map.of("type", "json_object"));
         }
         String payload = JsonUtil.toJson(body);
-        return execute(endpoint, apiKey, timeoutSeconds, payload);
-    }
-
-    /**
-     * 连通性检查（{@code POST /model-configs/{id}/test} 用）。
-     *
-     * <p><b>maxTokens 必须给足余量（不少于 256）</b>：推理模型（如 {@code deepseek-flash}）
-     * 会先输出 {@code reasoning_content}（思维链）再输出 {@code content}。
-     * 早先这里用 8，8 个 token 全被思维链吃掉 → {@code finish_reason=length}、
-     * {@code content=""} → 明明连通却报「模型返回内容为空」。
-     * 连通性检查只需"能收到非空内容"，256 的成本可忽略。</p>
-     */
-    @Override
-    public AiResponse ping(String baseUrl, String apiKey, int timeoutSeconds, String model) {
-        AiRequest probe = new AiRequest(model, null, "ping", 0.0, PING_MAX_TOKENS, false);
-        return chat(baseUrl, apiKey, timeoutSeconds, probe);
+        return execute(endpoint, apiKey, timeoutSeconds, payload, requireContent);
     }
 
     // ---------- 内部 ----------
 
-    private AiResponse execute(String endpoint, String apiKey, int timeoutSeconds, String payload) {
+    private AiResponse execute(String endpoint, String apiKey, int timeoutSeconds,
+                               String payload, boolean requireContent) {
         int timeout = timeoutSeconds > 0 ? timeoutSeconds : 60;
         OkHttpClient client = template.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
@@ -143,7 +161,7 @@ public class OpenAiCompatAiClient implements AiClient {
             if (!response.isSuccessful()) {
                 throw classify(status, text, latency);
             }
-            return parseSuccess(text, status, latency, callStart);
+            return parseSuccess(text, status, latency, callStart, requireContent);
         } catch (SocketTimeoutException e) {
             throw new AiUnavailableException(AiErrorCode.AI_TIMEOUT,
                     "模型服务响应超时（" + timeout + "s），已自动重试仍失败，请稍后再试", true);
@@ -197,7 +215,7 @@ public class OpenAiCompatAiClient implements AiClient {
 
     /** 2xx：取 {@code choices[0].message.content} 与 usage。结构不可读时抛 502。 */
     private AiResponse parseSuccess(String text, int status, long latencyMs,
-                                    java.time.Instant callStart) {
+                                    java.time.Instant callStart, boolean requireContent) {
         JsonNode root;
         try {
             root = MAPPER.readTree(text);
@@ -219,32 +237,40 @@ public class OpenAiCompatAiClient implements AiClient {
         String reasoning = message.path("reasoning_content").asText(null);
 
         if (content == null || content.isBlank()) {
-            // 推理模型专用诊断：content 空但 reasoning_content 非空，说明思维链吃掉了整个预算。
-            // 这条 WARN 是排障入口（脱敏、只记长度，不记内容本体）。
             boolean hasReasoning = reasoning != null && !reasoning.isBlank();
-            if ("length".equalsIgnoreCase(finishReason) && hasReasoning) {
-                Integer reasoningTokens = reasoningTokensOf(root);
-                log.warn("模型输出被推理过程耗尽：finish_reason=length，reasoning_content 长度={}，"
-                                + "reasoning_tokens={}，content 为空。请提高 max_tokens 或改用非推理模型。",
-                        reasoning.length(), reasoningTokens);
-                throw new AiOutputInvalidException(
-                        "输出被截断：推理模型消耗了全部 max_tokens（思维链 " + reasoning.length()
-                                + " 字符），未产出正文。请提高 max_tokens 上限后重试");
+            if (!requireContent) {
+                // 连通性探测：正文为空只说明模型这次没产出，不影响「地址对、鉴权通、能拿到合法响应」。
+                // 记一行 INFO 便于排障，但不判失败——放宽判定的理由见 ping 的 javadoc。
+                log.info("连通性探测：HTTP {} 但正文为空（finish_reason={}，reasoning 长度={}）。"
+                                + "探测只验证鉴权与连通，正文为空不算失败。",
+                        status, finishReason, hasReasoning ? reasoning.length() : 0);
+            } else {
+                // 推理模型专用诊断：content 空但 reasoning_content 非空，说明思维链吃掉了整个预算。
+                // 这条 WARN 是排障入口（脱敏、只记长度，不记内容本体）。
+                if ("length".equalsIgnoreCase(finishReason) && hasReasoning) {
+                    Integer reasoningTokens = reasoningTokensOf(root);
+                    log.warn("模型输出被推理过程耗尽：finish_reason=length，reasoning_content 长度={}，"
+                                    + "reasoning_tokens={}，content 为空。请提高 max_tokens 或改用非推理模型。",
+                            reasoning.length(), reasoningTokens);
+                    throw new AiOutputInvalidException(
+                            "输出被截断：推理模型消耗了全部 max_tokens（思维链 " + reasoning.length()
+                                    + " 字符），未产出正文。请提高 max_tokens 上限后重试");
+                }
+                if ("length".equalsIgnoreCase(finishReason)) {
+                    throw new AiOutputInvalidException("输出被截断：模型在产出正文前达到 max_tokens 上限，请提高上限后重试");
+                }
+                if (hasReasoning) {
+                    log.warn("模型只返回了推理内容、没有正文（finish_reason={}，reasoning 长度={}）",
+                            finishReason, reasoning.length());
+                    throw new AiOutputInvalidException(
+                            "模型只返回了推理过程、没有产出正文，请提高 max_tokens 或调整 prompt 后重试");
+                }
+                throw new AiOutputInvalidException("模型返回内容为空，请重试或检查 prompt");
             }
-            if ("length".equalsIgnoreCase(finishReason)) {
-                throw new AiOutputInvalidException("输出被截断：模型在产出正文前达到 max_tokens 上限，请提高上限后重试");
-            }
-            if (hasReasoning) {
-                log.warn("模型只返回了推理内容、没有正文（finish_reason={}，reasoning 长度={}）",
-                        finishReason, reasoning.length());
-                throw new AiOutputInvalidException(
-                        "模型只返回了推理过程、没有产出正文，请提高 max_tokens 或调整 prompt 后重试");
-            }
-            throw new AiOutputInvalidException("模型返回内容为空，请重试或检查 prompt");
         }
         JsonNode usage = root.path("usage");
         return new AiResponse(
-                content,
+                content == null ? "" : content,
                 usage.hasNonNull("prompt_tokens") ? usage.get("prompt_tokens").asInt() : null,
                 usage.hasNonNull("completion_tokens") ? usage.get("completion_tokens").asInt() : null,
                 finishReason,

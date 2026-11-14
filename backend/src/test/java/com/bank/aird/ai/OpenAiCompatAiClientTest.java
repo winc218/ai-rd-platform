@@ -314,6 +314,66 @@ class OpenAiCompatAiClientTest {
         assertEquals("ok", r.content(), "ping 要能拿到非空内容");
     }
 
+    // ---------- 连通性探测：200 + choices 即连通，正文为空不算失败 ----------
+    //
+    // 事故链：刚重录完 key 的人第一件事就是点「测试连接」。推理模型（deepseek-flash）把
+    // max_tokens 全烧在思维链上 → content 为空 → 旧实现抛 AI_OUTPUT_INVALID → 用户以为
+    // key 填错了 → 又重录一轮。两次叠加，用户会得出「这个平台 key 配不进去」的结论。
+    // 连通性探测本来就不该要求模型产出正文：能拿到 200 + choices 就证明鉴权与连通都通了。
+
+    /** 推理模型烧光预算：content 空、finish_reason=length —— 仍是连通成功，只是没正文。 */
+    @Test
+    void pingToleratesEmptyContentWhenChoicesPresent() {
+        respond(200, reasoningExhaustedBody(8));
+
+        AiResponse r = client().ping(baseUrl, "sk-test-key-1234567890", 5, "deepseek-flash");
+
+        assertEquals("", r.content(), "正文可以是空的——探测不要求正文");
+        assertEquals("length", r.finishReason(), "要把 finish_reason 带出来，服务层据此补充说明");
+        assertEquals(200, r.httpStatus());
+    }
+
+    /** 非推理场景下 200 + 空正文同样算连通（有的网关就是回空串）。 */
+    @Test
+    void pingToleratesEmptyContentWithStopReason() {
+        respond(200, okBody("", "stop", true));
+
+        AiResponse r = client().ping(baseUrl, "sk-test-key-1234567890", 5, "deepseek-v4.1-flash");
+
+        assertEquals("", r.content());
+        assertEquals("stop", r.finishReason());
+    }
+
+    /** 放宽只放宽「正文为空」；响应里没有 choices 仍然是输出不可用（可能是 200+error 的网关）。 */
+    @Test
+    void pingStillRejectsResponseWithoutChoices() {
+        respond(200, "{\"id\":\"x\",\"model\":\"m\"}");
+
+        assertThrows(AiOutputInvalidException.class,
+                () -> client().ping(baseUrl, "sk-test-key-1234567890", 5, "deepseek-flash"),
+                "没有 choices 说明拿到的不是一条模型响应，探测必须判失败");
+    }
+
+    /** 鉴权失败仍然要报鉴权失败——放宽正文判定不许把 401 也吞掉。 */
+    @Test
+    void pingStillFailsOnAuthError() {
+        respond(401, "{\"error\":{\"message\":\"Incorrect API key\"}}");
+
+        AiUnavailableException e = assertThrows(AiUnavailableException.class,
+                () -> client().ping(baseUrl, "sk-bad-key-1234567890", 5, "deepseek-flash"));
+        assertEquals(AiErrorCode.AI_AUTH, e.getErrorCode());
+    }
+
+    /** 放宽只针对 ping；真实调用拿到空正文仍然必须报错，否则会把空产物当成功落库。 */
+    @Test
+    void chatStillRejectsEmptyContent() {
+        respond(200, okBody("", "stop", true));
+
+        assertThrows(AiOutputInvalidException.class,
+                () -> client().chat(baseUrl, "sk-test-key-1234567890", 5, request),
+                "chat 的空正文是真空产物，不能跟着探测一起放宽");
+    }
+
     // ---------- key 边界 ----------
 
     @Test

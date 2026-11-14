@@ -75,9 +75,15 @@ public class AiRuntimeStatusService {
                     : aiModeService.apiKeyFromEnv();
             AiResponse resp = aiClient.ping(cfg.getBaseUrl(), apiKey,
                     cfg.getTimeout() == null ? 60 : cfg.getTimeout(), cfg.getModel());
+            // 探测只验证鉴权与连通，正文不是必要条件（推理模型可能把预算全烧在思维链上）。
+            // 但「没产出正文」这件事得让人看见，否则用户下次在真实调用里遇到空产物会更困惑。
+            boolean truncated = "length".equalsIgnoreCase(resp.finishReason());
+            String message = truncated || resp.content() == null || resp.content().isBlank()
+                    ? "连通正常；本次探测达到 token 上限，仅验证了鉴权与连通性"
+                    : "连通正常";
             return new com.bank.aird.dto.ai.ModelConfigTestVO(true,
                     System.currentTimeMillis() - start, resp.upstreamModel(), null,
-                    "连通正常");
+                    message);
         } catch (AiUnavailableException e) {
             return new com.bank.aird.dto.ai.ModelConfigTestVO(false,
                     System.currentTimeMillis() - start, cfg.getModel(),
