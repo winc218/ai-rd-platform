@@ -301,7 +301,7 @@ public class AiRunRecorder {
         }
         // 不论 extra 里原本有没有这个键、值是什么，一律以归一化结果为准：
         // 有真值就写归一化后的 Integer（不是原样的 "3"），没有就整个键不落。
-        /* MUTANT */
+        m.remove(PARSE_LEVEL_KEY);
         if (parseLevel != null) {
             m.put(PARSE_LEVEL_KEY, parseLevel);
         }
