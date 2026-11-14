@@ -69,6 +69,8 @@ public class GitHubApiClient {
     private final Map<String, Map<String, GitLabApiClient.BranchInfo>> mockBranches = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> mockPrSeq = new ConcurrentHashMap<>();
     private final Map<String, GitLabApiClient.MrInfo> mockPulls = new ConcurrentHashMap<>();
+    /** Mock 模式下登记过的 commit（键：repoRef + "|" + sha），供 getCommit 回查。 */
+    private final Map<String, GitLabApiClient.CommitInfo> mockCommits = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -104,6 +106,11 @@ public class GitHubApiClient {
             String sha = pseudoSha(repoRef + "|" + branchName + "|" + base);
             mockBranches.computeIfAbsent(repoRef, k -> new ConcurrentHashMap<>())
                     .put(branchName, new GitLabApiClient.BranchInfo(true, branchName, sha));
+            // 基线 commit 也要可查：回查链路会先建分支再查 commit，
+            // 若这里不登记，Mock 模式下每次回查都落 exists=false，本地与 E2E 上模式B 走不通。
+            mockCommits.putIfAbsent(commitKey(repoRef, sha),
+                    new GitLabApiClient.CommitInfo(true, sha, null, null, null, null,
+                            "init " + branchName, 0, List.of()));
             record("createBranch " + repoRef + " " + branchName + " from " + base);
             return new GitLabApiClient.BranchInfo(true, branchName, sha);
         }
@@ -159,6 +166,16 @@ public class GitHubApiClient {
         List<CommitPublisher.FileBlob> safeFiles = files == null ? List.of() : files;
         if (isMock()) {
             String sha = pseudoSha(repoRef + "|" + branchName + "|" + message + "|" + safeFiles.size());
+            List<String> paths = new ArrayList<>();
+            for (CommitPublisher.FileBlob f : safeFiles) {
+                paths.add(f.filePath());
+            }
+            String authorName = author == null ? null : author.name();
+            String authorEmail = author == null ? null : author.email();
+            // committer 恒为 PAT 持有者；Mock 下没有真实的「谁在用这个 token」，
+            // 就如实复用 author —— 不编一个平台账号出来冒充。
+            mockCommits.put(commitKey(repoRef, sha), new GitLabApiClient.CommitInfo(true, sha,
+                    authorName, authorEmail, authorName, authorEmail, message, safeFiles.size(), paths));
             mockBranches.computeIfAbsent(repoRef, k -> new ConcurrentHashMap<>())
                     .put(branchName, new GitLabApiClient.BranchInfo(true, branchName, sha));
             record("commitFiles " + repoRef + " " + branchName + " files=" + safeFiles.size());
@@ -303,6 +320,71 @@ public class GitHubApiClient {
         return new GitLabApiClient.BranchInfo(sha != null, branchName, sha);
     }
 
+    /**
+     * 查询 commit（{@code GET /repos/{owner}/{repo}/commits/{sha}}）。
+     *
+     * <p><b>这是模式B 在 GitHub 上能用的前提</b>：{@code GitLabSyncService.verifyBranchAndCommit}
+     * 的放行判定是 {@code branchExists && commitExists && changedFileCount > 0}，
+     * 该能力缺失时 {@code commitExists} 恒为 false——链路只会一直阻断。</p>
+     *
+     * <p><b>为什么 404 不抛错而 401/403、5xx 要抛</b>：404 的语义是「这个 commit 不存在」，
+     * 那是回查的<b>正常结论</b>，应当落成 {@code exists=false} 让上层照常判不过；
+     * 而鉴权失败与上游故障的语义是「查不了」，把「查不了」降级成「查过了，不存在」
+     * 就是用一次鉴权事故伪造一个业务结论。两者必须分开。</p>
+     *
+     * <p><b>changedFileCount 的口径</b>：取 {@code files[]} 的条数。GitHub 该字段默认最多返回
+     * 300 个文件，超过时数值会偏小——但回查只用它判「是否非空 diff」（{@code > 0}），
+     * 截断不影响判定；若将来要精确计数，需改调
+     * {@code GET /repos/{o}/{r}/commits/{sha}} 的 {@code stats.total} 或 compare 接口。</p>
+     *
+     * @param repoRef GitHub 仓库全名 {@code owner/repo}
+     * @param sha     要查的 commit sha
+     */
+    public GitLabApiClient.CommitInfo getCommit(String repoRef, String sha, String token) {
+        if (isMock()) {
+            GitLabApiClient.CommitInfo info = sha == null ? null : mockCommits.get(commitKey(repoRef, sha));
+            record("getCommit " + repoRef + " " + sha);
+            return info == null
+                    ? new GitLabApiClient.CommitInfo(false, sha, null, null, null, null, null, 0, List.of())
+                    : info;
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/commits/" + enc(String.valueOf(sha));
+        // quiet=false：401/403 与 5xx 必须抛（见方法 javadoc）；404 单独捕获成 exists=false。
+        JsonNode node;
+        try {
+            node = call("GET", url, null, token, false);
+        } catch (BusinessException e) {
+            if (e.getCode() == 404) {
+                return new GitLabApiClient.CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
+            }
+            throw e;
+        }
+        if (node == null) {
+            return new GitLabApiClient.CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
+        }
+        List<String> changed = new ArrayList<>();
+        JsonNode files = node.path("files");
+        if (files.isArray()) {
+            for (JsonNode f : files) {
+                changed.add(f.path("filename").asText(""));
+            }
+        }
+        List<String> parents = new ArrayList<>();
+        JsonNode parentsNode = node.path("parents");
+        if (parentsNode.isArray()) {
+            for (JsonNode p : parentsNode) {
+                parents.add(p.path("sha").asText(""));
+            }
+        }
+        JsonNode commit = node.path("commit");
+        return new GitLabApiClient.CommitInfo(true, node.path("sha").asText(sha),
+                commit.path("author").path("name").asText(null),
+                commit.path("author").path("email").asText(null),
+                commit.path("committer").path("name").asText(null),
+                commit.path("committer").path("email").asText(null),
+                commit.path("message").asText(null), changed.size(), changed, parents);
+    }
+
     /** 调用记录快照（Mock 模式断言用）。 */
     public List<String> callLog() {
         synchronized (callLog) {
@@ -312,6 +394,7 @@ public class GitHubApiClient {
 
     /** 清空 Mock 状态。 */
     public void resetMock() {
+        mockCommits.clear();
         mockBranches.clear();
         mockPrSeq.clear();
         mockPulls.clear();
@@ -478,6 +561,10 @@ public class GitHubApiClient {
         } catch (Exception e) {
             throw new IllegalStateException("JSON 序列化失败: " + e.getMessage(), e);
         }
+    }
+
+    private String commitKey(String repoRef, String sha) {
+        return repoRef + "@" + sha;
     }
 
     private void record(String entry) {

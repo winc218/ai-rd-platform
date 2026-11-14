@@ -279,10 +279,14 @@ public class GitLabApiClient {
         for (JsonNode d : node.path("diff").isArray() ? node.path("diff") : mapper.createArrayNode()) {
             changed.add(d.path("new_path").asText(""));
         }
+        List<String> parents = new ArrayList<>();
+        for (JsonNode p : node.path("parent_ids").isArray() ? node.path("parent_ids") : mapper.createArrayNode()) {
+            parents.add(p.asText(""));
+        }
         return new CommitInfo(true, node.path("id").asText(sha),
                 node.path("author_name").asText(null), node.path("author_email").asText(null),
                 node.path("committer_name").asText(null), node.path("committer_email").asText(null),
-                node.path("message").asText(null), changed.size(), changed);
+                node.path("message").asText(null), changed.size(), changed, parents);
     }
 
     /** 查询 MR approve 状态（CE 可用，但无 required approvals，仅作认领回查）。 */
@@ -664,9 +668,25 @@ public class GitLabApiClient {
     }
 
     /** commit 信息（含 author/committer，供模式B 身份校验与 diff 摘要）。 */
+    /**
+     * commit 回查结果。
+     *
+     * @param parents 父 commit sha 列表。本轮不参与放行判定，但必须解析出来：
+     *                将来要证明「报告 commit 在代码 commit 之后」需要的是<b>拓扑关系</b>，
+     *                而拓扑只能从 parents/compare 得到，从内容（archive）里看不出来。
+     *                丢了这个字段，那条能力就得从头再补一次取数。
+     */
     public record CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
                              String committerName, String committerEmail, String message,
-                             int changedFileCount, List<String> changedFiles) {
+                             int changedFileCount, List<String> changedFiles, List<String> parents) {
+
+        /** 兼容构造：不关心 parents 的调用点（GitLab 侧、Mock 播种）保持原样不动。 */
+        public CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
+                          String committerName, String committerEmail, String message,
+                          int changedFileCount, List<String> changedFiles) {
+            this(exists, sha, authorName, authorEmail, committerName, committerEmail, message,
+                    changedFileCount, changedFiles, List.of());
+        }
     }
 
     /** MR 信息。 */

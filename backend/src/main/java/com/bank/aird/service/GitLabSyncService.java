@@ -232,13 +232,24 @@ public class GitLabSyncService {
         return gitLabApiClient.getBranch(projectRef(repo), branchName, resolveToken(repo));
     }
 
+    /**
+     * 查询 commit（两平台共用 {@link GitLabApiClient.CommitInfo} 出参）。
+     *
+     * <p><b>为什么必须共用同一个出参类型</b>：回查链路只有一条
+     * （{@code verifyBranchAndCommit} → {@code passed = branchExists && commitExists && changedCount > 0}），
+     * 若给 GitHub 另造一个并列类型，判定逻辑就要写两遍，两遍迟早会分叉。</p>
+     *
+     * <p><b>历史缺陷（本方法修复）</b>：GitHub 分支曾直接返回
+     * {@code new CommitInfo(false, sha, null, ...)}，导致 {@code commitExists} 恒为 false、
+     * 模式B 在 GitHub 仓库上<b>永远阻断</b>。fail-closed 本身没错，但功能等于不存在。</p>
+     *
+     * <p><b>失败语义仍是 fail-closed</b>：404 落 {@code exists=false}（commit 不存在是正常结论），
+     * 401/403 与 5xx 由各客户端抛错——「查不了」不能被伪装成「查过了，不存在」。</p>
+     */
     public GitLabApiClient.CommitInfo getCommit(Long repoId, String sha) {
         Repo repo = repoService.getOrThrow(repoId);
         if (isGitHub(repo)) {
-            // GitHub 的 commit 查询尚未接入：返回 exists=false 而不是抛异常，
-            // 但调用方（verifyBranchAndCommit）必须把 exists=false 当成「未通过」，
-            // 不能当成「跳过校验」——这里不伪造任何 sha/author 字段。
-            return new GitLabApiClient.CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
+            return gitHubApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
         }
         return gitLabApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
     }
