@@ -3,6 +3,11 @@
 配套 `docs/superpowers/plans/2026-11-14-artifact-landing.md` 的 Step 8。
 **每条命令都在 2026-11-14 23:09 的 8080（Mock 模式）上实跑过**，输出附在每节下面。
 
+然后还在同一台实例切到真模型（`mode=REAL`）后又实跑了两轮
+（23:18:08 与 23:32:09，各约 11 分半），**两轮都停在「文件无法安全提交」闸门**。
+真模型专属的差异（模型名 `deepseek-flash`、产出质量、留痕截断）记在 §9，
+正文各节的 Mock 输出保持原样不动——那是 Mock 基线，用于对照。
+
 前置：8080 已起、真模型已配好。本机没有 `jq`，所以下面统一用 `sed`/`grep` 取值；
 如果你的机器有 `jq`，把 `sed` 换掉会更省事，但**不要两套混用**，容易取错字段。
 
@@ -170,19 +175,26 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 
 **在成功路径上，`verify-commit` 是短路的，它没有真的比对内容。**
 
-`PublishRecoveryJob.verifyAndClaim`（`backend/src/main/java/com/bank/aird/service/codegen/PublishRecoveryJob.java:171-200`）第一件事是：
+`PublishRecoveryJob.verifyAndClaim`（`backend/src/main/java/com/bank/aird/service/codegen/PublishRecoveryJob.java:173`）
+现在只把判定委托给 `verifyAndReport`（`:193`），短路在 `:201-206`：
 
 ```java
 if (outbox.getState() == OutboxState.COMMITTED && outbox.getCommitSha() != null) {
-    // 已经认领过了：重复点按钮应当幂等成功
-    return RecoveryOutcome.CLAIMED;
+    // 已经认领过了：重复点按钮应当幂等成功，而不是报错或再写一条「刚刚认领」的假审计。
+    // 但这里没有查过任何东西，所以 verifiedNow=false——说 true 就是替一次没发生的核对背书。
+    return new CommitVerifyVO(RecoveryOutcome.CLAIMED.name(),
+            RecoveryOutcome.CLAIMED.getLabel(), false);
 }
 ```
 
+（这段是提交 `58a4284` 之后的形态。**在它之前**，同一位置是 `return RecoveryOutcome.CLAIMED;`
+——没有 `verifiedNow`，所以回执只有 `outcome`/`outcomeLabel` 两个字段。
+本节下面的实测证据都来自那个版本的代码，也正是 8080 上现在跑的 22:01 的 jar。）
+
 ⑤ 正常走完时 `markCommitted` 已把 outbox 置成 `COMMITTED`，所以此时点按钮拿到
 `CLAIMED` **只证明「这条 outbox 已经是 COMMITTED」**，不证明分支上的内容与期望一致。
-真正的 SHA-256 逐文件比对在 `verify()`（`:204-250`）里，只有状态可恢复
-（典型是 `COMMIT_UNCONFIRMED`）时才会执行。
+真正的 SHA-256 逐文件比对在 `verify()`（`:292` 起，`Verdict verify(CodegenPublishOutbox)`）里，
+只有状态可恢复（典型是 `COMMIT_UNCONFIRMED`）时才会执行。
 
 **证据**：本次 ⑤ 跑完立刻调 `verify-commit` 得到 `CLAIMED`，但审计日志里
 **没有** `CODEGEN_COMMIT_VERIFIED` 这条记录（`/api/v1/audit-logs` 里只有
@@ -195,6 +207,13 @@ if (outbox.getState() == OutboxState.COMMITTED && outbox.getCommitSha() != null)
   必须再看 5.3 的独立证据。
 - **待核对路径（任务 `COMMIT_UNCONFIRMED`）**：这才是 `verify-commit` 设计的用武之地，
   此时 `CLAIMED` 是真的逐文件比对通过。
+
+> **更新（2026-11-14 23:36，提交 `58a4284`）**：这个"回执不诚实"的问题已经修了——
+> `verifyAndReport` 在回执里加了 `verifiedNow`：短路为 `false`，真跑过 SHA-256 比对为 `true`。
+> **但 8080 上跑的 jar（22:01 打包）还没有这个字段**，所以本机实测仍然只看到
+> `{"outcome":"CLAIMED","outcomeLabel":"已核对并认领"}`。要验新字段得重新打包重启——
+> 而重启会清掉内存库和模型配置，所以到现在为止**没人在这台实例上见过 `verifiedNow` 的真实输出**。
+> 在重启之前，5.2 讲的区分办法（看审计里有没有 `CODEGEN_COMMIT_VERIFIED`）仍然是唯一可用的。
 
 ### 5.3 成功路径的独立证据（这样才算「一一对应」）
 
@@ -334,3 +353,169 @@ curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$BASE/api/v1/audit-logs?page=1&
 
 真模型跑通后，上表的 `Model trailer` 应变成 `deepseek-flash`，
 其余结构应保持一致。
+
+---
+
+## 9. 真模型（`mode=REAL`）实测：两轮都没走到提交
+
+**结论先放这里：截至 2026-11-14 23:43，判据①②在真模型下从未被验证过**——
+两次真模型运行都在第 ④ 步（建分支/提交）**之前**被文件闸门拦死。
+判据③ 的阻断机制成立，但触发原因不是 `unknown-<i>`。
+
+### 9.1 两轮的实测事实
+
+| | 第一轮 `371106972139520` | 第二轮 `371110417448960` |
+| --- | --- | --- |
+| 起止 | 23:18:08 → 23:29:42（11 分 34 秒） | 23:32:09 → 23:43:32（11 分 23 秒） |
+| 产出文件 | 100 | 97 |
+| 被拒文件 | 3（3.0%） | **20（20.6%）** |
+| 真调用 | 7 生成 + 7 评审 = 14 | 7 生成 + 7 评审 = 14 |
+| 结局 | `FAILED` | `FAILED` |
+| `commitSha` / `mrIid` | `null` / `null` | `null` / `null` |
+| `verify-commit` | `NOT_APPLICABLE` `/ 无可核对记录` | 同左 |
+| `identity-snapshot` | `data:null` | `data:null` |
+
+**两轮的输入一致**：同一需求 `REQ-PLAN2026001-003`（7 个特性故事）、同一仓库、
+同一模型配置（`deepseek-flash` / `aiMode=REAL`）——这一点从留痕里 28 条 REAL 记录
+逐条核对过。第一轮是别人发起的，我无法核对他当时的具体请求体；第二轮是我发的。
+但两轮的产出形状和数据可以逐条比对，所以下面这些结论不依赖"命令相同"这个前提。
+
+唯一实质区别是模型这次吐出多少坏文件：**3% → 20.6%**。
+**说明这条路走不通是概率问题，不是偶发**：
+按全批拒绝的规则，一个坏文件就让 7 个故事全部白跑。
+
+### 9.2 判据①②③ 在真模型下的真实结论
+
+- **判据①（outbox `expected_file_set` ↔ 分支文件一一对应）：无法验证。**
+  `ArtifactGateBlockedException` 在 `PlatformGenCoordinator.generateArtifacts`
+  （第 ② 步，`PlatformGenCoordinator.java:319` 起；catch 在 `:624`）抛出，
+  而 outbox 是在第 ④ 步提交时才 `publishOutboxService.open(...)` 开单
+  （`PlatformGenCoordinator.java:374`）。闸门在开单**之前**，所以 `verify-commit`
+  只能返回 `NOT_APPLICABLE`，没有 `expected_file_set` 可比。要验这条，必须先让真模型跑过闸门。
+- **判据②（commit message 模型名 ↔ 留痕）：无法验证，无法比对。**
+  没有提交就没有 commit message。模型名这一半可以单独证明是对的
+  （见 9.3），但 `identity-snapshot` 返回 `data:null` 就是因为这一步没发生过。
+- **判据③（坏文件 ⇒ 整批阻断）：机制成立，但触发词不是 `unknown-<i>`。**
+  阻断确实发生、仓库确实零改动（`commitSha` 空 + `mrIid` 空 + `verify-commit`
+  `NOT_APPLICABLE` 三条互相印证）。但被拒的 3 / 20 个文件是**内容为空或其他路径问题**，
+  `unknown-<i>` 一个都没有——`ModelArtifactAdapter.java:21`、`:93` 明确写了
+  「模型没给路径 → 直接进 rejected，不补 `unknown-<i>`」。
+  所以**判据③ 的措辞需要改**：它现在描述的是一个真模型下不可达的分支。
+
+### 9.3 模型名：`deepseek-flash`（必须是 API id，不是显示名）
+
+留痕里所有真调用都是 `modelName=deepseek-flash`、`aiMode=REAL`。
+判据② 要的 `Model:` 行取的就是这几个字段，所以真跑通时它会是 `deepseek-flash`。
+
+**模型名的坑必须记住**：`deepseek-v4.1-flash` 是**显示名**，当 API id 传过去会被 400：
+
+```
+The supported API model names are deepseek-flash, deepseek-v4-pro,
+but you passed deepseek-v4.1-flash
+```
+
+而且**假 key 的测试查不出这个错**——鉴权在模型名校验之前。实测：
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://api.deepseek.com/chat/completions \
+  -H "Authorization: Bearer sk-0000" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"ping"}]}'   # 401
+curl -s -o /dev/null -w "%{http_code}\n" https://api.deepseek.com/chat/completions \
+  -H "Authorization: Bearer sk-0000" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"ping"}]}'        # 401，完全一样
+```
+
+两次都是 401 `Authentication Fails`。**「假 key 拿到 401」只证明请求发得出去，
+不证明模型名对。** 能查出模型名写错的只有真 key 那条
+（`AiLiveProbeTest.realCallWithLiveKeyIfPresent()`，需 `AI_LIVE_PROBE=true`）。
+
+### 9.4 留痕截断：错误信息让人"回查原文"，回查到的不是原文
+
+真模型跑一次模型输出就有几万 token，而详情接口把它截到 8000 字符：
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/ai/executions/$SKILL_RUN_ID"
+```
+
+实测第二轮（`371112957218816`）：
+
+- 任务说「模型产出 **97** 个文件，其中 **20** 个无法安全提交」；
+- `structuredOutputJson` 长度 **8000**，`outputTruncated: true`；
+- 里面只能数到 **6** 个 `fileName`，最后一个断在
+  `...@Column(name = "updated_at")\n    private LocalDateTime`——连字段声明都没写完。
+
+截断点在 `AiRunQueryService.java:35`（`MAX_OUTPUT_CHARS = 8000`，用在 `:173-174`）。
+**落库没截断**（`AiRunRecorder.recordSuccess` 存全文），是详情接口截的。
+但用户拿到的就是这 8000 字符，而那 20 个坏文件全在截断之后。
+
+**怎么判断自己碰到的是这种情况**：`outputTruncated=true` 且 `fileName` 个数
+远小于 `errorMessage` 里说的文件数。这时别拿留痕当依据，改用审计里的
+`CODEGEN_PATH_BLOCKED` 的 `totalFiles` / `rejectedFiles`。
+
+### 9.5 两轮留下的可复现命令
+
+```bash
+BASE=http://127.0.0.1:8080
+USER_NAME=dev; PASS=123456
+REQ_ID=371104115318784      # REQ-PLAN2026001-003，7 个特性故事
+REPO_ID=371104115171328     # credit-loan-backend
+
+TOKEN=$(curl -s -X POST "$BASE/api/v1/auth/login" -H "Content-Type: application/json" \
+  -d "{\"username\":\"$USER_NAME\",\"password\":\"$PASS\"}" \
+  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+
+# ① 确认真的是真模型：mode 必须是 REAL，model 必须是 deepseek-flash
+curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/ai/runtime-status"
+
+# ② 发起 ⑤。注意：这条是同步的，模型慢时要等十几分钟；
+#    **绝对不要 --max-time 短超时**——客户端断开不会取消服务端任务，
+#    你会凭空多跑一整轮真模型（14 次调用）。要么给足时间，要么用后台任务。
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"requirementId\":$REQ_ID,\"repoIds\":[$REPO_ID],\"mode\":\"PLATFORM\"}" \
+  "$BASE/api/v1/code-gen/tasks" | tee /tmp/cg.json
+
+TASK_ID=$(sed -n 's/.*"id":\([0-9]*\).*/\1/p' /tmp/cg.json | head -1)
+
+# ③ 终态与失败原因
+curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/code-gen/tasks/$TASK_ID" \
+  | tr ',' '\n' | grep -E '"status"|"commitSha"|"mrIid"|"errorMessage"|"skillRunId"'
+
+# ④ 判据①：真模型下这两轮都只会得到 NOT_APPLICABLE
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  "$BASE/api/v1/code-gen/tasks/$TASK_ID/verify-commit"
+
+# ⑤ 判据② 的另一半：留痕里的模型名
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "$BASE/api/v1/ai/executions?requirementId=$REQ_ID&page=1&size=100" \
+  | grep -o '"modelName":"[^"]*"' | sort | uniq -c
+# 实测：28 "modelName":"deepseek-flash" + 7 "modelName":"mock-model"
+# （那 7 条 mock 是 23:09 Mock 基线留下的，看 aiMode 就能分开）
+
+# ⑥ 闸门的真实规模（这个接口要 admin）
+ADMIN_TOKEN=$(curl -s -X POST "$BASE/api/v1/auth/login" -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"123456"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$BASE/api/v1/audit-logs?page=1&size=40" \
+  | grep -o '"detailJson":"{[^}]*}"' | grep -E 'PATH_BLOCKED|totalFiles'
+# 实测：totalFiles=97, rejectedFiles=20, skillRunId=371112957218816
+```
+
+**注意**：`REQ_ID` / `REPO_ID` 与上面整份文档一样，是这台内存库实例上的 id，
+重启即失效，必须按开头那段重新取。
+
+### 9.6 要做完判据①②，还差什么
+
+按重要性排：
+
+1. **让真模型产出能过闸门**。这是前置条件，不是可选项。
+   20.6% 的坏文件率下，判据①② 永远等不到。
+   要么改进提示词/输出契约（让模型少产空文件、少产路径），
+   要么闸门改成「拒掉坏文件、其余照常提交」——但后者是产品决策，**不是我能单方面改的**。
+2. **闸门要给用户看清单**。现在 `ArtifactGateBlockedException` 带了 `rejected()`
+   （每个坏文件+原因），但它继承 `BusinessException`，
+   `GlobalExceptionHandler.handleBusiness` 只回 `code`/`message`，
+   `CodeGenTaskVO` 也只有 `errorMessage`，前端全仓 `grep rejected` 零命中。
+   所以「哪 20 个、为什么」在页面和日志里都查不到。
+3. **留痕详情要能看全文**（或至少给个「按范围取」的入口）。
+   8000 字符截断让 9.4 那条"回查原文"落空。
+4. **判据③ 的措辞要改**：把 `unknown-<i>` 换成"任一路径不可信/内容为空的文件数 > 0"，
+   否则这条判据在真模型下永远碰不到。
