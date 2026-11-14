@@ -8,6 +8,7 @@ import com.bank.aird.service.ModelConfigService;
 import com.bank.aird.service.parse.AiStructuredOutputService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 
 import java.math.BigDecimal;
@@ -89,6 +90,12 @@ class RealAiGatewayFileResultsContractTest {
 
     /** 生成 + 评审各一次 HTTP 成功；{@code parseStage} 按被解析的正文分流。 */
     private void stubTwoCalls(String genContent, String revContent) {
+        stubTwoCallsWithLevels(genContent, revContent, 1, 1);
+    }
+
+    /** 同上，但分别指定生成侧 / 评审侧解析链给出的级别（L1–L5）。 */
+    private void stubTwoCallsWithLevels(String genContent, String revContent,
+                                        int genLevel, int revLevel) {
         ModelConfig cfg = new ModelConfig();
         cfg.setId(9001L);
         cfg.setBaseUrl("https://api.deepseek.com");
@@ -113,13 +120,23 @@ class RealAiGatewayFileResultsContractTest {
         when(runRecorder.recordSuccess(any(), any(), any(), anyString(), anyString(), any()))
                 .thenReturn(1L);
 
+        // 生成侧 / 评审侧按调用顺序区分：stubTwoCalls 里 chat 是先生成后评审，
+        // parseStage 也就恒为第 1 次=生成、第 2 次=评审。
+        // 不能用正文里的 "files" 判断——评审 SKILL 原样输出里也带 files 数组（逐文件 passed），
+        // 那样会把评审侧的级别错当成生成侧的。
+        java.util.concurrent.atomic.AtomicInteger parseSeq =
+                new java.util.concurrent.atomic.AtomicInteger();
         Answer<AiStructuredOutputService.StageParseResult<Map>> byContent = inv -> {
             String content = inv.getArgument(3);
+            int seq = parseSeq.getAndIncrement();
             Map<String, Object> parsed = content.contains("\"files\"") || content.contains("overallPassed")
                     || content.contains("\"summary\"") ? SkillOutputAdapterAsMap.parse(content) : null;
-            return parsed == null
-                    ? new AiStructuredOutputService.StageParseResult<>(null, "{}", 4, true, true, false, 5L)
-                    : new AiStructuredOutputService.StageParseResult<>(parsed, content, 0, false, false, false, 5L);
+            if (parsed == null) {
+                return new AiStructuredOutputService.StageParseResult<>(null, "{}", 4, true, true, false, 5L);
+            }
+            // 按顺序取各自的真实级别，旧桩一律写 0——而 0 在 ResilientJsonParser 里不存在，桩自己就在编数。
+            int level = seq == 0 ? genLevel : revLevel;
+            return new AiStructuredOutputService.StageParseResult<>(parsed, content, level, false, false, false, 5L);
         };
         when(structuredOutput.parseStage(anyString(), any(), anyString(), anyString(),
                 any(), any(), anyBoolean())).thenAnswer(byContent);
@@ -145,7 +162,9 @@ class RealAiGatewayFileResultsContractTest {
         assertEquals(Boolean.TRUE, result.value().get(0).get("passed"),
                 "评审通过必须合并进生成侧 files，否则真实模式下 passed 恒 null（卡点 B）");
         assertEquals(92, result.value().get(0).get("score"), "评分也要合并，artifact 行才有内容");
+        // 7 参重载（级别未知的那批调用点）也没被调用，才算「一条失败留痕都没有」
         verify(runRecorder, times(0)).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+        verify(runRecorder, times(0)).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -201,6 +220,28 @@ class RealAiGatewayFileResultsContractTest {
     }
 
     @Test
+    @DisplayName("⑤ 生成侧留痕必须写解析链真算出的级别，不能硬写 0")
+    void generationTraceCarriesRealParseLevelInsteadOfHardcodedZero() {
+        // 生成侧这次解析落在 L3（括号包裹），评审侧是 L1（直出 JSON）。
+        // 旧实现 parseFiles 只取 .value()，level 被丢掉，:285 只能硬写 0 ——
+        // 于是「解析链跑了、退到第 3 级」这条事实在留痕里变成 0（一个不存在的档位），
+        // 页面上既看不到降级，ParseQualityRecorder 的 L1–L5 分布里还会多出一个 0 号桶。
+        stubTwoCallsWithLevels(GEN_WITH_SKILL_FIELDS, REVIEW_SKILL_SHAPE, 3, 1);
+
+        gateway.fileResults(ctx, req, null, MergedStageEnum.CODE_GEN_REVIEW, 1, false);
+
+        ArgumentCaptor<Map<String, Object>> extra = ArgumentCaptor.forClass(Map.class);
+        verify(runRecorder, times(2)).recordSuccess(any(), any(), any(), anyString(), anyString(),
+                extra.capture());
+        java.util.List<Object> levels = extra.getAllValues().stream()
+                .map(e -> e.get("parseLevel")).toList();
+        assertTrue(levels.contains(3),
+                "生成侧留痕写的必须是解析链真算出的 L3；写 0 等于把一个不存在的档位当事实存进库，实际：" + levels);
+        assertFalse(levels.contains(0),
+                "0 不是解析链的合法级别（只有 L1–L5），出现 0 说明真值又被丢了一次，实际：" + levels);
+    }
+
+    @Test
     @DisplayName("评审无任何结论字段时 fail-closed：留痕一次并抛 502，不许静默当未通过")
     void reviewWithoutVerdictFieldFailsClosedWithTrace() {
         stubTwoCalls(GEN_WITH_SKILL_FIELDS, REVIEW_WITHOUT_VERDICT);
@@ -209,8 +250,10 @@ class RealAiGatewayFileResultsContractTest {
                 () -> gateway.fileResults(ctx, req, null, MergedStageEnum.CODE_GEN_REVIEW, 1, false));
 
         assertTrue(ex.getMessage().contains("缺少评审结论字段"), "错误文案要说清是缺结论字段，而不是笼统的解析失败");
+        // 这条走的是「解析成功、但结论字段缺失」→ 解析链给的级别是 L1（直出 JSON），
+        // 留痕必须带上这个 1；不是解析失败那批的 L4/L5。
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any(), any());
+                anyString(), anyLong(), any(), any(), eq(1));
     }
 
     /** 直接复用生产适配器把 JSON 转 Map，保证测试喂进去的数据形状与真实链路一致。 */

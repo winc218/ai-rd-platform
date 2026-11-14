@@ -117,12 +117,12 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出缺少可判读的评审结论（decision/conclusion 均缺失或无法识别，解析级别 L"
                             + parsed.level() + "），不能按「零问题」入库",
-                    out.latencyMs(), out.startedAt(), out.meta(null));
+                    out.latencyMs(), out.startedAt(), out.meta(null), parsed.level());
             throw new AiOutputInvalidException("模型输出缺少可判读的评审结论（需求评审，解析级别 L"
                     + parsed.level() + "），请重试或改为人工评审");
         }
-        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_REQ_REVIEW, value,
-                parsed.level(), parsed.needsHumanConfirm());
+        Long runId = recordSuccess(ctx, out, parsed.level(), parsed.needsHumanConfirm(),
+                parsed.retried());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
     }
 
@@ -133,8 +133,10 @@ public class RealAiGateway implements AiGateway {
         CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, false,
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
-        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
-                out.response.content(), 0, false);
+        // ② 是纯 Markdown 长文，不经分级解析链：没有级别、也没有修复重试可记。
+        // 这里的 0 只是 AiResult.int 说不出「未知」的占位，不是「L0」——下一批
+        // int→Integer 会连它一起去掉；本轮按 Chief 的冻结口径不动（只改 :285 那一处）。
+        Long runId = recordSuccess(ctx, out, 0, false, null);
         return AiResult.of(out.response.content(), out.meta(runId));
     }
 
@@ -161,12 +163,12 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出不是预评审结构（decision/summary/score/issues 均无可判读内容，解析级别 L"
                             + parsed.level() + "），不能按「零问题」入库",
-                    out.latencyMs(), out.startedAt(), out.meta(null));
+                    out.latencyMs(), out.startedAt(), out.meta(null), parsed.level());
             throw new AiOutputInvalidException("模型输出不是约定的预评审结构（需规预评审，解析级别 L"
                     + parsed.level() + "），请重试或改为人工评审");
         }
-        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_REVIEW, value,
-                parsed.level(), parsed.needsHumanConfirm());
+        Long runId = recordSuccess(ctx, out, parsed.level(), parsed.needsHumanConfirm(),
+                parsed.retried());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
     }
 
@@ -202,7 +204,11 @@ public class RealAiGateway implements AiGateway {
         // 先尝试结构适配；适配失败再走原有解析链（兼容仍输出扁平数组的 Skill）。
         List<FeatureDraft> adapted = SkillOutputAdapter.toFeatureDrafts(out.response.content());
         if (adapted != null && !adapted.isEmpty()) {
-            Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, adapted, 1, false);
+            // ④ 的结构化适配分支不走分级解析链（SkillOutputAdapter.toFeatureDrafts 直接映射），
+            // 所以这里没有级别可报，retried 也无从谈起。原来那个 1 不是真值，它是
+            // 「恰好合法的档位」——会把「没解析链」冒充成「L1 直出」。本轮冻结不改它的值，
+            // 只把 retried 显式标成「不知道」（null），别让 AiRunRecorder 落假的 false。
+            Long runId = recordSuccess(ctx, out, 1, false, null);
             return new AiResult<>(adapted, out.meta(runId), false, 1);
         }
         AiStructuredOutputService.StageParseResult<FeatureDraft[]> parsed =
@@ -214,7 +220,7 @@ public class RealAiGateway implements AiGateway {
             // 不留痕会让页面上看起来"这个阶段从没跑过"，反而更难排查。
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出无法解析为特性与故事结构（解析级别 L" + parsed.level() + "）",
-                    out.latencyMs(), out.startedAt(), out.meta(null));
+                    out.latencyMs(), out.startedAt(), out.meta(null), parsed.level());
             throw new AiOutputInvalidException("模型输出无法解析为约定的结构（特性与用户故事，解析级别 L"
                     + parsed.level() + "），可重试或改为人工编辑");
         }
@@ -229,13 +235,13 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出不是特性故事结构（" + raw.length
                             + " 个元素均无 name/stories 内容，解析级别 L" + parsed.level() + "），不能按生成成功入库",
-                    out.latencyMs(), out.startedAt(), out.meta(null));
+                    out.latencyMs(), out.startedAt(), out.meta(null), parsed.level());
             throw new AiOutputInvalidException("模型输出不是约定的特性故事结构（解析级别 L"
                     + parsed.level() + "），可重试或改为人工编辑");
         }
         List<FeatureDraft> value = normalizeFeatures(raw);
-        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_FEATURE_STORY, value,
-                parsed.level(), parsed.needsHumanConfirm());
+        Long runId = recordSuccess(ctx, out, parsed.level(), parsed.needsHumanConfirm(),
+                parsed.retried());
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
     }
 
@@ -277,12 +283,19 @@ public class RealAiGateway implements AiGateway {
                 ctx == null ? null : ctx.generationTaskId());
         CallOutcome genOut = invoke(genCtx, requirement, req -> story == null ? null : story.getTitle(),
                 LONG_DOC_MAX_TOKENS, true, stage.name());
-        List<Map<String, Object>> files = parseFiles(genOut.response.content(),
+        // 解析链算出的级别必须带出来：旧实现只取 .value()，level 被丢掉，
+        // 于是 :285 只能 recordSuccess(..., files, 0, false) 硬写 0——
+        // 而 0 不是解析链的合法级别（ResilientJsonParser 只有 L1–L5），
+        // 结果是「解析链退到第 3 级」这种真实降级在留痕里变成一个不存在的档位，
+        // 页面上看不到降级，L1–L5 分布里还会多出一个 0 号桶。
+        ParsedFiles genParsed = parseFiles(genOut.response.content(),
                 genOut.response.upstreamModel(), requirement.getId(), stage,
                 () -> runRecorder.recordFailure(genCtx, genOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                         "模型输出无法解析为文件级结果结构（" + stage.getLabel() + "）",
                         genOut.latencyMs(), genOut.startedAt(), genOut.meta(null)));
-        Long genRunId = recordSuccess(genCtx, genOut, stage.name(), files, 0, false);
+        List<Map<String, Object>> files = genParsed.files();
+        Long genRunId = recordSuccess(genCtx, genOut, genParsed.level(),
+                genParsed.needsHumanConfirm(), genParsed.retried());
 
         // 第二步：评审（必须真跑，否则 CODE_REVIEW / UNIT_TEST_VERIFY / API_TEST 永不执行）
         AiCallContext revCtx = new AiCallContext(reviewStage, stage,
@@ -295,8 +308,8 @@ public class RealAiGateway implements AiGateway {
         AiStructuredOutputService.StageParseResult<Map> revParsed =
                 structuredOutput.parseStage(stage.name(), requirement.getId(),
                         revOut.response.upstreamModel(), revOut.response.content(), Map.class, null, false);
-        Long revRunId = recordSuccess(revCtx, revOut, stage.name(),
-                revParsed.value(), revParsed.level(), revParsed.needsHumanConfirm());
+        Long revRunId = recordSuccess(revCtx, revOut, revParsed.level(),
+                revParsed.needsHumanConfirm(), revParsed.retried());
 
         // 评审结论：必须经 SkillOutputAdapter 归一化后再读 passed。
         // SKILL（e2e_code_review/SKILL.md「输出约束」）给的是顶层 overallPassed，平台旧 schema 要 passed。
@@ -319,7 +332,7 @@ public class RealAiGateway implements AiGateway {
                     : "模型输出缺少评审结论字段（overallPassed / passed 均无）";
             runRecorder.recordFailure(revCtx, revOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     why + "（" + reviewStage.getLabel() + "，解析级别 L" + revParsed.level() + "）",
-                    revOut.latencyMs(), revOut.startedAt(), revOut.meta(null));
+                    revOut.latencyMs(), revOut.startedAt(), revOut.meta(null), revParsed.level());
             throw new AiOutputInvalidException(why + "（" + reviewStage.getLabel()
                     + "），已重试仍失败，可退回人工处理");
         }
@@ -365,8 +378,8 @@ public class RealAiGateway implements AiGateway {
         CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false,
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
-        Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
-                out.response.content(), 0, false);
+        // ⑪ 与 ② 同形：纯叙述，不经分级解析链，级别与重试都不可知。
+        Long runId = recordSuccess(ctx, out, 0, false, null);
 
         // 门禁表格由平台渲染，模型只提供叙述：原来把模型写的 Markdown 原样当报告，
         // 等于让模型决定门禁结论——传入 0% 它照样能写出一张「全部达标」的表。
@@ -425,11 +438,26 @@ public class RealAiGateway implements AiGateway {
         }
     }
 
-    private Long recordSuccess(AiCallContext ctx, CallOutcome out, String parseStage,
-                               Object value, int parseLevel, boolean needsHumanConfirm) {
+    /**
+     * 成功留痕的统一出口。
+     *
+     * <p><b>这里原先还有两个形参 {@code parseStage} 和 {@code value}，一个都没用上</b>
+     * （stage 真值来自 {@code ctx.skillStage()}，落库原文来自 {@code out.response.content()}）。
+     * 死形参的危害不在它本身，而在它给读代码的人「这里已经传了、已经在用了」的错觉——
+     * 删掉比留着诚实。日后要把<b>解析后的结构化对象</b>也落库时，{@code value} 会作为
+     * 真正的形参回来，那时它会写进 exec_result_json，而不是躺在这里冒充。</p>
+     *
+     * @param retried 解析链是否发生过修复重试；{@code null} = 该阶段没有解析链，不知道，别猜
+     */
+    private Long recordSuccess(AiCallContext ctx, CallOutcome out, int parseLevel,
+                               boolean needsHumanConfirm, Boolean retried) {
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("parseLevel", parseLevel);
         extra.put("needsHumanConfirm", needsHumanConfirm);
+        // 只有真的知道才写：{} 里没有这个键 = 「不知道」，与 false = 「知道、没重试」是两件事。
+        if (retried != null) {
+            extra.put("retried", retried);
+        }
         extra.put("finishReason", out.response.finishReason());
         String status = needsHumanConfirm ? AiRunRecorder.STATUS_HUMAN_CONFIRM
                 : (parseLevel >= 3 ? AiRunRecorder.STATUS_DEGRADED : AiRunRecorder.STATUS_SUCCESS);
@@ -459,7 +487,7 @@ public class RealAiGateway implements AiGateway {
         if (parsed.value() == null) {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出无法解析为约定的结构（" + stageLabel + "，解析级别 L" + parsed.level() + "）",
-                    out.latencyMs(), out.startedAt(), out.meta(null));
+                    out.latencyMs(), out.startedAt(), out.meta(null), parsed.level());
             throw new AiOutputInvalidException("模型输出无法解析为约定的结构（" + stageLabel
                     + "，解析级别 L" + parsed.level() + "），可重试或改为人工编辑");
         }
@@ -502,9 +530,22 @@ public class RealAiGateway implements AiGateway {
         };
     }
 
+    /**
+     * 生成侧解析结果：把解析链真正算出来的三个事实一起带出来。
+     *
+     * <p>原来 {@code parseFiles} 的返回类型是 {@code List<Map<String,Object>>}，
+     * 装不下 {@code level / needsHumanConfirm / retried}，调用点只能
+     * {@code recordSuccess(..., files, 0, false)} 硬写——而 {@code AiRunRecorder}
+     * 那边又把 {@code retried} 硬写成 {@code Boolean.FALSE}。等于同一条解析链跑了、
+     * 三个事实都算出来了，一个都没被读走。</p>
+     */
+    private record ParsedFiles(List<Map<String, Object>> files, int level,
+                               boolean needsHumanConfirm, boolean retried) {
+    }
+
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> parseFiles(String content, String modelName, Long requirementId,
-                                                 MergedStageEnum stage, Runnable onFailure) {
+    private ParsedFiles parseFiles(String content, String modelName, Long requirementId,
+                                   MergedStageEnum stage, Runnable onFailure) {
         AiStructuredOutputService.StageParseResult<Map> parsed =
                 structuredOutput.parseStage(stage.name(), requirementId, modelName, content, Map.class, null, false);
         if (parsed.value() == null) {
@@ -521,7 +562,8 @@ public class RealAiGateway implements AiGateway {
         // 文件名归一化必须在这里完成：下游 ArtifactResultService.upsertAll 里
         // artifact_result.file_name 是 NOT NULL，缺了就撞约束炸 500（第六个坑）。
         // SKILL 给 fileName、旧 schema 给 path、都没有则 unknown-<i>。
-        return SkillOutputAdapter.normalizeFileNames(raw);
+        return new ParsedFiles(SkillOutputAdapter.normalizeFileNames(raw),
+                parsed.level(), parsed.needsHumanConfirm(), parsed.retried());
     }
 
     @SuppressWarnings("unchecked")

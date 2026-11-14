@@ -73,7 +73,17 @@ public class AiRunRecorder {
         // 取不到就留 null —— 绝不默认 0：0 不是合法解析级别，落 0 等于把「没记录」
         // 伪装成「L0」，比 null 更毒（null 还能被 != null 过滤掉，0 直接污染分布）。
         row.setParseLevel(intOrNull(extra == null ? null : extra.get("parseLevel")));
-        row.setRetried(Boolean.FALSE);
+        // 修复重试：解析链真算出了 retried 的调用方会把它放进 extra，这里如实落库。
+        // 没放进来的（②⑪ 纯 Markdown、④ 的结构化适配分支）本来就没有解析链，
+        // 也就没有「重试过没有」这个事实——不写，让实体默认值兜着；绝不在这里
+        // 硬写 Boolean.FALSE 冒充「我查过、确实没重试」。
+        // 局限（下一批）：retried 列是 BOOLEAN NOT NULL DEFAULT FALSE
+        //（db/migration/V13__ai_parse_quality.sql:10），结构上表达不了「未知」，
+        // 要真正区分「不适用 / 未重试」得先动列约束，本轮冻结不动。
+        Boolean retried = boolOrNull(extra == null ? null : extra.get("retried"));
+        if (retried != null) {
+            row.setRetried(retried);
+        }
         row.setDegraded(STATUS_DEGRADED.equals(status));
         row.setLatencyMs((int) latency);
         row.setModelName(meta == null ? null : meta.modelName());
@@ -305,6 +315,32 @@ public class AiRunRecorder {
                 return Integer.valueOf(trimmed);
             } catch (NumberFormatException notANumber) {
                 return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从 {@code extra} 里取一个布尔，取不到或不可信一律回 {@code null}。
+     *
+     * <p>与 {@link #intOrNull} 同一套纪律：只认真布尔（以及 {@code "true"}/{@code "false"}
+     * 这种字面串），其它一律 {@code null}——「不知道」是一个必须能被表达的状态，
+     * 被 {@code Boolean.FALSE} 吃掉之后就再也分不清「查过、没重试」和「根本没这条链」。</p>
+     */
+    private static Boolean boolOrNull(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Boolean value) {
+            return value;
+        }
+        if (raw instanceof CharSequence text) {
+            String trimmed = text.toString().trim();
+            if ("true".equalsIgnoreCase(trimmed)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equalsIgnoreCase(trimmed)) {
+                return Boolean.FALSE;
             }
         }
         return null;

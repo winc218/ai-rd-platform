@@ -129,8 +129,10 @@ class RealAiGatewayEmptyShellGuardTest {
     /** 失败留痕的文案里必须能看出是「输出不是这个结构」，而不是「模型判定没通过」。 */
     private void assertTraceBlamesStructure() {
         ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
+        // 解析链给出了级别（本文件的桩全是 L1），留痕必须带上——
+        // 否则页面上「需人工确认 · L1」的后缀永远不出现。
         verify(runRecorder, atLeastOnce()).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                msg.capture(), anyLong(), any(), any());
+                msg.capture(), anyLong(), any(), any(), eq(1));
         String text = msg.getValue();
         assertTrue(text.contains("结构") || text.contains("内容"),
                 "留痕要说清是「输出不是这个结构」（我们的解析没接住），而不是让用户以为模型判定没过：" + text);
@@ -186,7 +188,9 @@ class RealAiGatewayEmptyShellGuardTest {
 
         assertNotNull(result);
         assertEquals("CONDITIONAL_PASS", result.value().decision());
+        // 7 参重载（级别未知的那批调用点）也没被调用，才算「一条失败留痕都没有」
         verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any(), any());
     }
 
     // ---------- ④ 特性与用户故事 ----------
@@ -230,7 +234,9 @@ class RealAiGatewayEmptyShellGuardTest {
         assertNotNull(result);
         assertEquals(1, result.value().size());
         assertEquals("转账通知", result.value().get(0).name());
+        // 7 参重载（级别未知的那批调用点）也没被调用，才算「一条失败留痕都没有」
         verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any(), any());
     }
 
     @Test

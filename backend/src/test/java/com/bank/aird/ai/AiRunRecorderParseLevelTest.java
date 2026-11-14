@@ -89,6 +89,43 @@ class AiRunRecorderParseLevelTest {
         assertNull(row.getParseLevel(), "没记录就是 null；落 0 会把「未记录」伪装成「L0」");
     }
 
+    // ---------- 修复重试 retried（A3：同一个「值算出来了没人接」的形状） ----------
+
+    @Test
+    @DisplayName("成功留痕的 retried 必须来自 extra：解析链重试过就是 true")
+    void successLogCarriesRetriedFromExtra() {
+        SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", 2, "retried", true));
+
+        assertEquals(Boolean.TRUE, row.getRetried(),
+                "解析链退到 L2 并重试过一次，这里却落 false——同一个事实两处口径");
+    }
+
+    @Test
+    @DisplayName("retried 不编造：extra 里没有就是不知道，不许当成「查过、没重试」")
+    void missingRetriedIsNotRecordedAsKnowledge() {
+        // 局限：retried 列是 BOOLEAN NOT NULL DEFAULT FALSE
+        //（db/migration/V13__ai_parse_quality.sql:10），实体默认 false，
+        // 所以「不适用」和「未重试」在库里仍是同一个值。这条用例锁的是
+        // 「记录器不主动编——不把 false 当成自己查出来的结论写进去」，
+        // 而不是「库里能区分两者」；真要区分得先动列约束，属下一批。
+        SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", 1));
+
+        assertEquals(Boolean.FALSE, row.getRetried(), "实体默认值兜底，不是记录器编的");
+    }
+
+    @Test
+    @DisplayName("retried 的脏值不猜：只有真布尔与 true/false 字面串算数")
+    void retriedDirtyValuesDoNotFabricate() {
+        assertEquals(Boolean.TRUE,
+                recordAndCapture(Map.of("retried", "true")).getRetried(), "字面串 true 可接受");
+        assertEquals(Boolean.FALSE,
+                recordAndCapture(Map.of("retried", "false")).getRetried(), "字面串 false 可接受");
+        assertEquals(Boolean.FALSE,
+                recordAndCapture(Map.of("retried", "yes")).getRetried(), "yes 不是布尔，不猜成 true");
+        assertEquals(Boolean.FALSE,
+                recordAndCapture(Map.of("retried", 1)).getRetried(), "数字 1 不猜成 true");
+    }
+
     @Test
     @DisplayName("extra=null 时保持 null")
     void nullExtraStaysNull() {

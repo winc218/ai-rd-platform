@@ -112,8 +112,10 @@ class RealAiGatewayParseFailureTraceTest {
 
         // 关键判据：失败留痕必须写且只写一条（旧实现是一条都没有 → total=0）
         ArgumentCaptor<AiRunMeta> metaCaptor = ArgumentCaptor.forClass(AiRunMeta.class);
+        // 解析失败时解析链给出了级别（这里是 L4），留痕必须带上——
+        // 否则页面上「需人工确认 · L4」的后缀永远不出现，用户看不出这次是降级输出。
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any(), metaCaptor.capture());
+                anyString(), anyLong(), any(), metaCaptor.capture(), eq(4));
         // v1.2 final15：调用成功才解析失败 → 上游确实花过钱，四列必须落值
         AiRunMeta meta = metaCaptor.getValue();
         assertNotNull(meta, "解析失败时上游已返回响应，meta 不能为 null");
@@ -136,7 +138,7 @@ class RealAiGatewayParseFailureTraceTest {
 
         ArgumentCaptor<AiRunMeta> metaCaptor = ArgumentCaptor.forClass(AiRunMeta.class);
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any(), metaCaptor.capture());
+                anyString(), anyLong(), any(), metaCaptor.capture(), eq(5));
         assertNotNull(metaCaptor.getValue(), "②同样要带上游已返回的元数据");
     }
 
@@ -153,7 +155,9 @@ class RealAiGatewayParseFailureTraceTest {
         gateway.review(ctx, req);
 
         // 防呆：不能把成功也记成失败（那会让「失败率」指标失真）
+        // 7 参重载（级别未知的那批调用点）也没被调用，才算「一条失败留痕都没有」
         verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -175,7 +179,7 @@ class RealAiGatewayParseFailureTraceTest {
         assertTrue(e.getMessage().contains("评审结论"), "文案要说清是缺结论，而不是笼统的解析失败");
         // 先留痕再抛：否则页面上这个阶段看起来「从没执行过」
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any(), any());
+                anyString(), anyLong(), any(), any(), eq(4));
         verify(runRecorder, never()).recordSuccess(any(), any(), any(), anyString(), anyString(), any());
     }
 
@@ -193,7 +197,9 @@ class RealAiGatewayParseFailureTraceTest {
 
         gateway.review(ctx, req);
 
+        // 7 参重载（级别未知的那批调用点）也没被调用，才算「一条失败留痕都没有」
         verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any(), any());
     }
 
     @Test
