@@ -598,7 +598,20 @@ List<GenArtifact> artifacts = generateArtifacts(repo, hits);   // 旧
 - [ ] **Step 8: 真模型冒烟（不进 CI，人工执行）**
 
 在 8080 上配好 `deepseek-flash`，建一条需求推到 ⑤，确认：
-  - 仓库分支上的文件路径与 `artifact_result` 记录一一对应（数量、路径）
+
+  - 仓库分支上的文件路径与 outbox 的 `expected_file_set` 一一对应（数量、路径、
+    内容 SHA-256），用 `POST /api/v1/code-gen/tasks/{id}/verify-commit` 返回
+    `{"outcome":"CLAIMED"}` 作为机器判据，再抽查分支上两个文件的真实内容。
+
+    > **判据修正（2026-11-14，后端核实后拍板）**：原文写的是「与 `artifact_result`
+    > 记录一一对应」，**这条永远对不上**。`PlatformGenCoordinator` 整个
+    > `service/codegen` 包对 `artifact_result` 零引用，唯一写它的是
+    > `AutoLoopOrchestrator:121`。8080 上发 ⑤ 走 `POST /api/v1/code-gen/tasks`，
+    > 产物只进 outbox（`expectedFileSet`，每项 `{path, contentSha256, action}`）
+    > 和 GitLab，不进 `artifact_result`——两个东西分属两条互不相通的路径。
+    > 真实可验的等价物是 outbox 的 `expected_file_set` + `verify-commit` 的
+    > SHA-256 逐文件比对。若将来要验 AutoLoop 路径，另立一条判据，不要混。
+
   - 若模型返回 `unknown-<i>` → 页面显示阻断、仓库零改动、留痕里能查到原文
   - 提交 message 里的模型名与 `/api/v1/ai/runtime-status` 报的模型一致
 
