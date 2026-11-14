@@ -167,8 +167,12 @@ public class RealAiGateway implements AiGateway {
             throw new AiOutputInvalidException("模型输出不是约定的预评审结构（需规预评审，解析级别 L"
                     + parsed.level() + "），请重试或改为人工评审");
         }
+        // ③ 的意见是「针对某一版需规」说的，版本号必须跟着留痕走：
+        // 正文之后被 AI 重新生成成新版本时，反查出来的旧意见要能被判成「已过期」。
+        // 拿不到文档（spec == null）就不写这个键 —— 不写表示「不知道」，写 0 会被读成「针对 v0」。
+        Integer specVersion = spec == null ? null : spec.getVersion();
         Long runId = recordSuccess(ctx, out, parsed.level(), parsed.needsHumanConfirm(),
-                parsed.retried());
+                parsed.retried(), specVersion);
         return new AiResult<>(value, out.meta(runId), parsed.needsHumanConfirm(), parsed.level());
     }
 
@@ -451,12 +455,36 @@ public class RealAiGateway implements AiGateway {
      */
     private Long recordSuccess(AiCallContext ctx, CallOutcome out, int parseLevel,
                                boolean needsHumanConfirm, Boolean retried) {
+        return recordSuccess(ctx, out, parseLevel, needsHumanConfirm, retried, null);
+    }
+
+    /**
+     * 成功留痕（带「产物针对的文档版本」）。
+     *
+     * <p><b>为什么版本号必须进留痕</b>：③ 预评审的结论是「针对某一版需规」说的。只把
+     * {@code specVersion} 放在 HTTP 响应里，页面一刷新就没了；正文被重新生成成新版本后，
+     * 反查到的旧意见会被当成对新正文的评估 —— 用户看到的是「AI 说这版可以过」，而那句话
+     * 其实是在评价上一版。</p>
+     *
+     * <p><b>为什么零迁移</b>：{@code skill_execution_log.exec_result_json} 是 {@code LONGTEXT}
+     * （{@code V1__init.sql:358}），本来就是自由 JSON，加一个键不需要新列、不需要迁移脚本。</p>
+     *
+     * <p><b>为什么 null 就不写键</b>：不写 = 不知道；写 {@code 0} 会被读侧当成
+     * 「针对 v0 的意见」。这与 {@code retried} 的处理是同一条规则：拿不到事实时不要编一个数。</p>
+     *
+     * @param specVersion 该产物针对的需规版本；{@code null} = 本次调用与文档版本无关或拿不到
+     */
+    private Long recordSuccess(AiCallContext ctx, CallOutcome out, int parseLevel,
+                               boolean needsHumanConfirm, Boolean retried, Integer specVersion) {
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("parseLevel", parseLevel);
         extra.put("needsHumanConfirm", needsHumanConfirm);
         // 只有真的知道才写：{} 里没有这个键 = 「不知道」，与 false = 「知道、没重试」是两件事。
         if (retried != null) {
             extra.put("retried", retried);
+        }
+        if (specVersion != null) {
+            extra.put("specVersion", specVersion);
         }
         extra.put("finishReason", out.response.finishReason());
         String status = needsHumanConfirm ? AiRunRecorder.STATUS_HUMAN_CONFIRM
