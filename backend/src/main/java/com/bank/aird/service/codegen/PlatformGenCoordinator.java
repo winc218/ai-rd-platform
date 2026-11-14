@@ -237,7 +237,7 @@ public class PlatformGenCoordinator {
         // 「由需求关联推出来」——两者在事后复盘里含义完全不同，混在一起看会以为是用户选的仓库。
         boolean repoIdsFromRequest = repoIds != null && !repoIds.isEmpty();
         auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
-                "CODEGEN_TASK_CREATED_MUTATED",
+                "CODEGEN_TASK_CREATED",
                 stageEntry.from() == null ? null : stageEntry.from().name(),
                 stageEntry.requirement() == null || stageEntry.requirement().getStatus() == null
                         ? null : stageEntry.requirement().getStatus().name(),
