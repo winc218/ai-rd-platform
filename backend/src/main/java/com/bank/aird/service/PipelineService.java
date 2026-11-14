@@ -234,10 +234,15 @@ public class PipelineService {
                 }
             }
         }
-        // 无采样时为 0（如实表达"没有执行结果"），不编造达标值
-        double avgLine = lineCount == 0 ? 0.0 : lineSum / lineCount;
-        double avgBranch = branchCount == 0 ? 0.0 : branchSum / branchCount;
-        double apiCoverage = apiCount == 0 ? 0.0 : apiSum / apiCount;
+        // 三态：采样到就带数值，没采到是「未采集」而不是 0。
+        // 这里不能落 0.0——0.0 在下游只能被读成「测了，结果是 0%」，
+        // 而本方法的语义是「聚合执行结果」，没采到就是不知道。
+        CoverageSample avgLine = lineCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(lineSum / lineCount);
+        CoverageSample avgBranch = branchCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(branchSum / branchCount);
+        CoverageSample apiCoverage = apiCount == 0
+                ? CoverageSample.notCollected() : CoverageSample.of(apiSum / apiCount);
 
         com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
                 com.bank.aird.enums.SkillStageEnum.TEST_REPORT, MergedStageEnum.TEST_REPORT,

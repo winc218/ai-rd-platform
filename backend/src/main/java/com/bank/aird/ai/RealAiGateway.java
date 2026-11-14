@@ -7,6 +7,7 @@ import com.bank.aird.ai.model.StoryDraft;
 import com.bank.aird.entity.ModelConfig;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
+import com.bank.aird.service.CoverageSample;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
@@ -344,17 +345,34 @@ public class RealAiGateway implements AiGateway {
     @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
                                        int totalStories, int totalCases,
-                                       double avgLine, double avgBranch, double apiCoverage) {
-        // 覆盖率数字来自真实执行结果（由调用方传入），不再有 93.5 这类字面量
+                                       CoverageSample avgLine, CoverageSample avgBranch,
+                                       CoverageSample apiCoverage) {
+        // 覆盖率数字来自真实执行结果（由调用方传入），不再有 93.5 这类字面量。
+        // 未采集的项必须如实写「未采集」交给模型 —— 若这里传 0.0，模型会据此写出
+        // 「实测 0%，未达标」这种把「没测」说成「测了没过」的结论。
         String execSummary = "用户故事数=" + totalStories + "，用例总数=" + totalCases
-                + "，行覆盖率=" + avgLine + "%，分支覆盖率=" + avgBranch
-                + "%，接口覆盖率=" + apiCoverage + "%";
+                + "，行覆盖率=" + describeCoverage(avgLine)
+                + "，分支覆盖率=" + describeCoverage(avgBranch)
+                + "，接口覆盖率=" + describeCoverage(apiCoverage)
+                + "。注意：标注「未采集」的项表示没有执行结果，既不是 0% 也不是未达标，"
+                + "请在报告中如实写「未采集」，不得推断为未达标或达标。";
         CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false,
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
                 out.response.content(), 0, false);
         return AiResult.of(out.response.content(), out.meta(runId));
+    }
+
+    /**
+     * 覆盖率的自然语言描述：采集到就带数值，没采集到就明写「未采集」。
+     *
+     * <p>不写 0%，是因为这句话会被模型直接引用进报告正文；写 0% 等于替模型
+     * 把「没测」说成「测了是 0」。</p>
+     */
+    private static String describeCoverage(CoverageSample sample) {
+        return sample == null || !sample.collected()
+                ? "未采集" : sample.percent() + "%";
     }
 
     // ---------- 调用编排 ----------

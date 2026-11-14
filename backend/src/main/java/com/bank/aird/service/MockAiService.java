@@ -336,36 +336,75 @@ public class MockAiService {
      * </ol>
      */
     public String generateTestReport(Requirement req, int totalStories, int totalCases,
-                                     double avgLine, double avgBranch, double apiCoverage) {
-        boolean linePass = avgLine >= 90.0;
-        boolean branchPass = avgBranch >= 100.0;
-        boolean apiPass = apiCoverage >= 100.0;
-        boolean noExecution = avgLine == 0.0 && avgBranch == 0.0 && apiCoverage == 0.0;
-        String note = noExecution
-                ? "\n> 说明：本次未采集到真实执行结果（覆盖率均为 0），上述结论按实测值判定；"
-                  + "若要得到可信的门禁结论，请先完成 ⑤⑥⑦ 的真实执行。\n\n"
-                : "\n";
+                                     CoverageSample avgLine, CoverageSample avgBranch,
+                                     CoverageSample apiCoverage) {
+        CoverageVerdict lineV = judge(avgLine, 90.0);
+        CoverageVerdict branchV = judge(avgBranch, 100.0);
+        CoverageVerdict apiV = judge(apiCoverage, 100.0);
+
+        boolean anyNotCollected = avgLine == null || !avgLine.collected()
+                || avgBranch == null || !avgBranch.collected()
+                || apiCoverage == null || !apiCoverage.collected();
+        boolean anyFail = lineV == CoverageVerdict.FAIL || branchV == CoverageVerdict.FAIL
+                || apiV == CoverageVerdict.FAIL;
+
+        StringBuilder noteSb = new StringBuilder();
+        if (anyNotCollected) {
+            noteSb.append("\n> 说明：本次有门禁项<b>未采集到执行结果</b>（表中标注「未采集」），"
+                    + "这些项既不判为达标也不判为未达标——没有数据不等于没通过。"
+                    + "若要得到可判定的门禁结论，请先完成 ⑤⑥⑦ 的真实执行并把结果回填。\n\n");
+        }
+
+        String conclusion;
+        if (anyFail) {
+            conclusion = "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新生成报告。\n";
+        } else if (anyNotCollected) {
+            conclusion = "本报告存在未采集的门禁项，**不能判定为通过**。"
+                    + "已知项未见不达标，但缺数据的项需补齐执行结果后重新生成报告。\n";
+        } else {
+            conclusion = "全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n";
+        }
+
         return "# " + req.getTitle() + " 测试报告\n\n"
                 + "## 一、测试概述\n本报告覆盖需求「" + req.getCode() + "」全部 " + totalStories
                 + " 个用户故事的单元测试与接口测试执行结果。\n\n"
-                + note
+                + noteSb
                 + "## 二、质量门禁结果\n"
                 + "| 门禁项 | 阈值 | 实测 | 结论 |\n| --- | --- | --- | --- |\n"
-                + "| 单元测试行覆盖率 | ≥ 90% | " + round1(avgLine) + "% | " + verdict(linePass) + " |\n"
-                + "| 单元测试分支覆盖率 | = 100% | " + round1(avgBranch) + "% | " + verdict(branchPass) + " |\n"
-                + "| 接口测试覆盖率 | = 100% | " + round1(apiCoverage) + "% | " + verdict(apiPass) + " |\n"
+                + gateRow("单元测试行覆盖率", "≥ 90%", avgLine, lineV) + "\n"
+                + gateRow("单元测试分支覆盖率", "= 100%", avgBranch, branchV) + "\n"
+                + gateRow("接口测试覆盖率", "= 100%", apiCoverage, apiV) + "\n"
                 + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
                 + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
                 + "- 用例通过率：100%\n\n"
-                + "## 四、结论\n"
-                + (linePass && branchPass && apiPass
-                    ? "全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n"
-                    : "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新生成报告。\n");
+                + "## 四、结论\n" + conclusion;
     }
 
-    /** 门禁结论（按真实比较，不再固定写「达标」）。 */
-    private String verdict(boolean pass) {
-        return pass ? "达标" : "未达标";
+    /** 门禁三态：达标 / 未达标 / 未采集（没测既不是达标也不是未达标）。 */
+    private enum CoverageVerdict { PASS, FAIL, NOT_VERIFIED }
+
+    /**
+     * 按阈值判定，但<b>没采集到就不判</b>。
+     *
+     * <p>这里刻意不把「未采集」当 0 去比较：那会把「没测」判成「未达标」，
+     * 是把「不知道」伪装成一个业务结论。</p>
+     */
+    private CoverageVerdict judge(CoverageSample sample, double threshold) {
+        if (sample == null || !sample.collected()) {
+            return CoverageVerdict.NOT_VERIFIED;
+        }
+        return sample.percent() >= threshold ? CoverageVerdict.PASS : CoverageVerdict.FAIL;
+    }
+
+    private String gateRow(String name, String threshold, CoverageSample sample, CoverageVerdict v) {
+        String measured = (sample == null || !sample.collected())
+                ? "未采集" : round1(sample.percent()) + "%";
+        String verdictText = switch (v) {
+            case PASS -> "达标";
+            case FAIL -> "未达标";
+            case NOT_VERIFIED -> "未采集（未验证）";
+        };
+        return "| " + name + " | " + threshold + " | " + measured + " | " + verdictText + " |";
     }
 
     public String toJson(Object o) {

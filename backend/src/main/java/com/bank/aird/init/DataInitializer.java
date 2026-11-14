@@ -841,7 +841,8 @@ public class DataInitializer implements ApplicationRunner {
         tr.setId(idGenerator.nextId());
         tr.setRequirementId(r.getId());
         tr.setContentMarkdown(mockAiService.generateTestReport(r,
-                userStoryRepository.findByRequirementId(r.getId()).size(), 96, 93.5, 100.0, 100.0));
+                userStoryRepository.findByRequirementId(r.getId()).size(), 96,
+                CoverageSample.of(93.5), CoverageSample.of(100.0), CoverageSample.of(100.0)));
         tr.setVersion(1);
         tr.setCreatedAt(Instant.now());
         testReportRepository.save(tr);
