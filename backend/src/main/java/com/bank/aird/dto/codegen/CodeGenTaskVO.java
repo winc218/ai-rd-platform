@@ -40,7 +40,20 @@ public record CodeGenTaskVO(
         Long identitySnapshotId,
         /** 本次失败的原因摘要（原样，不加工）。无失败时为空。 */
         String errorMessage,
-        /** 触发失败的 AI 执行留痕 id，用户据此回查模型原文。 */
+        /**
+         * 本次任务对应的 AI 执行留痕 id（{@code skill_execution_log.id}），<b>成功与失败都可能有值</b>。
+         *
+         * <p>前端据此调 {@code GET /api/v1/ai/executions/{id}} 读本次实际生效的 {@code aiMode} /
+         * {@code modelName} / token —— 任务表本身没有这两列，{@code skill_execution_log} 也没有反向的
+         * 任务外键，所以这个 id 是唯一的通路。</p>
+         *
+         * <p><b>{@code null} 的含义是「本任务没有可用的留痕行」，不等于「不是 REAL」。</b>
+         * Mock 模式同样留痕并返回 id；只有 Mock 留痕写入抛异常（记 WARN 后降级）或模型调用
+         * 从未成功到写留痕时才是 null。拿 null 当「非真实模型」的证据会误判纯演示任务。</p>
+         *
+         * <p>语义在 v1.2 扩过一次：原先是「触发失败的留痕 id」（仅 gate 阻断时写），
+         * 现在成功路径也写。按旧语义读（非 null 就以为失败）会读错。</p>
+         */
         Long skillRunId,
         Instant createdAt,
         Instant updatedAt) {

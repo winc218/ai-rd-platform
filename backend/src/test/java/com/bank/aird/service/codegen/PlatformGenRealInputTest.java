@@ -13,6 +13,7 @@ import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.User;
 import com.bank.aird.entity.UserStory;
+import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.GitCredentialType;
 import com.bank.aird.enums.LinkSource;
@@ -48,6 +49,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -214,6 +216,80 @@ class PlatformGenRealInputTest {
         assertTrue(message.getValue().contains("Model: " + MODEL),
                 "提交 message 里的模型名必须是真实模型名，不能是 template-local。实际：\n" + message.getValue());
         assertFalse(message.getValue().contains("template-local"), "template-local 是模板时代的残值，不许再出现");
+    }
+
+    /**
+     * 成功路径也要带上留痕 id：前端要拿它去 {@code GET /api/v1/ai/executions/{id}} 读本次的
+     * aiMode / modelName / token。
+     *
+     * <p><b>为什么这条必须有</b>：{@code skillRunId} 原来只在失败路径写（gate 阻断时），成功任务的页面
+     * 只能猜「这次是真模型还是演示」。写成 null 时前端无法区分「演示模式」和「只是没留痕」，
+     * 这条用例把「成功就必须有 id」钉死。</p>
+     */
+    @Test
+    void 成功任务也带留痕id_可直接回查模型来源() {
+        User leader = leader();
+        Repo repo = repo("real-input-runid-ok", leader);
+        Requirement req = requirement();
+        story(req, "额度冻结释放");
+        link(req.getId(), repo.getId());
+        bindCredential(leader, repo);
+        when(aiGateway.fileResults(any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(result(List.of(
+                        file("src/main/java/com/bank/gen/LimitFreezeService.java",
+                                "package com.bank.gen;\n\npublic class LimitFreezeService {\n}\n", "CREATE"))));
+
+        List<CodeGenTask> tasks = coordinator.run(req.getId(), List.of(repo.getId()), leader.getId(), "张开发");
+
+        assertFalse(tasks.isEmpty(), "成功也要留下任务行");
+        CodeGenTask task = tasks.get(tasks.size() - 1);
+        assertEquals(9_900_001L, task.getSkillRunId(),
+                "成功任务必须把本次生成调用的留痕 id 写到任务上，前端据此读 aiMode/modelName");
+        assertNull(task.getErrorMessage(), "成功任务不该有错误摘要");
+    }
+
+    /**
+     * 留痕 id 只写一次：失败路径已经写过时，成功路径不许覆盖它。
+     *
+     * <p>与 {@code markTaskFailed} 里 {@code if (latest.getSkillRunId() == null ...)} 的写法对齐——
+     * 先记下的那条才是「导致这次失败的原因」，后面再写一条会把线索换成别的东西。</p>
+     */
+    @Test
+    void 成功路径不覆盖已存在的留痕id() {
+        User leader = leader();
+        Repo repo = repo("real-input-runid-keep", leader);
+        Requirement req = requirement();
+        story(req, "凭证状态同步");
+        link(req.getId(), repo.getId());
+        bindCredential(leader, repo);
+        when(aiGateway.fileResults(any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(result(List.of(
+                        file("src/main/java/com/bank/gen/CredentialSyncService.java",
+                                "package com.bank.gen;\n\npublic class CredentialSyncService {\n}\n", "CREATE"))));
+
+        // 先手工占一个「历史留痕 id」，模拟 gate 阻断那次已经写过的值
+        CodeGenTask pre = new CodeGenTask();
+        pre.setId(idGenerator.nextId());
+        pre.setRequirementId(req.getId());
+        pre.setMode(CodeGenMode.PLATFORM);
+        pre.setRepoId(repo.getId());
+        pre.setBranchName("feature/" + req.getCode());
+        pre.setStatus(CodeGenStatus.MODE_SELECTED);
+        pre.setSkillRunId(1_234_567L);
+        pre.setRetryRound(0);
+        pre.setCreatedAt(Instant.now());
+        pre.setUpdatedAt(Instant.now());
+        codeGenTaskRepository.save(pre);
+
+        List<CodeGenTask> tasks = coordinator.run(req.getId(), List.of(repo.getId()), leader.getId(), "张开发");
+
+        assertFalse(tasks.isEmpty());
+        CodeGenTask task = tasks.get(tasks.size() - 1);
+        assertEquals(9_900_001L, task.getSkillRunId(),
+                "新任务行自己带留痕 id，不被历史行影响");
+        assertEquals(1_234_567L,
+                codeGenTaskRepository.findById(pre.getId()).orElseThrow().getSkillRunId(),
+                "历史任务行上的留痕 id 不许被改成别人的");
     }
 
     // ==================== 脚手架 ====================

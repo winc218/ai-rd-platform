@@ -330,6 +330,13 @@ public class PlatformGenCoordinator {
                 conflictPrecheckService.precheck(repoId, requirement.getId(), genFiles);
         task.setConflictReportJson(report.toJson());
         task.setStatus(CodeGenStatus.GENERATED);
+        // 留痕 id：成功路径也要写。前端靠它去 GET /api/v1/ai/executions/{id} 读本次的
+        // aiMode / modelName / token——任务表本身没有这两列，也没有反向的「任务→留痕」外键
+        //（skill_execution_log 没有 task_id 列）。
+        // 只在为空时写，与失败路径 markTaskFailed 里的写法对齐：已记下的那条才是指向原因的线索。
+        if (task.getSkillRunId() == null) {
+            task.setSkillRunId(outcome.skillRunId());
+        }
         task.setUpdatedAt(Instant.now());
         task = codeGenTaskRepository.save(task);
 
@@ -647,15 +654,19 @@ public class PlatformGenCoordinator {
         String skillVersion = lastMeta == null || lastMeta.skillVersion() == null
                 ? "1.0.0" : lastMeta.skillVersion();
         return new ArtifactOutcome(artifacts,
-                new CommitMessageMetaBuilder.SkillMeta(skillName, skillVersion, modelName));
+                new CommitMessageMetaBuilder.SkillMeta(skillName, skillVersion, modelName), skillRunId);
     }
 
     /**
      * 生成结果与它的元数据。<b>两者必须一起传</b>：提交 message 里的模型名要来自同一次调用的
      * {@code AiRunMeta}，分两处各取一次就可能不一致。
+     *
+     * <p>{@code skillRunId} 同理由这里带出：它就是产出这批文件的生成调用的
+     * {@code skill_execution_log.id}，前端据此回查本次的 aiMode / modelName。</p>
      */
     private record ArtifactOutcome(List<GenArtifact> artifacts,
-                                   CommitMessageMetaBuilder.SkillMeta skillMeta) {
+                                   CommitMessageMetaBuilder.SkillMeta skillMeta,
+                                   Long skillRunId) {
     }
 
     /**
