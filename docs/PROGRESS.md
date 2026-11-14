@@ -146,6 +146,8 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
 
 1. **构建必须走 `./build-all.sh`**，不要只 `mvn package`——前者才会把前端产物打进 jar 并做自检。只改源码不重新打包，用户看到的还是旧界面。
 2. **测试计数必须用 `mvn clean test`**。`target/` 里残留的 surefire 报告会导致数字虚高（曾出现「266 全绿」实为 264 的情况）。
+   - **本机（这台 Windows 开发机）不能直接 `mvn clean test`**，三个坑必须一起绕：① `JAVA_HOME` 要用 Windows 形式（`tools\jdk-17.0.13+11`），`mvn.cmd` 不认 MSYS 路径；② 必须挂 `-DargLine=-javaagent:...byte-buddy-agent-1.14.13.jar`，否则 Mockito 的 MockMaker 初始化失败，两百多个用例全红；③ 系统 `TEMP` 不可写，要指到工作区 `tools/tmp/surefire`，否则 surefire 建临时目录抛 `IOException`。三条都封装在 **`tools/run-tests-merge.sh`**，直接用那个脚本，别手敲。
+   - **`backend/target/` 是独占资源**：同一时刻只允许一个 maven 进程。两个进程同时碰它（一个在 `clean`、一个在读 `target/classes`）会产生大批假失败——实测撞出过 `NoClassDefFoundError: CodeGenOutboxVO$ExpectedFileVO`、`PublishRecoveryJob$1`、`No qualifying bean of type 'GitLabApiClient'` 共 65 个 error，全是 `target/` 被半途删除导致的假象，代码一行没错。**跑之前先在群里说一句**，或者确认没有别的进程在用。
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
