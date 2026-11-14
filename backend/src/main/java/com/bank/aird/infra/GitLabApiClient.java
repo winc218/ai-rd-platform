@@ -84,7 +84,26 @@ public class GitLabApiClient {
         }
         String url = base() + "/projects/" + enc(projectRef) + "/repository/branches"
                 + "?branch=" + enc(branchName) + "&ref=" + enc(fromRef == null ? "main" : fromRef);
-        JsonNode node = call("POST", url, null, token);
+        JsonNode node;
+        try {
+            node = call("POST", url, null, token);
+        } catch (BusinessException createFailed) {
+            // 「分支已存在」对建分支是<b>幂等成功</b>，不是故障：模式A 失败重试会再走一次建分支，
+            // 如果这里把 400 当失败抛出，用户的每次重试都会卡在同一个地方。
+            // 判据不走上游状态码（不同 GitLab 版本对「已存在」返回 400/409 并不一致），
+            // 而是<b>回查</b>：查得到就是已经有了，查不到才是真失败。
+            try {
+                BranchInfo existing = getBranch(projectRef, branchName, token);
+                if (existing.exists()) {
+                    log.debug("建分支命中已存在（幂等成功）：{} {}", projectRef, branchName);
+                    return existing;
+                }
+            } catch (BusinessException lookupFailed) {
+                // 回查也失败（典型是鉴权失败）：抛<b>建分支的原始失败</b>，它更能说明问题
+                throw createFailed;
+            }
+            throw createFailed;
+        }
         if (node == null) {
             return getBranch(projectRef, branchName, token);
         }
@@ -215,7 +234,7 @@ public class GitLabApiClient {
             return info == null ? new BranchInfo(false, branchName, null) : info;
         }
         String url = base() + "/projects/" + enc(projectRef) + "/repository/branches/" + enc(branchName);
-        JsonNode node = call("GET", url, null, token);
+        JsonNode node = call("GET", url, null, token, 404);
         if (node == null) {
             return new BranchInfo(false, branchName, null);
         }
@@ -236,7 +255,7 @@ public class GitLabApiClient {
             return info == null ? new MrInfo(false, mrIid, null, "unknown") : info;
         }
         String url = base() + "/projects/" + enc(projectRef) + "/merge_requests/" + enc(String.valueOf(mrIid));
-        JsonNode node = call("GET", url, null, token);
+        JsonNode node = call("GET", url, null, token, 404);
         if (node == null) {
             return new MrInfo(false, mrIid, null, "unknown");
         }
@@ -252,7 +271,7 @@ public class GitLabApiClient {
             return info == null ? new CommitInfo(false, sha, null, null, null, null, null, 0, List.of()) : info;
         }
         String url = base() + "/projects/" + enc(projectRef) + "/repository/commits/" + enc(String.valueOf(sha));
-        JsonNode node = call("GET", url, null, token);
+        JsonNode node = call("GET", url, null, token, 404);
         if (node == null) {
             return new CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
         }
@@ -260,10 +279,14 @@ public class GitLabApiClient {
         for (JsonNode d : node.path("diff").isArray() ? node.path("diff") : mapper.createArrayNode()) {
             changed.add(d.path("new_path").asText(""));
         }
+        List<String> parents = new ArrayList<>();
+        for (JsonNode p : node.path("parent_ids").isArray() ? node.path("parent_ids") : mapper.createArrayNode()) {
+            parents.add(p.asText(""));
+        }
         return new CommitInfo(true, node.path("id").asText(sha),
                 node.path("author_name").asText(null), node.path("author_email").asText(null),
                 node.path("committer_name").asText(null), node.path("committer_email").asText(null),
-                node.path("message").asText(null), changed.size(), changed);
+                node.path("message").asText(null), changed.size(), changed, parents);
     }
 
     /** 查询 MR approve 状态（CE 可用，但无 required approvals，仅作认领回查）。 */
@@ -276,7 +299,8 @@ public class GitLabApiClient {
         }
         String url = base() + "/projects/" + enc(projectRef) + "/merge_requests/" + enc(String.valueOf(mrIid))
                 + "/approvals";
-        JsonNode node = call("GET", url, null, token);
+        // MR 刚建好时 approvals 端点可能 404（CE 语义差异）：按「未知」处理，不当作调用失败。
+        JsonNode node = call("GET", url, null, token, 404);
         if (node == null) {
             return new ApprovalsInfo(false, "unknown", List.of());
         }
@@ -309,7 +333,8 @@ public class GitLabApiClient {
             boolean valid = token != null && !token.isBlank();
             return new UserInfo(valid, valid ? "mock-user" : null);
         }
-        JsonNode node = call("GET", base() + "/user", null, token);
+        // 401/403 是「凭据无效」这个业务结果本身，不能变成异常把校验流程打挂。
+        JsonNode node = call("GET", base() + "/user", null, token, 401, 403);
         if (node == null) {
             return new UserInfo(false, null);
         }
@@ -332,7 +357,7 @@ public class GitLabApiClient {
             return !gitLabConfig.mockUnregisteredList().contains(e);
         }
         String url = base() + "/users?search=" + enc(e);
-        JsonNode node = call("GET", url, null, token);
+        JsonNode node = call("GET", url, null, token, 404);
         return node != null && node.isArray() && node.size() > 0;
     }
 
@@ -445,18 +470,65 @@ public class GitLabApiClient {
         return endpoint() + "/api/v4";
     }
 
-    private JsonNode call(String method, String url, String json, String token) {
+    /**
+     * 执行一次 GitLab REST 调用；<b>非 2xx 默认抛 {@link BusinessException}</b>。
+     *
+     * <p><b>为什么默认抛（v1.2 实机缺陷）</b>：本方法此前对所有非 2xx 只 {@code log.warn} 后
+     * {@code return null}。这使 {@link #commitFiles} 在提交被上游拒绝时返回 {@code sha = null} 的
+     * 「成功」结果，调用方 {@code PlatformGenCoordinator} 照样把任务置为「已推送分支」——
+     * 用户看到绿色成功提示，仓库里却什么都没有。上游的拒绝原因只留在服务端日志里，页面上完全看不见。</p>
+     *
+     * <p><b>为什么用可变参数而不是另起一个方法</b>：读路径里「404 = 查无此项」是<b>正常业务结果</b>
+     * （查分支、查 commit、查 MR 都依赖它），不能因为改了写路径就把它一起变成异常；而
+     * {@code whoAmI} 更是要用 401 表达「凭据无效」。所以把「哪些状态码可以被容忍」交给调用点声明，
+     * 容忍的状态码返回 {@code null}（与改动前的语义一致），其余一律抛错。</p>
+     *
+     * @param toleratedStatuses 可容忍的上游状态码；命中时返回 {@code null} 由调用方解释为「查无此项」
+     */
+    private JsonNode call(String method, String url, String json, String token, int... toleratedStatuses) {
         try (Response resp = exec(method, url, json, token)) {
             String body = resp.body() == null ? "" : resp.body().string();
             if (!resp.isSuccessful()) {
-                log.warn("GitLab 调用失败 {} {} → {} {}", method, url, resp.code(), body);
-                return null;
+                for (int tolerated : toleratedStatuses) {
+                    if (resp.code() == tolerated) {
+                        log.debug("GitLab 调用命中可容忍状态码 {} {} → {}", method, url, tolerated);
+                        return null;
+                    }
+                }
+                throw upstreamFailure(method, url, resp.code(), body);
             }
             return body.isBlank() ? mapper.createObjectNode() : mapper.readTree(body);
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("GitLab 调用异常 {} {}", method, url, e);
-            throw new BusinessException(500, "GitLab 调用失败：" + e.getMessage());
+            throw new BusinessException(503, "GitLab 调用失败：" + e.getMessage());
         }
+    }
+
+    /**
+     * 把上游失败翻译成异常：文案带方法、端点、状态码与响应体前 500 字符。
+     *
+     * <p>完整响应体只截断不留弃——上游 GitLab 的 400 响应体通常就是唯一能说明原因的东西
+     * （例如「A file with this name already exists」），截掉等于让人重跑一遍还看不到原因。</p>
+     */
+    private BusinessException upstreamFailure(String method, String url, int status, String body) {
+        String detail = body == null ? "" : body.replaceAll("\\s+", " ").trim();
+        if (detail.length() > 500) {
+            detail = detail.substring(0, 500) + "…";
+        }
+        String message = "GitLab 调用失败：" + method + " " + pathOf(url) + " → 上游返回 " + status
+                + (detail.isEmpty() ? "" : "，" + detail);
+        // 上游 5xx / 429 / 限流是「服务不可用」，不能让用户去改请求参数；上游 4xx 才是可自行纠正的输入问题。
+        int code = (status >= 500 || status == 429) ? 503 : 400;
+        log.warn("GitLab 调用失败 {} {} → {} {}", method, url, status, detail);
+        return new BusinessException(code, message);
+    }
+
+    /** 取 URL 的 path 部分（去主机与查询串），写进异常文案时避免暴露内网主机名。 */
+    private String pathOf(String url) {
+        HttpUrl parsed = HttpUrl.parse(url);
+        return parsed == null ? url : parsed.encodedPath();
     }
 
     private byte[] callBytes(String url, String token) {
@@ -596,9 +668,25 @@ public class GitLabApiClient {
     }
 
     /** commit 信息（含 author/committer，供模式B 身份校验与 diff 摘要）。 */
+    /**
+     * commit 回查结果。
+     *
+     * @param parents 父 commit sha 列表。本轮不参与放行判定，但必须解析出来：
+     *                将来要证明「报告 commit 在代码 commit 之后」需要的是<b>拓扑关系</b>，
+     *                而拓扑只能从 parents/compare 得到，从内容（archive）里看不出来。
+     *                丢了这个字段，那条能力就得从头再补一次取数。
+     */
     public record CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
                              String committerName, String committerEmail, String message,
-                             int changedFileCount, List<String> changedFiles) {
+                             int changedFileCount, List<String> changedFiles, List<String> parents) {
+
+        /** 兼容构造：不关心 parents 的调用点（GitLab 侧、Mock 播种）保持原样不动。 */
+        public CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
+                          String committerName, String committerEmail, String message,
+                          int changedFileCount, List<String> changedFiles) {
+            this(exists, sha, authorName, authorEmail, committerName, committerEmail, message,
+                    changedFileCount, changedFiles, List.of());
+        }
     }
 
     /** MR 信息。 */

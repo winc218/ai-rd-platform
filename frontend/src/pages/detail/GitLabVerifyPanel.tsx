@@ -3,7 +3,8 @@ import { Alert, Button, Card, Empty, Space, Table, Tag, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { codeGenApi } from '../../api/codeGen';
 import { formatTimeSeconds } from '../../api/reject';
-import IdentityMatchTag from '../../components/IdentityMatchTag';
+import IdentityMatchTag, { IdentityClaimLine } from '../../components/IdentityMatchTag';
+import { identityResultOf } from '../../utils/identityClaim';
 import { usePermission } from '../../stores/auth';
 
 /**
@@ -105,7 +106,10 @@ export default function GitLabVerifyPanel({ task, onChanged }: { task: any; onCh
           <Space wrap size={12}>
             <span style={{ fontSize: 12 }}>author：<code>{latest.authorName || '—'} &lt;{latest.authorEmail || '—'}&gt;</code></span>
             <span style={{ fontSize: 12 }}>committer：<code>{latest.committerName || '—'} &lt;{latest.committerEmail || '—'}&gt;</code></span>
-            <span style={{ fontSize: 12 }}>身份一致性：<IdentityMatchTag result={latest.identityMatched ? 'OK' : 'MISMATCH'} /></span>
+            {/* 三态：true→OK / false→MISMATCH / null→null（无法校验，走「未校验」）。
+                绝不能用 `identityMatched ? 'OK' : 'MISMATCH'`——null 是 falsy，
+                会把「无法校验」压成红色的「作者不一致」。 */}
+            <IdentityClaimLine result={identityResultOf(latest.identityMatched)} />
           </Space>
         </div>
       )}
@@ -135,7 +139,7 @@ export default function GitLabVerifyPanel({ task, onChanged }: { task: any; onCh
             { title: 'HEAD commit', dataIndex: 'headCommit', width: 140, render: (v: string) => <span style={{ fontFamily: 'Consolas, monospace', fontSize: 11.5 }}>{v || '—'}</span> },
             { title: 'commit 存在', dataIndex: 'commitExists', width: 100, render: (v: boolean) => (v ? <Tag color="green">是</Tag> : <Tag color="red">否</Tag>) },
             { title: 'diff 摘要', dataIndex: 'diffSummary', width: 260, ellipsis: { showTitle: true }, render: (v: string) => <span style={{ fontSize: 11.5 }}>{v || '—'}</span> },
-            { title: '身份', width: 90, render: (_: any, r: any) => <IdentityMatchTag result={r.identityMatched ? 'OK' : 'MISMATCH'} /> },
+            { title: '身份', width: 110, render: (_: any, r: any) => <IdentityMatchTag result={identityResultOf(r.identityMatched)} /> },
             { title: '结论', dataIndex: 'passed', width: 90, render: (v: boolean) => (v ? <Tag color="green">通过</Tag> : <Tag color="red">不通过</Tag>) },
             { title: '触发人/时间', width: 190, render: (_: any, r: any) => <span style={{ fontSize: 11.5, color: '#8a9bb0' }}>{r.operator} · {formatTimeSeconds(r.verifyTime)}</span> },
           ]}

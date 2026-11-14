@@ -47,7 +47,7 @@ export default function ModeRadios({
         'A',
         '平台自动生成',
         'CodeGenMode.PLATFORM',
-        '由平台在容器内自动完成代码生成，自动推送 GitLab 分支并创建 MR。',
+        '由平台在容器内自动生成并推送 GitLab 分支、创建 MR；但提交的是占位模板（类骨架，无业务逻辑），不是 AI 生成的业务代码。',
         <>流程：容器内自动生成 → 推 GitLab 独立分支 <code>feature/REQ-{'{planCode}'}-{'{seq}'}</code> → 自动建 MR → 进⑥代码评审（<b>全自动自闭环，无人工确认环节</b>）</>,
       )}
       {card(

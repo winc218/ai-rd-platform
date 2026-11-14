@@ -2,6 +2,7 @@ package com.bank.aird.ai;
 
 import com.bank.aird.ai.model.ReviewOutput;
 import com.bank.aird.entity.Requirement;
+import com.bank.aird.service.CoverageSample;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.DecisionEnum;
 import com.bank.aird.enums.MergedStageEnum;
@@ -104,9 +105,10 @@ class AiGatewayRouterTest {
     void testReportDelegates() {
         when(modeService.current()).thenReturn(AiMode.MOCK);
         when(mockGateway.testReport(any(), any(), any(Integer.class), any(Integer.class),
-                any(Double.class), any(Double.class), any(Double.class)))
+                any(CoverageSample.class), any(CoverageSample.class), any(CoverageSample.class)))
                 .thenReturn(AiResult.of("# 报告", AiRunMeta.mock("mock-model", 1)));
-        assertEquals("# 报告", router.testReport(ctx, req, 3, 30, 91.0, 100.0, 100.0).value());
+        assertEquals("# 报告", router.testReport(ctx, req, 3, 30,
+                CoverageSample.of(91.0), CoverageSample.of(100.0), CoverageSample.of(100.0)).value());
     }
 
     @Test

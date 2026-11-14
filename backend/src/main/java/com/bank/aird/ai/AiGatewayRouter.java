@@ -8,6 +8,7 @@ import com.bank.aird.entity.SpecDocument;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.service.CoverageSample;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -111,7 +112,8 @@ public class AiGatewayRouter implements AiGateway {
     @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
                                        int totalStories, int totalCases,
-                                       double avgLine, double avgBranch, double apiCoverage) {
+                                       CoverageSample avgLine, CoverageSample avgBranch,
+                                       CoverageSample apiCoverage) {
         return delegate(SkillStageEnum.TEST_REPORT).testReport(ctx, requirement, totalStories, totalCases,
                 avgLine, avgBranch, apiCoverage);
     }

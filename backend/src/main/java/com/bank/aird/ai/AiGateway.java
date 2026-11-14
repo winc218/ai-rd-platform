@@ -5,6 +5,7 @@ import com.bank.aird.ai.model.ReviewOutput;
 import com.bank.aird.ai.model.SpecReviewDraft;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
+import com.bank.aird.service.CoverageSample;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 
@@ -47,8 +48,15 @@ public interface AiGateway {
                                                     UserStory story, MergedStageEnum stage,
                                                     int round, boolean forceBlockFile);
 
-    /** ⑪ 测试报告生成。 */
+    /**
+     * ⑪ 测试报告生成。
+     *
+     * <p>覆盖率用 {@link CoverageSample} 传：<b>「没采集到」与「测了是 0」必须在类型上分开</b>。
+     * 原来传 {@code double} 并以 {@code 0.0} 表示「没有执行结果」，下游无从区分，
+     * 页面只能把「没测」显示成「实测 0%」。</p>
+     */
     AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
                                 int totalStories, int totalCases,
-                                double avgLine, double avgBranch, double apiCoverage);
+                                CoverageSample avgLine, CoverageSample avgBranch,
+                                CoverageSample apiCoverage);
 }
