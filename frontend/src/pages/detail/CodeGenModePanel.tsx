@@ -10,6 +10,7 @@ import type { DetailContext } from '../RequirementDetail';
 import LocalBranchRegisterPanel from './LocalBranchRegisterPanel';
 import GitLabVerifyPanel from './GitLabVerifyPanel';
 import CodegenTemplateNotice from './CodegenTemplateNotice';
+import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
 import { CODEGEN_TEMPLATE_BADGE_TEXT, codegenModeAToast } from '../../utils/codegenTemplate';
 
 /**
@@ -198,6 +199,12 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
       </Card>
 
       {pendingNote}
+
+      {/* 提交结果状态卡：只在「需要用户看一眼」的状态下渲染（见组件内的 interesting 白名单）。
+          红线：commitSha 为空时这里不会出现任何成功视觉——判定全在 utils/codegenStatusCopy.ts。 */}
+      {tasks.map((t) => (
+        <CodegenCommitStatusCard key={`commit-${t.id}`} task={t} onChanged={load} />
+      ))}
 
       {/* 状态流转条（按首个任务） */}
       <div className="cg-status">

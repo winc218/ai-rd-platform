@@ -3,6 +3,7 @@ import { Alert, Button, Card, Input, Space, Tag, message } from 'antd';
 import { codeGenApi, CODEGEN_STATUS_LABEL } from '../../api/codeGen';
 import { usePermission } from '../../stores/auth';
 import { suggestBranch } from '../../utils/branch';
+import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
 
 /**
  * 模式B · 本地 Agent 生成：登记分支 → 手动确认 → 回查核验（对齐 08 增量 PRD §6.5、07 增量架构 §9.5）。
@@ -106,6 +107,10 @@ export default function LocalBranchRegisterPanel({
           }
         />
       )}
+
+      {/* 提交结果状态卡：模式B 下也会出现 COMMIT_UNCONFIRMED（本地 push 后平台没拿到确认时）。
+          与模式A 共用同一个文案真值来源，不在这里另写一套说法。 */}
+      <CodegenCommitStatusCard task={task} onChanged={onChanged} />
 
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>① 登记分支名</div>
       {status === 'BLOCKED' && (

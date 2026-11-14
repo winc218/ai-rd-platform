@@ -65,6 +65,14 @@ export const codeGenApi = {
 
   // ---- GitLab 回查（接口 36~37） ----
   verify: (id: number) => client.post(`/code-gen/tasks/${id}/verify`),
+  /**
+   * 「核对提交」：提交结果未知（`COMMIT_UNCONFIRMED`）时按分支上的文件内容哈希去认领那次提交。
+   *
+   * <p>返回 `CommitVerifyVO{outcome, outcomeLabel}`，四种结论：
+   * `CLAIMED` / `BRANCH_EMPTY` / `MISMATCH` / `NOT_APPLICABLE`。
+   * 前端不做二次判断，直接展示后端给的中文结论（`outcomeLabel`）。</p>
+   */
+  verifyCommit: (id: number) => client.post(`/code-gen/tasks/${id}/verify-commit`),
   verifyRecords: (id: number) => client.get(`/code-gen/tasks/${id}/verify-records`),
 
   // ---- 终止 / 重试（接口 38~39） ----
@@ -99,6 +107,7 @@ export const CODEGEN_STATUS_LABEL: Record<string, string> = {
   WAIT_APPROVE: '待 approve 认领',
   CLAIMED: '已认领',
   CLAIM_EXCEPTION: '认领异常',
+  COMMIT_UNCONFIRMED: '提交待核对',
   FAILED: '失败',
   TERMINATED: '已终止',
 };
