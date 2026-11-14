@@ -8,7 +8,9 @@ import com.bank.aird.service.claim.ClaimGate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -96,15 +98,132 @@ public class StateMachineService {
     /**
      * ⑤ 代码生成+评审阶段衔接入口（模式A/B 共用，对齐 07 §3.3）。
      *
-     * <p>需求处于「特性故事已确认」时经 {@link #transition} 推进至「代码生成评审中」；已处于该状态则幂等返回。
-     * <b>不新增 RequirementStatus 枚举值</b>——双模式子态由 {@code CodeGenTask.status} 承载。</p>
+     * <p><b>改造前的行为（本方法要修的那个洞）</b>：只在 {@code FEATURE_STORY_CONFIRMED} 时推进，
+     * <b>其他状态直接 {@code return requirement}，不报错、不落库、也不留痕</b>。于是
+     * {@code POST /api/v1/code-gen/tasks} 可以在需求还停在「特性故事待确认」（④ 卡点没确认）时
+     * 直接跑完整条真实代码生成并推进状态——人工确认被静默绕过。实测一次绕过烧掉 429,602 token。
+     * 「什么都不做也算成功」是最难发现的一类缺陷：调用方拿到正常的返回值，看不出发生过什么。</p>
+     *
+     * <p><b>改造后的三条规矩</b>：</p>
+     * <ol>
+     *   <li><b>能推进就推进</b>：来源状态满足 {@link #canTransition} 即走 {@link #transition}。</li>
+     *   <li><b>同态放行</b>：已处于 {@code CODE_GEN_REVIEWING} 时幂等返回。
+     *       {@code CODE_GEN_REVIEWING} 的出边集合不含自己，判断必须写成
+     *       {@code current != CODE_GEN_REVIEWING && !canTransition(...)}，
+     *       否则用户连点两次就会被自己的重入挡死。</li>
+     *   <li><b>不能推进就抛 409</b>：消息一次说清当前状态、允许的四个来源、以及确需跳过时
+     *       走哪个显式开关。<b>不再有「什么都不做也算成功」的返回。</b></li>
+     * </ol>
+     *
+     * <p><b>判据必须来自 {@link #canTransition}，不许手写状态清单</b>：
+     * {@code COMPLETED → CODE_GEN_REVIEWING} 是 ⑫⑬ 打回的唯一出边，手写清单漏一条就把功能挡死。
+     * 同理，允许来源列表也从流转表里现算，不写死常量。</p>
+     *
+     * @param forceStageGate 显式强制通道：{@code true} 时跳过门禁，但会在审计与任务行上留痕。
+     *                       默认 {@code false}，见 {@link StageEntry#bypassed()}。
      */
-    public Requirement ensureCodeGenReviewing(Requirement requirement, Long actorId, String actorName) {
-        if (requirement.getStatus() == RequirementStatus.FEATURE_STORY_CONFIRMED) {
-            return transition(requirement, RequirementStatus.CODE_GEN_REVIEWING, actorId, actorName,
-                    "AUTO_ADVANCE", "进入⑤代码生成+评审阶段");
+    public synchronized StageEntry ensureCodeGenReviewing(Requirement requirement, Long actorId, String actorName,
+                                                          boolean forceStageGate) {
+        RequirementStatus from = requirement.getStatus();
+
+        // 幂等重入：已经在 ⑤ 里，重复发起不该被自己的门禁挡住。
+        if (from == RequirementStatus.CODE_GEN_REVIEWING) {
+            return StageEntry.idempotent(requirement, from);
         }
-        return requirement;
+
+        if (canTransition(from, RequirementStatus.CODE_GEN_REVIEWING)) {
+            Requirement advanced = transition(requirement, RequirementStatus.CODE_GEN_REVIEWING,
+                    actorId, actorName, "AUTO_ADVANCE", "进入⑤代码生成+评审阶段");
+            return StageEntry.advanced(advanced, from);
+        }
+
+        if (!forceStageGate) {
+            throw BusinessException.conflict(illegalEntryMessage(from));
+        }
+
+        // 强制通道：状态照常推进，但把「跳过了 ④ 确认」这件事落到可查处。
+        requirement.setStatus(RequirementStatus.CODE_GEN_REVIEWING);
+        requirement.setUpdatedAt(Instant.now());
+        requirementRepository.save(requirement);
+        auditLogService.log(requirement.getId(), actorId, actorName, "CODEGEN_STAGE_GATE_BYPASSED",
+                from.name(), RequirementStatus.CODE_GEN_REVIEWING.name(),
+                Map.of("reason", "显式强制通道，跳过前置状态门禁",
+                        "from", from.name(), "fromLabel", from.getLabel(),
+                        "note", "本次未经过 ④ 特性故事确认等前置卡点，由操作人显式选择跳过"));
+        return StageEntry.bypassed(requirement, from);
+    }
+
+    /**
+     * 门禁拒绝时的错误消息：一次说清三件事，用户看完就知道下一步做什么。
+     *
+     * <p>只说「非法状态流转」是不够的——用户既不知道卡在哪，也不知道允许从哪进，
+     * 更不知道确需跳过时该动哪个开关，只能去问人。</p>
+     */
+    private String illegalEntryMessage(RequirementStatus from) {
+        List<String> allowed = allowedEntryStatuses().stream()
+                .map(s -> s.getLabel() + "(" + s.name() + ")")
+                .toList();
+        return "当前需求处于「" + from.getLabel() + "」(" + from.name()
+                + ")，不能发起代码生成。允许的来源状态：" + String.join("、", allowed)
+                + "。请先完成对应的前置确认；确需跳过卡点时，用显式强制通道"
+                + "（请求体 forceStageGate=true），本次会留痕以便事后追溯。";
+    }
+
+    /**
+     * 允许进入 ⑤ 的来源状态集合——<b>从流转表现算，不写死</b>。
+     *
+     * <p>写死一份清单就会出现「状态机加了边、门禁没跟着加」的漂移，而漂移的后果是把
+     * 合法功能挡死。顺序按枚举声明序，只为了让错误消息稳定、不随 {@code EnumSet} 迭代顺序变。</p>
+     */
+    public List<RequirementStatus> allowedEntryStatuses() {
+        return Arrays.stream(RequirementStatus.values())
+                .filter(s -> s != RequirementStatus.CODE_GEN_REVIEWING)
+                .filter(s -> canTransition(s, RequirementStatus.CODE_GEN_REVIEWING))
+                .toList();
+    }
+
+    /**
+     * 进入 ⑤ 的结果。
+     *
+     * <p><b>为什么要返回对象而不是原来那个裸 {@code Requirement}</b>：改造前调用方拿到的
+     * 永远是同一个对象，无法区分「真的推进了」「本来就是同态重入」「强制跳过」。而这三者在
+     * 页面上要显示成三句不同的话，任务行上也要记成不同的痕迹。</p>
+     *
+     * @param requirement 最新的需求（状态已变更）
+     * @param from        进入前的状态
+     * @param outcome     本次属于三种情形中的哪一种
+     */
+    public record StageEntry(Requirement requirement, RequirementStatus from, Outcome outcome) {
+
+        /** 三种情形。 */
+        public enum Outcome {
+            /** 正常推进：来源状态合法。 */
+            ADVANCED,
+            /** 幂等重入：本来就在 ⑤ 里。 */
+            IDEMPOTENT,
+            /** 强制跳过：来源状态不合法，但操作人显式要求跳过。 */
+            BYPASSED
+        }
+
+        static StageEntry advanced(Requirement r, RequirementStatus from) {
+            return new StageEntry(r, from, Outcome.ADVANCED);
+        }
+
+        static StageEntry idempotent(Requirement r, RequirementStatus from) {
+            return new StageEntry(r, from, Outcome.IDEMPOTENT);
+        }
+
+        static StageEntry bypassed(Requirement r, RequirementStatus from) {
+            return new StageEntry(r, from, Outcome.BYPASSED);
+        }
+
+        public boolean advanced() {
+            return outcome == Outcome.ADVANCED;
+        }
+
+        public boolean bypassed() {
+            return outcome == Outcome.BYPASSED;
+        }
     }
 
     /**

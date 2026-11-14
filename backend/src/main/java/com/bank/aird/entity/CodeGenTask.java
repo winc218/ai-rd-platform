@@ -73,6 +73,22 @@ public class CodeGenTask {
     /** 闸门判定时模型一共产出了几个文件。与明细同批写，未记录时为 null。 */
     private Integer artifactTotalFiles;
 
+    /**
+     * 本次是否走了「显式强制通道」跳过了 ⑤ 的前置状态门禁。
+     *
+     * <p><b>为什么必须落在任务行上</b>：跳过 ④ 人工确认是有代价的——模型真跑一次就是钱，
+     * 产物还会直接进仓库。事后必须能回答「这次是谁、从哪个状态跳过的」，而审计日志会被轮转，
+     * 页面能查到的只有任务行。</p>
+     *
+     * <p>空值有含义：{@code null} = 未跳过（或历史任务无从得知），与 {@code false}
+     * 「确认没跳过」不同——把「不知道」写成「没跳过」会让复盘时看不出边界。</p>
+     */
+    private Boolean stageGateBypassed;
+
+    /** 强制跳过时进入前的状态（{@code RequirementStatus.name()}）；未跳过时为 null。 */
+    @Column(length = 32)
+    private String stageGateBypassFrom;
+
     /** 模式B：登记人。 */
     @Column(length = 128)
     private String registeredBy;

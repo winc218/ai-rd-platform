@@ -19,6 +19,7 @@ import com.bank.aird.repository.UserRepository;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.StageConfirmService;
+import com.bank.aird.service.StateMachineService;
 import com.bank.aird.service.claim.CodeGenClaimService;
 import com.bank.aird.service.identity.IdentityUnresolvedException;
 import com.bank.aird.service.identity.RepoLeaderService;
@@ -92,6 +93,13 @@ public class LocalAgentGenCoordinator {
     /** 模式B 启动：主流程阻断，生成待办，等待登记分支。 */
     @Transactional
     public List<CodeGenTask> start(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName) {
+        return start(requirementId, repoIds, operatorId, operatorName, false);
+    }
+
+    /** 同 {@link #start(Long, List, Long, String)}，但可显式跳过 ⑤ 的前置状态门禁。 */
+    @Transactional
+    public List<CodeGenTask> start(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName,
+                                   boolean forceStageGate) {
         Requirement requirement = requirementRepository.findById(requirementId)
                 .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
         List<Long> targets = resolveRepoIds(requirementId, repoIds);
@@ -99,7 +107,9 @@ public class LocalAgentGenCoordinator {
             throw BusinessException.conflict("请先确认本需求涉及仓库（ReqRepoLink 为空，无法发起本地 Agent 生成）");
         }
         CodeGenMode mode = modeResolver.resolve(CodeGenMode.LOCAL);
-        modeResolver.enterCodeGenStage(requirement, operatorId, operatorName);
+        // 默认卡死：不合法的来源状态抛 409，不再静默放行
+        StateMachineService.StageEntry stageEntry =
+                modeResolver.enterCodeGenStage(requirement, operatorId, operatorName, forceStageGate);
 
         List<CodeGenTask> tasks = new ArrayList<>();
         for (Long repoId : targets) {
@@ -113,6 +123,11 @@ public class LocalAgentGenCoordinator {
             task.setStatus(CodeGenStatus.BLOCKED);
             task.setGitlabVerified(false);
             task.setRetryRound(0);
+            // 「本次跳过了 ④ 确认」落到任务行上，与模式A 保持一致
+            if (stageEntry.bypassed()) {
+                task.setStageGateBypassed(Boolean.TRUE);
+                task.setStageGateBypassFrom(stageEntry.from() == null ? null : stageEntry.from().name());
+            }
             // 尽力解析登记牵头人（T09：author 一致性校验的比对对象；解析不到则留空由回查时再试）
             task.setLeaderId(resolveLeaderIdQuietly(repoId, requirement.getId()));
             task.setCreatedAt(Instant.now());

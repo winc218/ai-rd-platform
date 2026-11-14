@@ -55,6 +55,15 @@ public record CodeGenTaskVO(
          * 现在成功路径也写。按旧语义读（非 null 就以为失败）会读错。</p>
          */
         Long skillRunId,
+        /**
+         * 本次是否走了强制通道跳过 ⑤ 的前置状态门禁（即绕过 ④ 的人工确认）。
+         *
+         * <p>{@code null} = 未跳过（或历史任务无从得知）；{@code true} = 跳过了，
+         * 跳之前的来源状态见 {@link #stageGateBypassFrom()}。</p>
+         */
+        Boolean stageGateBypassed,
+        /** 强制跳过时进入前的需求状态（{@code RequirementStatus.name()}）；未跳过时为 null。 */
+        String stageGateBypassFrom,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -75,6 +84,7 @@ public record CodeGenTaskVO(
                 Boolean.TRUE.equals(t.getClaimed()), t.getClaimedBy(), t.getApprovedAt(),
                 t.getApproveWaitingSince(), t.getIdentitySnapshotId(),
                 t.getErrorMessage(), t.getSkillRunId(),
+                t.getStageGateBypassed(), t.getStageGateBypassFrom(),
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }

@@ -35,6 +35,7 @@ import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.UserStoryRepository;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.StateMachineService;
 import com.bank.aird.service.claim.CodeGenClaimService;
 import com.bank.aird.service.identity.GitIdentityResolver;
 import com.bank.aird.service.identity.IdentityUnresolvedException;
@@ -194,6 +195,18 @@ public class PlatformGenCoordinator {
      * @return 逐仓库的代码生成任务（终态 {@code REVIEWING}，已进入 ⑥ 代码评审）
      */
     public List<CodeGenTask> run(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName) {
+        return run(requirementId, repoIds, operatorId, operatorName, false);
+    }
+
+    /**
+     * 同 {@link #run(Long, List, Long, String)}，但可显式跳过 ⑤ 的前置状态门禁。
+     *
+     * <p>{@code forceStageGate} 为 {@code true} 时，即使需求还没走完 ④ 特性故事确认也允许发起，
+     * 但「跳过」这件事会同时写进审计与任务行（{@code stageGateBypassed} /
+     * {@code stageGateBypassFrom}），页面事后能看到。</p>
+     */
+    public List<CodeGenTask> run(Long requirementId, List<Long> repoIds, Long operatorId, String operatorName,
+                                 boolean forceStageGate) {
         Requirement requirement = requirementRepository.findById(requirementId)
                 .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
         List<Long> targets = resolveRepoIds(requirementId, repoIds);
@@ -202,8 +215,37 @@ public class PlatformGenCoordinator {
         }
 
         CodeGenMode mode = modeResolver.resolve(CodeGenMode.PLATFORM);
-        // 与状态机衔接：进入 ⑤ 代码生成+评审（幂等）
-        modeResolver.enterCodeGenStage(requirement, operatorId, operatorName);
+        // 与状态机衔接：进入 ⑤ 代码生成+评审（幂等）。
+        // 默认卡死：不合法的来源状态抛 409，不再静默放行——静默放行等于绕过 ④ 的人工确认，
+        // 实测一次绕过烧掉 42.9 万 token 并直接推进了需求状态。
+        StateMachineService.StageEntry stageEntry =
+                modeResolver.enterCodeGenStage(requirement, operatorId, operatorName, forceStageGate);
+
+        // 发起即留痕：这一次到底是谁、为哪个需求、打哪几个仓库、哪个模式。
+        //
+        // 之前创建任务这一步一行审计都不写，最早的痕迹是生成【之后】的 CODEGEN_PATH_BLOCKED。
+        // 2026-11-14 有两次真实调用烧掉 484,097 token、仓库一行代码没进，事后要查「谁发起的」，
+        // 审计里没有、任务行 registeredBy 是空、访问日志没开——最后只能靠当事人自己认领。
+        //
+        // 三个位置上的选择，都是为了这条留痕在失败时也留得下来：
+        //   a) 写在 run() 而不是控制器：CrossRepoCoordinator.submitCrossRepo 直接调本方法，绕过控制器；
+        //   b) 写在生成之前：生成失败的场景才是最需要知道「谁发起的」的场景；
+        //   c) 用 logRequiresNew：submitCrossRepo 带 @Transactional，普通 log 会随外层回滚一起消失，
+        //      而那正是「失败后查不到人」的成因（与 markTaskFailed 同一条理由）。
+        //
+        // repoIds 记解析【后】的真实目标，并单列 repoIdsFromRequest 区分「用户显式指定」与
+        // 「由需求关联推出来」——两者在事后复盘里含义完全不同，混在一起看会以为是用户选的仓库。
+        boolean repoIdsFromRequest = repoIds != null && !repoIds.isEmpty();
+        auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                "CODEGEN_TASK_CREATED_MUTATED",
+                stageEntry.from() == null ? null : stageEntry.from().name(),
+                stageEntry.requirement() == null || stageEntry.requirement().getStatus() == null
+                        ? null : stageEntry.requirement().getStatus().name(),
+                Map.of("mode", mode.name(),
+                        "repoIds", targets,
+                        "repoIdsFromRequest", repoIdsFromRequest,
+                        "forceStageGate", forceStageGate,
+                        "stageGateBypassed", stageEntry.bypassed()));
 
         String reqCode = requirement.getCode();
         String planCode = requirement.getPlanId() == null ? "PLAN" : String.valueOf(requirement.getPlanId());
@@ -214,7 +256,7 @@ public class PlatformGenCoordinator {
             for (Long repoId : targets) {
                 try {
                     tasks.add(runOne(requirement, repoId, mode, handle.workspacePath(), xrepoGroupId,
-                            operatorId, operatorName));
+                            operatorId, operatorName, stageEntry));
                 } catch (RuntimeException e) {
                     // 失败必须先落到可见处再往外抛：否则用户只看到 500，页面上连「哪个仓库失败了」都没有
                     markTaskFailed(requirement.getId(), repoId, operatorId, operatorName, e);
@@ -295,7 +337,8 @@ public class PlatformGenCoordinator {
     }
 
     private CodeGenTask runOne(Requirement requirement, Long repoId, CodeGenMode mode, String workspacePath,
-                               String xrepoGroupId, Long operatorId, String operatorName) {
+                               String xrepoGroupId, Long operatorId, String operatorName,
+                               StateMachineService.StageEntry stageEntry) {
         Repo repo = repoService.getOrThrow(repoId);
         String branchName = "feature/" + requirement.getCode();
 
@@ -311,7 +354,18 @@ public class PlatformGenCoordinator {
         task.setXrepoGroupId(xrepoGroupId);
         task.setRetryRound(0);
         task.setGitlabVerified(false);
+        // 「本次跳过了 ④ 确认」落到任务行上：审计日志会被轮转，页面事后只能查任务行。
+        // 没跳过时保持 null 而不是 false——「不知道」和「确认没跳过」是两件事。
+        if (stageEntry != null && stageEntry.bypassed()) {
+            task.setStageGateBypassed(Boolean.TRUE);
+            task.setStageGateBypassFrom(stageEntry.from() == null ? null : stageEntry.from().name());
+        }
         task.setStatus(CodeGenStatus.MODE_SELECTED);
+        // 发起人：模式A 原来这里是空的（只有模式B 的「登记分支」会写 registeredBy），
+        // 任务列表那一列永远是「-」，事后查不到是谁发起的这次真实调用。
+        // registeredAt 故意不填：模式A 没有「登记分支」这个动作，给它编一个时间等于记录一件没发生的事；
+        // 发起时间看 createdAt 与上面那条 CODEGEN_TASK_CREATED 审计。
+        task.setRegisteredBy(operatorName);
         task.setCreatedAt(Instant.now());
         task.setUpdatedAt(Instant.now());
         task = codeGenTaskRepository.save(task);

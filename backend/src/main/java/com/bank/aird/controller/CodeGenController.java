@@ -70,11 +70,12 @@ public class CodeGenController extends BaseController {
     public ApiResponse<List<CodeGenTaskVO>> create(@RequestBody CodeGenTaskRequest request) {
         User user = currentUser();
         CodeGenMode mode = modeResolver.resolve(request.mode());
+        boolean forceStageGate = Boolean.TRUE.equals(request.forceStageGate());
         List<CodeGenTask> tasks = (mode == CodeGenMode.LOCAL)
                 ? localAgentGenCoordinator.start(request.requirementId(), request.repoIds(),
-                user.getId(), user.getName())
+                user.getId(), user.getName(), forceStageGate)
                 : platformGenCoordinator.run(request.requirementId(), request.repoIds(),
-                user.getId(), user.getName());
+                user.getId(), user.getName(), forceStageGate);
         return ApiResponse.ok(tasks.stream().map(this::toVO).toList());
     }
 
