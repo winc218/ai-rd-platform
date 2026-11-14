@@ -54,7 +54,8 @@ public class AiPromptVars {
         vars.put("prevStageOutput", nvl(prevStageOutput));
         vars.put("reviewComment", nvl(ctx == null ? null : ctx.rejectReason()));
         vars.put("storyList", nvl(prevStageOutput));
-        // ⑤⑥⑦ 本轮仍 Mock 执行，执行器结果与门禁先用占位（不谎称有真实结果）
+        // 平台没有执行器：测试/接口用例的执行结果与门禁结论先用占位，不谎称有真实结果。
+        // （⑤ 的产物已改成模型真实输出，但它只负责「生成」，执行结论仍不归平台产生。）
         vars.put("execResult", "");
         vars.put("coverageGate", "行覆盖率≥90%，分支覆盖率=100%，接口覆盖率=100%");
         boolean contentTruncated = requirement != null

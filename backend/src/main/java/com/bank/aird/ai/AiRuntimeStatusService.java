@@ -41,11 +41,14 @@ public class AiRuntimeStatusService {
      *   <li>① 需求评审 — {@code ReviewService.runAiReview} → {@code aiGateway.review}</li>
      *   <li>② 需规生成 — {@code SpecDocService.generate} → {@code aiGateway.specMarkdown}</li>
      *   <li>④ 特性故事 — {@code FeatureVersionService.regenerate} → {@code aiGateway.featureStories}</li>
+     *   <li>⑤ 代码生成 — {@code PlatformGenCoordinator.generateArtifacts} → {@code aiGateway.fileResults}</li>
      *   <li>⑪ 测试报告 — {@code PipelineService.generateTestReport} → {@code aiGateway.testReport}</li>
      * </ul>
      *
-     * <p><b>未接通（保持 Mock，因此不写进来）</b>：⑤⑥⑦（{@code AutoLoopOrchestrator} 已走门面，
-     * 但本轮按方案保持 Mock 执行）。</p>
+     * <p><b>未接通（保持 Mock，因此不写进来）</b>：⑥⑦（{@code AutoLoopOrchestrator} 已走门面，
+     * 但它们的产物只写 {@code artifact_result}、没有落仓库的路径，本轮保持 Mock）。
+     * ⑤ 代码生成已接通：{@code PlatformGenCoordinator.generateArtifacts} 会真实调
+     * {@code aiGateway.fileResults}，产物经审核后提交进仓库。</p>
      *
      * <p><b>③ 的口径说明</b>：③ 的入口是独立的 {@code POST /requirements/{id}/spec/pre-review}
      * （只读、不推状态机），不是流程自动触发。但它<b>确实具备真实能力且已实测真跑</b>
