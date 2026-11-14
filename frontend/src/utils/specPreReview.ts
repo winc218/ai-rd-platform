@@ -125,6 +125,57 @@ const NEGATIVE_HINTS = [
 const POSITIVE_HINTS = ['通过', '满足', '合格', '同意', '可以放行', '可放行'];
 
 /**
+ * 「否定标记 + 肯定词」拼出来的否定短语（不在 {@link NEGATIVE_HINTS} 里的那一类）。
+ *
+ * <p>为什么单列：`isDoubleNegated` 只对 `NEGATIVE_HINTS` 里的词生效，所以
+ * 「不存在**不通过**的问题」能翻回来（「不通过」在表里），而
+ * 「不存在**无法通过**的情况」翻不回来——「无法通过」是「无法」+「通过」拼的，
+ * 匹配到的是肯定词 `通过`，翻成 −1 就到此为止，前面那个「不存在」没机会再翻第二次。
+ * 同一个句式两种结果，不是结构支持双重否定，是运气。</p>
+ *
+ * <p>做法：把这些短语也当作**否定结论词**参与匹配（长词优先，会先于 `通过` 被切走），
+ * 这样它们就能和表内的词一样享受「被前面的否定标记再翻一次」。</p>
+ */
+const DERIVED_NEGATIVE_HINTS = [
+  '无法通过', '不能通过', '不可通过', '无法放行', '不能放行', '无法达成', '不能达成',
+  '无法交付', '不能交付', '不予放行', '不能发布', '无法发布', '不可发布',
+  // 光杆的「无法 / 不能 / 不行」也要收：否则「不澄清清楚无法进入开发」
+  // 「不解决这 3 个问题就不行」这类**没有结论词、但有明确否定**的句子会判成 neutral，
+  // 等于把「明确不行」说成「没意见」。
+  '无法', '不能', '不可', '不了', '不行',
+];
+
+/**
+ * 条件词：**肯定是否完整**的判断依据（D8）。
+ *
+ * <p>「条件通过，需补充后复审」的正倾向是真的，但这个肯定是<b>有条件的</b>。
+ * 取最后一个证据只会看到「通过」，于是页面把「有条件」说成「通过」——模型说的是前者，
+ * 用户读到的是后者，一点就放行了。这比判错颜色危险，因为错在「放行」这一侧。</p>
+ *
+ * <p>它不是「再加一批否定词」：否定词管「结论是不是否」，
+ * 条件词管「这个肯定成不成立」，是两个正交的维度。</p>
+ *
+ * <p><b>刻意不含「补充后」「复审」「修改后」</b>：那是**过程词**，句子可以是
+ * 「补充后重新评审通过」（条件早已满足、结论就是通过）。把它们算条件词，
+ * 会把已经通过的结论降级成有条件——从一个错误换成另一个错误。</p>
+ */
+const CONDITIONAL_HINT = /[需待][^，。；！？,;!?、\n]{0,3}?(补充|补全|澄清|复核|完善|确认后)|有条件|条件通过|澄清后/;
+
+/**
+ * 「补充之后再评审」这类**没有结论词**的延后型句子：我们确实拿到了倾向
+ * （「现在不行，改完再来一轮」），不是「没拿到结论」。
+ *
+ * <p>只在这个分支里认「补充后」，不放进 {@link CONDITIONAL_HINT}——理由同上，
+ * 「补充后重新评审通过」已经是通过。</p>
+ */
+const DEFER_HINT = /补充后|待补充|需补充|澄清后|后再评审|再评审/;
+
+/** 句子是否带「这个肯定还不完整」的条件词。 */
+function hasConditionalHint(raw: string): boolean {
+  return CONDITIONAL_HINT.test(raw);
+}
+
+/**
  * 逐一匹配词表里的词，**长词优先、区间不重叠**。
  *
  * <p>长词优先是为了让「不通过」先于「通过」被匹配到，这样「通过」就不会作为一个
@@ -188,7 +239,9 @@ const CLAUSE_BREAK = /[，。；！？,;!?、\n]/;
  * 「带否定字符的否定结论词」或「单独否定标记」的作用域内，落在里面的**极性翻转**。</p>
  */
 function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
-  const negHits = findVerdictHits(NEGATIVE_HINTS, raw);
+  // 否定词表 = 表内的否定结论词 + 「否定标记 + 肯定词」拼出来的那类（见 DERIVED_NEGATIVE_HINTS）。
+  // 合并后它们参与同一套切词与双重否定逻辑，否则同一个「不存在 X」句式会得到两种结果。
+  const negHits = findVerdictHits([...NEGATIVE_HINTS, ...DERIVED_NEGATIVE_HINTS], raw);
   const posHits = findVerdictHits(POSITIVE_HINTS, raw);
 
   // 单独的否定标记（不属于任何否定结论词的那部分「不/未/无/非/没/否」）
@@ -208,9 +261,15 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
   const evidence: { pos: number; polarity: 1 | -1 }[] = [];
 
   /** 某个否定结论词是否被前面的否定标记反掉（双重否定）。 */
-  const isDoubleNegated = (n: { start: number }): boolean => markers.some((m) => n.start > m
-    && n.start - m <= NEGATION_SCOPE
-    && !CLAUSE_BREAK.test(raw.slice(m, n.start)));
+  const isDoubleNegated = (n: { start: number }): boolean => markers.some((m) => {
+    if (!(n.start > m) || CLAUSE_BREAK.test(raw.slice(m, n.start))) return false;
+    // 光看距离不够：「不澄清清楚无法进入开发」里「不澄清」和「无法」相隔 5 个字符，
+    // 按距离会误判成双重否定，把「明确不行」翻成「通过」。
+    // 真正的双重否定，否定标记后面紧跟的是一个**独立的否定词**（不存在 / 没有 / 并非 /
+    // 未发现 / 无不），或是直接贴着结论词（不能用 / 无不可）。
+    if (n.start - m === 1) return true;
+    return /^(存在|有|发现|见|出现|会)/.test(raw.slice(m + 1, n.start));
+  });
 
   /** 某肯定词是否被否定作用域覆盖。 */
   const isNegatedPos = (p: { start: number; end: number }): boolean => {
@@ -238,9 +297,28 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
     evidence.push({ pos: p.start, polarity: isNegatedPos(p) ? -1 : 1 });
   }
 
-  if (evidence.length === 0) return 'neutral';
-  evidence.sort((a, b) => a.pos - b.pos);
-  return evidence[evidence.length - 1].polarity > 0 ? 'pass' : 'reject';
+  // ---- D8 / D9：三步判定，顺序不能换 ----
+  //
+  // ① 否定优先。只要最后一条证据是否定，就是 reject —— 条件词没有资格把它翻成
+  //    conditional。反例（测试的 A2，实测过）：「条件通过的前提是不解决这 3 个问题就不行的」
+  //    若先看条件词，会从「说通过」变成「说有条件下一步」，仍然是错的。
+  // ② 否定没命中、但有否定标记而没有结论词 → 也是 reject。这不是「没意见」，
+  //    是「明确不行」：`不解决这 3 个问题就不行` 判 neutral 等于把反对说成不知道。
+  // ③ 正倾向才轮到条件词：**有条件的肯定不能说成通过**。
+  if (evidence.length > 0) {
+    evidence.sort((a, b) => a.pos - b.pos);
+    const last = evidence[evidence.length - 1];
+    if (last.polarity < 0) return 'reject';
+    return hasConditionalHint(raw) ? 'conditional' : 'pass';
+  }
+
+  // 没有任何结论词，但句子里有明确的否定标记：倾向是「不行」，不是「没拿到结论」。
+  if (markers.length > 0) return 'reject';
+
+  // 也没有否定标记：这时条件词本身就是结论（「建议补充后复审」「待补充」= 改完再来一轮）。
+  if (hasConditionalHint(raw) || DEFER_HINT.test(raw)) return 'conditional';
+
+  return 'neutral';
 }
 
 /** 结论缺失/给不出时的占位：不许编一个结论，也不许留空。 */
