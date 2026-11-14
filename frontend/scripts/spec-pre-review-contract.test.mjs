@@ -14,7 +14,7 @@
  * 3. aiMode 不是 REAL 时必须自报是演示产出（沿用 AiModeBadge 口径，不新造词）。
  */
 import { build } from 'esbuild';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -457,6 +457,243 @@ const tones = new Set(['pass', 'conditional', 'reject', 'neutral']);
 for (const d of [...NEGATIVE_SENTENCES, 'PASS', 'REJECT', 'REVIEW', 'CONDITIONAL_PASS', '随便一句话']) {
   const t = toneOf(d);
   checkTrue(`F 「${d}」的 tone 必须在四态内`, tones.has(t), `实际 ${t}`);
+}
+
+// ---------- G. 组件层配色（读源码，不渲染） ----------
+//
+// 为什么这一段必须存在：F 段只测了 `tone` 的四个**字符串值**，一个色值都没碰。
+// `toneStyle` 实际住在 `SpecPreReviewPanel.tsx` 里，而这个组件零测试覆盖 ——
+// 于是「conditional 不许跟『需人工确认』徽标撞色」这条规则当时只写在注释和设计文档里，
+// 明天有人把 CONDITIONAL_BG 改回 `#fff7e6`，整套 157 条照样全绿。
+// 规则写进注释 = 没有规则；这里把它降级成读文件就能判的断言。
+console.log('\n---------- G. 组件层配色（读源码，不渲染） ----------');
+const PANEL_SRC = readFileSync(join(FRONTEND, 'src', 'pages', 'detail', 'SpecPreReviewPanel.tsx'), 'utf8');
+const BADGE_SRC = readFileSync(join(FRONTEND, 'src', 'components', 'ArtifactSignatureBar.tsx'), 'utf8');
+
+/** 取 `const NAME = '...'` 里的字面量；取不到返回 null，便于断言给出可读原因。 */
+function constOf(src, name) {
+  const m = src.match(new RegExp(`const\\s+${name}\\s*=\\s*'([^']+)'`));
+  return m ? m[1] : null;
+}
+
+/**
+ * 取常量的**解析值**：允许 `const A = B;` 这种一层别名（`CONDITIONAL_BORDER = CONDITIONAL_FG`）。
+ * 规格 §3.3 要求「边框用字色」，实现上就是一个别名 —— 断言必须能穿过这一层，
+ * 否则会因为「不是字面量」而误红。
+ */
+function constResolved(src, name, depth = 0) {
+  if (depth > 4) return null;
+  const lit = constOf(src, name);
+  if (lit !== null) return lit;
+  const alias = src.match(new RegExp(`const\\s+${name}\\s*=\\s*([A-Za-z_$][\\w$]*)\\s*;`));
+  return alias ? constResolved(src, alias[1], depth + 1) : null;
+}
+
+const badgeBg = constOf(BADGE_SRC, 'HUMAN_CONFIRM_BG');
+const condBg = constOf(PANEL_SRC, 'CONDITIONAL_BG');
+const condFg = constOf(PANEL_SRC, 'CONDITIONAL_FG');
+checkTrue('G1 「需人工确认」徽标底色取得到（源码契约还在）', badgeBg !== null, `实际 ${JSON.stringify(badgeBg)}`);
+checkTrue('G2 conditional 底色取得到', condBg !== null, `实际 ${JSON.stringify(condBg)}`);
+checkTrue('G3 conditional 字色取得到', condFg !== null, `实际 ${JSON.stringify(condFg)}`);
+
+// G4 是本段的核心：两个徽标在 SpecPanel.tsx 里同屏上下相邻（:161 签名条 / :189 预评审块），
+// 底色一旦相同，用户会把「产物解析质量差要人核」读成「AI 建议补充后复审」。
+checkTrue(
+  'G4 conditional 底色 ≠ 「需人工确认」徽标底色（同屏不许撞色）',
+  condBg !== badgeBg,
+  `conditional=${JSON.stringify(condBg)} 徽标=${JSON.stringify(badgeBg)}`,
+);
+
+// G5：`#b45309` 正是那个徽标的字色（ArtifactSignatureBar 用 token.colorWarning）。
+// 只换底不换字，撞色只解决一半 —— 所以字色也不许落在 warning 色上。
+const WARNING_FG = '#b45309';
+checkTrue(
+  `G5 conditional 字色不得是徽标字色 ${WARNING_FG}`,
+  condFg !== WARNING_FG,
+  `实际 ${JSON.stringify(condFg)}`,
+);
+
+// G6：`case 'conditional'` 分支内不得出现 `token.colorWarning`。
+// 常量引用是对的写法，但有人图省事直接写 token.colorWarning 就绕过了 G4/G5 —— 堵住这条路。
+const condBranch = PANEL_SRC.match(/case 'conditional':([\s\S]*?)(?=case |default:)/);
+checkTrue('G6 conditional 分支可定位', Boolean(condBranch), '未匹配到 case 分支');
+const condBranchSrc = condBranch ? condBranch[1] : '';
+checkTrue(
+  'G7 conditional 分支不直接引用 token.colorWarning',
+  !/token\.colorWarning/.test(condBranchSrc),
+  `实际分支源码：${JSON.stringify(condBranchSrc.trim())}`,
+);
+
+// G8：四态必须在 `toneStyle` 里各有一个分支 —— 少一个就说明有人把档位并回去了，
+// 而并档正是 D3 那个缺陷（把「还没评完」涂成「没通过」）的形态。
+// 取函数体时用 `\n}\n` 而非 `\n}`：参数的类型字面量结尾是 `\n}` 紧跟 `)`，
+// 用 `\n}` 会在参数处就截断（第一版就是这么误报 4 条的）。
+const toneStyleStart = PANEL_SRC.indexOf('function toneStyle(');
+const toneStyleRest = toneStyleStart >= 0 ? PANEL_SRC.slice(toneStyleStart) : '';
+const toneStyleEnd = toneStyleRest.search(/\n\}\n/);
+const toneStyleSrc = toneStyleEnd > 0 ? toneStyleRest.slice(0, toneStyleEnd) : toneStyleRest;
+checkTrue('G8 toneStyle 函数体取得到（源码结构还在）', toneStyleSrc.length > 0, `起点 ${toneStyleStart}`);
+for (const t of ['pass', 'conditional', 'reject', 'neutral']) {
+  // neutral 走 default 分支，不写 case
+  const hit = t === 'neutral' ? /default:/.test(toneStyleSrc) : new RegExp(`case '${t}':`).test(toneStyleSrc);
+  checkTrue(`G8 toneStyle 保留 ${t} 档`, hit, `toneStyle 源码里找不到 ${t} 分支`);
+}
+
+// G9/G10：对比度自查的口径必须写着「实测渲染色」，不许写成 token 值。
+// 踩过的坑：注释写 pass 5.98:1（那是 token.colorPrimary 的值），而 Tag 实渲的是
+// 色板 pal[6] `#0958d9` → 真值 5.50:1。差 0.48 不是小数，有人照 5.98 去凑组合会不过。
+const passFg = constOf(PANEL_SRC, 'PASS_FG');
+checkTrue('G9 pass 字色常量取得到', passFg !== null, `实际 ${JSON.stringify(passFg)}`);
+checkTrue('G9 pass 字色是渲染色 #0958d9（不是 token.colorPrimary）',
+  passFg === '#0958d9', `实际 ${JSON.stringify(passFg)}`);
+checkTrue('G10 注释里的 conditional 字色对比度 6.84:1 与当前常量一致（改色必须同时改数）',
+  condFg === '#92400e' && /6\.84:1/.test(PANEL_SRC), `字色=${JSON.stringify(condFg)}`);
+
+// G13–G16：**边框按 WCAG 1.4.11 的 3:1 判**，且参照系必须是**卡片白底**，不是胶囊自身底。
+// 这一栏之前整段漏测：所有人都在验字色，没人验「边框在白卡片上能不能被看见」。
+// 参照系选错的代价是实打实的：`#fffbeb` 胶囊底 vs 白卡片只有 1.037:1 —— 胶囊的底
+// 在白卡片上形不成任何边界，用户看到的边界 100% 来自那条 1px 边框。
+// 所以「边框 vs 自身底」量的是错的（架构师第一版就量错了，本人已撤回），
+// 「边框 vs 白卡片」才是 moment of truth。
+const WHITE = '#ffffff';
+function relLum(hex) {
+  // 前置守卫（架构师指出的坑）：常量取不到时 return NaN，让断言去报「取不到」，
+  // 而不是让 `.replace` 在断言还没机会说话时先把整个进程带走 —— 「先崩、后断言」
+  // 会让一条本可以只说一句的失败，变成一条测试都没跑。
+  if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return NaN;
+  const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const x = relLum(a);
+  const y = relLum(b);
+  if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+  return Number(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2));
+}
+// 规格 §3.3 定稿后 `CONDITIONAL_BORDER` 常量已被删除，边框直接用 `CONDITIONAL_FG`
+// （「边框 = 字色」规则）。所以这里取字色，语义上就是「这一档的边框色」。
+const condBorder = condFg;
+checkTrue('G13 conditional 边框色取得到（规格 §3.3：边框 = 字色，独立常量已删）',
+  condBorder !== null, `实际 ${JSON.stringify(condBorder)}`);
+// G13 的核心：边框在白卡片上要能看见（≥3:1）。浅金 #fcd34d 只有 1.44:1 = 等于没边框。
+const condBorderOnWhite = contrast(condBorder, WHITE);
+checkTrue('G13 conditional 边框 vs 卡片白底 ≥ 3:1（WCAG 1.4.11 非文本对比）',
+  condBorderOnWhite >= 3, `${condBorder} vs ${WHITE} = ${condBorderOnWhite}:1`);
+// G13b 钉住这次踩过的坑：不许退回那组浅金。不是审美，是 1.44:1 量出来的。
+checkTrue('G13b conditional 边框不得退回不可见的浅金 #fcd34d（vs 白 1.44:1）',
+  condBorder !== '#fcd34d', `实际 ${JSON.stringify(condBorder)}`);
+// G14 定稿规格要求「边框用字色」（§3.3），少一个常量、改色只改一处。
+// 断言它**等于字色**而不是硬写 #92400e，这样将来换金系时两条一起跟，不会只改一半。
+checkTrue('G14 conditional 边框 === 字色（规格 §3.3 定稿：边框用字色，不用浅金）',
+  condBorder === condFg, `边框=${JSON.stringify(condBorder)} 字色=${JSON.stringify(condFg)}`);
+
+// G15：pass 边框 = 字色，且必须过 WCAG 1.4.11 的 3:1。
+// （架构师指出原写法的病：第一版锁的是 `passBorderOnWhite === 1.74`，那是「已知不达标」
+//   这个事实 —— 它会在有人把边框**修对**时变红，等于拦住正确改动。现在 pass 已按
+//   「边框 = 字色」规则改成字色，这条断言改为钉规则本身，坏值和好值都判得出来。）
+const passBranch = PANEL_SRC.match(/case 'pass':([\s\S]*?)(?=case )/);
+const passSrc = passBranch ? passBranch[1] : '';
+checkTrue('G15 pass 分支可定位', Boolean(passBranch), '未匹配到 case 分支');
+checkTrue('G15 边框 = 字色（四档统一规则：pass / conditional / reject 一致）',
+  /borderColor: PASS_FG/.test(passSrc) && /color: PASS_FG/.test(passSrc),
+  `实际分支：${JSON.stringify(passSrc.trim())}`);
+// 边框对白卡片 ≥3:1：这是 1.4.11 的线，也是「画了框还是没画框」的分界。
+const passBorderOnWhite = contrast(passFg, WHITE);
+checkTrue('G15 边框 vs 卡片白底 ≥ 3:1（WCAG 1.4.11 非文本对比）',
+  passBorderOnWhite >= 3, `${passFg} vs ${WHITE} = ${passBorderOnWhite}:1`);
+// 钉住那组被否掉的浅蓝：不是审美，是它 vs 白只有 1.74:1 = 用户看不到边界。
+checkTrue('G15b pass 边框不得退回不可见的浅蓝 #91caff（vs 白 1.74:1）',
+  passFg !== '#91caff', `实际 ${JSON.stringify(passFg)}`);
+
+// G16：reject 的**字色/边框**必须走 token，不许硬编码十六进制（架构师指出的方向修正）。
+// 原来说「必须硬编码」是反的：token.colorError 就是 tokens-B.json 的 #b91c1c，
+// 硬编码等于把设计系统统一管理的值固化进组件，下次调色这处不会跟着变。
+const rejectBranch = PANEL_SRC.match(/case 'reject':([\s\S]*?)(?=default:)/);
+const rejectSrc = rejectBranch ? rejectBranch[1] : '';
+checkTrue('G16 reject 分支可定位', Boolean(rejectBranch), '未匹配到 case 分支');
+checkTrue('G16 reject 字色/边框走 token.colorError（不硬编码十六进制）',
+  /borderColor: token\.colorError/.test(rejectSrc) && /color: token\.colorError/.test(rejectSrc),
+  `实际分支：${JSON.stringify(rejectSrc.trim())}`);
+
+// G16b：分支内不出现十六进制字面量 —— **注释也算**。
+// Chief 抓到的真问题：断言扫的是分支文本，注释里写死 `#b91c1c`/`#fef2f2` 会让这条红，
+// 而且那种注释是「假事实」：token 一调色，注释就过期，下一个人照着它改会改错方向。
+// 处理方式是**把色值从注释里删掉、只留常量名与复算数**，不是把断言放宽成「只扫代码」。
+checkTrue('G16b reject 分支内不出现十六进制字面量（含注释——注释里的色值会过期）',
+  !/#[0-9a-fA-F]{6}/.test(rejectSrc), `实际分支：${JSON.stringify(rejectSrc.trim())}`);
+
+// G16c：`REJECT_BG` 是具名常量而不是裸字面量，**且常量本身也要被钉住值**。
+// Chief 说得对：把字面量从分支挪进常量，如果断言不跟着扫常量，就等于绕过了自己的断言。
+// 所以这里明写「它是常量」+「它的值是这个」，两件事分开断。
+const rejectBg = constOf(PANEL_SRC, 'REJECT_BG');
+checkTrue('G16c REJECT_BG 是具名常量（设计 token 没有浅红底，只能是组件层常量）',
+  rejectBg !== null, `实际 ${JSON.stringify(rejectBg)}`);
+checkTrue('G16c REJECT_BG 的值被钉住（挪出分支不等于绕过断言）',
+  rejectBg === '#fef2f2', `实际 ${JSON.stringify(rejectBg)}`);
+
+// G17：`toneStyle` 里不许出现**未命名的**十六进制字面量。
+// 颜色要么走 token（reject 的 token.colorError），要么走具名常量（CONDITIONAL_* / PASS_*）。
+// 这条把「颜色不许散落在组件里」的纪律变成机器可判的 —— 也是产品经理一直在守的那条。
+checkTrue('G17 toneStyle 内不出现裸十六进制字面量（一律走 token 或具名常量）',
+  !/#[0-9a-fA-F]{6}/.test(toneStyleSrc), `toneStyle 源码：${JSON.stringify(toneStyleSrc.slice(0, 300))}`);
+
+// G18：conditional 与「需人工确认」徽标在**白卡片上的最强边界**必须拉开差距。
+// 徽标边框是 token.colorWarning #b45309（ArtifactSignatureBar 用它当 border），vs 白 5.02:1。
+// conditional 改后 7.09:1。两者都过 3:1，且不同族，形状也不同（药丸 vs 圆角矩形）。
+checkTrue('G18 conditional 边框 vs 白 ≥ 徽标边框 vs 白（新档边界不弱于既有档）',
+  condBorderOnWhite >= contrast(WARNING_FG, WHITE),
+  `conditional ${condBorderOnWhite}:1 vs 徽标 ${contrast(WARNING_FG, WHITE)}:1`);
+
+// G19：`neutral` 必须**明确无边框**，不是「画一条看不见的框」。
+// UI设计师 的理由：前三档是「模型说了话」，neutral 是「我们没拿到结论」，
+// 视觉权重必须更低 —— 它一旦被谁「补」上边框，就跟那三档一样重了，档位区分塌掉一层。
+// 这条也顺手堵掉架构师点的那个坑：**「画一条看不见的框、再用断言钉住它看不见」
+// 是三种选择里最差的一种**，要么不画，要么画得出来。neutral 选择了不画。
+const neutralBranch = PANEL_SRC.match(/default:([\s\S]*?)\n  \}\n\}/);
+const neutralSrc = neutralBranch ? neutralBranch[1] : '';
+checkTrue('G19 neutral（default 分支）可定位', Boolean(neutralBranch), '未匹配到 default 分支');
+checkTrue("G19 neutral 边框必须是 'transparent'（明确无框，不是半透明假框）",
+  /borderColor:\s*'transparent'/.test(neutralSrc), `实际分支：${JSON.stringify(neutralSrc.trim())}`);
+
+// G20：四档边框统一规则 —— pass / conditional / reject 边框等于字色，neutral 无框。
+// 这是本段的总纲，把「某一档的某个色值」升级成「四档都要遵守的形状」：
+// 任何一档边框被改浅都会红，而不是只挡住 conditional 那一处。
+const borderRuleViolations = [];
+for (const [tone, expectBorder] of [
+  ['pass', 'PASS_FG'],
+  ['conditional', 'CONDITIONAL_FG'],
+  ['reject', 'token.colorError'],
+]) {
+  const branch = PANEL_SRC.match(new RegExp(`case '${tone}':([\\s\\S]*?)(?=case |default:)`));
+  const src = branch ? branch[1] : '';
+  if (!new RegExp(`borderColor:\\s*${expectBorder.replace('.', '\\.')}`).test(src)) {
+    borderRuleViolations.push(`${tone} 边框不是 ${expectBorder}`);
+  }
+}
+checkTrue('G20 四档边框统一规则：pass/conditional/reject 边框 = 各自字色',
+  borderRuleViolations.length === 0, borderRuleViolations.join('；'));
+
+// G11/G12：文案不许撞（产品经理提的「最后一道保障」）。
+// 颜色将来还可能被谁改回去，但「两句话不能一样」不会过期。
+// 徽标文案直接从一个 JSX 里抽：`需人工确认{parseLevel ? ...}`，字面量部分就是它。
+const badgeTextMatch = BADGE_SRC.match(/>\s*([^<>{}\s][^<{}]*?)\{parseLevel/);
+const badgeText = badgeTextMatch ? badgeTextMatch[1].trim() : null;
+checkTrue('G11 「需人工确认」徽标文案抽得到', badgeText !== null, `实际 ${JSON.stringify(badgeText)}`);
+
+const condLabelOf = (decision) => m.normalizePreReview({ ...REAL_RESP, decision }).decisionLabel;
+// 走 conditional 的两个 decision 值（`NEUTRAL_DECISIONS` 是模块内常量，未导出，这里按契约写死）。
+// 若将来词表变了而没同步这里，G12 的「文案取得到」会先红，不会静默漏测。
+const CONDITIONAL_VALUES = ['CONDITIONAL_PASS', 'REVIEW'];
+const condLabels = [...new Set(CONDITIONAL_VALUES.map(condLabelOf))];
+checkTrue('G12 两条 conditional 文案都取得到', condLabels.length > 0 && condLabels.every(Boolean),
+  `实际 ${JSON.stringify(condLabels)}`);
+for (const lbl of condLabels) {
+  checkTrue(`G12 conditional 文案不得与徽标文案「${badgeText}」相同`,
+    lbl !== badgeText && !lbl.startsWith(badgeText), `实际 ${JSON.stringify(lbl)}`);
+  // 语义保底：必须说清「有条件 / 补充后」，不许退化成含糊说法（产品经理明确禁止「建议通过」这类）
+  checkTrue(`G12 conditional 文案「${lbl}」必须带条件语义（补充后 / 有条件）`,
+    /补充后|有条件/.test(lbl), `实际 ${JSON.stringify(lbl)}`);
 }
 
 console.log(`\n合计 ${total} 条，失败 ${failures}`);

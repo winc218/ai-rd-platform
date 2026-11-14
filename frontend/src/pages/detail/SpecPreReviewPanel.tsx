@@ -20,10 +20,31 @@ import type { PreReviewResult, PreReviewDecisionTone } from '../../utils/specPre
  * <p>为什么不复用「需人工确认」徽标的 `#fff7e6 + #b45309`：两者在 `SpecPanel.tsx` 里
  * 同屏上下相邻（`:161` 与 `:189`），同色同形会让「解析质量差」和「建议补充后复审」
  * 看起来是同一件事。见下方 `toneStyle` 的大段注释。</p>
+ *
+ * <p><b>边框为什么等于字色</b>（规格 §3.3 定稿，四档统一一条规则，零新增色值）：
+ * 参照系是<b>卡片白底</b>，不是胶囊自身底 —— `#fffbeb` 胶囊底 vs 白卡片只有
+ * <b>1.037:1</b>，胶囊在白卡片上形不成可见边界，用户看到的边界 100% 来自那条 1px 边框。
+ * 按 WCAG 1.4.11 非文本元素 3:1 判，「边框 vs 内侧底」和「边框 vs 外侧白」取较小值：
+ * `#fcd34d` 1.39:1、`#f0d9a8` 1.33:1（浅金，等于没画框）；
+ * <b>`#92400e` 6.84:1 / 7.09:1</b>（定稿值，且与徽标边框不同族）。
+ * 用同字色还有个额外好处：少一个常量，改色只改一处。</p>
  */
 const CONDITIONAL_FG = '#92400e';
 const CONDITIONAL_BG = '#fffbeb';
-const CONDITIONAL_BORDER = '#fcd34d';
+
+/**
+ * `pass` 档色值。
+ *
+ * <p><b>边框 = 字色</b>（与 `reject` 同一条规则，见文件头）：`#0958d9` 在 `#e6f4ff` 上是
+ * <b>5.50:1</b>、在白卡片上是 <b>6.16:1</b>，取较小值 5.50:1 仍远超 WCAG 1.4.11 的 3:1。
+ * 原来的 `#91caff` 边框只有 1.74:1（vs 白）——那不是「浅一点的边框」，那是**没有边界**，
+ * 用户看到的是「一团浅蓝底」而不是一个胶囊。</p>
+ */
+const PASS_BG = '#e6f4ff';
+const PASS_FG = '#0958d9';
+
+/** `reject` 档底。字色/边框走 `token.colorError`（`tokens-B.json` 里统一管理，不硬编码）。 */
+const REJECT_BG = '#fef2f2';
 
 /**
  * 结论标签的配色。
@@ -70,13 +91,16 @@ function toneStyle(tone: PreReviewDecisionTone, token: {
   };
   switch (tone) {
     case 'pass':
-      // AntD 的 blue 预设实测 5.50:1（pal[6] #0958d9 on pal[0] #e6f4ff），已达 AA
-      return { ...base, borderColor: '#91caff', background: '#e6f4ff', color: '#0958d9' };
+      // 边框 = 字色（5.50:1 on 自身底 / 6.16:1 vs 白，取小值仍远超 1.4.11 的 3:1）。
+      return { ...base, borderColor: PASS_FG, background: PASS_BG, color: PASS_FG };
     case 'conditional':
-      // 6.84:1；刻意避开与「需人工确认」徽标同色（见上方注释）
-      return { ...base, borderColor: CONDITIONAL_BORDER, background: CONDITIONAL_BG, color: CONDITIONAL_FG };
+      // 边框 = 字色（6.84:1 on 自身底 / 7.09:1 vs 白）；底色刻意避开「需人工确认」徽标。
+      return { ...base, borderColor: CONDITIONAL_FG, background: CONDITIONAL_BG, color: CONDITIONAL_FG };
     case 'reject':
-      return { ...base, borderColor: token.colorError, background: '#fef2f2', color: token.colorError };
+      // 边框 = 字色 = token.colorError（设计系统统一管理，不硬编码）。
+      // 底色用具名常量 REJECT_BG —— 设计 token 里没有浅红底这一项，它只能是组件层常量，
+      // 但值照样被断言钉着：挪出分支不等于绕过断言。
+      return { ...base, borderColor: token.colorError, background: REJECT_BG, color: token.colorError };
     default:
       return {
         ...base,
