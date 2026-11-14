@@ -36,6 +36,9 @@ public class AiRunRecorder {
     public static final String STATUS_HUMAN_CONFIRM = "VALIDATION_FAILED";
     public static final String STATUS_FAILED = "FAILED";
 
+    /** 留痕里「解析命中级别」的键名：{@code extra} 里用它传，{@code exec_result_json} 里也用它存。 */
+    private static final String PARSE_LEVEL_KEY = "parseLevel";
+
     private final SkillExecutionLogRepository repository;
     private final IdGenerator idGenerator;
 
@@ -72,7 +75,11 @@ public class AiRunRecorder {
         // JSON 里有值」两处打架，前端标注与 L1~L5 分布统计都被这下拖死。
         // 取不到就留 null —— 绝不默认 0：0 不是合法解析级别，落 0 等于把「没记录」
         // 伪装成「L0」，比 null 更毒（null 还能被 != null 过滤掉，0 直接污染分布）。
-        row.setParseLevel(intOrNull(extra == null ? null : extra.get("parseLevel")));
+        //
+        // 只归一化这一次：下面 execResultJson 拿到的是同一个 Integer，不再自己对
+        // extra 里的原始值另做一套解释——「同一行留痕只能有一个真相」。
+        Integer parseLevel = intOrNull(extra == null ? null : extra.get(PARSE_LEVEL_KEY));
+        row.setParseLevel(parseLevel);
         // 修复重试：解析链真算出了 retried 的调用方会把它放进 extra，这里如实落库。
         // 没放进来的（②⑪ 纯 Markdown、④ 的结构化适配分支）本来就没有解析链，
         // 也就没有「重试过没有」这个事实——不写，让实体默认值兜着；绝不在这里
@@ -93,7 +100,7 @@ public class AiRunRecorder {
         row.setFinishReason(meta == null ? null : meta.finishReason());
         // 结束时刻与 startedAt + latencyMs 对齐：三者（startedAt/finishedAt/latencyMs）必须自洽
         row.setFinishedAt(resolveFinishedAt(startedAt, latency));
-        row.setExecResultJson(JsonUtil.toJson(resultJson(assembled, extra)));
+        row.setExecResultJson(JsonUtil.toJson(resultJson(assembled, extra, parseLevel)));
         return repository.save(row).getId();
     }
 
@@ -265,7 +272,21 @@ public class AiRunRecorder {
         return full.length() <= max ? full : full.substring(0, max) + "…[truncated]";
     }
 
-    private Map<String, Object> resultJson(PromptAssembler.Assembled assembled, Map<String, Object> extra) {
+    /**
+     * 组装 {@code exec_result_json}。
+     *
+     * <p>{@code extra} 里的键原样合并，<b>唯独 {@code parseLevel} 例外</b>：它必须与
+     * {@code parse_level} 列同源。列走 {@link #intOrNull} 归一化，若这里照
+     * {@code putAll} 原样合并，脏值就会变成「列里是 null、JSON 里写着 {@code "L3"}」
+     * ——同一行自相矛盾，比两边都没有更糟：回查的人会以为「解析到了 L3」。</p>
+     *
+     * <p>所以归一化只做一次（调用方算完传进来），两边用同一个 {@link Integer}；
+     * 归一化后是 {@code null} 就<b>两边都不落键</b>——写 {@code "parseLevel": null}
+     * 等于断言一个不存在的事实，与失败路径 {@code writeFailureRow} 的
+     * {@code if (parseLevel != null) result.put(...)} 口径一致。</p>
+     */
+    private Map<String, Object> resultJson(PromptAssembler.Assembled assembled, Map<String, Object> extra,
+                                           Integer parseLevel) {
         Map<String, Object> m = new LinkedHashMap<>();
         if (assembled != null) {
             m.put("skillCode", assembled.skillCode());
@@ -277,6 +298,12 @@ public class AiRunRecorder {
         }
         if (extra != null) {
             m.putAll(extra);
+        }
+        // 不论 extra 里原本有没有这个键、值是什么，一律以归一化结果为准：
+        // 有真值就写归一化后的 Integer（不是原样的 "3"），没有就整个键不落。
+        /* MUTANT */
+        if (parseLevel != null) {
+            m.put(PARSE_LEVEL_KEY, parseLevel);
         }
         return m;
     }
