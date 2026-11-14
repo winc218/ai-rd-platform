@@ -111,7 +111,7 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出缺少可判读的评审结论（decision/conclusion 均缺失或无法识别，解析级别 L"
                             + parsed.level() + "），不能按「零问题」入库",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出缺少可判读的评审结论（需求评审，解析级别 L"
                     + parsed.level() + "），请重试或改为人工评审");
         }
@@ -155,7 +155,7 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出不是预评审结构（decision/summary/score/issues 均无可判读内容，解析级别 L"
                             + parsed.level() + "），不能按「零问题」入库",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出不是约定的预评审结构（需规预评审，解析级别 L"
                     + parsed.level() + "），请重试或改为人工评审");
         }
@@ -208,7 +208,7 @@ public class RealAiGateway implements AiGateway {
             // 不留痕会让页面上看起来"这个阶段从没跑过"，反而更难排查。
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出无法解析为特性与故事结构（解析级别 L" + parsed.level() + "）",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出无法解析为约定的结构（特性与用户故事，解析级别 L"
                     + parsed.level() + "），可重试或改为人工编辑");
         }
@@ -223,7 +223,7 @@ public class RealAiGateway implements AiGateway {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出不是特性故事结构（" + raw.length
                             + " 个元素均无 name/stories 内容，解析级别 L" + parsed.level() + "），不能按生成成功入库",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出不是约定的特性故事结构（解析级别 L"
                     + parsed.level() + "），可重试或改为人工编辑");
         }
@@ -275,7 +275,7 @@ public class RealAiGateway implements AiGateway {
                 genOut.response.upstreamModel(), requirement.getId(), stage,
                 () -> runRecorder.recordFailure(genCtx, genOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                         "模型输出无法解析为文件级结果结构（" + stage.getLabel() + "）",
-                        genOut.latencyMs(), genOut.startedAt()));
+                        genOut.latencyMs(), genOut.startedAt(), genOut.meta(null)));
         Long genRunId = recordSuccess(genCtx, genOut, stage.name(), files, 0, false);
 
         // 第二步：评审（必须真跑，否则 CODE_REVIEW / UNIT_TEST_VERIFY / API_TEST 永不执行）
@@ -313,7 +313,7 @@ public class RealAiGateway implements AiGateway {
                     : "模型输出缺少评审结论字段（overallPassed / passed 均无）";
             runRecorder.recordFailure(revCtx, revOut.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     why + "（" + reviewStage.getLabel() + "，解析级别 L" + revParsed.level() + "）",
-                    revOut.latencyMs(), revOut.startedAt());
+                    revOut.latencyMs(), revOut.startedAt(), revOut.meta(null));
             throw new AiOutputInvalidException(why + "（" + reviewStage.getLabel()
                     + "），已重试仍失败，可退回人工处理");
         }
@@ -438,7 +438,7 @@ public class RealAiGateway implements AiGateway {
         if (parsed.value() == null) {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出无法解析为约定的结构（" + stageLabel + "，解析级别 L" + parsed.level() + "）",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出无法解析为约定的结构（" + stageLabel
                     + "，解析级别 L" + parsed.level() + "），可重试或改为人工编辑");
         }
@@ -456,7 +456,7 @@ public class RealAiGateway implements AiGateway {
         if (out.response.isTruncated()) {
             runRecorder.recordFailure(ctx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
                     "模型输出超长被截断（finish_reason=length），请调大 max_tokens 或拆分需求",
-                    out.latencyMs(), out.startedAt());
+                    out.latencyMs(), out.startedAt(), out.meta(null));
             throw new AiOutputInvalidException("模型输出超长被截断，请调大 max_tokens 或拆分需求");
         }
     }

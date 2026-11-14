@@ -168,15 +168,15 @@ public class OpenAiCompatAiClient implements AiClient {
         log.warn("AI 上游返回 HTTP {}（{}ms）：{}", status, latencyMs, upstream);
         if (status == 401 || status == 403) {
             return new AiUnavailableException(AiErrorCode.AI_AUTH,
-                    "模型服务鉴权失败：请到「AI 模型配置」检查 API Key 是否有效", false);
+                    "模型服务鉴权失败（HTTP " + status + "）：请到「AI 模型配置」检查 API Key 是否有效", false);
         }
         if (status == 404) {
             return new AiUnavailableException(AiErrorCode.AI_MODEL_NOT_FOUND,
-                    "模型在服务端不存在或未开通，请核对模型名", false);
+                    "模型在服务端不存在或未开通（HTTP " + status + "），请核对模型名", false);
         }
         if (status == 429) {
             return new AiUnavailableException(AiErrorCode.AI_RATE_LIMIT,
-                    "模型服务限流，已自动重试仍失败，请稍后再试", true);
+                    "模型服务限流（HTTP " + status + "），已自动重试仍失败，请稍后再试", true);
         }
         if (status >= 500) {
             return new AiUnavailableException(AiErrorCode.AI_UPSTREAM_5XX,
@@ -186,10 +186,10 @@ public class OpenAiCompatAiClient implements AiClient {
             // 上游偶尔用 400 表示"模型不存在"，body 里有线索时按模型错误报，更可操作
             if (upstream != null && upstream.toLowerCase().contains("model")) {
                 return new AiUnavailableException(AiErrorCode.AI_MODEL_NOT_FOUND,
-                        "模型在服务端不存在或未开通，请核对模型名", false);
+                        "模型在服务端不存在或未开通（HTTP " + status + "），请核对模型名", false);
             }
             return new AiUnavailableException(AiErrorCode.AI_BAD_REQUEST,
-                    "模型服务拒绝了请求（参数不合法），请检查模型名与参数", false);
+                    "模型服务拒绝了请求（HTTP " + status + "，参数不合法），请检查模型名与参数", false);
         }
         return new AiUnavailableException(AiErrorCode.AI_BAD_REQUEST,
                 "模型服务返回异常状态（HTTP " + status + "）", false);

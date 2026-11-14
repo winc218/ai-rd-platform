@@ -144,7 +144,7 @@ class RealAiGatewayFileResultsContractTest {
         assertEquals(Boolean.TRUE, result.value().get(0).get("passed"),
                 "评审通过必须合并进生成侧 files，否则真实模式下 passed 恒 null（卡点 B）");
         assertEquals(92, result.value().get(0).get("score"), "评分也要合并，artifact 行才有内容");
-        verify(runRecorder, times(0)).recordFailure(any(), any(), any(), anyString(), anyLong(), any());
+        verify(runRecorder, times(0)).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
     }
 
     @Test
@@ -209,7 +209,7 @@ class RealAiGatewayFileResultsContractTest {
 
         assertTrue(ex.getMessage().contains("缺少评审结论字段"), "错误文案要说清是缺结论字段，而不是笼统的解析失败");
         verify(runRecorder, times(1)).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                anyString(), anyLong(), any());
+                anyString(), anyLong(), any(), any());
     }
 
     /** 直接复用生产适配器把 JSON 转 Map，保证测试喂进去的数据形状与真实链路一致。 */

@@ -108,10 +108,22 @@ public class AiRunQueryService {
         int p = Math.max(1, page);
         int s = Math.min(100, Math.max(1, size));
         PageRequest req = PageRequest.of(p - 1, s, Sort.by(Sort.Direction.DESC, "id"));
-        Page<SkillExecutionLog> result = logRepository.findByRequirementId(requirementId, req);
+        // 过滤下沉到 SQL（见 SkillExecutionLogRepository 的说明）：旧实现先整页查、
+        // 再用 stream 过滤，total 却用未过滤的值，导致加了 stage 后前端分页器算出多页、翻页即空白。
+        String stageFilter = (stage == null || stage.isBlank()) ? null : stage;
+        String modeFilter = (aiMode == null || aiMode.isBlank()) ? null : aiMode;
+        Page<SkillExecutionLog> result;
+        if (stageFilter != null && modeFilter != null) {
+            result = logRepository.findByRequirementIdAndStageAndAiMode(
+                    requirementId, stageFilter, modeFilter, req);
+        } else if (stageFilter != null) {
+            result = logRepository.findByRequirementIdAndStage(requirementId, stageFilter, req);
+        } else if (modeFilter != null) {
+            result = logRepository.findByRequirementIdAndAiMode(requirementId, modeFilter, req);
+        } else {
+            result = logRepository.findByRequirementId(requirementId, req);
+        }
         List<AiExecutionVO> records = result.getContent().stream()
-                .filter(r -> stage == null || stage.isBlank() || stage.equals(r.getStage()))
-                .filter(r -> aiMode == null || aiMode.isBlank() || aiMode.equals(r.getAiMode()))
                 .map(r -> toVo(r, false))
                 .toList();
         return new PageVO<>(records, result.getTotalElements(), p, s);
@@ -139,6 +151,12 @@ public class AiRunQueryService {
         Map<String, Object> result = JsonUtil.fromJson(r.getExecResultJson(), Map.class);
         boolean needsHumanConfirm = result != null
                 && Boolean.TRUE.equals(result.get("needsHumanConfirm"));
+        // 失败原因：留痕时已过 AiErrorSanitizer（去 key/Bearer、截断 1200），这里不再二次加工。
+        // 只有失败行才有 message，成功行为 null——前端据此决定是否显示「失败原因」。
+        String errorMessage = null;
+        if (result != null && result.get("message") != null) {
+            errorMessage = String.valueOf(result.get("message"));
+        }
 
         String prompt = null;
         boolean promptTruncated = false;
@@ -160,7 +178,7 @@ public class AiRunQueryService {
                 r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(),
                 needsHumanConfirm, r.getLatencyMs(), r.getParseCostMs(),
                 r.getPromptTokens(), r.getCompletionTokens(), r.getFinishReason(), r.getErrorCode(),
-                r.getRound(), r.getStartedAt(), r.getFinishedAt(),
+                errorMessage, r.getRound(), r.getStartedAt(), r.getFinishedAt(),
                 prompt, promptTruncated, output, outputTruncated);
     }
 

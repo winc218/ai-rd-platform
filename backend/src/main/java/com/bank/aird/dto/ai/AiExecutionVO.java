@@ -16,7 +16,9 @@ import java.time.Instant;
  * @param promptTokens     上游 prompt token（Mock 为 null）
  * @param completionTokens 上游 completion token（Mock 为 null）
  * @param finishReason     {@code length} 表示被截断
- * @param errorCode        失败分类码
+ * @param errorCode        失败分类码（枚举名，机器判据）
+ * @param errorMessage     失败原因（中文人话，已脱敏）；与 errorCode 互补：
+ *                         errorCode 给程序分流，errorMessage 给人看「到底为什么失败」
  */
 public record AiExecutionVO(
         Long id,
@@ -35,6 +37,7 @@ public record AiExecutionVO(
         Integer completionTokens,
         String finishReason,
         String errorCode,
+        String errorMessage,
         Integer round,
         Instant startedAt,
         Instant finishedAt,

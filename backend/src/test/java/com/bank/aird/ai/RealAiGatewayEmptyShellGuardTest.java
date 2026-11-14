@@ -129,7 +129,7 @@ class RealAiGatewayEmptyShellGuardTest {
     private void assertTraceBlamesStructure() {
         ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
         verify(runRecorder, atLeastOnce()).recordFailure(any(), any(), eq(AiErrorCode.AI_OUTPUT_INVALID),
-                msg.capture(), anyLong(), any());
+                msg.capture(), anyLong(), any(), any());
         String text = msg.getValue();
         assertTrue(text.contains("结构") || text.contains("内容"),
                 "留痕要说清是「输出不是这个结构」（我们的解析没接住），而不是让用户以为模型判定没过：" + text);
@@ -185,7 +185,7 @@ class RealAiGatewayEmptyShellGuardTest {
 
         assertNotNull(result);
         assertEquals("CONDITIONAL_PASS", result.value().decision());
-        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
     }
 
     // ---------- ④ 特性与用户故事 ----------
@@ -229,7 +229,7 @@ class RealAiGatewayEmptyShellGuardTest {
         assertNotNull(result);
         assertEquals(1, result.value().size());
         assertEquals("转账通知", result.value().get(0).name());
-        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any());
+        verify(runRecorder, never()).recordFailure(any(), any(), any(), anyString(), anyLong(), any(), any());
     }
 
     @Test

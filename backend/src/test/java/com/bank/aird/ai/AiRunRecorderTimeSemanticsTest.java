@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -137,6 +138,56 @@ class AiRunRecorderTimeSemanticsTest {
         AiRunMeta meta = AiRunMeta.mock("mock-model", 120);
         assertNotNull(meta.startedAt(), "Mock 也要带开始时刻，否则留痕时间同样不可信");
         assertEquals(120, meta.latencyMs());
+    }
+
+    /**
+     * v1.2 final15：失败留痕必须能带上「上游确实花过钱」的四列。
+     *
+     * <p>旧实现一律 {@code meta=null}，于是「调用成功、解析失败」这条路径的留痕里
+     * {@code modelName / promptTokens / completionTokens / finishReason} 全是 null——
+     * 事后算成本、查这次到底用的哪个模型，都缺一环。修复后必须落值。</p>
+     */
+    @Test
+    void failurePathWithMetaWritesModelAndTokenColumns() {
+        SkillExecutionLog[] captured = new SkillExecutionLog[1];
+        when(repo.save(any(SkillExecutionLog.class))).thenAnswer(inv -> {
+            captured[0] = inv.getArgument(0);
+            return inv.getArgument(0);
+        });
+
+        Instant callStart = Instant.now().minusMillis(1500);
+        AiRunMeta meta = new AiRunMeta(null, AiMode.REAL, "deepseek-flash", "skill", "1.0.0",
+                1500L, 3210, 980, "length", callStart);
+
+        recorder.recordFailure(ctx(), null, AiErrorCode.AI_OUTPUT_INVALID, "解析失败", 1500L, callStart, meta);
+
+        SkillExecutionLog row = captured[0];
+        assertEquals("deepseek-flash", row.getModelName(), "模型名要落库，否则无从核算成本");
+        assertEquals(3210, row.getPromptTokens().intValue());
+        assertEquals(980, row.getCompletionTokens().intValue());
+        assertEquals("length", row.getFinishReason(), "finish_reason 是判断截断的关键证据");
+        assertEquals(AiRunRecorder.STATUS_FAILED, row.getExecStatus());
+    }
+
+    /**
+     * 反过来也必须成立：没拿到响应的失败（鉴权、连接、超时）保持 null，<b>不编造</b>。
+     */
+    @Test
+    void failurePathWithoutMetaLeavesColumnsNull() {
+        SkillExecutionLog[] captured = new SkillExecutionLog[1];
+        when(repo.save(any(SkillExecutionLog.class))).thenAnswer(inv -> {
+            captured[0] = inv.getArgument(0);
+            return inv.getArgument(0);
+        });
+
+        recorder.recordFailure(ctx(), null, AiErrorCode.AI_AUTH, "鉴权失败", 30L, Instant.now());
+
+        SkillExecutionLog row = captured[0];
+        assertNull(row.getModelName(), "没拿到响应就不能有模型名");
+        assertNull(row.getPromptTokens());
+        assertNull(row.getCompletionTokens());
+        assertNull(row.getFinishReason());
+        assertEquals(AiRunRecorder.STATUS_FAILED, row.getExecStatus());
     }
 
     @Test

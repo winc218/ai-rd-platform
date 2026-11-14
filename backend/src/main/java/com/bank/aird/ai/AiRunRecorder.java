@@ -93,9 +93,30 @@ public class AiRunRecorder {
     public Long recordFailure(AiCallContext ctx, PromptAssembler.Assembled assembled,
                               AiErrorCode errorCode, String message, long latencyMs,
                               Instant callStartedAt) {
+        return recordFailure(ctx, assembled, errorCode, message, latencyMs, callStartedAt, null);
+    }
+
+    /**
+     * 失败留痕（带本次调用的元数据）。
+     *
+     * <p><b>为什么要多这个入参（v1.2 实机缺口）</b>：「调用成功、解析失败」这条路径上，
+     * 上游<b>真的被调用过、真的花了钱</b>，所以模型名 / token 用量 / {@code finish_reason}
+     * 都是已知事实。但旧实现一律传 {@code meta=null} 写留痕，这几列全为 null——事后算成本、
+     * 查「这次到底用的哪个模型」，都缺一环。更别扭的是 Mock 模式的留痕反而是带模型名的，
+     * 真实失败比 Mock 信息还少。</p>
+     *
+     * <p><b>为什么保留可空</b>：鉴权失败、连接失败、读超时这些压根没拿到响应，
+     * 就没有 modelName/token 可言。<b>宁可留 null，也不编造</b>——留痕的价值全在"真实"。</p>
+     *
+     * <p>注意 {@code latencyMs} / {@code callStartedAt} 仍以显式入参为准（调用方已用
+     * {@code out.latencyMs()} 量好），meta 只用来补那四列，两套时间口径不会打架。</p>
+     */
+    public Long recordFailure(AiCallContext ctx, PromptAssembler.Assembled assembled,
+                              AiErrorCode errorCode, String message, long latencyMs,
+                              Instant callStartedAt, AiRunMeta meta) {
         try {
             return failureTx.execute(status ->
-                    writeFailureRow(ctx, assembled, errorCode, message, latencyMs, callStartedAt));
+                    writeFailureRow(ctx, assembled, errorCode, message, latencyMs, callStartedAt, meta));
         } catch (RuntimeException e) {
             log.warn("AI 失败留痕写入异常（不掩盖业务异常）：{}",
                     AiErrorSanitizer.sanitize(e.getClass().getSimpleName()));
@@ -115,18 +136,26 @@ public class AiRunRecorder {
      */
     private Long writeFailureRow(AiCallContext ctx, PromptAssembler.Assembled assembled,
                                  AiErrorCode errorCode, String message, long latencyMs,
-                                 Instant callStartedAt) {
+                                 Instant callStartedAt, AiRunMeta meta) {
         Instant startedAt = callStartedAt != null ? callStartedAt
                 : Instant.now().minusMillis(Math.max(0, latencyMs));
-        SkillExecutionLog row = base(ctx, assembled, null, startedAt);
+        SkillExecutionLog row = base(ctx, assembled, meta, startedAt);
         row.setExecStatus(STATUS_FAILED);
         row.setErrorCode(errorCode == null ? null : errorCode.name());
         row.setLatencyMs((int) latencyMs);
         row.setAiMode(AiMode.REAL.name());
         row.setRenderedPrompt(renderForLog(assembled));
+        // 上游确实调过才会有这些值（解析失败/截断/输出非法都属于这一类）；
+        // 鉴权、连接、超时类没有响应 → meta 为空 → 保持 null，不编造
+        row.setPromptTokens(meta == null ? null : meta.promptTokens());
+        row.setCompletionTokens(meta == null ? null : meta.completionTokens());
+        row.setFinishReason(meta == null ? null : meta.finishReason());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("errorCode", errorCode == null ? null : errorCode.name());
         result.put("message", AiErrorSanitizer.sanitize(message));
+        if (meta != null && meta.modelName() != null) {
+            result.put("modelName", meta.modelName());
+        }
         if (assembled != null) {
             result.put("unknownVars", assembled.unknownVars());
             result.put("inputTruncated", assembled.inputTruncated());

@@ -15,6 +15,80 @@
 | 认证授权 | JWT + BCrypt + **RBAC（菜单级 + 按钮级，预设 5 角色 + 自定义角色）** |
 | 文档导出 | Apache POI（Excel 9 列 / docx 占位符填充）、Freemarker（投产 HTML 双版本） |
 
+## 项目共识（2026-11-14 确立，移交必读）
+
+> 以下三条是团队与业务方共同确认的**长期约定**，不是某一轮的实施细节。跨 Agent/跨人交接时，这三条优先级高于任何单轮计划。
+
+### 共识一：正式发布前，H2 数据必须可持久化
+
+**背景**：仓库默认 `spring.datasource.url` 是 `jdbc:h2:mem:aird`（内存库），进程退出即清空。演示方便，但**每次重启模型配置、上传的 Skill、登录 token、跑过的需求全部丢失**，验收和试用都得重建环境。
+
+**结论（已实测，2026-11-14）**：本平台**可以用 H2 file 模式持久化，无需改一行代码**，只靠 `SPRING_DATASOURCE_URL` 环境变量指向文件即可。
+
+```bash
+# 已验证可用的启动方式（Windows）
+set SPRING_DATASOURCE_URL=jdbc:h2:file:C:/path/to/data/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+set AI_DEFAULT_MOCK=false
+java -Djava.io.tmpdir=<工作区>/tmp -jar ai-rd-platform-1.0.0.jar
+```
+
+实测记录（final15 jar，md5 `5df49f39dde94e0c34a390586c1b5f91`）：
+
+| 步骤 | 结果 |
+|---|---|
+| 首次启动 | 生成 `aird.mv.db`（610,304 B），Flyway 迁移 + DataInitializer 灌种子（5 用户 / 2 计划 / 10 需求 / 11 Skill） |
+| 写入标记数据 | `POST /api/v1/model-configs` 建 `PERSIST-MARKER`（id `370800009465856`） |
+| 杀进程后**用同一 db 文件**重启 | 登录 200；`/model-configs` 仍为 `['Mock 内置模型（演示）', 'PERSIST-MARKER']`；`/requirements` 8 条；`/skills` 11 个 |
+| DataInitializer 二次执行 | 日志「仓库数 3 -> 3，需求数 0，新增仓库 0」，**空库守卫生效，没有重复插种子** |
+
+关键实现事实（改这块前必读）：
+
+- 空库守卫在 `backend/src/main/java/com/bank/aird/init/DataInitializer.java:215`：`if (userRepository.count() > 0) return;` —— 有用户就跳过全量种子，只跑幂等补齐（演示用户 Git 身份、演示仓库、ReqRepoLink）。所以**file 模式下重启不会重复灌数据**。
+- `DB_CLOSE_DELAY=-1` 只对 `mem` 模式有意义（保持内存库不随最后一个连接关闭），file 模式**不要带**这个参数。
+- 库类型判定在 `backend/src/main/java/com/bank/aird/service/SystemConfigService.java:125`（`lower.contains("jdbc:h2")`），file 与 mem 走同一分支，行为一致。
+- 测试侧 `backend/src/test/resources/application-test.yml` **不含 jdbc 配置**，继承主 `application.yml` 的内存库，所以 406 条单测的行为不受影响。
+
+**上线口径**：正式发布（生产/预生产）仍按《切换到 GoldenDB》一节走 MySQL/GoldenDB profile，H2 file 只是**试用/演示/验收**期的持久化方案。选 H2 file 时注意：
+
+- **单实例独占**：同一 db 文件不能被两个 JVM 同时打开（未开 `AUTO_SERVER`）。多实例会报文件锁。
+- **备份**：停机后直接拷 `aird.mv.db` 即可；热备需 `BACKUP TO` 语句。
+- **忘记密码的代价**：用户表在库里，`DataInitializer` 只在空库时灌种子，**库非空时不会重置 admin 密码**。需要清库重来时手动删 `aird.mv.db`。
+
+### 共识二：真实验证固定使用 `winc218/ai-rd-e2e-trial-20261109`
+
+**背景**：真实端到端验证需要一个可写的、隔离的代码仓库作为 ④「关联仓库」/⑤ 代码生成 / ⑪ 提测的落点。用平台自身的仓库做验证会污染历史。
+
+**约定**：凡用户要求「真实验证 / 端到端跑一遍 / 实测平台全流程」，**一律使用**：
+
+```
+https://github.com/winc218/ai-rd-e2e-trial-20261109
+```
+
+不要临时新建仓库、不要用 `ai-rd-platform` 自身、不要用其他历史仓库。
+
+该仓库现状（2026-11-14 核对）：**public**，默认分支 `main`，内含隔离测试项目骨架 —— Java 17 + Spring Boot 3.2.5 + Maven + JUnit 5 / MockMvc / JaCoCo，`curl http://localhost:8080/api/health` 应返回 `{"status":"UP"}`。仓库 README 明确声明「仅用于 E2E 测试与平台能力验证，不得用于生产环境，不含真实客户数据/凭据」。
+
+本地也有同源材料：`docs/e2e-trial-20261109/`（需求原文、11 个阶段 Skill、上一轮试用报告）。
+
+### 共识三：真实验证要跑「真需求、真仓库、真代码、真报告」
+
+**背景**：历史验证里最容易出问题的一环，是用 Mock 或手工伪造的数据把流程「走通」，看起来全绿，实际没验证到真实链路。
+
+**约定**：用户要求真实验证时，按下面口径执行。
+
+1. **自行创造一个银行内需求**——真实的银行业务场景（不是 `test-001` 这类占位），能落进仓库骨架的业务范围。写清业务背景、角色、流程、异常分支、验收标准。
+2. **完成全流程验证**，至少覆盖：
+   - **真实挂载仓库**：④ 门禁关联上述 e2e 仓库（不是 `mock://`）
+   - **真实生成代码**：⑤ 代码生成产出落到仓库路径，能编译
+   - **真实生产案例**：需求 → 需规 → 特性/故事 → 代码/单测/接口 → 测试报告，链路各阶段产物齐全且可追溯
+   - 各阶段走**真实模型**（`mode=REAL`），Mock 阶段必须如实标注，不得笼统说「已真实接入」
+3. **配置缺失时的处理顺序**：
+   - 第一步：自己寻找可用的真实场景或数据补齐（例如缺测试数据就从公开脱敏数据构造、缺仓库就在 e2e 仓库里创建）
+   - 第二步：**确实找不到**，向用户明确说明缺什么、需要他提供什么
+   - **红线**：不得擅自用 Mock / 硬编码 / 伪造数据把流程「跑通」后声称验证完成
+
+这条是**防自欺**条款：宁可报告「第 X 阶段因缺少 Y 无法真实验证」，也不能交付一份看起来完整、实则模拟的报告。
+
 ## 快速启动（本地开发）
 
 > 本节是速查版；**完整的启动与部署口径（含前置环境、8080 出页面原理、服务器部署、故障排查）见下文《启动与部署（Maven）》**。
@@ -110,7 +184,20 @@ cd frontend && npm run typecheck && npm run build
 
 **AI 多级容错解析链（沿用 v1.1）**：L1 直接解析 → L2 代码块 → L3 首尾截取 → L4 字段级正则 → L5 人工校验；**L4/L5 必须在确认前勾选「已人工复核」**（前端先拦一次，后端 409 兜底）。
 
-**验收数字**：`mvn clean test` **393/0/0**（v1.1.1 基线 307）；12 条 DoD 11 通过 + 1 部分覆盖（八类失败场景本轮覆盖 6 类）；三档布局 **113/113**；G0 密钥边界通过（`apiKeyEnc` 不再出网，页面只显示 `已配置/未配置`）。
+**验收数字**：`mvn clean test` **406/0/0**（v1.1.1 基线 307，v1.2 首轮 393，修正轮 +13）；12 条 DoD 11 通过 + 1 部分覆盖（八类失败场景**实测 7 类全 PASS、103 条断言 0 失败**，第 7 类源码无对应文案判为不可构造）；三档布局 **113/113**；G0 密钥边界通过（`apiKeyEnc` 不再出网，页面只显示 `已配置/未配置`）。
+
+**修正轮（2026-11-14）：留痕可核验、分页口径修正**
+
+首轮验收后补测八类失败场景时，暴露出四个「测得出来但看不出来」的问题，已修：
+
+| 问题 | 现象 | 修法 |
+|---|---|---|
+| 失败留痕缺四列 | 解析失败的行 `modelName` / `promptTokens` / `completionTokens` / `finishReason` 全为 null，事后无法判断是哪次调用、花了多少 token | `AiRunRecorder` 加可空 `AiRunMeta` 入参，解析失败分支把已有响应元信息带进去 |
+| 失败原因读不到 | 错误原文只躺在 `execResultJson` 里，卡片上只能看到枚举名 | `AiExecutionVO` 加 `errorMessage`（additive，不改既有字段语义） |
+| `total` 不是本页条件口径 | `stage=REQUIREMENT_REVIEW` 查出 2 条却 `total=25`，翻到第 2 页是空的 | 过滤下沉到仓库层 `findByRequirementIdAndStageAndAiMode`，`total` 与 `records` 同口径 |
+| 部分错误文案不含状态码 | 401/403/404/429/400 的文案查不到原始 HTTP 状态码，只在服务端日志里 | `classify()` 四组分支文案补 `（HTTP <status>）`；`AiErrorCode` 不动，`AiErrorSanitizer` 一行不改 |
+
+**四列口径按三档验收，不能笼统写「都验了」**：`prose-l5`（模型回合法信封但正文不是约定结构）四列**有值**，是唯一验证点；`empty-output`（正文为空）四列 **null 属已知实现缺口**——响应体里有 `model`/`usage`/`finish_reason`，但 `parseSuccess` 在 `content` 为空时先抛异常、没构造 `AiResponse`，要补得让异常携带元信息，记第三批；其余 5 类（鉴权/限流/上游 5xx/超时/响应非 JSON）异常抛出时还没有响应对象，**按设计为 null**。脚本已把三档固化成断言，未来补上缺口时 `empty-output` 那条会从「必须全 null」变红，提醒改回「必须有值」。
 
 **演示账号与演示数据不变**，见下节。真实模型接入步骤见 [`docs/v1.2-部署手册.md`](docs/v1.2-部署手册.md)。
 
@@ -730,7 +817,7 @@ $b=[byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().Ge
 - **2559→2560 表宽单步收窄（v1.1 已知限制）**：表格从 2271 px 单步收到 1840 px，是 1920 内容壳居中的必然结果；无闪烁、无横滚。
 - **演示库不含审计种子（v1.1 已知限制）**：审计页初始为空，需先做确认/打回/关联仓库等真实动作产生留痕；验收时造了 31 条后复验。
 - **真实 AI 已接入但分批**（v1.2）：①②③④⑪ 走真实模型；⑤⑥⑦⑧⑨⑩ 仍为 Mock 拟真，页面徽标与签名条如实标注「演示中」，不得用「真实 AI」笼统描述。第三批范围见 `docs/ARCH-v1.2-AI接入方案.md` §9。
-- **H2 内存库重启即清空**（v1.2 演示配置）：`jdbc:h2:mem:aird`，重启后模型配置、上传的 Skill、登录 token、跑过的需求全部丢失（种子需求会重建）。要留存请切 MySQL/GoldenDB profile，见部署手册。
+- **H2 默认内存库重启即清空（但可切文件库持久化）**（v1.2）：默认 `jdbc:h2:mem:aird`，重启后模型配置、上传的 Skill、登录 token、跑过的需求全部丢失（种子需求会重建）。**试用/验收期建议切 H2 file 模式持久化**（零代码改动，见上文《项目共识一》，已实测重启不丢数据）；生产按《切换到 GoldenDB》走 MySQL/GoldenDB profile。
 - **⑧ 测试报告数字取自实际执行**（v1.2）：Mock 下曾硬编码 93.5/100/100，真实接入后改为读本轮执行结果；Mock 模式仍为拟真常量，已由签名条标注来源。
 - `selectable-tree` 在 L 档（1000 需求 / 2 万故事）返回 **4.1 MB、P95 ≈12 s**：既有「一次性返回全部候选」业务契约（SQL 已优化到 5 条，非 N+1），**不触发 OOM**；懒加载列 v1.2 候选。
 - H2 上审计日志全局排序仍走 tableScan（30 万行热态 P95 **176 ms**，偶发 Max 1.9~3.1 s）；MySQL/GoldenDB 部署须按部署手册对 `audit_log(created_at)` 做 `EXPLAIN` 确认走索引。

@@ -12,7 +12,8 @@
 
 - **真实接入范围**：①②③④⑪ 五个阶段走真实模型；⑤⑥⑦⑧⑨⑩ 仍走 Mock，**有意为之**（`RealAiGateway.fileResults` 评审解析契约未完成，属第三批），页面徽标与签名条如实标注「演示中」。
 - **三条硬规则实测成立**：真实失败不伪造成功、不静默回落 Mock、必须可重试可追溯。
-- **2026-11-13/14 验收**：`mvn clean test` **393/0/0**（v1.1.1 基线 307）、12 条 DoD **11 通过 + 1 部分覆盖**（八类失败场景本轮覆盖 6 类，余 2 类见 R2）、三档布局 **113/113**、G0 密钥边界通过（`apiKeyEnc` 不出网）。
+- **2026-11-13/14 验收**：`mvn clean test` **516/0/0/5 skipped**（v1.1.1 基线 307；v1.2 首轮 393，修正轮 +13；合入 main 后复跑 516）、12 条 DoD **11 通过 + 1 部分覆盖**（八类失败场景**修正轮实测 7 类全 PASS / 103 条断言 0 失败**，第 7 类源码无对应文案判为不可构造）、三档布局 **113/113**、G0 密钥边界通过（`apiKeyEnc` 不出网）。
+- **修正轮（11-14）**：补测八类失败场景时暴露四类「测得出来但看不出来」的问题——失败留痕缺四列、失败原因读不到、`total` 非本页条件口径、部分错误文案不含 HTTP 状态码，已全部修复并回归。四列验收口径按三档记录：`prose-l5` 有值（唯一验证点）、`empty-output` 属已知缺口（响应体有元信息但 `parseSuccess` 提前抛出未回填）、其余 5 类按设计 null。**注意 `total` 语义已变更**（旧 `total=25 / records=2` 是 bug，现 `total=2 / records=2`）。
 
 ```bash
 ./build-all.sh                                  # 前端构建 + 后端打包 + 自检
@@ -45,6 +46,10 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
 | 日期 | 问题 | 处理 |
 |---|---|---|
 | 11-14 | 失败留痕在真实解析失败时查不到（接口报 502，`/ai/executions` 却 total 不变） | `RealAiGateway` 的 `review` / `specReview` / `fileResults` 等解析失败分支改为**先写失败留痕再抛异常**，写入走 `REQUIRES_NEW` 独立事务；已用假上游复现并回归（503/502 + `FAILED` + `AI_OUTPUT_INVALID` 落库） |
+| 11-14 | 失败留痕「有行没料」：`modelName` / `promptTokens` / `completionTokens` / `finishReason` 四列为 null，看不出是哪次调用、花了多少 token | `AiRunRecorder.recordFailure` 增加可空 `AiRunMeta` 入参（旧 6 参重载保留），`writeFailureRow` 从 meta 填四列；解析失败分支传 `out.meta`。`prose-l5` 实测 `fake-model / 1200 / 180 / stop` |
+| 11-14 | 失败原因读不到：错误原文只在 `execResultJson`，卡片只能看到枚举名 | `AiExecutionVO` 加 `errorMessage`（additive）；`errorCode`（枚举）与 `errorMessage`（中文人话）语义分开 |
+| 11-14 | `total` 不是本页查询条件口径：`stage=X` 查出 2 条却回 `total=25`，翻到第 2 页是空的 | 过滤下沉仓库层 `findByRequirementIdAndStageAndAiMode`，`total` 与 `records` 同口径。**行为变更**：`total` 改本阶段口径；反向用例 `stage=CODE_GENERATE` 等由 ≥1 变 0 |
+| 11-14 | 401/403/404/429/400 的错误文案不含原始状态码，库里查不到、只能翻服务端日志 | `OpenAiCompatAiClient.classify()` 四组分支文案补 `（HTTP <status>）`；只动文案，`AiErrorCode` 与 `AiErrorSanitizer` 一行不改 |
 | 11-14 | 徽标与行为必然不一致：路由看全局 `AiMode`，徽标另有一份 `REAL_STAGES` | 名单提到 `AiStagePolicy`，**路由与展示共用同一份**；补齐 ③。结构上不可能再对不上 |
 | 11-14 | ①④ 确认接口同步跑完整条 AI 链，真实模型下必破前端 60s 超时，产生「页面说失败、库里其实成功」 | 卡点确认改**异步**：同步只做状态流转 + 落任务，AI 编排异步跑；实测 ①71ms / ②85ms / ③69ms / ④73ms |
 | 11-14 | `ping` 只给 8 token，推理模型全被 `reasoning_content` 吃掉、`content` 为空 | `PING_MAX_TOKENS` 提到 256；连通性探测与业务生成分离 |
