@@ -501,9 +501,17 @@ public class PlatformGenCoordinator {
     /**
      * 生成产物（文件路径 + 类名 + 内容 + 是否接口变更 + 变化类型）。
      *
-     * <p>{@code changeType} 取自模型输出（{@code CREATE}/{@code MODIFY} 或 SKILL 的
-     * {@code create}/{@code update}）；当前模板拼装路径恒为 {@code null}，
-     * 由 {@link CommitFileActions#actionOf} 落到 {@code create}——模板产物确实是新建文件。</p>
+     * <p>{@code changeType} 的来源分两种，<b>都不靠猜</b>：</p>
+     * <ul>
+     *   <li><b>模板拼装路径</b>（{@link #generateArtifacts}）：显式写
+     *       {@link CommitFileActions#CREATE}。这些文件是该方法自己逐字拼出来的，
+     *       「它们是新建的」是确知事实。留 {@code null} 交给推断反而会在仓库未建索引时
+     *       （演示数据就没有索引）触发阻断，让整条模式A 不可用。</li>
+     *   <li><b>真实模型产物</b>：取自模型输出（{@code CREATE}/{@code MODIFY} 或 SKILL 的
+     *       {@code create}/{@code update}），缺失时才交给
+     *       {@link CommitFileActions#actionOfOrInfer} 按仓库索引推断，推断不出即阻断——
+     *       模型确实可能不知道自己是在改还是在建。</li>
+     * </ul>
      */
     record GenArtifact(String filePath, String className, String content, boolean apiChange,
                        String changeType) {
