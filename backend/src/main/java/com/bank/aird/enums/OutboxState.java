@@ -44,6 +44,32 @@ public enum OutboxState {
 
     /** 是否还能被恢复任务接管（终态与已完成的不再处理）。 */
     public boolean isRecoverable() {
-        return this == SENDING || this == UNKNOWN || this == FAILED_RETRYABLE;
+        return RECOVERABLE.contains(this);
+    }
+
+    /**
+     * 「还能被接管」的状态集合——<b>唯一的一份定义</b>。
+     *
+     * <p>这个集合原本被写了三遍：仓储的 {@code claimForRecovery}、服务的 {@code findStale}、
+     * 枚举的 {@code isRecoverable}。三份里只要有一份漏了某个状态，那个状态就成了孤岛：
+     * 例如 {@code FAILED_RETRYABLE} 曾被 claim 认、却没有查询会返回它——{@code markFailed}
+     * 认真算出的 {@code next_retry_at} 没人读，「可重试」变成一句空话。</p>
+     *
+     * <p>现在查询与认领都以参数形式接收这个集合（JPQL 用 {@code in :states}），
+     * 想再写分叉也写不出来。</p>
+     */
+    public static final java.util.List<OutboxState> RECOVERABLE =
+            java.util.List.of(SENDING, UNKNOWN, FAILED_RETRYABLE);
+
+    /**
+     * 这次失败之后，<b>代码是否仍可能已经进了仓库</b>。
+     *
+     * <p>用来决定任务该标「失败」还是标「提交待核对」。区分它们的不是严重程度，而是
+     * <b>我们到底知不知道远端发生了什么</b>：网络超时、5xx、429、以及查过之后仍说不清的
+     * 状态，都可能对应一次真实的提交；而 401/403/400/404/409 是上游<b>明确拒绝</b>，
+     * 不会有东西落地。</p>
+     */
+    public boolean commitMayHaveLanded() {
+        return this != PENDING && this != COMMITTED && this != FAILED_TERMINAL;
     }
 }

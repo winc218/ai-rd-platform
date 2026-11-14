@@ -4,8 +4,10 @@ import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.entity.CodegenPublishOutbox;
+import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.OutboxState;
 import com.bank.aird.enums.OutboxStep;
+import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.CodegenPublishOutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,13 +53,16 @@ public class PublishOutboxService {
     private static final Duration MAX_RETRY_DELAY = Duration.ofMinutes(30);
 
     private final CodegenPublishOutboxRepository outboxRepository;
+    private final CodeGenTaskRepository codeGenTaskRepository;
     private final IdGenerator idGenerator;
     private final TransactionTemplate tx;
 
     public PublishOutboxService(CodegenPublishOutboxRepository outboxRepository,
+                                CodeGenTaskRepository codeGenTaskRepository,
                                 IdGenerator idGenerator,
                                 PlatformTransactionManager transactionManager) {
         this.outboxRepository = outboxRepository;
+        this.codeGenTaskRepository = codeGenTaskRepository;
         this.idGenerator = idGenerator;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -146,20 +151,80 @@ public class PublishOutboxService {
     // ---------- 事务 2：先落地，再打网络 ----------
 
     /**
-     * 标记「正在提交」并 {@code attempt + 1}。
+     * 标记「正在提交」并 {@code attempt + 1}，<b>同一事务内</b>把任务推进到
+     * {@link com.bank.aird.enums.CodeGenStatus#COMMIT_UNCONFIRMED}。
      *
      * <p><b>这一步必须真提交进库之后才能调用 {@code commitFiles}</b>。它是崩溃后
      * 唯一能说明「可能已经提交了」的证据；顺序反了，这行就永远不会存在。</p>
+     *
+     * <p><b>为什么任务状态也在这一次事务里改</b>：两次独立写会留下
+     * 「outbox 已 SENDING、任务还是 GENERATED」的中间态。那个中间态没有正确的页面文案——
+     * 显示「已生成」等于说代码还没出去（假的），显示「提交中」又没有东西能证明
+     * （outbox 才是那个证据）。一次事务写两行，中间态根本不存在。</p>
+     *
+     * <p><b>任务状态必须是 {@code COMMIT_UNCONFIRMED} 而不是留在 {@code GENERATED}</b>：
+     * 否则用户看到的是一句「已生成」——代码可能已经在仓库里了，页面却什么都没说。
+     * 这正是这个状态存在的全部理由，而它此前只出现在审计的 {@code stageFrom} 字符串里，
+     * 从来没有一行任务真的被设成过它。</p>
      */
     public void markSending(Long id) {
         tx.executeWithoutResult(status -> outboxRepository.findById(id).ifPresent(row -> {
+            Instant now = Instant.now();
             row.setState(OutboxState.SENDING);
             row.setStep(OutboxStep.COMMITTING);
             row.setAttempt(row.getAttempt() == null ? 1 : row.getAttempt() + 1);
-            row.setLastAttemptAt(Instant.now());
-            row.setUpdatedAt(Instant.now());
+            row.setLastAttemptAt(now);
+            row.setUpdatedAt(now);
             outboxRepository.save(row);
+            advanceTaskToUnconfirmed(row.getCodeGenTaskId(), now);
         }));
+    }
+
+    /**
+     * 把任务推进到「提交待核对」——<b>只从「还没打网络」的那几个状态推进</b>。
+     *
+     * <p>不能无条件覆盖：重试路径会重新 {@code markSending}，若任务已经
+     * {@code MR_CREATED}/{@code REVIEWING}（上一次其实走完了全程），把状态拽回
+     * 「待核对」等于把一个已经完成的任务说成未完成。</p>
+     */
+    private void advanceTaskToUnconfirmed(Long taskId, Instant now) {
+        if (taskId == null) {
+            return;
+        }
+        codeGenTaskRepository.findById(taskId).ifPresent(task -> {
+            CodeGenStatus current = task.getStatus();
+            if (current == CodeGenStatus.MR_CREATED || current == CodeGenStatus.REVIEWING
+                    || current == CodeGenStatus.CLAIMED || current == CodeGenStatus.TERMINATED
+                    || current == CodeGenStatus.PUSHED || current == CodeGenStatus.COMMIT_UNCONFIRMED) {
+                return;
+            }
+            task.setStatus(CodeGenStatus.COMMIT_UNCONFIRMED);
+            task.setUpdatedAt(now);
+            codeGenTaskRepository.save(task);
+        });
+    }
+
+    /**
+     * 认领成功后把任务推进到 {@code PUSHED}（{@code COMMIT_UNCONFIRMED} 的正向出口）。
+     *
+     * <p>与 {@code markCommitted} 同一事务：outbox 说「已确认提交」而任务还停在
+     * 「待核对」，页面上就成了永远等不到结论的提示。</p>
+     */
+    private void advanceTaskToPushed(CodegenPublishOutbox row, String sha, Instant now) {
+        if (row.getCodeGenTaskId() == null) {
+            return;
+        }
+        codeGenTaskRepository.findById(row.getCodeGenTaskId()).ifPresent(task -> {
+            CodeGenStatus current = task.getStatus();
+            if (current == CodeGenStatus.MR_CREATED || current == CodeGenStatus.REVIEWING
+                    || current == CodeGenStatus.CLAIMED || current == CodeGenStatus.TERMINATED) {
+                return;
+            }
+            task.setCommitSha(sha);
+            task.setStatus(CodeGenStatus.PUSHED);
+            task.setUpdatedAt(now);
+            codeGenTaskRepository.save(task);
+        });
     }
 
     // ---------- 事务 3：结果落地 ----------
@@ -168,19 +233,24 @@ public class PublishOutboxService {
      * 提交成功。
      *
      * <p>sha 为空直接拒——没有 commit id 就「确认提交成功」，正是本系列要消灭的假成功。</p>
+     *
+     * <p><b>同时把任务从「提交待核对」推进到「已推送」</b>，同一事务：如果只改 outbox，
+     * 页面会永远停在「提交待核对」——那个状态说的是「我们不知道」，而此刻我们已经知道了。</p>
      */
     public void markCommitted(Long id, String commitSha) {
         if (commitSha == null || commitSha.isBlank()) {
             throw new IllegalArgumentException("没有 commit id 不能标记提交成功");
         }
         tx.executeWithoutResult(status -> outboxRepository.findById(id).ifPresent(row -> {
+            Instant now = Instant.now();
             row.setState(OutboxState.COMMITTED);
             row.setStep(OutboxStep.COMMITTED);
             row.setCommitSha(commitSha.trim());
             row.setLastError(null);
             row.setNextRetryAt(null);
-            row.setUpdatedAt(Instant.now());
+            row.setUpdatedAt(now);
             outboxRepository.save(row);
+            advanceTaskToPushed(row, commitSha.trim(), now);
         }));
     }
 
@@ -208,6 +278,58 @@ public class PublishOutboxService {
                 row.setNextRetryAt(null);
             }
             outboxRepository.save(row);
+        }));
+    }
+
+    /**
+     * 「拿到了回答，但答非所问」——上游回了 2xx 却没有 commit id。
+     *
+     * <p>这是最需要 {@link OutboxState#UNKNOWN} 的一类形态：请求<b>已经发出并且返回了</b>，
+     * 所以不是 {@code SENDING}（那说的是「还在路上」）；但返回里没有任何东西能证明代码进了仓库，
+     * 所以也不是 {@code COMMITTED}。归成任何一种都是猜。</p>
+     *
+     * <p>此前这里走的是 {@code FAILED_TERMINAL}——那是错的：终态意味着「不自动重试」，
+     * 而这一行的真相恰恰是「还没查清楚」。写进终态等于把唯一能查清它的路径关掉，
+     * 用户从此只能看到一句失败，而代码可能就在仓库里。</p>
+     *
+     * <p>任务同时推进到 {@code COMMIT_UNCONFIRMED}，同一事务：outbox 说「未知」而任务说
+     * 「失败」，两行会打架。</p>
+     */
+    public void markUnconfirmed(Long id, String error) {
+        tx.executeWithoutResult(status -> outboxRepository.findById(id).ifPresent(row -> {
+            Instant now = Instant.now();
+            row.setState(OutboxState.UNKNOWN);
+            row.setLastError(truncate(error));
+            row.setNextRetryAt(null);
+            row.setUpdatedAt(now);
+            outboxRepository.save(row);
+            advanceTaskToUnconfirmed(row.getCodeGenTaskId(), now);
+            log.warn("[publish-outbox] 上游回了 2xx 但没有 commit id，标记状态存疑 task={} branch={}",
+                    row.getCodeGenTaskId(), row.getBranchName());
+        }));
+    }
+
+    /**
+     * 「已经确认没落地」：自动核对查过了，分支上一个预期文件都没有。
+     *
+     * <p>状态仍是 {@link OutboxState#FAILED_RETRYABLE}——人应当能重试；但<b>不排</b>
+     * {@code next_retry_at}。区别在于「还不知道」与「已经知道」：{@code markFailed} 的可重试态
+     * 是「这次没成，等退避到期再去查一次」；这里是「查过了，确实什么都没落地」，
+     * 再查一万次结论都一样，只会把审计表刷满。排一个不会发生的重试，和给终态排重试时间
+     * 是同一种谎。</p>
+     *
+     * <p>也正因为 {@code next_retry_at} 为空，{@code findStale} 不会把它捡回来——
+     * 重投只能由人点「重试」触发，平台不替用户决定「再提交一次」。</p>
+     */
+    public void markNotLanded(Long id, String error) {
+        tx.executeWithoutResult(status -> outboxRepository.findById(id).ifPresent(row -> {
+            row.setState(OutboxState.FAILED_RETRYABLE);
+            row.setLastError(truncate(error));
+            row.setNextRetryAt(null);
+            row.setUpdatedAt(Instant.now());
+            outboxRepository.save(row);
+            log.info("[publish-outbox] 确认提交未落地，等待人工重试 task={} branch={}",
+                    row.getCodeGenTaskId(), row.getBranchName());
         }));
     }
 
@@ -270,25 +392,56 @@ public class PublishOutboxService {
     }
 
     /**
-     * 找出「状态存疑且超过阈值没动过」的行。
+     * 找出「还能被接管、且已经超时没动过」的行。
      *
-     * <p>只认 {@code SENDING} / {@code UNKNOWN}：{@code PENDING} 表示还没打过网络，
-     * 去回查它等于凭空猜；终态不该再被自动碰。</p>
+     * <p>状态集合只有一份定义：{@link OutboxState#RECOVERABLE}。这里刻意<b>不</b>再写一遍
+     * {@code SENDING/UNKNOWN}——那正是「可重试是孤岛」的成因：查询写两种、认领写三种，
+     * 漏掉的那种状态永远不会被任何查询返回。{@code PENDING} 仍然不认：它表示还没打过网络，
+     * 去回查它等于凭空猜。终态也不认。</p>
+     *
+     * <p>{@code FAILED_RETRYABLE} 还要求 {@code next_retry_at} 已到期：退避是算出来的，
+     * 忽略它等于失败后立刻再查一次，而那些查询每一次都是真实的网络往返。</p>
+     *
+     * @param before {@code updatedAt} 早于此值才算「超过阈值没动静」
+     * @param now    判定退避是否到期
      */
+    public List<CodegenPublishOutbox> findStale(Instant before, Instant now) {
+        return outboxRepository.findRecoverable(OutboxState.RECOVERABLE, before, now);
+    }
+
+    /** 兼容旧调用：以「此刻」判定退避。 */
     public List<CodegenPublishOutbox> findStale(Instant before) {
-        return outboxRepository.findByStateInAndUpdatedAtBefore(
-                List.of(OutboxState.SENDING, OutboxState.UNKNOWN), before);
+        return findStale(before, Instant.now());
     }
 
     /**
-     * 认领一行用于恢复。
+     * 认领一行用于<b>定时</b>恢复。
      *
-     * @param expectedAttempt 读到该行时的 {@code attempt}
-     * @return true = 认领成功；false = 已被别人先认领或该行已不是可恢复状态
+     * <p>两个时间闸门都在这里：{@code updatedAt < before}（还可能在路上，别去打扰）
+     * 与 {@code nextRetryAt <= now}（退避没到期，别急着重查）。</p>
+     *
+     * <p>刻意<b>不</b>提供「一秒默认超时」的重载：那个默认值会变成一条隐形策略——
+     * 调用方以为自己只是在抢锁，实际却顺手决定了「多久算超时」。超时基准只能由调用方给。</p>
      */
-    public boolean claimForRecovery(Long id, int expectedAttempt) {
-        Integer updated = tx.execute(status ->
-                outboxRepository.claimForRecovery(id, expectedAttempt, Instant.now()));
+    public boolean claimForRecovery(Long id, int expectedAttempt, Instant before) {
+        Instant now = Instant.now();
+        Integer updated = tx.execute(status -> outboxRepository.claimForRecovery(
+                id, expectedAttempt, OutboxState.RECOVERABLE, before, now));
+        return updated != null && updated > 0;
+    }
+
+    /**
+     * 认领一行用于<b>人工</b>核对（用户点「核对提交」）。
+     *
+     * <p>不带时间闸门：用户说的就是「现在查」。刚 {@code markSending} 出来的行也能查——
+     * 他怀疑的那次提交可能就在几十毫秒之前。</p>
+     *
+     * <p>状态闸门一个不松：终态、已认领成功的行照样碰不得，否则手动与定时两条路径
+     * 会各处理一遍同一行。</p>
+     */
+    public boolean claimForManualCheck(Long id, int expectedAttempt) {
+        Integer updated = tx.execute(status -> outboxRepository.claimForManualCheck(
+                id, expectedAttempt, OutboxState.RECOVERABLE, Instant.now()));
         return updated != null && updated > 0;
     }
 

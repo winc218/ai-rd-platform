@@ -177,11 +177,13 @@ class PublishOutboxServiceTest {
         outboxService.markSending(stale.getId());
 
         // 用「时间戳阈值」表达「超时」，不改系统时钟：阈值放到未来即视为已超时
-        List<CodegenPublishOutbox> tooEarly = outboxService.findStale(Instant.now().minusSeconds(3600));
+        List<CodegenPublishOutbox> tooEarly = outboxService.findStale(
+                Instant.now().minusSeconds(3600), Instant.now());
         assertTrue(tooEarly.stream().noneMatch(o -> o.getId().equals(stale.getId())),
                 "刚写入的不算超时，恢复任务不能抢正在进行的提交");
 
-        List<CodegenPublishOutbox> afterTimeout = outboxService.findStale(Instant.now().plusSeconds(3600));
+        List<CodegenPublishOutbox> afterTimeout = outboxService.findStale(
+                Instant.now().plusSeconds(3600), Instant.now());
         assertTrue(afterTimeout.stream().anyMatch(o -> o.getId().equals(stale.getId())),
                 "超过阈值后必须能被找到，否则卡在 SENDING 的行永远不会有人管");
     }
@@ -190,10 +192,62 @@ class PublishOutboxServiceTest {
     void findStale_不返回尚未开始的行() {
         CodegenPublishOutbox pending = open();
 
-        List<CodegenPublishOutbox> found = outboxService.findStale(Instant.now().plusSeconds(3600));
+        List<CodegenPublishOutbox> found = outboxService.findStale(
+                Instant.now().plusSeconds(3600), Instant.now());
 
         assertTrue(found.stream().noneMatch(o -> o.getId().equals(pending.getId())),
                 "PENDING 表示还没打过网络，恢复任务不该去猜它的状态");
+    }
+
+    // ---------- 可重试失败不是孤岛：必须在到期后被恢复任务捡起来 ----------
+
+    @Test
+    void findStale_到期的可重试行必须被返回() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markFailed(row.getId(), OutboxState.FAILED_RETRYABLE, "上游 503");
+
+        // 「到期」用未来的 now 表达：next_retry_at 是 30 秒后，把 now 推到一小时后即已到期。
+        List<CodegenPublishOutbox> due = outboxService.findStale(
+                Instant.now().minusSeconds(3600), Instant.now().plusSeconds(3600));
+
+        assertTrue(due.stream().anyMatch(o -> o.getId().equals(row.getId())),
+                "FAILED_RETRYABLE 若不被任何查询返回，这个状态就是孤岛："
+                        + "outbox 写着「可重试」，却没有任何东西在重试，一次网络抖就把行永久钉死");
+    }
+
+    @Test
+    void findStale_未到期的可重试行不返回() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+        outboxService.markFailed(row.getId(), OutboxState.FAILED_RETRYABLE, "上游 503");
+
+        List<CodegenPublishOutbox> notDue = outboxService.findStale(
+                Instant.now().minusSeconds(3600), Instant.now());
+
+        assertTrue(notDue.stream().noneMatch(o -> o.getId().equals(row.getId())),
+                "刚算出的 30 秒退避不能被立刻触发，否则退化成无条件重试——"
+                        + "而重试一次提交就是一次非幂等的写");
+    }
+
+    @Test
+    void markNotLanded_保留可重试但不排自动重试时间() {
+        CodegenPublishOutbox row = open();
+        outboxService.markSending(row.getId());
+
+        outboxService.markNotLanded(row.getId(), "分支上没有本次提交的任何内容");
+
+        CodegenPublishOutbox reloaded = outboxRepository.findById(row.getId()).orElseThrow();
+        assertEquals(OutboxState.FAILED_RETRYABLE, reloaded.getState(),
+                "「确认没落地」要让人能重试，所以仍是可重试态");
+        assertNull(reloaded.getNextRetryAt(),
+                "但不能再排自动回查时间：自动核对已经查过并确认没落地，"
+                        + "再查一万次结论都一样，只会把审计表刷满。排一个不会发生的重试，"
+                        + "和给终态排重试时间是同一种谎");
+        assertTrue(outboxService.findStale(Instant.now().minusSeconds(3600),
+                        Instant.now().plusSeconds(3600))
+                        .stream().noneMatch(o -> o.getId().equals(row.getId())),
+                "人工重试态不得被自动恢复扫描捡走");
     }
 
     @Test
@@ -201,10 +255,13 @@ class PublishOutboxServiceTest {
         CodegenPublishOutbox row = open();
         outboxService.markSending(row.getId());
         int attempt = outboxRepository.findById(row.getId()).orElseThrow().getAttempt();
+        // 超时闸门整体放行：这条用例考的是乐观锁，不是排期。挡在闸门外会让「第二次失败」
+        // 变成「两次都失败」，那测的就不是锁了。
+        Instant gateOpen = Instant.now().plusSeconds(3600);
 
-        assertTrue(outboxService.claimForRecovery(row.getId(), attempt),
+        assertTrue(outboxService.claimForRecovery(row.getId(), attempt, gateOpen),
                 "第一次认领应当成功");
-        assertFalse(outboxService.claimForRecovery(row.getId(), attempt),
+        assertFalse(outboxService.claimForRecovery(row.getId(), attempt, gateOpen),
                 "第二次拿同一个 attempt 必须失败——否则两个恢复线程会同时处理同一行");
 
         assertEquals(attempt + 1, outboxRepository.findById(row.getId()).orElseThrow().getAttempt(),
@@ -218,8 +275,28 @@ class PublishOutboxServiceTest {
         outboxService.markFailed(row.getId(), OutboxState.FAILED_TERMINAL, "路径非法");
         int attempt = outboxRepository.findById(row.getId()).orElseThrow().getAttempt();
 
-        assertFalse(outboxService.claimForRecovery(row.getId(), attempt),
+        assertFalse(outboxService.claimForRecovery(row.getId(), attempt,
+                        Instant.now().plusSeconds(3600)),
                 "终态就是终态：人工核对之前不许再被自动认领");
+    }
+
+    @Test
+    void claimForManualCheck_不受时间闸门限制_但状态闸门照旧() {
+        CodegenPublishOutbox fresh = open();
+        outboxService.markSending(fresh.getId());
+        int attempt = outboxRepository.findById(fresh.getId()).orElseThrow().getAttempt();
+
+        assertFalse(outboxService.claimForRecovery(fresh.getId(), attempt,
+                        Instant.now().minusSeconds(3600)),
+                "定时扫描必须等超时阈值：这一行的请求可能刚发出去几十毫秒");
+        assertTrue(outboxService.claimForManualCheck(fresh.getId(), attempt),
+                "但用户点「核对提交」说的就是「现在查」——被后台退避窗口挡住，"
+                        + "最常见的「刚提交完、我怀疑没成功」反而查不了");
+
+        outboxService.markFailed(fresh.getId(), OutboxState.FAILED_TERMINAL, "路径非法");
+        int after = outboxRepository.findById(fresh.getId()).orElseThrow().getAttempt();
+        assertFalse(outboxService.claimForManualCheck(fresh.getId(), after),
+                "人工路径也不许碰终态：两条路径共享同一套状态闸门，松一边就等于两边都松");
     }
 
     // ---------- MR ----------

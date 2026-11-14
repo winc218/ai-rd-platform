@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -214,6 +215,11 @@ class PublishRecoveryJobTest {
         return gitLabSyncService.getBranch(repoId, BRANCH).commitSha();
     }
 
+    /** 重读任务行：断言状态时不能用手里的旧对象，那是断言「我以为写进去了」。 */
+    private CodeGenTask task(Fixture f) {
+        return codeGenTaskRepository.findById(f.task().getId()).orElseThrow();
+    }
+
     private int commitCalls() {
         return (int) gitLabApiClient.callLog().stream()
                 .filter(c -> c.startsWith("commitFiles"))
@@ -294,6 +300,9 @@ class PublishRecoveryJobTest {
         assertNotNull(row.getLastError());
         assertTrue(row.getLastError().contains("核对") || row.getLastError().contains("不符"),
                 "错误文案要说清「需人工核对」，而不是笼统的失败。实际：" + row.getLastError());
+        assertEquals(CodeGenStatus.FAILED, task(f).getStatus(),
+                "查清了「对不上」就得落失败态，不能让任务一直停在「提交待核对」——"
+                        + "那会一直提示用户再点一次核对，而结论刚刚才写出来");
     }
 
     // ---------- 出口三：分支上什么都没有 → 可重试，但不自动重投 ----------
@@ -309,7 +318,11 @@ class PublishRecoveryJobTest {
         CodegenPublishOutbox row = outboxService.requireById(f.outbox().getId());
         assertEquals(OutboxState.FAILED_RETRYABLE, row.getState(),
                 "预期文件一个都不在分支上：那次提交确实没落地，应退回可重试，而不是当成失败终止");
-        assertNotNull(row.getNextRetryAt(), "可重试态必须给出下次重试时间，否则没人知道什么时候再试");
+        assertNull(row.getNextRetryAt(),
+                "不能再排自动回查：核对已经查清「一个文件都没落地」，再查一遍还是同一个空分支，"
+                        + "只会把 attempt 和审计表一起刷满。人想重试随时可以点，系统不该自己排");
+        assertEquals(CodeGenStatus.FAILED, task(f).getStatus(),
+                "核对出「没落地」之后任务必须离开「提交待核对」：状态是给人看的，查清了就得说清");
         assertEquals(commitsBefore, commitCalls(),
                 "恢复任务自己不做重投：重投是「替用户决定再提交一次」，应由人工触发的重试完成");
     }
@@ -337,6 +350,10 @@ class PublishRecoveryJobTest {
         Fixture f = fixture(expected("class A {}", "class B {}"), true);
         CodegenPublishOutbox row = outboxService.requireById(f.outbox().getId());
         int attempt = row.getAttempt();
+        // 这条用例考的是<b>乐观锁</b>，不是排期闸门：把超时基准推到未来，让「是不是还可能在路上」
+        // 这道闸门整体放行，于是四个线程真正抢的就只剩 attempt。否则大家都会被时间闸门挡住，
+        // 断言 1 个赢家会变成 0 个赢家——那测的就不是锁了。
+        Instant gateOpen = Instant.now().plusSeconds(3600);
 
         int threads = 4;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
@@ -346,7 +363,7 @@ class PublishRecoveryJobTest {
             for (int i = 0; i < threads; i++) {
                 pool.submit(() -> {
                     start.await();
-                    if (outboxService.claimForRecovery(row.getId(), attempt)) {
+                    if (outboxService.claimForRecovery(row.getId(), attempt, gateOpen)) {
                         winners.incrementAndGet();
                     }
                     return null;
@@ -427,6 +444,27 @@ class PublishRecoveryJobTest {
         assertEquals(commitsBefore, commitCalls(), "核对不能顺手重投");
         assertTrue(auditActions(f).contains("CODEGEN_COMMIT_VERIFIED"),
                 "点一下按钮就把状态改成通过、库里却没有任何留痕——这正是设计文档禁止的");
+    }
+
+    @Test
+    void 手动核对_能查刚写入的行_而定时扫描不碰它() {
+        Fixture f = fixture(expected("class A {}", "class B {}"), true);
+        String head = branchHead(f.repoId());
+
+        // 定时扫描先跑一遍：这一行是几十毫秒前刚 markSending 的，请求可能才发出，
+        // 自动路径去查等于自己跟自己抢。
+        recoveryJob.recover();
+        assertEquals(OutboxState.SENDING, outboxService.requireById(f.outbox().getId()).getState(),
+                "超时阈值以内的行不该被自动扫描碰，否则每轮扫描都在和刚发出的请求赛跑");
+
+        // 用户点「核对提交」：他说的就是「现在查」，不该被后台的排期闸门挡住。
+        PublishRecoveryJob.RecoveryOutcome outcome =
+                recoveryJob.verifyAndClaim(f.task().getId(), null, "测试操作员");
+
+        assertEquals(PublishRecoveryJob.RecoveryOutcome.CLAIMED, outcome,
+                "两条路径共用同一套状态闸门，但排期只属于自动路径：人按自己的节奏查，"
+                        + "否则「刚提交完、我怀疑没成功」这个最常见的场景反而查不了");
+        assertEquals(head, outboxService.requireById(f.outbox().getId()).getCommitSha());
     }
 
     @Test

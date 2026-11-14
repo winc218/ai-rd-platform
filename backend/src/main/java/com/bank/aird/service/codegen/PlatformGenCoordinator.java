@@ -225,7 +225,18 @@ public class PlatformGenCoordinator {
                     return null;
                 }
                 if (latest.getCommitSha() == null || latest.getCommitSha().isBlank()) {
-                    latest.setStatus(CodeGenStatus.FAILED);
+                    // 【没有 commit id ≠ 代码没进仓】提交已经发出去、结果未知时（outbox 落进
+                    // SENDING/UNKNOWN），标 FAILED 是在用一句确定的话描述一件不确定的事：
+                    // 用户会照着「失败」去重试，而重试提交是非幂等的，可能造出第二个 commit。
+                    // 这种情况只能是「提交待核对」，让恢复任务按内容哈希去认领。
+                    OutboxState outboxState = publishOutboxService.findByTaskId(latest.getId())
+                            .map(CodegenPublishOutbox::getState)
+                            .orElse(null);
+                    if (outboxState != null && outboxState.commitMayHaveLanded()) {
+                        latest.setStatus(CodeGenStatus.COMMIT_UNCONFIRMED);
+                    } else {
+                        latest.setStatus(CodeGenStatus.FAILED);
+                    }
                 }
                 latest.setUpdatedAt(Instant.now());
                 return codeGenTaskRepository.save(latest);
@@ -236,6 +247,8 @@ public class PlatformGenCoordinator {
             detail.put("pushed", failed != null && failed.getCommitSha() != null ? "true" : "false");
             detail.put("note", failed != null && failed.getCommitSha() != null
                     ? "代码已推送仓库，后续步骤失败；任务状态保留为实际进度，不标失败"
+                    : failed != null && failed.getStatus() == CodeGenStatus.COMMIT_UNCONFIRMED
+                    ? "提交结果未知（可能已进仓），任务标为提交待核对，待按内容哈希认领"
                     : "未产生提交，任务标为失败");
             auditLogService.logRequiresNew(requirementId, operatorId, operatorName,
                     "CODEGEN_TASK_FAILED",
@@ -370,8 +383,11 @@ public class PlatformGenCoordinator {
                                 "branch", branchName,
                                 "fileCount", String.valueOf(commit == null ? 0 : commit.fileCount()),
                                 "reason", "提交返回成功但缺少 commit id，无法证明代码已入仓"));
-                // 「2xx 但没 sha」不是网络抖动，重试多半还是一样：标终态，等人工去仓库看一眼。
-                publishOutboxService.markFailed(outbox.getId(), OutboxState.FAILED_TERMINAL,
+                // 【为什么是 UNKNOWN 而不是 FAILED_TERMINAL】请求发出去了、也回来了，所以不是
+                // 「还在路上」；但返回里没有任何东西能证明代码进了仓库，所以也不是「成功」。
+                // 归成终态等于关掉唯一能查清它的路径——恢复任务会按内容哈希去分支上核对，
+                // 查到一致就认领，查不到才谈重投。这条路必须留着。
+                publishOutboxService.markUnconfirmed(outbox.getId(),
                         "上游返回成功但缺少 commit id，无法证明代码已入仓");
                 throw new BusinessException(502,
                         "代码提交未获确认：仓库未返回 commit id，本次提交不能视为成功。"

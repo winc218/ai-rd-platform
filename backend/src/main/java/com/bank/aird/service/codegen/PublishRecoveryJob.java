@@ -131,8 +131,11 @@ public class PublishRecoveryJob {
     // ---------- 一、提交结果未知 → 回查认领 ----------
 
     private void recoverCommits() {
-        Instant before = Instant.now().minusSeconds(Math.max(1, config.getStaleSeconds()));
-        List<CodegenPublishOutbox> stale = publishOutboxService.findStale(before);
+        Instant now = Instant.now();
+        Instant before = now.minusSeconds(Math.max(1, config.getStaleSeconds()));
+        // 传 now 进去：FAILED_RETRYABLE 的退避到期判定要靠它。少传一个参数就得在仓储层
+        // 再写一遍「此刻是几点」，而两处时间基准不同会让同一次扫描前后矛盾。
+        List<CodegenPublishOutbox> stale = publishOutboxService.findStale(before, now);
         if (stale.isEmpty()) {
             return;
         }
@@ -141,7 +144,7 @@ public class PublishRecoveryJob {
         for (CodegenPublishOutbox row : stale) {
             try {
                 // 乐观锁：多实例同时扫到同一行时只有一次认领成功，另一条影响 0 行。
-                if (!publishOutboxService.claimForRecovery(row.getId(), row.getAttempt())) {
+                if (!publishOutboxService.claimForRecovery(row.getId(), row.getAttempt(), before)) {
                     continue;
                 }
                 CodegenPublishOutbox claimed = publishOutboxService.requireById(row.getId());
@@ -179,8 +182,9 @@ public class PublishRecoveryJob {
         if (!outbox.getState().isRecoverable()) {
             return RecoveryOutcome.NOT_APPLICABLE;
         }
-        // 与定时路径共享乐观锁：用户点按钮的同时定时任务也在扫，两条链路不能各处理一遍。
-        if (!publishOutboxService.claimForRecovery(outbox.getId(), outbox.getAttempt())) {
+        // 与定时路径共享同一个乐观锁（attempt 比较），只是<b>不共享时间闸门</b>：
+        // 用户点按钮就是在说「现在查」，不该被后台的退避窗口挡住。
+        if (!publishOutboxService.claimForManualCheck(outbox.getId(), outbox.getAttempt())) {
             CodegenPublishOutbox latest = publishOutboxService.requireById(outbox.getId());
             return (latest.getState() == OutboxState.COMMITTED && latest.getCommitSha() != null)
                     ? RecoveryOutcome.CLAIMED : RecoveryOutcome.NOT_APPLICABLE;
@@ -261,8 +265,9 @@ public class PublishRecoveryJob {
         switch (verdict.outcome()) {
             case CLAIMED -> {
                 // markCommitted 要求有 sha：认领时记的必须是<b>回查到的那一次</b>，不能凭空造。
+                // 它同时把任务从 COMMIT_UNCONFIRMED 推到 PUSHED（同一事务），所以下面不再
+                // 单独改任务——同一次状态变化写两遍，两份实现迟早会不一致。
                 publishOutboxService.markCommitted(outbox.getId(), verdict.sha());
-                advanceTaskToPushed(outbox, verdict.sha());
                 detail.put("conclusion", "MATCHED");
                 audit(outbox, operatorId, operatorName, AUDIT_VERIFIED,
                         CodeGenStatus.COMMIT_UNCONFIRMED.name(), CodeGenStatus.PUSHED.name(), detail);
@@ -275,6 +280,7 @@ public class PublishRecoveryJob {
                                 + "，内容不同 " + verdict.presentButDifferent()
                                 + "，缺失 " + verdict.missing()
                                 + "）：自动重投会把别人的改动冲掉");
+                markTaskFailedIfNotPast(outbox, "分支内容与预期不符");
                 detail.put("conclusion", "MISMATCH");
                 audit(outbox, operatorId, operatorName, AUDIT_MISMATCH,
                         CodeGenStatus.COMMIT_UNCONFIRMED.name(), CodeGenStatus.FAILED.name(), detail);
@@ -282,12 +288,19 @@ public class PublishRecoveryJob {
                         outbox.getCodeGenTaskId(), outbox.getBranchName());
             }
             case BRANCH_EMPTY -> {
-                publishOutboxService.markFailed(outbox.getId(), OutboxState.FAILED_RETRYABLE,
+                // 【为什么是 markNotLanded 而不是 markFailed(FAILED_RETRYABLE)】两者状态相同，
+                // 差别在 next_retry_at：markFailed 会说「等退避到期再来查一次」，可这里我们已经
+                // 查清楚了——分支上一个预期文件都没有。再排一次自动回查，它会查出同一个空分支，
+                // 然后排下一次，永远循环，attempt 一直涨，审计表被同一句「未落地」刷满，
+                // 而它<b>一次都不会真的去重投</b>（重投是写操作，平台不替用户决定）。
+                // 所以：状态留可重试（人能点重试），但不排自动回查（没人需要再看一遍）。
+                publishOutboxService.markNotLanded(outbox.getId(),
                         "分支上没有本次提交的任何内容，提交未落地；可在确认后重新发起（平台不自动重投）");
+                markTaskFailedIfNotPast(outbox, "提交未落地");
                 detail.put("conclusion", "BRANCH_EMPTY");
                 audit(outbox, operatorId, operatorName, AUDIT_MISMATCH,
                         CodeGenStatus.COMMIT_UNCONFIRMED.name(), CodeGenStatus.FAILED.name(), detail);
-                log.info("[publish-recovery] 提交未落地，退回可重试 task={} branch={}",
+                log.info("[publish-recovery] 提交未落地，退回可重试（等人工） task={} branch={}",
                         outbox.getCodeGenTaskId(), outbox.getBranchName());
             }
             default -> log.debug("[publish-recovery] 无需处理 outbox={} 判定={}",
@@ -295,22 +308,32 @@ public class PublishRecoveryJob {
         }
     }
 
-    private void advanceTaskToPushed(CodegenPublishOutbox outbox, String sha) {
+    /**
+     * 核对出「没落地 / 对不上」时把任务从「提交待核对」落到失败态。
+     *
+     * <p><b>为什么必须落</b>：{@code COMMIT_UNCONFIRMED} 的语义是「我还没查清」。查完了却
+     * 让任务继续停在那个状态，页面会一直提示用户「点核对提交」——而他刚点过，
+     * 结论就写在下面。状态是给人看的，不是给流程看的：查清了就得说清。</p>
+     *
+     * <p><b>为什么不能无条件写</b>：已经越过 {@code PUSHED} 的任务（{@code MR_CREATED} /
+     * {@code REVIEWING} / {@code CLAIMED} / {@code TERMINATED}）不该被一个迟到的核对结论
+     * 拽回失败——那只可能是并发下的旧读数。</p>
+     */
+    private void markTaskFailedIfNotPast(CodegenPublishOutbox outbox, String reason) {
         CodeGenTask task = codeGenTaskRepository.findById(outbox.getCodeGenTaskId()).orElse(null);
         if (task == null) {
-            log.warn("[publish-recovery] 认领后找不到任务 outbox={} task={}",
+            log.warn("[publish-recovery] 核对后找不到任务 outbox={} task={}",
                     outbox.getId(), outbox.getCodeGenTaskId());
             return;
         }
-        // 只在任务还没越过 PUSHED 时推进：已经 MR_CREATED/REVIEWING 的任务不能被恢复任务拽回来。
-        if (task.getStatus() == CodeGenStatus.MR_CREATED || task.getStatus() == CodeGenStatus.REVIEWING
-                || task.getStatus() == CodeGenStatus.CLAIMED || task.getStatus() == CodeGenStatus.TERMINATED) {
-            log.warn("[publish-recovery] 任务已推进到 {}，不回退为 PUSHED task={}",
-                    task.getStatus(), task.getId());
+        CodeGenStatus current = task.getStatus();
+        if (current == CodeGenStatus.MR_CREATED || current == CodeGenStatus.REVIEWING
+                || current == CodeGenStatus.CLAIMED || current == CodeGenStatus.TERMINATED) {
+            log.warn("[publish-recovery] 任务已推进到 {}，不被迟到结论拽回：{} task={}",
+                    current, reason, task.getId());
             return;
         }
-        task.setCommitSha(sha);
-        task.setStatus(CodeGenStatus.PUSHED);
+        task.setStatus(CodeGenStatus.FAILED);
         task.setUpdatedAt(Instant.now());
         codeGenTaskRepository.save(task);
     }

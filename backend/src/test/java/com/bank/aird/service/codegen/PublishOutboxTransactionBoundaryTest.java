@@ -234,9 +234,16 @@ class PublishOutboxTransactionBoundaryTest {
                 .toList();
         assertFalse(rows.isEmpty(), "失败也必须留下 outbox 行，否则「这次到底做了什么」无从查起");
         assertTrue(rows.stream().noneMatch(o -> "SENDING".equals(o.getState().name())),
-                "明确失败后还留 SENDING，会让恢复任务把「已知失败」重新当成「结果未知」去回查");
-        assertTrue(rows.stream().anyMatch(o -> o.getState() != null
-                        && o.getState().name().startsWith("FAILED_")),
-                "失败必须落成未成功态，实际：" + rows.stream().map(o -> o.getState().name()).toList());
+                "请求已经返回了，就不该再留 SENDING：恢复任务会把「已知结果」重新当成「还在路上」去查");
+        // 【为什么这里必须是 UNKNOWN 而不是 FAILED_TERMINAL】
+        // 上游回了 2xx 却没给 commit id——请求发出去了、也回来了，但返回里没有任何东西能证明
+        // 代码进了仓库。这不是「已经知道失败」，而是「还不知道」。写成终态等于关掉唯一能查清它
+        // 的路径：终态不可认领，用户点「核对提交」也查不了，代码可能就在仓库里而平台永远不说。
+        // 恢复任务会按内容哈希去分支上核对：一致就认领，一个文件都没有才落成「确认没落地」。
+        assertTrue(rows.stream().anyMatch(o -> "UNKNOWN".equals(o.getState().name())),
+                "「2xx 但没有 sha」是结果未知，不是失败。实际："
+                        + rows.stream().map(o -> o.getState().name()).toList());
+        assertTrue(rows.stream().noneMatch(o -> "COMMITTED".equals(o.getState().name())),
+                "没有 commit id 绝不能落成成功态——那等于替上游担保它没担保的事");
     }
 }
