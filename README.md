@@ -51,6 +51,7 @@ java -Djava.io.tmpdir=<工作区>/tmp -jar ai-rd-platform-1.0.0.jar
 **上线口径**：正式发布（生产/预生产）仍按《切换到 GoldenDB》一节走 MySQL/GoldenDB profile，H2 file 只是**试用/演示/验收**期的持久化方案。选 H2 file 时注意：
 
 - **单实例独占**：同一 db 文件不能被两个 JVM 同时打开（未开 `AUTO_SERVER`）。多实例会报文件锁。
+- **数据目录必须落在持久盘或容器卷上**：容器内可写层随容器销毁。把 `file:` 指到容器临时层，等于换了个地方重演「重启就丢」。K8s 用 PVC，`docker run` 用 `-v aird-data:/var/lib/aird`，虚拟机用独立数据盘；目录要预建并给运行用户写权限。那条 `MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE` 必须与内存库那串一字不差，少一个 Flyway 建表的大小写语义就变，启动直接失败。
 - **备份**：停机后直接拷 `aird.mv.db` 即可；热备需 `BACKUP TO` 语句。
 - **忘记密码的代价**：用户表在库里，`DataInitializer` 只在空库时灌种子，**库非空时不会重置 admin 密码**。需要清库重来时手动删 `aird.mv.db`。
 
