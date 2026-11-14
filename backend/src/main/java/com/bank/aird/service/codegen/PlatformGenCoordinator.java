@@ -7,15 +7,20 @@ import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.CommitIdentitySnapshot;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Repo;
+import com.bank.aird.entity.RepoMemoryChunk;
+import com.bank.aird.entity.RepoMemoryIndex;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.IdentityCheckResult;
+import com.bank.aird.enums.IndexStatus;
 import com.bank.aird.infra.CommitFileActions;
 import com.bank.aird.infra.CommitPublisher;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.CommitIdentitySnapshotRepository;
 import com.bank.aird.repository.ReqRepoLinkRepository;
+import com.bank.aird.repository.RepoMemoryChunkRepository;
+import com.bank.aird.repository.RepoMemoryIndexRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.service.AuditLogService;
@@ -34,8 +39,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 模式A 平台自动生成协调器（对齐 07 §3.1 / §4.3）。
@@ -67,6 +75,10 @@ public class PlatformGenCoordinator {
     private final GitLabSyncService gitLabSyncService;
     private final CodeGenConcurrencyService concurrencyService;
     private final ConflictPrecheckService conflictPrecheckService;
+    /** 仓库索引（只读）：提交前判断产物里的路径是否已存在于仓库，用于推断 changeType。 */
+    private final RepoMemoryChunkRepository repoMemoryChunkRepository;
+    /** 仓库索引记录（只读）：用于判断索引是否<b>可用</b>——空片段列表不等于索引可用。 */
+    private final RepoMemoryIndexRepository repoMemoryIndexRepository;
     private final CodeGenModeResolver modeResolver;
     private final CommitMessageMetaBuilder commitMessageMetaBuilder;
     private final CodeGenTaskRepository codeGenTaskRepository;
@@ -93,6 +105,8 @@ public class PlatformGenCoordinator {
                                   GitLabSyncService gitLabSyncService,
                                   CodeGenConcurrencyService concurrencyService,
                                   ConflictPrecheckService conflictPrecheckService,
+                                  RepoMemoryChunkRepository repoMemoryChunkRepository,
+                                  RepoMemoryIndexRepository repoMemoryIndexRepository,
                                   CodeGenModeResolver modeResolver,
                                   CommitMessageMetaBuilder commitMessageMetaBuilder,
                                   CodeGenTaskRepository codeGenTaskRepository,
@@ -110,6 +124,8 @@ public class PlatformGenCoordinator {
         this.gitLabSyncService = gitLabSyncService;
         this.concurrencyService = concurrencyService;
         this.conflictPrecheckService = conflictPrecheckService;
+        this.repoMemoryChunkRepository = repoMemoryChunkRepository;
+        this.repoMemoryIndexRepository = repoMemoryIndexRepository;
         this.modeResolver = modeResolver;
         this.commitMessageMetaBuilder = commitMessageMetaBuilder;
         this.codeGenTaskRepository = codeGenTaskRepository;
@@ -286,12 +302,7 @@ public class PlatformGenCoordinator {
         CommitPublisher.CommitResult commit;
         try {
             gitLabSyncService.createBranch(repoId, branchName, null);
-            List<CommitPublisher.FileBlob> blobs = artifacts.stream()
-                    // changeType 交给模型/SKILL 决定（模板产物为 null → 默认 create）；
-                    // 此前硬编码 "create" 会让「改动已有文件」被当成新建提交，上游必然拒绝。
-                    .map(a -> new CommitPublisher.FileBlob(
-                            CommitFileActions.actionOf(a.changeType()), a.filePath(), a.content()))
-                    .toList();
+            List<CommitPublisher.FileBlob> blobs = toFileBlobs(artifacts, indexedPaths(repoId));
             // 代码生成的 commit message 元数据：本轮 ⑤ 仍是模板拼装（未接真实模型），
             // 模型名如实标 "template-local"，不冒充某个真实模型（H1 判据要求模型名可信）。
             CommitMessageMetaBuilder.SkillMeta skillMeta =
@@ -464,18 +475,26 @@ public class PlatformGenCoordinator {
             basePkg = hits.get(0).modulePath().replace('.', '/');
         }
         String suffix = Math.floorMod(repo.getRepoKey().hashCode(), 1000) + "";
+        // 【changeType 由生成方如实声明，不靠推断】模板产物是<b>本方法自己拼出来的新文件</b>，
+        // 路径由 repoKey 哈希确定、内容在这里逐字构造——「这些文件是新建的」是<b>确知事实</b>，
+        // 不是猜测。所以显式声明 CREATE。
+        //
+        // 若留着 null 交给索引推断：仓库未建索引时（演示数据就没有索引）会按
+        // 「缺失 + 索引不可用 → 阻断」的规则 409，整个模式A 直接不可用。
+        // 那不是「更严格」，那是把「生成方明明知道」的信息丢掉再让下游去猜。
+        // 真实模型产物仍走推断——模型确实可能不知道自己是在改还是在建。
         artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Service.java",
                 "Gen" + suffix + "Service",
                 "package " + basePkg.replace('/', '.') + ";\n\n"
                         + "// 由平台模式A 生成（需求 " + repo.getRepoKey() + "）\n"
                         + "public class Gen" + suffix + "Service {\n    public void execute() {\n    }\n}\n",
-                false, null));
+                false, CommitFileActions.CREATE));
         artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Controller.java",
                 "Gen" + suffix + "Controller",
                 "package " + basePkg.replace('/', '.') + ";\n\n"
                         + "// 由平台模式A 生成的接口层\n"
                         + "public class Gen" + suffix + "Controller {\n    public void create() {\n    }\n}\n",
-                true, null));
+                true, CommitFileActions.CREATE));
         return artifacts;
     }
 
@@ -486,8 +505,121 @@ public class PlatformGenCoordinator {
      * {@code create}/{@code update}）；当前模板拼装路径恒为 {@code null}，
      * 由 {@link CommitFileActions#actionOf} 落到 {@code create}——模板产物确实是新建文件。</p>
      */
-    private record GenArtifact(String filePath, String className, String content, boolean apiChange,
-                               String changeType) {
+    record GenArtifact(String filePath, String className, String content, boolean apiChange,
+                       String changeType) {
+    }
+
+    /**
+     * 把产物接成待提交文件：<b>推不出变化类型就整批阻断</b>。
+     *
+     * <p><b>为什么是整批</b>：一次提交的原子单位是任务，不是文件。一个特性的
+     * Service + Controller + 测试互相引用，提交一半必然编译不过；「部分成功」比
+     * 「失败」更难让用户判断该做什么。所以这里一旦遇到推不出来的，<b>立刻抛</b>，
+     * 而不是跳过它继续攒其余的文件。</p>
+     *
+     * <p><b>为什么文案要分情况</b>：三种「推不出来」对用户意味着完全不同的动作——
+     * 缺索引要建索引；模型说要改但仓库没有，要核对产物；模型说新建但仓库已有，
+     * 要把它改成「修改」。一句话笼统说「无法确定」等于把三条路都堵死。</p>
+     *
+     * @param artifacts    模型/模板产物
+     * @param indexedPaths 仓库索引里的全部文件路径；{@code null} 表示索引不可用
+     * @return 待提交文件（action 已确定）
+     * @throws BusinessException 409，任一文件的变化类型无法确定
+     */
+    static List<CommitPublisher.FileBlob> toFileBlobs(List<GenArtifact> artifacts, Set<String> indexedPaths) {
+        if (artifacts == null || artifacts.isEmpty()) {
+            throw BusinessException.conflict("模型没有产出任何文件，本次提交无内容可提交");
+        }
+        boolean indexUsable = indexedPaths != null;
+        List<CommitPublisher.FileBlob> blobs = new ArrayList<>(artifacts.size());
+        for (GenArtifact a : artifacts) {
+            String action = CommitFileActions.actionOfOrInfer(a.changeType(), a.filePath(), indexedPaths);
+            if (action == null) {
+                throw BusinessException.conflict(undeterminedReason(a, indexUsable));
+            }
+            blobs.add(new CommitPublisher.FileBlob(action, a.filePath(), a.content()));
+        }
+        return blobs;
+    }
+
+    /** 把「推不出来」的三种成因写成用户看得懂、且指向不同动作的说明。 */
+    private static String undeterminedReason(GenArtifact artifact, boolean indexUsable) {
+        String path = artifact == null ? "" : artifact.filePath();
+        String declared = artifact == null || artifact.changeType() == null
+                ? null : artifact.changeType().trim().toUpperCase(Locale.ROOT);
+        String head = "文件 " + path + " 的变化类型无法确定：";
+        if (!indexUsable) {
+            return head + "仓库索引不可用，无法判断该文件是否已存在。请先重建索引，再重新发起代码生成。";
+        }
+        if (declared == null || declared.isBlank()) {
+            return head + "模型未声明是新建还是修改，且仓库索引中没有该路径。"
+                    + "请先重建/同步仓库索引；若确认这是新文件，请让模型在产物中声明 changeType=CREATE。";
+        }
+        if ("MODIFY".equals(declared) || "MODIFIED".equals(declared) || "UPDATE".equals(declared)) {
+            return head + "模型声明为「修改」（" + artifact.changeType() + "），但仓库索引中不存在该路径。"
+                    + "请核对产物路径是否正确；若确实是新文件，应声明为 CREATE。";
+        }
+        if ("CREATE".equals(declared) || "ADDED".equals(declared) || "ADD".equals(declared)) {
+            return head + "模型声明为「新建」（" + artifact.changeType() + "），但仓库索引中已存在该路径。"
+                    + "应改为 MODIFY，否则上游会以「文件已存在」拒绝本次提交。";
+        }
+        return head + "模型的 changeType 无法识别（" + artifact.changeType() + "），且索引推断不出。";
+    }
+
+    /**
+     * 取该仓库已索引的文件路径。
+     *
+     * <p><b>为什么现在就在事务外调用</b>：本方法（经 {@code run} → {@code runOne}）
+     * 刻意不带 {@code @Transactional}（见 {@code run} 的 javadoc），所以这次查询
+     * 天然是「事务外的只读查询」。Task 3 会把提交段进一步拆到 outbox，那时这一步仍然
+     * 在事务外——提前按事务外写，避免到 Task 3 再返工。</p>
+     *
+     * <p><b>为什么索引不存在时返回空集而不是 null</b>：<b>仓库确实没索引</b>与
+     * <b>索引不可用</b>是两件事。前者是「这个仓库一个文件都没索引到」——对模板产物来说
+     * 是正常状态（演示数据就没建索引），此时缺失 changeType 应当阻断并提示「先建索引」，
+     * 而不是让 {@code actionOfOrInfer} 拿到 null 走去另一套文案。两者都阻断，但提示不同。</p>
+     */
+    private Set<String> indexedPaths(Long repoId) {
+        RepoMemoryIndex index = repoMemoryIndexRepository
+                .findFirstByRepoIdOrderByCreatedAtDesc(repoId).orElse(null);
+        return indexedPathsOf(index, repoMemoryChunkRepository.findByRepoId(repoId));
+    }
+
+    /**
+     * 把「索引记录 + 片段」映射成 {@code actionOfOrInfer} 要的路径集，
+     * <b>并把「索引不可用」表达成 {@code null}</b>。
+     *
+     * <p><b>为什么不能直接传 {@code findByRepoId} 的结果</b>：它对「从没建过索引」
+     * 和「建过索引但仓库确实是空的」都返回空 {@code List}。两者都传空 {@code Set} 的话，
+     * 没建索引的仓库里所有文件都会被判成「新建」而顺利通过——闸门看着在，一次都不会阻断。
+     * 这正是 Chief 抓到的空转。</p>
+     *
+     * <p><b>为什么 {@code NOT_INDEXED} 连残留片段也忽略</b>：索引失败后库里可能留着半截片段，
+     * 那种「看起来有数据、实际不完整」的索引比没有索引更会骗人——它会把一个
+     * 真实存在的文件判成「不存在，可以新建」，然后被上游以「文件已存在」拒绝。</p>
+     *
+     * @param index  最近一次索引记录；{@code null} 表示该仓库从未建过索引
+     * @param chunks 索引片段（可为 {@code null}）
+     * @return 可用时返回真实路径集（可为空集）；不可用时返回 {@code null}
+     */
+    static Set<String> indexedPathsOf(RepoMemoryIndex index, List<RepoMemoryChunk> chunks) {
+        if (index == null) {
+            return null;
+        }
+        IndexStatus status = index.getStatus();
+        if (status != IndexStatus.INDEXED && status != IndexStatus.INCREMENTAL) {
+            return null;
+        }
+        if (chunks == null) {
+            return new LinkedHashSet<>();
+        }
+        // 路径口径必须与提交层一致（反斜杠归一），否则模型给斜杠、索引存反斜杠时永远匹配不上，
+        // 所有已存在文件都会被当成新建。
+        return chunks.stream()
+                .filter(chunk -> chunk != null && chunk.getFilePath() != null)
+                .map(chunk -> chunk.getFilePath().replace('\\', '/'))
+                .filter(path -> !path.isBlank())
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** MR 结果持有（解耦内部类型）。 */

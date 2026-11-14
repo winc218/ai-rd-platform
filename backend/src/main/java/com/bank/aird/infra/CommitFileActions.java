@@ -70,4 +70,63 @@ public final class CommitFileActions {
         return CREATE_ALIASES.contains(normalized) || UPDATE_ALIASES.contains(normalized)
                 || DELETE_ALIASES.contains(normalized);
     }
+
+    /**
+     * 带仓库索引的判定：模型说了就照做，没说就按索引推断，推不出来返回 {@code null}。
+     *
+     * <p><b>为什么需要这个重载而不是直接改 {@link #actionOf(String)}</b>：
+     * {@code actionOf} 是「没有索引可用时」的旧入口，其它调用方还在用，它的语义
+     * （未知值落 create）不能动。本方法只在<b>能拿到仓库索引</b>的地方使用。</p>
+     *
+     * <p><b>三类判据，不能混</b>：</p>
+     * <ol>
+     *   <li><b>模型说了 → 照做</b>，但先和索引对一遍：说 CREATE 却已存在、说 MODIFY/DELETE
+     *       却不存在，都返回 {@code null}。那不是「模型没说」，是「模型说错了」，
+     *       猜一个方向只是把错误推给上游去报，而且报得比这里晚。</li>
+     *   <li><b>模型没说 → 按索引推断</b>：索引里有该路径就是 update，没有就是 create。</li>
+     *   <li><b>推不出来 → {@code null}</b>，由调用方阻断。</li>
+     * </ol>
+     *
+     * <p><b>{@code indexedPaths == null} 是「索引不可用」，不是「索引为空」</b>：
+     * 索引为空是「这个仓库里确实没有这个文件」（可信事实，据此判 create）；
+     * 索引不可用是「我们不知道仓库里有什么」（未知）。把未知当空，会在一批本该是
+     * update 的文件上按 create 提交——上游全拒，或者在允许 upsert 的版本上静默产生重复文件。
+     * 所以 {@code null} 时：<b>模型明确给了 changeType 仍照做</b>（照做不需要索引），
+     * <b>但缺失时返回 {@code null}</b>。</p>
+     *
+     * @param changeType   模型/SKILL 给出的变化类型，可为 {@code null}/空白
+     * @param filePath     文件路径（反斜杠会归一为斜杠后再查索引）
+     * @param indexedPaths 仓库索引里的全部文件路径；{@code null} 表示索引不可用
+     * @return {@code create} / {@code update} / {@code delete}，或 {@code null}（调用方必须阻断）
+     */
+    public static String actionOfOrInfer(String changeType, String filePath, Set<String> indexedPaths) {
+        if (filePath == null || filePath.isBlank()) {
+            return null;
+        }
+        String path = filePath.replace('\\', '/');
+        boolean indexUsable = indexedPaths != null;
+        boolean exists = indexUsable && indexedPaths.contains(path);
+
+        if (changeType != null && !changeType.isBlank()) {
+            String normalized = changeType.trim().toUpperCase(Locale.ROOT);
+            if (CREATE_ALIASES.contains(normalized)) {
+                // 索引不可用时无从对比，照做；能对比时「新建一个已存在的文件」必须拦
+                return (indexUsable && exists) ? null : CREATE;
+            }
+            if (UPDATE_ALIASES.contains(normalized)) {
+                return (indexUsable && !exists) ? null : UPDATE;
+            }
+            if (DELETE_ALIASES.contains(normalized)) {
+                return (indexUsable && !exists) ? null : DELETE;
+            }
+            // 不可识别的值：不在这里猜，交给旧语义（落 create 并告警）
+            return actionOf(changeType);
+        }
+
+        // 模型没说：只有索引可用且非空时才能推断
+        if (!indexUsable || indexedPaths.isEmpty()) {
+            return null;
+        }
+        return exists ? UPDATE : CREATE;
+    }
 }
