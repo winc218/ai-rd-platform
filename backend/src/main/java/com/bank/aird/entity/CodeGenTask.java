@@ -116,6 +116,26 @@ public class CodeGenTask {
     /** 关联 CommitIdentitySnapshot。 */
     private Long identitySnapshotId;
 
+    // ---------- 失败可读性（§4.1：失败卡要带原始错误摘要 + 执行留痕 id） ----------
+
+    /**
+     * 本次失败的原因摘要（模型给的原文或上游错误，原样保留，不加工成「请重试」这类空话）。
+     *
+     * <p>为什么必须落库：任务失败后用户看到的第一句话就是这个字段。没有它，页面只能说
+     * 「提交到仓库失败：原因未记录」——那句话对用户没有任何可操作性。</p>
+     */
+    @Column(length = 2000)
+    private String errorMessage;
+
+    /**
+     * 触发本次失败的 AI 执行留痕 id（{@code skill_execution_log.id}）。
+     *
+     * <p>模型原文由 {@code AiRunRecorder.recordSuccess} 完整存进
+     * {@code skill_execution_log.structured_output_json}（不截断）。有 id，用户就能回查原文、
+     * <b>不必重跑一次模型</b>；没有 id，「模型输出已保存」这句话就是空的。</p>
+     */
+    private Long skillRunId;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 

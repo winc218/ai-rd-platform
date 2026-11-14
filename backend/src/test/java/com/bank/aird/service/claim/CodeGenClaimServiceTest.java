@@ -9,6 +9,7 @@ import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.User;
+import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.ClaimStatus;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.GitCredentialType;
@@ -22,6 +23,7 @@ import com.bank.aird.repository.ReqRepoLinkRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.StageApprovalRepository;
 import com.bank.aird.repository.UserRepository;
+import com.bank.aird.repository.UserStoryRepository;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.StageConfirmService;
 import com.bank.aird.service.StateMachineService;
@@ -75,6 +77,8 @@ class CodeGenClaimServiceTest {
     @Autowired
     private UserRepository userRepository;
     @Autowired
+    private UserStoryRepository userStoryRepository;
+    @Autowired
     private GitCredentialService gitCredentialService;
     @Autowired
     private IdGenerator idGenerator;
@@ -106,7 +110,27 @@ class CodeGenClaimServiceTest {
         r.setStatus(RequirementStatus.FEATURE_STORY_CONFIRMED);
         r.setCreatedAt(Instant.now());
         r.setUpdatedAt(Instant.now());
-        return requirementRepository.save(r);
+        Requirement saved = requirementRepository.save(r);
+        story(saved);
+        return saved;
+    }
+
+    /**
+     * 播种特性故事。
+     *
+     * <p>⑤ 改造后 {@code PlatformGenCoordinator} 按故事逐个调模型；本需求没有故事就 fail-closed
+     * （{@code BusinessException.conflict("本需求还没有确认的特性故事…")}）。这些用例测的是提交与认领，
+     * 与故事内容无关，但仍必须先有故事——否则测到的就不是它想测的那条路径了。</p>
+     */
+    private UserStory story(Requirement r) {
+        UserStory s = new UserStory();
+        s.setId(idGenerator.nextId());
+        s.setCode("US-TEST-" + s.getId());
+        s.setRequirementId(r.getId());
+        s.setTitle(r.getTitle() + " 特性故事");
+        s.setCreatedAt(Instant.now());
+        s.setUpdatedAt(Instant.now());
+        return userStoryRepository.save(s);
     }
 
     private void link(Long requirementId, Long repoId) {

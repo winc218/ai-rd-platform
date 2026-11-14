@@ -38,6 +38,10 @@ public record CodeGenTaskVO(
         Instant approvedAt,
         Instant approveWaitingSince,
         Long identitySnapshotId,
+        /** 本次失败的原因摘要（原样，不加工）。无失败时为空。 */
+        String errorMessage,
+        /** 触发失败的 AI 执行留痕 id，用户据此回查模型原文。 */
+        Long skillRunId,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -57,6 +61,7 @@ public record CodeGenTaskVO(
                 t.getClaimStatus() == null ? null : t.getClaimStatus().name(),
                 Boolean.TRUE.equals(t.getClaimed()), t.getClaimedBy(), t.getApprovedAt(),
                 t.getApproveWaitingSince(), t.getIdentitySnapshotId(),
+                t.getErrorMessage(), t.getSkillRunId(),
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }

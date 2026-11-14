@@ -28,7 +28,7 @@ import java.util.Map;
  * </ol>
  *
  * <p><b>为什么还要按阶段路由（v1.2 终验 D5 修复）</b>：只看全局 {@code aiMode} 时，
- * REAL 模式会让<b>全部</b> 11 个阶段都走真实网关，而其中 ⑤⑥⑦ 的真实解析契约尚未完成、
+ * REAL 模式会让<b>全部</b> 11 个阶段都走真实网关，而其中 ⑥⑦ 的真实产物尚无落仓库的路径、
  * 会 fail-closed 抛异常；同时徽标又按 {@link AiStagePolicy#REAL_STAGES} 少报，
  * 造成"说的和做的不一致"。按阶段路由后，路由与徽标共用 {@link AiStagePolicy} 同一份名单，
  * 页面上标的即是代码里真正执行的。</p>
@@ -99,7 +99,8 @@ public class AiGatewayRouter implements AiGateway {
     public AiResult<List<Map<String, Object>>> fileResults(AiCallContext ctx, Requirement requirement,
                                                             UserStory story, MergedStageEnum stage,
                                                             int round, boolean forceBlockFile) {
-        // ⑤⑥⑦ 各自对应「生成」阶段的 SkillStageEnum；三者均不在 REAL_STAGES 内 → 走 Mock。
+        // ⑤⑥⑦ 各自对应「生成」阶段的 SkillStageEnum。⑤ 已在 REAL_STAGES 内 → 真实模式下走真实网关；
+        // ⑥⑦ 不在名单内 → 仍走 Mock（原因见 AiStagePolicy#REAL_STAGES 的 javadoc）。
         SkillStageEnum skillStage = switch (stage) {
             case CODE_GEN_REVIEW -> SkillStageEnum.CODE_GENERATE;
             case UNIT_TEST_VERIFY -> SkillStageEnum.UNIT_TEST_GENERATE;

@@ -213,6 +213,18 @@ public class MockAiService {
         return files;
     }
 
+    /**
+     * 代码文件产物。
+     *
+     * <p><b>为什么带 {@code content} 与仓库内路径</b>：⑤ 的产物现在要真的提交进仓库
+     * （{@code PlatformGenCoordinator} 走 {@code ModelArtifactAdapter}）。适配器对「没有路径」
+     * 和「内容为空」都按阻断处理——这是刻意的，空文件提交进仓库等于制造半截代码。
+     * 所以 Mock 也必须产出**真的能提交的东西**，否则整条 Mock 链路会在适配器这一关全被拒，
+     * 演示与测试都跑不通，而那种「跑不通」看起来像适配器的锅，其实是 Mock 在说谎。</p>
+     *
+     * <p>文件名从裸类名改成 {@code src/main/java/com/bank/gen/} 下的仓库内路径，包名与路径一致，
+     * 这样提交进仓库的文件是能编译的形态，而不是仓库根下散着几个 {@code .java}。</p>
+     */
     private Map<String, Object> codeFile(Requirement req, UserStory story, String fileName,
                                          int round, boolean neverPass) {
         long seed = seedOf(story.getId(), fileName.hashCode() & 0xff);
@@ -224,11 +236,85 @@ public class MockAiService {
         metrics.put("major", (int) Math.floorMod(seed + round, 3));
         metrics.put("minor", (int) Math.floorMod(seed + round + 1, 4));
         metrics.put("score", passed ? 92 + round : 55 + round * 10);
+        // 仓库内路径：⑤ 的产物要真的提交，fileName 就是仓库路径（适配器按 fileName → path 取）
+        String repoPath = MOCK_CODE_ROOT + fileName;
         String detail = passed
                 ? "【AI 代码评审】" + fileName + "：无 Blocker/Critical 问题，命名与分层规范，评审通过（评分 " + metrics.get("score") + "）。"
                 : "【AI 代码评审】" + fileName + "：发现 1 个 Blocker（空指针风险，第 48 行未判空）、1 个 Critical（事务边界缺失）。"
                 + "建议：1) 对入参与查询结果判空；2) 在写操作方法补充 @Transactional；3) 抽取公共校验逻辑。";
-        return file(fileName, metrics, detail, passed);
+        return file(repoPath, metrics, detail, passed,
+                codeContent(fileName, passed), "CREATE");
+    }
+
+    /** Mock 代码产物的仓库根目录。包名与目录一致，产物是能编译的形态而不是散在仓库根的 .java。 */
+    private static final String MOCK_CODE_ROOT = "src/main/java/com/bank/gen/";
+
+    /**
+     * 产出一份**能编译**的 Java 源码。
+     *
+     * <p>不做成空壳字符串：这份内容会被真实提交进仓库（Mock 模式连的是假 GitLab，但链路是真的），
+     * 空方法体提交上去在 ⑥ 单测阶段就没人能解释「为什么一开始就是空的」。</p>
+     */
+    private String codeContent(String fileName, boolean passed) {
+        String className = fileName.endsWith(".java")
+                ? fileName.substring(0, fileName.length() - ".java".length())
+                : fileName;
+        String note = passed ? "评审通过" : "评审发现 Blocker（空指针风险），本版待修正";
+        if (className.endsWith("Controller")) {
+            return "package com.bank.gen;\n"
+                    + "\n"
+                    + "import org.springframework.web.bind.annotation.PostMapping;\n"
+                    + "import org.springframework.web.bind.annotation.RequestBody;\n"
+                    + "import org.springframework.web.bind.annotation.RestController;\n"
+                    + "\n"
+                    + "/**\n"
+                    + " * " + className + " —— ⑤ 代码生成产物（Mock 模式，" + note + "）。\n"
+                    + " */\n"
+                    + "@RestController\n"
+                    + "public class " + className + " {\n"
+                    + "\n"
+                    + "    private final " + className.replace("Controller", "Service") + " service;\n"
+                    + "\n"
+                    + "    public " + className + "(" + className.replace("Controller", "Service") + " service) {\n"
+                    + "        this.service = service;\n"
+                    + "    }\n"
+                    + "\n"
+                    + "    @PostMapping(\"/api/v1/generated/execute\")\n"
+                    + "    public String execute(@RequestBody String payload) {\n"
+                    + "        return service.execute(payload);\n"
+                    + "    }\n"
+                    + "}\n";
+        }
+        if (className.endsWith("Repository")) {
+            return "package com.bank.gen;\n"
+                    + "\n"
+                    + "/**\n"
+                    + " * " + className + " —— ⑤ 代码生成产物（Mock 模式，" + note + "）。\n"
+                    + " */\n"
+                    + "public class " + className + " {\n"
+                    + "\n"
+                    + "    public String findById(String id) {\n"
+                    + "        if (id == null || id.isEmpty()) {\n"
+                    + "            throw new IllegalArgumentException(\"id 不能为空\");\n"
+                    + "        }\n"
+                    + "        return id;\n"
+                    + "    }\n"
+                    + "}\n";
+        }
+        return "package com.bank.gen;\n"
+                + "\n"
+                + "/**\n"
+                + " * " + className + " —— ⑤ 代码生成产物（Mock 模式，" + note + "）。\n"
+                + " */\n"
+                + "public class " + className + " {\n"
+                + "\n"
+                + "    public String execute(String payload) {\n"
+                + "        if (payload == null) {\n"
+                + "            throw new IllegalArgumentException(\"payload 不能为空\");\n"
+                + "        }\n"
+                + "        return payload.trim();\n"
+                + "    }\n"
+                + "}\n";
     }
 
     private Map<String, Object> testFile(Requirement req, UserStory story, String fileName,
@@ -276,6 +362,20 @@ public class MockAiService {
         f.put("metrics", metrics);
         f.put("detailText", detail);
         f.put("passed", passed);
+        return f;
+    }
+
+    /**
+     * 带内容与变更类型的文件产物。
+     *
+     * <p>单列一个重载而不是给原方法加参数：⑥⑦ 的产物（测试、接口案例）也要落 {@code artifact_result}
+     * 展示，它们的「内容」是另一套东西，先用原方法不强行统一。</p>
+     */
+    private Map<String, Object> file(String fileName, Map<String, Object> metrics, String detail,
+                                    boolean passed, String content, String changeType) {
+        Map<String, Object> f = file(fileName, metrics, detail, passed);
+        f.put("content", content);
+        f.put("changeType", changeType);
         return f;
     }
 

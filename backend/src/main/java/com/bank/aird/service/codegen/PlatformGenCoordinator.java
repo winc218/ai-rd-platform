@@ -1,5 +1,9 @@
 package com.bank.aird.service.codegen;
 
+import com.bank.aird.ai.AiCallContext;
+import com.bank.aird.ai.AiGateway;
+import com.bank.aird.ai.AiResult;
+import com.bank.aird.ai.AiRunMeta;
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
@@ -11,11 +15,14 @@ import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoMemoryChunk;
 import com.bank.aird.entity.RepoMemoryIndex;
 import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.IdentityCheckResult;
 import com.bank.aird.enums.IndexStatus;
+import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.OutboxState;
+import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.infra.CommitFileActions;
 import com.bank.aird.infra.CommitPublisher;
 import com.bank.aird.repository.CodeGenTaskRepository;
@@ -25,6 +32,7 @@ import com.bank.aird.repository.RepoMemoryChunkRepository;
 import com.bank.aird.repository.RepoMemoryIndexRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.UserStoryRepository;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.claim.CodeGenClaimService;
@@ -70,6 +78,10 @@ public class PlatformGenCoordinator {
     private static final Logger log = LoggerFactory.getLogger(PlatformGenCoordinator.class);
 
     private final RequirementRepository requirementRepository;
+    private final UserStoryRepository userStoryRepository;
+    /** ⑤ 的产物来自模型（经 {@link ModelArtifactAdapter} 校验），不再是模板拼装。 */
+    private final AiGateway aiGateway;
+    private final ModelArtifactAdapter modelArtifactAdapter;
     private final ReqRepoLinkRepository reqRepoLinkRepository;
     private final RepoRepository repoRepository;
     private final RepoService repoService;
@@ -105,6 +117,9 @@ public class PlatformGenCoordinator {
     private final TransactionTemplate failureTx;
 
     public PlatformGenCoordinator(RequirementRepository requirementRepository,
+                                  UserStoryRepository userStoryRepository,
+                                  AiGateway aiGateway,
+                                  ModelArtifactAdapter modelArtifactAdapter,
                                   ReqRepoLinkRepository reqRepoLinkRepository,
                                   RepoRepository repoRepository,
                                   RepoService repoService,
@@ -126,6 +141,9 @@ public class PlatformGenCoordinator {
                                   IdGenerator idGenerator,
                                   PlatformTransactionManager transactionManager) {
         this.requirementRepository = requirementRepository;
+        this.userStoryRepository = userStoryRepository;
+        this.aiGateway = aiGateway;
+        this.modelArtifactAdapter = modelArtifactAdapter;
         this.reqRepoLinkRepository = reqRepoLinkRepository;
         this.repoRepository = repoRepository;
         this.repoService = repoService;
@@ -239,6 +257,14 @@ public class PlatformGenCoordinator {
                     }
                 }
                 latest.setUpdatedAt(Instant.now());
+                // 失败原因与留痕 id 必须一起落库：页面只说「失败」而说不出原因，
+                // 用户唯一能做的就是瞎试。skillRunId 让「模型输出已保存」这句话有出处。
+                if (latest.getErrorMessage() == null) {
+                    latest.setErrorMessage(reason);
+                }
+                if (latest.getSkillRunId() == null && cause instanceof ArtifactGateBlockedException gate) {
+                    latest.setSkillRunId(gate.skillRunId());
+                }
                 return codeGenTaskRepository.save(latest);
             });
             Map<String, Object> detail = new java.util.LinkedHashMap<>();
@@ -290,8 +316,11 @@ public class PlatformGenCoordinator {
                 contextRetriever.retrieve(repoId, null, query);
         int hitCount = hits.size();
 
-        // ② 容器内生成多文件（Mock：确定性产出）
-        List<GenArtifact> artifacts = generateArtifacts(repo, hits);
+        // ② 容器内生成多文件（真实模型产物；路径与内容在这里就判完，不可信即整批阻断）
+        //    阶段名如实取 SKILL 层的 CODE_GENERATE：⑤ 的生成与评审是两次独立调用，
+        //    这里要的是「生成」，不是「评审」。
+        ArtifactOutcome outcome = generateArtifacts(requirement, repo, task, operatorId, operatorName);
+        List<GenArtifact> artifacts = outcome.artifacts();
 
         // ③ 冲突预检 → conflictReportJson
         List<ConflictPrecheckService.GenFile> genFiles = artifacts.stream()
@@ -329,15 +358,16 @@ public class PlatformGenCoordinator {
         CodegenPublishOutbox outbox = null;
         try {
             List<CommitPublisher.FileBlob> blobs = toFileBlobs(artifacts, indexedPaths(repoId));
-            // 代码生成的 commit message 元数据：本轮 ⑤ 仍是模板拼装（未接真实模型），
-            // 模型名如实标 "template-local"，不冒充某个真实模型（H1 判据要求模型名可信）。
-            CommitMessageMetaBuilder.SkillMeta skillMeta =
-                    new CommitMessageMetaBuilder.SkillMeta("code_generate", "1.0.0", "template-local");
+            // commit message 元数据：模型名/技能名/版本都来自刚才那次模型调用的 AiRunMeta，
+            // 与 skill_execution_log.model_name 同源。写死 "template-local" 会让提交历史说一件
+            // 不存在的事——评审时看到「模型 template-local」会以为根本没调模型。
+            CommitMessageMetaBuilder.SkillMeta skillMeta = outcome.skillMeta();
             CommitMessageMetaBuilder.CommitIdentity metaIdentity = new CommitMessageMetaBuilder.CommitIdentity(
                     identity.authorName(), identity.authorEmail(), null, null);
             String message = commitMessageMetaBuilder.build(requirement.getTitle(), requirement.getCode(), mode,
                     skillMeta, metaIdentity,
-                    "模式A 平台自动生成（命中片段 " + hitCount + " 条）");
+                    "模式A 平台自动生成（模型产出 " + artifacts.size() + " 个文件，命中片段 "
+                            + hitCount + " 条）");
             // ================= 事务 1：先把「打算提交什么」落成库里的事实 =================
             // 顺序刻意如此：开单必须在任何外部调用<b>之前</b>。理由见 PublishOutboxService 的 javadoc——
             // 没有这行，进程在 HTTP 中途崩掉时程序只能猜，而两种猜法都会骗人。
@@ -538,52 +568,106 @@ public class PlatformGenCoordinator {
         return fromLinks;
     }
 
-    /** 生成多文件（Mock：确定性；真实环境为容器内 AI 生成中转）。 */
-    private List<GenArtifact> generateArtifacts(Repo repo,
-                                                List<com.bank.aird.service.repo.RepoRetrievalStrategy.RetrievalHit> hits) {
-        List<GenArtifact> artifacts = new ArrayList<>();
-        String basePkg = "com/bank/gen";
-        if (hits != null && !hits.isEmpty() && hits.get(0).modulePath() != null) {
-            basePkg = hits.get(0).modulePath().replace('.', '/');
+    /**
+     * ⑤ 的产物来源：<b>模型的真实输出</b>，经 {@link ModelArtifactAdapter} 逐条校验后转成待提交文件。
+     *
+     * <p><b>这里为什么要按特性故事逐个调</b>：模型的输入单位是故事，不是需求。一个需求下若有
+     * 3 个故事，一次性把所有故事塞进一次调用，模型会自己在产出的文件名里混编（{@code unknown-0}
+     * 就是这么来的），而且某一段失败时整批都要重来。逐故事调用之后，失败范围是「哪个故事」，
+     * 用户在页面上认得出这是什么。</p>
+     *
+     * <p><b>没有故事就 fail-closed</b>：④ 特性故事拆完并确认是 ⑤ 的产品前置条件，平台不该替用户
+     * 跳过它。若无条件放行，模型会在「不知道要实现什么」的前提下凭空造代码，而页面上显示「已生成」——
+     * 那是最糟的一种成功。</p>
+     *
+     * <p><b>为什么这里不接 {@code hits}</b>：RAG 片段作为提示词上下文由 {@code RealAiGateway}
+     * 在内部装配（{@code PromptAssembler}），协调器只需要把「需求 + 故事」给它。
+     * 从前把 {@code hits} 拿来拼模板，正是因为那时还没有模型可调。</p>
+     */
+    private ArtifactOutcome generateArtifacts(Requirement requirement, Repo repo, CodeGenTask task,
+                                              Long operatorId, String operatorName) {
+        List<UserStory> stories = userStoryRepository.findByRequirementId(requirement.getId());
+        if (stories == null || stories.isEmpty()) {
+            // 这不是「模型没产出」，是流程没走到位。文案要指向用户该做的事，不是让他重试。
+            throw BusinessException.conflict(
+                    "本需求还没有确认的特性故事，无法生成代码。请先完成 ④ 特性故事拆分与确认再发起 ⑤。");
         }
-        String suffix = Math.floorMod(repo.getRepoKey().hashCode(), 1000) + "";
-        // 【changeType 由生成方如实声明，不靠推断】模板产物是<b>本方法自己拼出来的新文件</b>，
-        // 路径由 repoKey 哈希确定、内容在这里逐字构造——「这些文件是新建的」是<b>确知事实</b>，
-        // 不是猜测。所以显式声明 CREATE。
-        //
-        // 若留着 null 交给索引推断：仓库未建索引时（演示数据就没有索引）会按
-        // 「缺失 + 索引不可用 → 阻断」的规则 409，整个模式A 直接不可用。
-        // 那不是「更严格」，那是把「生成方明明知道」的信息丢掉再让下游去猜。
-        // 真实模型产物仍走推断——模型确实可能不知道自己是在改还是在建。
-        artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Service.java",
-                "Gen" + suffix + "Service",
-                "package " + basePkg.replace('/', '.') + ";\n\n"
-                        + "// 由平台模式A 生成（需求 " + repo.getRepoKey() + "）\n"
-                        + "public class Gen" + suffix + "Service {\n    public void execute() {\n    }\n}\n",
-                false, CommitFileActions.CREATE));
-        artifacts.add(new GenArtifact("src/main/java/" + basePkg + "/Gen" + suffix + "Controller.java",
-                "Gen" + suffix + "Controller",
-                "package " + basePkg.replace('/', '.') + ";\n\n"
-                        + "// 由平台模式A 生成的接口层\n"
-                        + "public class Gen" + suffix + "Controller {\n    public void create() {\n    }\n}\n",
-                true, CommitFileActions.CREATE));
-        return artifacts;
+
+        List<Map<String, Object>> modelFiles = new ArrayList<>();
+        AiRunMeta lastMeta = null;
+        for (UserStory story : stories) {
+            // round 取任务的 retryRound：自闭环重试时模型要知道这是第几轮，产出才会变；
+            // forceBlockFile=false 让模型正常产出而不是故意给坏文件。
+            AiCallContext ctx = new AiCallContext(SkillStageEnum.CODE_GENERATE,
+                    MergedStageEnum.CODE_GEN_REVIEW, requirement.getId(), null,
+                    task.getRetryRound() == null ? 0 : task.getRetryRound(), task.getId());
+            AiResult<List<Map<String, Object>>> result =
+                    aiGateway.fileResults(ctx, requirement, story, MergedStageEnum.CODE_GEN_REVIEW,
+                            ctx.round(), false);
+            if (result == null || result.value() == null) {
+                throw BusinessException.badRequest("模型没有返回代码文件（故事 " + story.getCode() + "）");
+            }
+            modelFiles.addAll(result.value());
+            if (result.meta() != null) {
+                lastMeta = result.meta();
+            }
+        }
+        if (modelFiles.isEmpty()) {
+            throw BusinessException.conflict(
+                    "模型没有产出任何代码文件，本次提交无内容可提交（仓库未做任何改动）。");
+        }
+
+        Long skillRunId = lastMeta == null ? null : lastMeta.runId();
+        List<GenArtifact> artifacts;
+        try {
+            artifacts = modelArtifactAdapter.adapt(modelFiles, skillRunId);
+        } catch (ArtifactGateBlockedException e) {
+            // 留痕与状态都要写（REQUIRES_NEW，不回滚），页面才说得出「发生了什么、原文在哪」。
+            task.setSkillRunId(e.skillRunId() == null ? skillRunId : e.skillRunId());
+            task.setErrorMessage(e.getMessage());
+            task.setUpdatedAt(Instant.now());
+            codeGenTaskRepository.save(task);
+            auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                    "CODEGEN_PATH_BLOCKED", CodeGenStatus.GENERATED.name(), CodeGenStatus.FAILED.name(),
+                    Map.of("repoId", String.valueOf(repo.getId()),
+                            "totalFiles", String.valueOf(e.totalFiles()),
+                            "rejectedFiles", String.valueOf(e.rejected().size()),
+                            "skillRunId", e.skillRunId() == null ? "" : String.valueOf(e.skillRunId()),
+                            "reason", e.getMessage()));
+            throw e;
+        }
+
+        // SkillMeta 取模型的真实身份：模型名来自 AiRunMeta（就是 skill_execution_log.model_name 的来源），
+        // skill 名/版本来自模型侧装配信息。取不到时回落到阶段常量，但<b>绝不</b>再写 template-local——
+        // 那会让提交 message 说一件不存在的事。
+        String modelName = lastMeta == null || lastMeta.modelName() == null
+                ? "unknown-model" : lastMeta.modelName();
+        String skillName = lastMeta == null || lastMeta.skillCode() == null
+                ? "code_generate" : lastMeta.skillCode();
+        String skillVersion = lastMeta == null || lastMeta.skillVersion() == null
+                ? "1.0.0" : lastMeta.skillVersion();
+        return new ArtifactOutcome(artifacts,
+                new CommitMessageMetaBuilder.SkillMeta(skillName, skillVersion, modelName));
+    }
+
+    /**
+     * 生成结果与它的元数据。<b>两者必须一起传</b>：提交 message 里的模型名要来自同一次调用的
+     * {@code AiRunMeta}，分两处各取一次就可能不一致。
+     */
+    private record ArtifactOutcome(List<GenArtifact> artifacts,
+                                   CommitMessageMetaBuilder.SkillMeta skillMeta) {
     }
 
     /**
      * 生成产物（文件路径 + 类名 + 内容 + 是否接口变更 + 变化类型）。
      *
-     * <p>{@code changeType} 的来源分两种，<b>都不靠猜</b>：</p>
-     * <ul>
-     *   <li><b>模板拼装路径</b>（{@link #generateArtifacts}）：显式写
-     *       {@link CommitFileActions#CREATE}。这些文件是该方法自己逐字拼出来的，
-     *       「它们是新建的」是确知事实。留 {@code null} 交给推断反而会在仓库未建索引时
-     *       （演示数据就没有索引）触发阻断，让整条模式A 不可用。</li>
-     *   <li><b>真实模型产物</b>：取自模型输出（{@code CREATE}/{@code MODIFY} 或 SKILL 的
-     *       {@code create}/{@code update}），缺失时才交给
-     *       {@link CommitFileActions#actionOfOrInfer} 按仓库索引推断，推断不出即阻断——
-     *       模型确实可能不知道自己是在改还是在建。</li>
-     * </ul>
+     * <p>{@code changeType} 一律来自模型输出（{@code CREATE}/{@code MODIFY} 或 SKILL 的
+     * {@code create}/{@code update}），缺失时才交给
+     * {@link CommitFileActions#actionOfOrInfer} 按仓库索引推断，推断不出即阻断——
+     * 模型确实可能不知道自己是在改还是在建。</p>
+     *
+     * <p><b>这里不再有「模板拼装」这条来源</b>：⑤ 的产物统一由
+     * {@link ModelArtifactAdapter} 从模型输出转出来，路径由模型给出、内容逐字保留。</p>
      */
     record GenArtifact(String filePath, String className, String content, boolean apiChange,
                        String changeType) {
