@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Button, Card, Empty, List, Space, Spin, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Empty, List, Space, Spin, Tag, Tooltip, Typography, theme } from 'antd';
 import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
 import { requirementApi } from '../../api';
 import AiModeBadge from '../../components/AiModeBadge';
@@ -11,12 +11,81 @@ import {
 } from '../../utils/specPreReview';
 import type { PreReviewResult, PreReviewDecisionTone } from '../../utils/specPreReview';
 
-/** 结论标签配色：只按倾向取色，与结论文本怎么措辞无关。 */
-const DECISION_TONE_COLOR: Record<PreReviewDecisionTone, string> = {
-  pass: 'blue',
-  reject: 'volcano',
-  neutral: 'default',
-};
+/**
+ * `conditional` 档（中间态：需补充后复审 / 有条件通过）的组件层色对。
+ *
+ * <p>与 `ArtifactSignatureBar.tsx:11` 的 `HUMAN_CONFIRM_BG` 一样是组件层常量，
+ * <b>不往 `tokens-B.json` 加东西</b>（那份文件是本项目视觉基线，改动要单独评审）。</p>
+ *
+ * <p>为什么不复用「需人工确认」徽标的 `#fff7e6 + #b45309`：两者在 `SpecPanel.tsx` 里
+ * 同屏上下相邻（`:161` 与 `:189`），同色同形会让「解析质量差」和「建议补充后复审」
+ * 看起来是同一件事。见下方 `toneStyle` 的大段注释。</p>
+ */
+const CONDITIONAL_FG = '#92400e';
+const CONDITIONAL_BG = '#fffbeb';
+const CONDITIONAL_BORDER = '#fcd34d';
+
+/**
+ * 结论标签的配色。
+ *
+ * <p><b>为什么不用 `Tag color="gold"` / `color="volcano"` 这两个预设名</b>：
+ * 实测（`docs/design/v1.2-预评审结论四态配色规格.md` §5.1）AntD 预设名的渲染色是
+ * `gold #d48806` 落在 `#fffbe6` 上只有 <b>2.76:1</b>、`volcano #d4380d` 落在 `#fff2e8` 上
+ * 只有 <b>4.37:1</b>，都不过 WCAG AA 正文 4.5:1。预设名只是<b>色相对</b>，明度不一定达标。</p>
+ *
+ * <p><b>`conditional` 为什么不用 `#b45309 on #fff7e6`</b>：那一对已经被
+ * `ArtifactSignatureBar.tsx:114-132` 的「需人工确认」徽标占用，而两个元素在
+ * `SpecPanel.tsx` 里是同屏上下相邻的（`:161` 签名条、`:189` 预评审块）。同色、同圆角、
+ * 同字号的胶囊并排出现，一个说「产物解析质量差要人工核对」、一个说「AI 建议补充后复审」，
+ * 语义不同却长得一样 —— 用户会把它们读成同一件事。所以 `conditional` 换成
+ * `#92400e on #fffbeb`（<b>6.84:1</b>），`#fff7e6 + #b45309` 留给那个已验收的徽标。
+ * 备选值实测：`gold-7 #ad6800` 只有 4.25:1 不过 AA；`gold-8 #874d00` 够 6.53:1 但深到发黑、金色感丢失。</p>
+ *
+ * <p>这四个值是从 `theme.useToken()` 读的既有 token（不新增全局 token，`tokens-B.json` 零变化）。
+ * 对比度：pass 5.50:1（`blue` 预设渲染色 `#0958d9`/`#e6f4ff`）、conditional 6.84:1、
+ * reject 5.91:1、neutral 4.68:1，全部过 AA。</p>
+ *
+ * <p><b>`pass` 必须是蓝不是绿</b>：站内 `green` 28 处全是「已成立」语义（已确认/通过/成功），
+ * AI 建议用绿等于把建议说成结论；`blue` 是「AI 说的 / 平台注入」，正好是这一层。
+ * 而且 `green` 预设 `#389e0d` on `#f6ffed` 只有 3.37:1，本身也没过 AA —— 两条独立理由。</p>
+ */
+function toneStyle(tone: PreReviewDecisionTone, token: {
+  colorPrimary: string;
+  colorWarning: string;
+  colorError: string;
+  colorTextSecondary: string;
+  colorFillAlter: string;
+}): React.CSSProperties {
+  const base: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    height: 22,
+    lineHeight: '20px',
+    padding: '0 8px',
+    margin: 0,
+    borderRadius: 4,
+    border: '1px solid',
+    fontSize: 12,
+    whiteSpace: 'nowrap',
+  };
+  switch (tone) {
+    case 'pass':
+      // AntD 的 blue 预设实测 5.50:1（pal[6] #0958d9 on pal[0] #e6f4ff），已达 AA
+      return { ...base, borderColor: '#91caff', background: '#e6f4ff', color: '#0958d9' };
+    case 'conditional':
+      // 6.84:1；刻意避开与「需人工确认」徽标同色（见上方注释）
+      return { ...base, borderColor: CONDITIONAL_BORDER, background: CONDITIONAL_BG, color: CONDITIONAL_FG };
+    case 'reject':
+      return { ...base, borderColor: token.colorError, background: '#fef2f2', color: token.colorError };
+    default:
+      return {
+        ...base,
+        borderColor: 'transparent',
+        background: token.colorFillAlter,
+        color: token.colorTextSecondary,
+      };
+  }
+}
 
 /**
  * ③ 需规评审 · 「AI 预评审意见」块（v1.2）。
@@ -91,6 +160,8 @@ export default function SpecPreReviewPanel({
   specVersion,
   hasSpec,
 }: SpecPreReviewPanelProps) {
+  /** 配色统一走 token：不新增全局 token，`tokens-B.json` 零变化。 */
+  const { token } = theme.useToken();
   /** `null` = 用户还没点（不发任何请求）。 */
   const [result, setResult] = useState<PreReviewResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -225,9 +296,13 @@ export default function SpecPreReviewPanel({
               配色走 decisionTone 而不是枚举等值判断——真实回包的 decision 是
               「不通过，需修改后重新评审」这类自由文本，拿 'PASS' 比会永远落进 else。 */}
           <Space wrap size={8} style={{ marginBottom: 8 }}>
-            <Tag color={DECISION_TONE_COLOR[result.decisionTone]}>
+            <span
+              data-testid="decision-tone-tag"
+              data-tone={result.decisionTone}
+              style={toneStyle(result.decisionTone, token)}
+            >
               {result.decisionLabel}
-            </Tag>
+            </span>
             <Tag>{result.score == null ? 'AI 未给评分' : `建议评分 ${result.score} / 100`}</Tag>
             {result.finalDecisionByHuman && <Tag color="green">拍板权：人工</Tag>}
           </Space>

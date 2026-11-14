@@ -279,5 +279,185 @@ for (const word of ['复审', '重新评审', '补充材料']) {
   );
 }
 
+// ============================================================================
+// D1–D4 修复的验收断言。
+//
+// 预期先定、后判：本节每一条都抄自
+// `docs/evidence/v1.2-ai/spec-prereview-audit/预评审-验收预期表.md`（由测试在实现改动
+// 之前写定），**不是照着实现反推**。改实现时不许迁就断言，反过来也不行。
+//
+// 为什么这批断言值得存在：旧的 65 条全绿，但仍然把「无法作为通过依据」判成通过色。
+// 正向用例全绿说明不了它不会说反话——颜色/三态这类东西必须用**反向句子**验。
+// ============================================================================
+
+const toneOf = (decision) => m.normalizePreReview({ ...REAL_RESP, decision }).decisionTone;
+const labelOf = (decision) => m.normalizePreReview({ ...REAL_RESP, decision }).decisionLabel;
+
+console.log('\n---------- A. 枚举值映射（SKILL 三值 + 兼容别名）----------');
+
+// A1–A4：既有的 4 个主值，回归
+check('A1 PASS → pass', toneOf('PASS'), 'pass');
+check('A2 APPROVE → pass', toneOf('APPROVE'), 'pass');
+check('A3 REJECT → reject', toneOf('REJECT'), 'reject');
+check('A4 FAIL → reject', toneOf('FAIL'), 'reject');
+
+// A5–A9：这 5 个值本来就在判定数组里（PASS_DECISIONS / REJECT_DECISIONS），
+// 只是 DECISION_LABEL 没给它们文案，于是落进自由文本分支 → 英文裸值上屏 + 灰。
+// 它们是**兼容别名**：来自前端早期猜测，不在 SKILL 契约里，但历史回包可能仍有。
+check('A5 APPROVED → pass（兼容别名）', toneOf('APPROVED'), 'pass');
+check('A6 OK → pass（兼容别名）', toneOf('OK'), 'pass');
+check('A7 REJECTED → reject（兼容别名）', toneOf('REJECTED'), 'reject');
+check('A8 DENY → reject（兼容别名）', toneOf('DENY'), 'reject');
+check('A9 BLOCK → reject（兼容别名）', toneOf('BLOCK'), 'reject');
+
+checkContains('A5 文案是中文建议口径', labelOf('APPROVED'), '建议通过');
+checkContains('A7 文案是中文建议口径', labelOf('REJECTED'), '建议打回');
+
+// A10：中间态——四态里的 `conditional`，不是 neutral 也不是 reject。
+//
+// 口径沿革留档：这里最初写的是 `neutral`（Chief 早期口径），后来按
+// `docs/design/v1.2-预评审结论四态配色规格.md` §3.1 改成 `conditional`：
+//   neutral     = 我们**没有结论**（模型没给 / 给了认不出的值）→ 灰
+//   conditional = 模型**给了结论**，条件是「先补充」→ 金
+// 把 conditional 涂成灰，等于把「有条件通过」降级成「不知道」——和涂成红是同一种错，
+// 只是方向相反。断言按最终口径，改口径时必须先改这张表。
+check('A10 REVIEW → conditional（中间态）', toneOf('REVIEW'), 'conditional');
+
+// A10b：CONDITIONAL_PASS 是 SKILL 里的合法值，旧实现 grep 零命中，
+// 收到后走自由文本分支 → 灰。它是中间态，最需要提示人工介入的那一档。
+check('A10b CONDITIONAL_PASS → conditional（SKILL 中间态）', toneOf('CONDITIONAL_PASS'), 'conditional');
+checkContains('A10b 文案点明是「有条件」', labelOf('CONDITIONAL_PASS'), '补充');
+checkNotContains('A10b 文案不得把有条件通过说成通过', labelOf('CONDITIONAL_PASS'), '建议通过');
+
+// A11：真正没见过的裸值才降级，且**不得英文裸值上屏**
+for (const raw of ['PENDING', 'LGTM', 'PASS_WITH_COMMENTS', 'CONDITIONAL', 'NEED_REVIEW']) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: raw });
+  check('A11 未知裸值 ' + raw + ' → neutral', r.decisionTone, 'neutral');
+  checkNotContains(`A11 ${raw} 不得把英文裸值直接上屏`, r.decisionLabel, raw);
+}
+
+// A12：兼容别名一条都不许删。
+//
+// 架构师 `6231cbf` 给 schema 加了 enum，但**没有任何一层会拒绝旧值**：
+// `OpenAiCompatAiClient.java:94` 只发 `json_object`、服务端不拿 schema 校验回包，
+// `SpecReviewDraftDeserializer.decisionOf()` 也不做枚举映射。
+// 所以「模型以后大概不再返回 APPROVED」是概率软化，不是契约断裂。
+// 拿概率当契约把兜底删掉，等于主动放弃一个仍在发生的可能性。
+//
+// 这条断言的作用就是：将来谁看见 enum 就想顺手清别名，会在这里撞墙。
+const LEGACY_ALIASES = ['APPROVE', 'APPROVED', 'OK', 'FAIL', 'REJECTED', 'DENY', 'BLOCK'];
+for (const a of LEGACY_ALIASES) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: a });
+  checkTrue(`A12 兼容别名 ${a} 必须仍有中文文案`, !/^[A-Z][A-Z0-9_]*$/.test(r.decisionLabel),
+    `实际 ${JSON.stringify(r.decisionLabel)}`);
+  checkTrue(`A12 兼容别名 ${a} 的 tone 不得是 neutral`, r.decisionTone !== 'neutral',
+    `实际 ${r.decisionTone}`);
+}
+
+// A13：第 4 档「没有值」是独立兜底，不许并进 enum，也不许并进 conditional。
+// enum 管「模型给了什么」，兜底管「模型没给」，两者不能互相替代。
+for (const v of [null, '', '   ']) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: v });
+  check(`A13 「没有值」${JSON.stringify(v)} → neutral`, r.decisionTone, 'neutral');
+  checkNotContains(`A13 「没有值」${JSON.stringify(v)} 不得说成有条件通过`, r.decisionLabel, '补充');
+}
+
+// A14：两类 neutral 颜色相同、原因完全不同，文案必须让用户看出是哪一类。
+//
+//   「模型没说」     → 不该说成「词表漏了」
+//   「模型说了我没接住」→ 不该说成「模型没说」——那是把平台的缺陷伪装成模型的问题，
+//                        和「报告缺失显示 0%」「身份未核实显示一致」是同一条病。
+// 只查颜色挡不住以后有人把两档合并，所以这里查文案本身。
+console.log('\n---------- A14. 两类 neutral 必须可区分 ----------');
+const unknownLabel = m.normalizePreReview({ ...REAL_RESP, decision: null }).decisionLabel;
+const unrecognizedLabel = m.normalizePreReview({ ...REAL_RESP, decision: 'LGTM' }).decisionLabel;
+checkContains('A14 未识别值必须写明「未识别」', unrecognizedLabel, '未识别');
+checkNotContains('A14 「没有值」不得声称未识别（模型没说 ≠ 我们没接住）', unknownLabel, '未识别');
+checkTrue('A14 两类文案必须真的不同', unknownLabel !== unrecognizedLabel,
+  `实际都是 ${JSON.stringify(unknownLabel)}`);
+checkTrue('A14 两类颜色都是 neutral', toneOf('LGTM') === 'neutral' && toneOf(null) === 'neutral');
+// 契约值 CONDITIONAL_PASS 与未识别值 CONDITIONAL 名字像但档位必须不同
+checkTrue('A14 CONDITIONAL_PASS 是 conditional，CONDITIONAL 是 neutral（名字像、档位不同）',
+  toneOf('CONDITIONAL_PASS') === 'conditional' && toneOf('CONDITIONAL') === 'neutral',
+  `实际 ${toneOf('CONDITIONAL_PASS')} / ${toneOf('CONDITIONAL')}`);
+
+console.log('\n---------- B. 否定作用域（中文连写）----------');
+
+// B1–B9：否定词 + 肯定词连写。旧实现比较的是**起点位置**，而屏蔽条件只能挡住
+// "落在否定词区间内部" 的肯定词；连写时肯定词起点正好等于否定词终点，挡不住，
+// 于是按位置胜出 → 否定句被判成通过。这是**颜色替模型改口**，比吞字更隐蔽。
+//
+// 关键：`无法作为` / `不可作为` / `不满足` **本来就在** NEGATIVE_HINTS 里，
+// 却仍然判错 ⇒ 加词治不好，缺的是否定作用域建模。
+const NEGATIVE_SENTENCES = [
+  '无法作为通过依据',
+  '不可作为通过依据',
+  '不满足通过条件',
+  '无法作为合格版本交付',
+  '未达到可以通过的标准',
+  '不能通过，请重新提交',
+  '无法通过，存在阻断问题',
+  '不建议通过当前版本',
+  '不满足放行条件，不能通过',
+];
+NEGATIVE_SENTENCES.forEach((s, i) => {
+  check(`B${i + 1} 「${s}」→ reject`, toneOf(s), 'reject');
+});
+
+// B10：双重否定。字面上有两个否定词（不存在 / 不通过），语义是肯定。
+// 旧实现按"最后一个负向词起点"判 → reject。这条证明"位置比较"这个模型本身不够。
+check('B10 「不存在不通过的问题」→ pass（双重否定）', toneOf('不存在不通过的问题'), 'pass');
+
+console.log('\n---------- C. 回归：已修好的不得退回去 ----------');
+
+// C1–C2：bb52a86 修的两条，任何改动都不得让它们退回
+check('C1 「复审通过，可以进入开发」→ pass', toneOf('复审通过，可以进入开发'), 'pass');
+check('C2 「不通过，需修改后重新评审」→ reject', toneOf('不通过，需修改后重新评审'), 'reject');
+
+// C3–C5：过程词不得单独触发打回色
+for (const w of ['建议补充后复审', '待补充', '复审']) {
+  checkTrue(`C 过程词「${w}」→ 不判 reject`, toneOf(w) !== 'reject', `实际 ${toneOf(w)}`);
+}
+
+// C6：条件在前、结论在后，"通过" 在最后
+check('C6 「需修改后通过」→ pass', toneOf('需修改后通过'), 'pass');
+
+// C7：转折在结论之后
+check('C7 「通过，但需修改后才能合并」→ reject', toneOf('通过，但需修改后才能合并'), 'reject');
+
+console.log('\n---------- D. 归属后缀 ----------');
+
+// D1–D3：「人工」二字出现，不等于已经标过归属。
+// 旧实现 `raw.includes('人工')` 一见到这两个字就短路，于是最需要 "待人工拍板" 的句子
+// 恰恰拿不到它。
+for (const s of ['需人工复核后通过', '建议人工确认后放行', '已人工复核，不通过']) {
+  checkContains(`D 「${s}」必须带归属后缀`, labelOf(s), '待人工拍板');
+}
+
+// D4：已经标过的不许重复追加
+const d4 = labelOf('不通过，待人工拍板');
+checkTrue('D4 已含「待人工拍板」→ 不重复追加',
+  (d4.match(/待人工拍板/g) || []).length === 1, `实际 ${JSON.stringify(d4)}`);
+
+// D5：普通自由文本要带后缀
+checkContains('D5 「通过」带后缀', labelOf('通过'), '待人工拍板');
+
+console.log('\n---------- E. 空值路径（回归）----------');
+for (const v of [null, '', '   ']) {
+  const r = m.normalizePreReview({ ...REAL_RESP, decision: v });
+  check(`E 空值 ${JSON.stringify(v)} → neutral`, r.decisionTone, 'neutral');
+  checkContains(`E 空值 ${JSON.stringify(v)} → 提示人工判断`, r.decisionLabel, '人工');
+}
+
+// ---------- F. 配色纪律 ----------
+// 四态即全部，不许出现第五种表达（如 processing 转圈色）。
+// 也不许出现绿色：站内 green 是「已成立」语义，AI 预评审是建议，不是核实结果。
+console.log('\n---------- F. 配色纪律 ----------');
+const tones = new Set(['pass', 'conditional', 'reject', 'neutral']);
+for (const d of [...NEGATIVE_SENTENCES, 'PASS', 'REJECT', 'REVIEW', 'CONDITIONAL_PASS', '随便一句话']) {
+  const t = toneOf(d);
+  checkTrue(`F 「${d}」的 tone 必须在四态内`, tones.has(t), `实际 ${t}`);
+}
+
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
