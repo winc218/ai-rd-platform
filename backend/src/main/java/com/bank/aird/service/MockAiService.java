@@ -438,15 +438,16 @@ public class MockAiService {
     public String generateTestReport(Requirement req, int totalStories, int totalCases,
                                      CoverageSample avgLine, CoverageSample avgBranch,
                                      CoverageSample apiCoverage) {
-        CoverageVerdict lineV = judge(avgLine, 90.0);
-        CoverageVerdict branchV = judge(avgBranch, 100.0);
-        CoverageVerdict apiV = judge(apiCoverage, 100.0);
+        // 三态判定与阈值统一走 CoverageGate：⑧ 的真实链路（TestReportComposer）用的是同一份实现。
+        // 这里若另写一份，Mock 判「未采集」、真实判「未达标」的分叉就会重新长出来——
+        // 同一个需求的两份报告给出两个结论，比只有一个来源更糟。
+        CoverageGate.Verdict lineV = CoverageGate.judge(avgLine, CoverageGate.LINE_THRESHOLD);
+        CoverageGate.Verdict branchV = CoverageGate.judge(avgBranch, CoverageGate.BRANCH_THRESHOLD);
+        CoverageGate.Verdict apiV = CoverageGate.judge(apiCoverage, CoverageGate.API_THRESHOLD);
 
-        boolean anyNotCollected = avgLine == null || !avgLine.collected()
-                || avgBranch == null || !avgBranch.collected()
-                || apiCoverage == null || !apiCoverage.collected();
-        boolean anyFail = lineV == CoverageVerdict.FAIL || branchV == CoverageVerdict.FAIL
-                || apiV == CoverageVerdict.FAIL;
+        boolean anyNotCollected = CoverageGate.anyNotCollected(avgLine, avgBranch, apiCoverage);
+        boolean anyFail = lineV == CoverageGate.Verdict.FAIL || branchV == CoverageGate.Verdict.FAIL
+                || apiV == CoverageGate.Verdict.FAIL;
 
         StringBuilder noteSb = new StringBuilder();
         if (anyNotCollected) {
@@ -470,43 +471,22 @@ public class MockAiService {
                 + " 个用户故事的单元测试与接口测试执行结果。\n\n"
                 + noteSb
                 + "## 二、质量门禁结果\n"
-                + "| 门禁项 | 阈值 | 实测 | 结论 |\n| --- | --- | --- | --- |\n"
-                + gateRow("单元测试行覆盖率", "≥ 90%", avgLine, lineV) + "\n"
-                + gateRow("单元测试分支覆盖率", "= 100%", avgBranch, branchV) + "\n"
-                + gateRow("接口测试覆盖率", "= 100%", apiCoverage, apiV) + "\n"
+                + CoverageGate.tableHeader() + "\n"
+                + CoverageGate.row("单元测试行覆盖率", "≥ 90%", avgLine) + "\n"
+                + CoverageGate.row("单元测试分支覆盖率", "= 100%", avgBranch) + "\n"
+                + CoverageGate.row("接口测试覆盖率", "= 100%", apiCoverage) + "\n"
                 + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
                 + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
                 + "- 用例通过率：100%\n\n"
                 + "## 四、结论\n" + conclusion;
     }
 
-    /** 门禁三态：达标 / 未达标 / 未采集（没测既不是达标也不是未达标）。 */
-    private enum CoverageVerdict { PASS, FAIL, NOT_VERIFIED }
-
     /**
-     * 按阈值判定，但<b>没采集到就不判</b>。
+     * 门禁三态与渲染文字已提到 {@link CoverageGate}——⑧ 的真实链路要用同一份实现。
      *
-     * <p>这里刻意不把「未采集」当 0 去比较：那会把「没测」判成「未达标」，
-     * 是把「不知道」伪装成一个业务结论。</p>
+     * <p>这里不再保留 {@code CoverageVerdict} 私有枚举与 {@code judge()}/{@code gateRow()}：
+     * 留着它们就等于留下一条「顺手改这边、那边忘了」的分叉路径。</p>
      */
-    private CoverageVerdict judge(CoverageSample sample, double threshold) {
-        if (sample == null || !sample.collected()) {
-            return CoverageVerdict.NOT_VERIFIED;
-        }
-        return sample.percent() >= threshold ? CoverageVerdict.PASS : CoverageVerdict.FAIL;
-    }
-
-    private String gateRow(String name, String threshold, CoverageSample sample, CoverageVerdict v) {
-        String measured = (sample == null || !sample.collected())
-                ? "未采集" : round1(sample.percent()) + "%";
-        String verdictText = switch (v) {
-            case PASS -> "达标";
-            case FAIL -> "未达标";
-            case NOT_VERIFIED -> "未采集（未验证）";
-        };
-        return "| " + name + " | " + threshold + " | " + measured + " | " + verdictText + " |";
-    }
-
     public String toJson(Object o) {
         return JsonUtil.toJson(o);
     }

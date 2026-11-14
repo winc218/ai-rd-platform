@@ -7,11 +7,13 @@ import com.bank.aird.ai.model.StoryDraft;
 import com.bank.aird.entity.ModelConfig;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
+import com.bank.aird.service.CoverageGate;
 import com.bank.aird.service.CoverageSample;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.service.ModelConfigService;
+import com.bank.aird.service.codegen.TestReportComposer;
 import com.bank.aird.service.parse.AiStructuredOutputService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,13 +73,15 @@ public class RealAiGateway implements AiGateway {
     private final PromptAssembler promptAssembler;
     private final AiStructuredOutputService structuredOutput;
     private final AiRunRecorder runRecorder;
+    /** ⑧ 门禁表格由平台渲染，模型只写叙述。 */
+    private final TestReportComposer testReportComposer;
 
     public RealAiGateway(AiClient aiClient, AiModeService aiModeService,
                          ModelConfigService modelConfigService,
                          AiRetryPolicyFactory retryPolicyFactory,
                          PromptAssembler promptAssembler,
                          AiStructuredOutputService structuredOutput,
-                         AiRunRecorder runRecorder) {
+                         AiRunRecorder runRecorder, TestReportComposer testReportComposer) {
         this.aiClient = aiClient;
         this.aiModeService = aiModeService;
         this.modelConfigService = modelConfigService;
@@ -85,6 +89,7 @@ public class RealAiGateway implements AiGateway {
         this.promptAssembler = promptAssembler;
         this.structuredOutput = structuredOutput;
         this.runRecorder = runRecorder;
+        this.testReportComposer = testReportComposer;
     }
 
     @Override
@@ -351,28 +356,26 @@ public class RealAiGateway implements AiGateway {
         // 未采集的项必须如实写「未采集」交给模型 —— 若这里传 0.0，模型会据此写出
         // 「实测 0%，未达标」这种把「没测」说成「测了没过」的结论。
         String execSummary = "用户故事数=" + totalStories + "，用例总数=" + totalCases
-                + "，行覆盖率=" + describeCoverage(avgLine)
-                + "，分支覆盖率=" + describeCoverage(avgBranch)
-                + "，接口覆盖率=" + describeCoverage(apiCoverage)
-                + "。注意：标注「未采集」的项表示没有执行结果，既不是 0% 也不是未达标，"
-                + "请在报告中如实写「未采集」，不得推断为未达标或达标。";
+                + "，行覆盖率=" + CoverageGate.promptText(avgLine)
+                + "，分支覆盖率=" + CoverageGate.promptText(avgBranch)
+                + "，接口覆盖率=" + CoverageGate.promptText(apiCoverage)
+                + "。门禁表格由平台生成，请不要在叙述里另写表格；"
+                + "注意：标注「未采集」的项表示没有执行结果，既不是 0% 也不是未达标，"
+                + "请在叙述中如实写「未采集」，不得推断为未达标或达标。";
         CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false,
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
         Long runId = recordSuccess(ctx, out, AiStructuredOutputService.STAGE_SPEC_GENERATE,
                 out.response.content(), 0, false);
-        return AiResult.of(out.response.content(), out.meta(runId));
-    }
 
-    /**
-     * 覆盖率的自然语言描述：采集到就带数值，没采集到就明写「未采集」。
-     *
-     * <p>不写 0%，是因为这句话会被模型直接引用进报告正文；写 0% 等于替模型
-     * 把「没测」说成「测了是 0」。</p>
-     */
-    private static String describeCoverage(CoverageSample sample) {
-        return sample == null || !sample.collected()
-                ? "未采集" : sample.percent() + "%";
+        // 门禁表格由平台渲染，模型只提供叙述：原来把模型写的 Markdown 原样当报告，
+        // 等于让模型决定门禁结论——传入 0% 它照样能写出一张「全部达标」的表。
+        String platformReport = testReportComposer.render(
+                requirement == null ? null : requirement.getTitle(),
+                requirement == null ? null : requirement.getCode(),
+                totalStories, totalCases, avgLine, avgBranch, apiCoverage);
+        String report = testReportComposer.compose(platformReport, out.response.content());
+        return AiResult.of(report, out.meta(runId));
     }
 
     // ---------- 调用编排 ----------

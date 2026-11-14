@@ -75,7 +75,8 @@ class RealAiGatewayFileResultsContractTest {
     private final AiRunRecorder runRecorder = mock(AiRunRecorder.class);
 
     private final RealAiGateway gateway = new RealAiGateway(aiClient, modeService, modelConfigService,
-            new AiRetryPolicyFactory(), promptAssembler, structuredOutput, runRecorder);
+            new AiRetryPolicyFactory(), promptAssembler, structuredOutput, runRecorder,
+            new com.bank.aird.service.codegen.TestReportComposer());
 
     private final Requirement req = new Requirement();
     private final AiCallContext ctx = AiCallContext.of(
