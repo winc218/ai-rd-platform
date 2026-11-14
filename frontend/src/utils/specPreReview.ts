@@ -249,6 +249,92 @@ const NEGATION_SCOPE = 6;
 const CLAUSE_BREAK = /[，。；！？,;!?、\n]/;
 
 /**
+ * 缺陷名词（D13）：与「存在类动词」组合时构成「有病」判断。
+ *
+ * <p>这一维此前<b>完全缺失</b>：两张词表里只有「通过 / 不通过」，没有「有病 / 没病」。
+ * 于是同一处空白向左向右各错一次：</p>
+ * <ul>
+ *   <li>{@code 存在 3 个阻断问题，必须修复} —— 什么都不命中 → neutral。
+ *       模型明说有阻断，界面却说「AI 未给出明确结论」，用户可能就这么放行了。</li>
+ *   <li>{@code 没有发现问题} —— 只剩一个否定标记 → reject。
+ *       说「没问题」被判成打回，用户去查一个根本不存在的缺陷。</li>
+ * </ul>
+ *
+ * <p><b>两端都不是加词能修的</b>：缺的是维度，不是词条。只加缺陷名词，
+ * 「没问题」仍是 reject；只修否定作用域，「有严重缺陷」永远停在 neutral。</p>
+ */
+const DEFECT_NOUNS = ['问题', '风险', '阻断', '缺陷', '异常', '缺失'];
+
+/** 存在类动词：与缺陷名词组合时表示「有这个东西」。 */
+const EXISTENCE_VERBS = ['发现', '存在', '出现', '有', '见'];
+
+/**
+ * 「存在类动词 + 缺陷名词」——一个缺陷陈述。
+ *
+ * <p>中间允许 0~8 个字符（{@code 发现 2 个 P0 问题}、{@code 存在字段缺失}），
+ * 但不跨小句：跨小句的两半不是同一个判断。</p>
+ */
+const DEFECT_STATEMENT = new RegExp(
+  `(${EXISTENCE_VERBS.join('|')})[^，。；！？,;!?、\\n]{0,8}?(${DEFECT_NOUNS.join('|')})`,
+  'g',
+);
+
+/** 「有」被这些字前缀时是定语（所有 / 具有 / 拥有 / 含有），不是存在断言。 */
+const ATTRIBUTIVE_PREFIX = ['所', '具', '拥', '含'];
+
+/** 从 `end` 往前找最近的小句边界（不含边界字符本身）。 */
+function clauseSegmentStart(raw: string, end: number): number {
+  let s = end;
+  while (s > 0 && !CLAUSE_BREAK.test(raw[s - 1])) s -= 1;
+  return s;
+}
+
+/**
+ * 「有病 / 没病」这一维的证据（D13）。
+ *
+ * <p>对每个缺陷名词回看同一小句内的前文，分三种情形：</p>
+ * <ol>
+ *   <li>前面有否定标记（{@code 不/未/无/非/没/否}）→ 这是「说没病」→ <b>+1</b>。
+ *       注意它<b>不是</b>「否定掉通过」，所以不能让否定标记进 {@code markers} 去推 reject。</li>
+ *   <li>前面有存在类动词 → 这是「说有病」→ <b>−1</b>。</li>
+ *   <li>都没有 → 不是在判断有没有病（{@code 需补充问题说明}），<b>不产生证据</b>。</li>
+ * </ol>
+ *
+ * <p>为什么不能把这几个名词直接塞进 {@link NEGATIVE_HINTS}：「没有问题」会命中「问题」
+ * 变成否定，「没有发现问题」也会——D13a 会从 1/12 变成 0/12，越修越坏。
+ * 缺的是维度，不是词条。</p>
+ */
+function collectDefectEvidence(raw: string): { pos: number; polarity: 1 | -1 }[] {
+  const out: { pos: number; polarity: 1 | -1 }[] = [];
+  const seen = new Set<string>();
+  for (const noun of DEFECT_NOUNS) {
+    for (let i = raw.indexOf(noun); i >= 0; i = raw.indexOf(noun, i + 1)) {
+      const segStart = clauseSegmentStart(raw, i);
+      const seg = raw.slice(segStart, i);
+      // 1) 小句内先看否定标记：说「没病」
+      const negIdx = seg.search(new RegExp(`[${NEGATION_CHARS.join('')}]`));
+      if (negIdx >= 0) {
+        const pos = segStart + negIdx;
+        const key = `${pos}:1`;
+        if (!seen.has(key)) { seen.add(key); out.push({ pos, polarity: 1 }); }
+        continue;
+      }
+      // 2) 再看存在类动词：说「有病」
+      const verbIdx = seg.search(new RegExp(`(${EXISTENCE_VERBS.join('|')})`));
+      if (verbIdx < 0) continue;
+      const verb = seg[verbIdx];
+      // 「所有问题」里的「有」是定语，不是存在断言
+      if (verb === '有' && verbIdx > 0 && ATTRIBUTIVE_PREFIX.includes(seg[verbIdx - 1])) continue;
+      const pos = segStart + verbIdx;
+      const key = `${pos}:-1`;
+      if (!seen.has(key)) { seen.add(key); out.push({ pos, polarity: -1 }); }
+    }
+  }
+  return out;
+}
+
+
+/**
  * 自由文本结论的倾向判定。
  *
  * // TODO(enum): 临时推断，enum 落地后删除。
@@ -276,11 +362,24 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
   const negHits = findVerdictHits([...NEGATIVE_HINTS, ...DERIVED_NEGATIVE_HINTS], raw);
   const posHits = findVerdictHits(POSITIVE_HINTS, raw);
 
+  // D13：先把「有病 / 没病」这一维的证据切出来。
+  //
+  // <b>结论词优先</b>：句子里只要出现了「通过/不通过」这类结论词，就以证据序列为准，
+  // 缺陷维度整个不参与。理由是一个实打实的反例——
+  // `不存在不通过的问题` 里，「问题」前面也有「不存在」，缺陷维度会把它当成「说没病」+1，
+  // 同时又把那个「不」从 markers 里剔走，于是「不通过」的双重否定失效，句子被翻成 reject。
+  // 也就是说：**缺陷维度只在「有结论吗」这一维答不上来时补位**，不与它抢。
+  const hasVerdictWord = negHits.length > 0 || posHits.length > 0;
+  const defectEvidence = hasVerdictWord ? [] : collectDefectEvidence(raw);
+  const defectNegPos = new Set(defectEvidence.filter((d) => d.polarity > 0).map((d) => d.pos));
+
   // 单独的否定标记（不属于任何否定结论词的那部分「不/未/无/非/没/否」）
   const markers: number[] = [];
   for (let i = 0; i < raw.length; i += 1) {
     if (!NEGATION_CHARS.includes(raw[i])) continue;
     if (negHits.some((n) => i >= n.start && i < n.end)) continue;
+    // 缺陷否定里的否定标记不参与「否决通过」的推断（见上）。
+    if (defectNegPos.has(i)) continue;
     markers.push(i);
   }
 
@@ -328,6 +427,10 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
     if (negHits.some((n) => p.start >= n.start && p.start < n.end)) continue;
     evidence.push({ pos: p.start, polarity: isNegatedPos(p) ? -1 : 1 });
   }
+  // D13 的缺陷证据并入同一序列，一起参与「取最后一个证据」——
+  // 「未发现问题，同意进入开发」里「同意」在后，所以 pass；
+  // 「存在 3 个阻断问题，不能通过」里「不能通过」在后，所以 reject。
+  for (const d of defectEvidence) evidence.push(d);
 
   // ---- D8 / D9：三步判定，顺序不能换 ----
   //

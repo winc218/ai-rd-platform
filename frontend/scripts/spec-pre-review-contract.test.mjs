@@ -801,6 +801,75 @@ check('H4 「不存在不通过的问题」仍 pass', toneOf('不存在不通过
 check('H4 「复审通过，可以进入开发」仍 pass（复审是过程词不是条件词）',
   toneOf('复审通过，可以进入开发'), 'pass');
 
+// ---------- P. D13：「有病 / 没病」这一维（两个方向） ----------
+//
+// 这套判定认识「通过 / 不通过」，但不认识「有病 / 没病」：
+// `NEGATIVE_HINTS` 和 `DERIVED_NEGATIVE_HINTS` 里一个缺陷名词都没有
+// （问题/风险/阻断/缺陷/异常/缺失），也没有「存在类动词 + 缺陷名词」这条规则。
+// 于是同一处空白向左向右各错一次：
+//
+//   D13a（回退侧）「没有发现问题」→ 只看到否定标记 → reject
+//        用户去查一个根本不存在的缺陷。
+//   D13b（放行侧）「存在 3 个阻断问题，必须修复」→ 什么词都不命中 → neutral
+//        模型明说有阻断，界面说「AI 未给出明确结论」，用户可能就这么放行了。
+//
+// **两向必须一起修、一起断言**。只修一头会让另一头变成新的假事实：
+// 若只加缺陷名词、不管否定，那「没有发现问题」会从 reject 变成 reject（描述更准，结论仍错）；
+// 若只处理否定作用域，那「存在严重缺陷」永远停在 neutral。
+//
+// 优先级不是同一个方向：D13b 更危险（放行有病的东西不可挽回），所以断言里先列它。
+console.log('\n---------- P. D13：缺陷陈述与缺陷否定（两向） ----------');
+
+// P1：**存在类动词 + 缺陷名词 → reject**。这些句子里没有任何「通过/不通过」结论词，
+// 但它们不是「没给结论」——模型明确说了有病。落 neutral 等于把明确反对说成不知道。
+for (const s of [
+  '存在 3 个阻断问题，必须修复',
+  '发现严重缺陷',
+  '发现 2 个 P0 问题',
+  '存在字段缺失',
+  '有严重风险，需修复后重新评审',
+  '本版本存在明显异常',
+  '发现阻断性缺陷',
+]) {
+  check(`P1 缺陷陈述「${s}」→ reject（不是「没给结论」）`, toneOf(s), 'reject');
+}
+
+// P2：**否定标记 + 存在类动词 + 缺陷名词 → 语义肯定**，不得判 reject。
+// 这类句子说的是「没病」，把它判成打回是反着说。
+for (const s of [
+  '没有发现问题',
+  '未发现问题',
+  '不存在明显问题',
+  '没有任何阻断项',
+  '无明显风险',
+  '未发现阻断问题',
+  '没有问题',
+  '不存在阻断项',
+  '本次评审未发现 P0 问题',
+  '未发现阻断性问题，需求描述完整，建议进入下一阶段',
+  '没有明显风险，可以进入开发',
+]) {
+  const got = toneOf(s);
+  checkTrue(`P2 缺陷否定「${s}」不得判 reject（实际 ${got}）`, got !== 'reject', `判成了 ${got}`);
+}
+
+// P3：反向保护——加了「缺陷名词」这一维之后，真否定不许被顺手放过去。
+// 这一组是已经验收过的行为，P3 用来证明新规则没有把它们吞掉。
+for (const s of [
+  '无法作为通过依据',
+  '不满足放行条件，不能通过',
+  '不能通过，请重新提交',
+  '存在 3 个阻断问题，不能通过',
+]) {
+  check(`P3 真否定「${s}」仍 reject（新维度不许吞掉旧结论）`, toneOf(s), 'reject');
+}
+
+// P4：交叉——既有缺陷否定、又有肯定结论词时，取**最后一个证据**。
+// 「未发现问题，同意进入开发」里「同意」是结论词且在后，应当 pass；
+// 这保证 P2 的修复不是靠"见到否定标记就 pass"，而是靠真正的证据序列。
+check('P4 「未发现问题，同意进入开发」→ pass（结论词在后）',
+  toneOf('未发现问题，同意进入开发'), 'pass');
+
 // ---------- I. D9：多重否定与无结论词的否定句 ----------
 //
 // D9a 只支持一个词：《不存在**不通过**的问题》对，但《不存在**无法通过**的情况》错 ——
@@ -1193,6 +1262,74 @@ for (const file of walkSource(SRC_ROOT)) {
   if (/PARSE_PRESETS/.test(src)) presets.push(rel);
 }
 check('O3 全仓无 PARSE_PRESETS（假数据表随组件一起删，不留悬空定义）', presets, []);
+
+// ---------- Q. 变异残留门禁 ----------
+//
+// 为什么这条值得单独设一道闸：`19873cf` 把 AiRunRecorder.java:304 的
+// `m.remove(PARSE_LEVEL_KEY);` 换成了 `/* MUTANT */` 并**提交进了主干**，
+// 靠 `efb86d7` 才补回来。也就是说主力测试当时是绿的（4 条红抓得住，
+// 但那 4 条只在变异还在的时候跑过），而仓库里留了一段假代码。
+//
+// 变异验证的流程是「改 → 跑 → 还原」，中间任何一步被打断（切去回别的消息、
+// 被别的进程清掉 target、忘了还原就 commit），残留就留在工作区里。判据只有
+// 一行成本，但它抓的是"人"而不是"代码"，这类闸最便宜也最容易省掉。
+//
+// 扫两侧：只扫前端会漏掉后端那份残留（正是本案）。
+//
+// 不复用 walkSource 的两个原因：它只收 .ts/.tsx（扫不到 .java），
+// 而且不过滤目录——backend 下的 target/ 是构建产物，既慢又可能带着
+// 上一轮变异编译出来的旧副本，扫它会把"源码干净"误报成"有残留"。
+const MUTANT_SKIP_DIRS = new Set(['target', 'build', 'dist', 'node_modules', '.git']);
+function collectMutantFiles(dir, out = []) {
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    if (MUTANT_SKIP_DIRS.has(name)) continue;
+    const p = join(dir, name);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) collectMutantFiles(p, out);
+    else if (/\.(java|kt|ts|tsx|js|jsx|mjs)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+function collectMutants(root, label) {
+  const hits = [];
+  let exists = false;
+  try {
+    exists = statSync(root).isDirectory();
+  } catch {
+    exists = false;
+  }
+  if (!exists) {
+    // 目录不存在（只 checkout 了前端的快照）时不能崩，也不能伪造成"扫过且干净"。
+    console.log(`SKIP ${label} 目录不存在：${root}`);
+    return hits;
+  }
+  for (const file of collectMutantFiles(root)) {
+    const src = readFileSync(file, 'utf8');
+    if (!/MUTANT/.test(src)) continue;
+    const rel = file.slice(root.length + 1).replace(/\\/g, '/');
+    src.split('\n').forEach((line, i) => {
+      if (/MUTANT/.test(line)) hits.push(`${label}/${rel}:${i + 1}`);
+    });
+  }
+  return hits;
+}
+console.log('\n---------- Q. 变异残留门禁（grep MUTANT 必须为 0） ----------');
+const mutantHits = [
+  ...collectMutants(SRC_ROOT, 'frontend'),
+  ...collectMutants(join(FRONTEND, '..', 'backend', 'src', 'main'), 'backend'),
+];
+check('Q1 backend/src/main 与 frontend/src 里不得出现 MUTANT 残留', mutantHits, []);
 
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
