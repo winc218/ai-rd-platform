@@ -126,7 +126,17 @@ const REJECT_DECISIONS = ['REJECT', 'FAIL', 'REJECTED', 'DENY', 'BLOCK'];
  */
 const NEUTRAL_DECISIONS = ['CONDITIONAL_PASS', 'REVIEW'];
 
-/** 未识别枚举值的降级文案：中文可读，**不含英文裸值**。 */
+/**
+ * 未识别枚举值的降级文案。
+ *
+ * <p><b>约束不是「不含英文」，而是「不含内部枚举名、必须是人话」</b>。只写「不含英文」约束力不够：
+ * 下一个人把 `CONDITIONAL_PASS` 渲染成「条件通过」，仍是把代码里的常量名端给了用户，却绕过了
+ * 一条只查英文的断言。所以这里要求的是：用户看到的是解释，不是我们代码里的标识符。</p>
+ *
+ * <p>文案必须含「未识别」三个字：它和 `DECISION_UNKNOWN_LABEL` 的「未给出」是<span>责任归属</span>
+ * 的区别——前者是<b>我们没收住</b>（词表没覆盖这个值），后者是<b>模型没说</b>。合并二者，
+ * 等于让平台自己的漏接伪装成模型的问题。</p>
+ */
 const DECISION_UNRECOGNIZED_LABEL = 'AI 给出了未识别的结论（请人工判断）';
 
 /**

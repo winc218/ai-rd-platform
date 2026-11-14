@@ -923,23 +923,47 @@ for (const file of walkSource(SRC_ROOT)) {
 foundL45.sort();
 
 // 已知未修的两处（冻结令：只登记不改）。解冻修完一处就删一行。
-// `why` 不是装饰：这两处的严重程度不一样，排期不能一起排。
-// ConfirmBar 那条位于 ④ 门禁的放行勾选框旁——用户正要决定「这个阶段能不能过」，
+//
+// `prio` 的依据是**用户能不能看到**，不是文件名字母序、也不是「都在同一批顺手改」：
+// - `P0`：用户真的会看到，而且是在做决定的那一刻看到。
+// - `DEAD`：所在组件全仓零调用方，用户看不到；「不显示」的代码不是次一级的缺陷，
+//   是另一种东西——它要么随组件一起删，要么等人接线时带着谎话上线。
+// 把它错标成 `P1` 会误导排期：「P1 = 比 P0 轻一点但仍会出现」，而它根本不会出现。
+//
+// ConfirmBar.tsx:268 位于 ④ 门禁的放行勾选框旁——用户正要决定「这个阶段能不能过」，
 // 系统却告诉他「解析链命中 L4/L5」。在放行决策点给一个我们并不知道的事实，
-// 比在展示位说错更严重：它会改变用户敢不敢往下点。所以标 P0，先修它。
+// 比在展示位说错更严重：它会改变用户敢不敢往下点。所以 P0，先修它。
+// 声明顺序即优先级顺序：P0 在前。M1b 直接检查这个顺序，所以它必须是有意义的顺序，
+// 不能为了 diff 稳定去按文件名排——那是让排序规则冒充严重程度。
+// （M1 比较时自己会 copy + sort，见 KNOWN_FILES。）
 const KNOWN_L45 = [
   {
-    file: 'components/LinkSourceTag.tsx',
-    prio: 'P1',
-    why: '解析质量标识条的展示 Tooltip，只影响阅读，不影响任何操作',
-  },
-  {
     file: 'pages/detail/ConfirmBar.tsx',
+    component: 'ConfirmBar',
     prio: 'P0',
     why: '④ 门禁放行勾选框旁：用户在决定放不放行时，被告知一个系统并不知道的级别',
   },
-].sort((a, b) => a.file.localeCompare(b.file));
-const KNOWN_FILES = KNOWN_L45.map((k) => k.file);
+  {
+    file: 'components/LinkSourceTag.tsx',
+    component: 'ParseQualityBar',
+    prio: 'DEAD',
+    why: '所在组件 ParseQualityBar 全仓零调用方：用户看不到，不属于「次一级的线上缺陷」',
+  },
+];
+// M1 的对比基准按文件名排序：fundL45 来自目录遍历 + sort，
+// 这里也要同序，否则「顺序不同」会被报成「集合不同」，掩盖真正的差异。
+const KNOWN_FILES = KNOWN_L45.map((k) => k.file).sort();
+
+/** 数一个组件在 `src` 下的调用点（排除它自己的定义文件）。 */
+function countCallers(component, ownerFile) {
+  let n = 0;
+  for (const f of walkSource(SRC_ROOT)) {
+    if (f.slice(SRC_ROOT.length + 1).replace(/\\/g, '/') === ownerFile) continue;
+    const code = stripComments(readFileSync(f, 'utf8'));
+    n += (code.match(new RegExp(`\\b${component}\\b`, 'g')) || []).length;
+  }
+  return n;
+}
 
 // 先把欠账逐条打印出来再断言。为什么不用「一条恒红的断言」来记：
 // 恒红会把套件变成「总是失败」，于是没人再读它，留痕反而消失。
@@ -989,16 +1013,32 @@ for (const k of KNOWN_L45) {
 }
 check('M1 代码级「L4/L5」库存与清单逐字一致（新出现=红，修掉没销账=红）',
   foundL45, KNOWN_FILES);
-// M1b：P0/P1 的排序必须自成证据——「先修放行门禁那处」这个判断不能只写在注释里，
-// 否则下一个人按文件名字母序排期，会把 P1 排到 P0 前面。
-// 注意：KNOWN_L45 是按文件名排序的（这样 M1 的 diff 稳定），所以这里不能断言数组顺序，
-// 要断言的是「按优先级排完之后，第一位是门禁那处」。
-check('M1b 按优先级排序后，门禁那处（ConfirmBar P0）排第一',
-  [...KNOWN_L45].sort((a, b) => a.prio.localeCompare(b.prio))[0]?.file,
-  'pages/detail/ConfirmBar.tsx');
-checkTrue('M1b-2 两处优先级不同（不许一起排期）',
-  new Set(KNOWN_L45.map((k) => k.prio)).size === KNOWN_L45.length,
-  '两处被标成了同一优先级');
+// M1b：优先级必须反映「用户能不能看到」，不能只写在注释里。
+//
+// 这里**不能**断言「排序后第一位恒为 ConfirmBar」。产品经理给了一个真实反例：
+// 下一批先把 ConfirmBar 修好并正常销账（这是**正确**做法），清单里就只剩
+// LinkSourceTag 一条，排序后第一位自然是它 —— 那条断言会假红，把「修好了」
+// 报成「排期错了」。实测确认过：P0 修掉 + 销账后 M1b 红 1 条，其余全绿。
+//
+// 正确的约束是「不许有低优先级排在高于它的项之前」——它只对**同时存在的两项**
+// 有意义，剩一项时自然成立。这样「先修门禁」被钉住，而「修好了」不会反过来挨骂。
+const PRIO_RANK = { P0: 0, DEAD: 1 };
+checkTrue('M1b 清单里不许有低优先级排在高于它的项之前（先修门禁那处）',
+  KNOWN_L45.every((k, i) => i === 0
+    || (PRIO_RANK[KNOWN_L45[i - 1].prio] ?? 9) <= (PRIO_RANK[k.prio] ?? 9)),
+  `实际 ${KNOWN_L45.map((k) => `${k.prio}:${k.file}`).join(' , ')}`);
+checkTrue('M1b-2 每处欠账都必须给出优先级（不许留空靠默认）',
+  KNOWN_L45.every((k) => k.prio in PRIO_RANK),
+  `实际 ${JSON.stringify(KNOWN_L45.map((k) => k.prio))}`);
+
+// M1c：`DEAD` 这个优先级必须**事后可验**，不能只是我嘴上说「它没调用方」。
+// 判据：标了 DEAD 的项，它所在组件在 `src` 下确实零调用点。
+// 反过来说——如果哪天有人把 ParseQualityBar 接上线，这条会红，提醒把 DEAD 升级成 P0/P1。
+// 这才是 DEAD 区别于 P1 的地方：P1 是「今天有人看得到」，DEAD 是「今天没人看得到」。
+for (const k of KNOWN_L45.filter((x) => x.prio === 'DEAD')) {
+  check(`M1c ${k.component} 标 DEAD 但仍有 ${countCallers(k.component, k.file)} 个调用点`,
+    countCallers(k.component, k.file), 0);
+}
 
 // M2：`?? 5` 这类「未知说成最低合法档」的兜底，全仓代码里必须一处不剩。
 // 与 M1 不同，这一条没有豁免清单——它不是待修项，是零容忍项。
