@@ -891,6 +891,45 @@ for (const [raw, want] of [[1, 'L1'], [4, 'L4'], [5, 'L5'], ['3', 'L3']]) {
   check(`L5b parseLevelLabel(${JSON.stringify(raw)}) → ${want}`, m.parseLevelLabel(raw), want);
 }
 
+// L6：`normalizePreReview().parseLevelText` 的**值**也必须被钉住。
+//
+// 测试（HEAD 快照上做的变异）抓到的缺口：把
+//   const parseLevelText = parseLevelLabel(raw.parseLevel);
+// 换成
+//   const parseLevelText = parseLevel === null ? 'L5' : `L${parseLevel}`;
+// 注入后 272 条全绿 —— 因为 L5 组验的是 `parseLevelLabel()` 这个函数本身，
+// 而 `parseLevelText` 是 normalizePreReview 的**另一个出口**，只被 K3 用源码字符串
+// 扫过（「出现没出现过这个字段名」），从没人验过它的实际值。
+//
+// 而它会被逐字渲染到三处：
+//   SpecPreReviewPanel.tsx:227  Tooltip「解析链判定本次输出需人工核对（${result.parseLevelText}）」
+//   SpecPreReviewPanel.tsx:351  Alert 「本次意见${result.parseLevelText}，需人工核对后才能确认」
+//   specPreReview.ts:619        humanConfirmBadge「需人工核对 · ${parseLevelText}」
+// 所以「D10 修好了」在这条出口上是没有守护的：今天改回去，全套断言照样绿。
+//
+// 与 L5 的分工：L5 验函数（单元），L6 验归一化结果（集成）——
+// 只有 L6 能挡住「函数是对的、但 normalizePreReview 没用它」这种改法。
+console.log('\n---------- L6. parseLevelText 的值本身（不是它引用的函数）----------');
+const PARSE_LEVEL_UNKNOWN = m.PARSE_LEVEL_UNKNOWN_TEXT;
+for (const bad of [null, undefined, 0, -1, 6, 2.5, true, '']) {
+  const r = m.normalizePreReview({ ...REAL_RESP, parseLevel: bad });
+  checkTrue(`L6 parseLevelText(parseLevel=${JSON.stringify(bad)}) 不得含 L 数字（实际 ${JSON.stringify(r.parseLevelText)}）`,
+    !/L\s*\d/.test(r.parseLevelText), `产出了 ${JSON.stringify(r.parseLevelText)}`);
+}
+for (const [raw, want] of [[1, 'L1'], [3, 'L3'], [4, 'L4'], [5, 'L5']]) {
+  const r = m.normalizePreReview({ ...REAL_RESP, parseLevel: raw });
+  check(`L6b parseLevelText(parseLevel=${raw}) → ${want}`, r.parseLevelText, want);
+}
+// 未知时必须**等于**那个常量，不是「差不多」——防止有人写成 '未记录' 之类自造文案，
+// 那样三处渲染会各说各的。
+const unknownText = m.normalizePreReview({ ...REAL_RESP, parseLevel: null }).parseLevelText;
+check('L6c parseLevelText(未知) 必须等于 PARSE_LEVEL_UNKNOWN_TEXT（唯一文案出口）',
+  unknownText, PARSE_LEVEL_UNKNOWN);
+// 顺带钉住 badge：它把 parseLevelText 拼进一句话里，同样不许在未知时带数字
+const unknownBadge = m.normalizePreReview({ ...REAL_RESP, parseLevel: null }).humanConfirmBadge;
+checkTrue(`L6d humanConfirmBadge(未知) 不得含 L 数字（实际 ${JSON.stringify(unknownBadge)}）`,
+  !/L\s*\d/.test(String(unknownBadge || '')), `产出了 ${JSON.stringify(unknownBadge)}`);
+
 // ---------- M. 全量路径扫描：还剩下几处编级别的「库存断言」 ----------
 //
 // 背景：D10 修的是「三处显示点」，但那三处是**我已知的**三处。K 段也只验了三个具名文件。
