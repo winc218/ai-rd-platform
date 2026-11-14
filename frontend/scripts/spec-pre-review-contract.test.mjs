@@ -409,6 +409,38 @@ for (const raw of ['PENDING', 'LGTM', 'PASS_WITH_COMMENTS', 'CONDITIONAL', 'NEED
 // 拿概率当契约把兜底删掉，等于主动放弃一个仍在发生的可能性。
 //
 // 这条断言的作用就是：将来谁看见 enum 就想顺手清别名，会在这里撞墙。
+//
+// ---- 2026-11-15 补：注释里的「等 enum 落地就删词表」是错的，删它前先读这一条 ----
+//
+// `specPreReview.ts` 的 `TODO(enum)` 写着「enum 落地后删除本函数与词表」。
+// 这个方向是错的，而且比不写更糟——它会成为下一个人**删掉这套判定的依据**。
+// 实测（HEAD 6efb4c4）：
+//
+//   1. `AiOutputSchemas.java:64` 的 enum 只进 **system prompt 文本**
+//      （`PromptAssembler.java:205-213` 拼成「【输出 JSON Schema】」追加），
+//      模型是"被请求"按 enum 说话，不是"被强制"。
+//   2. 回包解析零校验：`grep -rn "CONDITIONAL_PASS\|NOT_READY" backend/src/main/java/com/bank/aird/ai/*.java`
+//      在 `AiOutputSchemas.java` 之外 0 命中；全仓 `json_schema` 0 命中
+//      （`OpenAiCompatAiClient` 只发 `json_object`，服务端不拿 schema 挡回包）。
+//   3. 前端 `normalizePreReview` 收到的是 `String(raw.decision)`——**自由文本**，
+//      不是枚举值。词表判的就是这段自由文本。
+//
+// 所以真实前提不是「enum 落地」，而是「**有某一层真的开始拒绝非法回包**」。
+// 那件事今天没人做，也不在排期里，可能永远不来。
+// 结论先钉在这里：**在回包校验出现之前，这两张词表不是临时补丁，是唯一防线。**
+// 谁要删它，必须先把上面三条实测推翻，而不是引用那句 TODO。
+// 直接读 ENTRY 而不是 join(SRC_ROOT, ...)：SRC_ROOT 定义在文件后段（G 段之后），
+// 这里用它会撞 TDZ（`Cannot access 'SRC_ROOT' before initialization`，实测过）。
+// 判据两侧都钉：①必须写出「前提是回包校验/拒收」，②必须写明前提（而不是只说"临时"）。
+// 只查一侧会两种方式被绕过——只查「前提」时，把整段删回旧写法也命中；
+// 只查「拒收回包」时，把前提改写成「校验回包」这种含糊说法仍算过。
+const TODO_ENUM_GUARD = readFileSync(ENTRY, 'utf8');
+checkTrue('A12b 判定函数的临时性说明必须写明「回包校验/拒收」是前提',
+  /拒收回包|回包校验/.test(TODO_ENUM_GUARD),
+  '注释仍在用「enum 落地后删除」当唯一前提——那件事已经发生了，而词表还得留着');
+checkTrue('A12b 该说明必须点明删除的「前提」条件，不是只说「临时推断」',
+  /前提/.test(TODO_ENUM_GUARD),
+  '整段前提被删掉了，只剩「临时推断」四个字——下一个人找不到删除条件，就会自己编一个');
 const LEGACY_ALIASES = ['APPROVE', 'APPROVED', 'OK', 'FAIL', 'REJECTED', 'DENY', 'BLOCK'];
 for (const a of LEGACY_ALIASES) {
   const r = m.normalizePreReview({ ...REAL_RESP, decision: a });
