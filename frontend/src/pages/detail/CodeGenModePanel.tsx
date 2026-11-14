@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Space, Table, Tag, message } from 'antd';
+import { Alert, Button, Card, Space, Table, Tag, Tooltip, theme, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { codeGenApi, CODEGEN_STATUS_LABEL, MODE_A_STEPS, MODE_B_STEPS } from '../../api/codeGen';
 import { repoLinkApi, repoScopeApi } from '../../api/repo';
@@ -9,6 +9,8 @@ import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
 import LocalBranchRegisterPanel from './LocalBranchRegisterPanel';
 import GitLabVerifyPanel from './GitLabVerifyPanel';
+import CodegenTemplateNotice from './CodegenTemplateNotice';
+import { CODEGEN_TEMPLATE_BADGE_TEXT, codegenModeAToast } from '../../utils/codegenTemplate';
 
 /**
  * ⑤代码生成 · 双模式面板（对齐 08 增量 PRD §6.4 / §6.5、07 增量架构 §9.5，原型 V5.0）。
@@ -21,6 +23,7 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
   const navigate = useNavigate();
   const reqId = requirement.id;
   const canRun = usePermission('codegen:run');
+  const { token } = theme.useToken();
 
   const [tasks, setTasks] = useState<any[]>([]);
   const [links, setLinks] = useState<any[]>([]);
@@ -88,7 +91,7 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
   const selectMode = async (m: 'PLATFORM' | 'LOCAL') => {
     try {
       await codeGenApi.create({ requirementId: reqId, mode: m });
-      message.success(m === 'PLATFORM' ? '已选择模式A 平台自动生成' : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
+      message.success(m === 'PLATFORM' ? codegenModeAToast() : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
       await load();
       reload();
     } catch {
@@ -111,6 +114,8 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           }
         />
         {pendingNote}
+        {/* 选择之前就要知道模式A 的产出是什么——等选完再提示，用户已经按下去了。 */}
+        <CodegenTemplateNotice mode="PLATFORM" />
         <div style={{ marginBottom: 12, fontSize: 12.5 }}>
           <b>本需求涉及仓库：</b>{' '}
           {links.map((l: any) => (
@@ -161,6 +166,29 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           <span style={{ fontSize: 12, color: '#8a9bb0' }}>
             状态 <code>CodeGenStatus.{tasks[0]?.status || 'PENDING'}</code>
           </span>
+          {isA && (
+            <Tooltip title="模式A 当前提交进仓库的是类骨架模板（空方法体），不是 AI 生成的业务代码。分支推送、MR 创建、commit SHA 都是真实的。">
+              <span
+                data-testid="codegen-template-badge"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: 20,
+                  lineHeight: '18px',
+                  padding: '0 8px',
+                  borderRadius: 999,
+                  border: `1px solid ${token.colorWarning}`,
+                  background: '#fff7e6',
+                  color: token.colorWarning,
+                  fontSize: 12,
+                  whiteSpace: 'nowrap',
+                  marginInlineStart: 4,
+                }}
+              >
+                {CODEGEN_TEMPLATE_BADGE_TEXT}
+              </span>
+            </Tooltip>
+          )}
           {canRun && (
             <Button size="small" style={{ marginLeft: 'auto' }} onClick={resetMode}>
               重新选择模式
@@ -216,18 +244,11 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
 
       {isA ? (
         <>
-          <Alert
-            type="success"
-            showIcon
-            style={{ marginBottom: 12 }}
-            message={
-              <span>
-                <b>模式A 说明：</b>由平台在容器内自动完成代码生成，自动推送 GitLab 分支并创建 MR；
-                生成过程加<b>需求级分布式锁</b>（按 <code>reqCode</code>）+ 分配<b>需求级工作区</b>{' '}
-                <code>{'{planCode}/{reqCode}'}</code>，<b>代码不持久化在容器</b>，产物直接落 GitLab。
-              </span>
-            }
-          />
+          {/* 事实：当前模式A 提交进仓库的是空方法体模板（后端 SkillMeta=template-local）。
+              原文案写「自动完成代码生成…产物直接落 GitLab」，配绿色对勾，用户打开仓库是两个空类。
+              口径：分支是真的，里面的代码还是占位模板。文案真值在 utils/codegenTemplate.ts，
+              由 scripts/codegen-template-contract.test.mjs 守着位置与措辞。 */}
+          <CodegenTemplateNotice mode="PLATFORM" />
           {tasks[0] && <ConflictReportCard reportJson={tasks[0]?.conflictReportJson} />}
         </>
       ) : (

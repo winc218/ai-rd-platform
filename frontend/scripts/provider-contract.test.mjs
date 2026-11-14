@@ -8,10 +8,14 @@
  */
 import { build } from 'esbuild';
 import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const OUT = 'src/utils/repoProvider.ts';
+// 一切路径都从「脚本自身位置」推导，不用 cwd——否则从仓库根跑就会
+// 找不到 `src/utils/...`，报出「失败 1」这种脚本自找的误报。
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FRONTEND = join(HERE, '..');
+const OUT = join(FRONTEND, 'src', 'utils', 'repoProvider.ts');
 
 let failures = 0;
 let total = 0;
@@ -28,7 +32,7 @@ function check(name, actual, expected) {
 }
 
 // 系统临时目录在本机 EPERM（WindowsApps 重定向），改在脚本同级的 .tmp 下建目录。
-const dir = join(process.cwd(), 'scripts', '.tmp-provider-contract');
+const dir = join(HERE, '.tmp-provider-contract');
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 const outfile = join(dir, 'repoProvider.mjs');
