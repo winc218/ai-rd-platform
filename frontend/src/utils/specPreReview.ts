@@ -208,6 +208,63 @@ function hasConditionalHint(raw: string): boolean {
 }
 
 /**
+ * 「动词 + 后 + 结论词」这种**隐含条件**（D11）。
+ *
+ * <p>{@link CONDITIONAL_HINT} 认的是显式条件词（需/待 在 补充/澄清 之前）。还有一类句子
+ * 前面一个「需/待」都没有，条件是靠「动词 + 后」这个**结构**说出来的：</p>
+ * <ul>
+ *   <li>{@code 补充接口异常场景说明后可放行}</li>
+ *   <li>{@code 修正字段校验规则后可放行}</li>
+ * </ul>
+ *
+ * <p>判定链在这类句子上只看到最后一条证据是肯定（「放行」「同意」），于是判 pass。
+ * 这不是配色偏好：模型说的是「改完之后能放」，页面说的是「能放」，
+ * 用户据此放行的就是<b>现在这个还没改的版本</b>。与 D8 同一类错误，错在放行那一侧。</p>
+ *
+ * <p><b>为什么必须写成结构而不是加词</b>：加「补充/修改」这些动词会把
+ * {@code 补充说明，建议通过}（补说明是建议，不是放行前提）一起拖下水；
+ * 而动词本身早在 {@link CONDITIONAL_HINT} 里就有，缺的是「后 + 结论词」这个位置关系。</p>
+ */
+const IMPLICIT_CONDITION_VERBS = [
+  '补充', '修改', '完善', '补齐', '调整', '修正', '优化', '澄清', '修复', '更新', '整改',
+];
+
+/**
+ * 隐含条件结构：动词 …（不跨小句）… 后 + （可 / 可以 / 即可 / 才能）+ 结论词。
+ *
+ * <p>三处收紧，每一处都对应一个真实的误判：</p>
+ * <ol>
+ *   <li><b>后 与结论词之间几乎不留空隙</b>（只允许 可/可以/即可/才能 这类情态词）。
+ *       否则 {@code 补充后重新评审通过} 会被算成条件——那句的「重新评审」是过程，
+ *       条件早就满足了，结论就是通过。降级它等于把错从一个方向换到另一个方向。</li>
+ *   <li><b>不跨小句</b>：{@code 补充说明，建议通过} 里「补说明」是建议、不是放行前提。</li>
+ *   <li><b>动词前不能紧挨 需/待</b>：{@code 需修改后通过} 那句由
+ *       {@link CONDITIONAL_HINT} 的历史口径判 pass（C6 断言），不能在这里翻案。</li>
+ * </ol>
+ */
+const IMPLICIT_CONDITION = new RegExp(
+  `(?<![需待])(${IMPLICIT_CONDITION_VERBS.join('|')})`
+  + '[^，。；！？,;!?、\\n]{0,16}?后'
+  + '(?:即可|可以|能够|还能|才能|可)?'
+  + `(?=${POSITIVE_HINTS.join('|')}|进入|放行|上线|交付|合并)`,
+);
+
+/** 句子是否靠「动词 + 后 + 结论词」隐含地表达了一个条件。 */
+function hasImplicitCondition(raw: string): boolean {
+  return IMPLICIT_CONDITION.test(raw);
+}
+
+/**
+ * 句子是否表达了「这个肯定还不完整」。
+ *
+ * <p>两个来源，缺一不可：显式条件词（{@link CONDITIONAL_HINT}）与
+ * 隐含条件结构（{@link IMPLICIT_CONDITION}）。D11 那十条里九条只有后者。</p>
+ */
+function hasAnyConditionalHint(raw: string): boolean {
+  return hasConditionalHint(raw) || hasImplicitCondition(raw);
+}
+
+/**
  * 逐一匹配词表里的词，**长词优先、区间不重叠**。
  *
  * <p>长词优先是为了让「不通过」先于「通过」被匹配到，这样「通过」就不会作为一个
@@ -444,14 +501,20 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
     evidence.sort((a, b) => a.pos - b.pos);
     const last = evidence[evidence.length - 1];
     if (last.polarity < 0) return 'reject';
-    return hasConditionalHint(raw) ? 'conditional' : 'pass';
+    return hasAnyConditionalHint(raw) ? 'conditional' : 'pass';
   }
 
   // 没有任何结论词，但句子里有明确的否定标记：倾向是「不行」，不是「没拿到结论」。
   if (markers.length > 0) return 'reject';
 
+  // D11 第 10 条走这条分支：「澄清接口幂等语义后可进入开发」。
+  // 「进入开发」不在 POSITIVE_HINTS 里（那是放行口径，不是流转口径），
+  // 所以连证据都没有。但它确实说了「改完就能进」——有倾向，不是没意见。
+  // 判 neutral 等于把一句明确的「有条件可以走」说成「不知道」。
+  if (hasImplicitCondition(raw)) return 'conditional';
+
   // 也没有否定标记：这时条件词本身就是结论（「建议补充后复审」「待补充」= 改完再来一轮）。
-  if (hasConditionalHint(raw) || DEFER_HINT.test(raw)) return 'conditional';
+  if (hasAnyConditionalHint(raw) || DEFER_HINT.test(raw)) return 'conditional';
 
   return 'neutral';
 }
