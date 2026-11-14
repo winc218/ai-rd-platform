@@ -114,7 +114,10 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
   const badge = STATUS_BADGE[status] || status || '—';
   const branch = (input.branchName || '').trim();
   const branchText = branch ? `\`${branch}\`` : '该分支';
-  const err = stripTrailingStop(input.errorMessage);
+  // 原文保留：`detail` 里独立展示时必须是完整句子（含后端自己的句号）。
+  const err = (input.errorMessage || '').trim();
+  // 拼进句子里时才剥句读：`提交到仓库失败：${errInline}。` 否则会出现「。。」
+  const errInline = stripTrailingStop(err);
 
   // ---------- 1. 路径闸门阻断（最优先：这时连提交都没发生） ----------
   if (input.gateBlocked) {
@@ -169,7 +172,7 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
     }
     if (!retryable) {
       return {
-        title: `提交被仓库拒绝：${err || '原因未记录'}。这类错误重试结果相同，请按提示处理后重新发起。`,
+        title: `提交被仓库拒绝：${errInline || '原因未记录'}。这类错误重试结果相同，请按提示处理后重新发起。`,
         detail: '',
         badge,
         tone: 'error',
@@ -179,7 +182,7 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       };
     }
     return {
-      title: `提交到仓库失败：${err || '原因未记录'}。仓库内容未改变。`,
+      title: `提交到仓库失败：${errInline || '原因未记录'}。仓库内容未改变。`,
       detail: '可重试；重试不会产生重复提交。',
       badge,
       tone: 'warning',
@@ -204,7 +207,7 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
     }
     if (err) {
       return {
-        title: `已生成代码，提交到仓库失败：${err}。仓库内容未改变。`,
+        title: `已生成代码，提交到仓库失败：${errInline}。仓库内容未改变。`,
         detail: '可重试；重试不会产生重复提交。',
         badge,
         tone: 'warning',

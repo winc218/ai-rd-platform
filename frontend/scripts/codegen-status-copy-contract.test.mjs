@@ -218,6 +218,26 @@ checkTrue(
   `实际 ${JSON.stringify(termDup.title)}`,
 );
 
+// 3c5. `detail` 是**独立展示**后端原文的位置，不属于拼接句 ——
+//   所以这里必须保留后端自己的句号，剥掉反而把句子截断了。
+const independent = m.codegenStatusCopy({
+  status: 'FAILED',
+  commitSha: null,
+  errorMessage: REAL_NO_CREDENTIAL,
+  branchName: 'feature/REQ-PLAN2026001-003',
+  branchExistsEmpty: true,
+});
+checkTrue(
+  '3c5. 独立展示的 detail 保留后端原句号',
+  independent.detail.endsWith('。'),
+  `实际 ${JSON.stringify(independent.detail)}`,
+);
+check(
+  '3c5. 独立展示的 detail 与后端原文逐字相同',
+  independent.detail,
+  REAL_NO_CREDENTIAL,
+);
+
 // ============================================================
 // 断言 4：PUSHED + sha 存在 → 才可以出现「已推送」
 // ============================================================
