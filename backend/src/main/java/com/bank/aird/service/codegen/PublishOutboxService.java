@@ -87,8 +87,15 @@ public class PublishOutboxService {
             return new OutboxFile(path, sha256(content == null ? "" : content), action);
         }
 
-        /** SHA-256 十六进制小写。 */
-        static String sha256(String content) {
+        /**
+         * SHA-256 十六进制小写。
+         *
+         * <p><b>为什么是 public</b>：只读比对端点（{@code CodeGenOutboxVO}）也要算同一个哈希。
+         * 那里若能自己再写一份，两处一旦有一处改了算法（大小写、编码、是否 trim），
+         * 「分支内容对不上」就会变成一个由实现细节决定的结果，且没人能看出来是哪边错了。
+         * 哈希只有一份实现，是「比对结论可信」的前提。</p>
+         */
+        public static String sha256(String content) {
             try {
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
                 byte[] hash = digest.digest(content.getBytes(StandardCharsets.UTF_8));

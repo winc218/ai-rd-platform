@@ -2,6 +2,8 @@ package com.bank.aird.service.codegen;
 
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.config.PublishRecoveryConfig;
+import com.bank.aird.dto.codegen.CodeGenOutboxVO;
+import com.bank.aird.dto.codegen.CommitVerifyVO;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.Repo;
@@ -169,32 +171,114 @@ public class PublishRecoveryJob {
      * @param operatorName 操作人名称（落审计）
      */
     public RecoveryOutcome verifyAndClaim(Long taskId, Long operatorId, String operatorName) {
+        // 判定逻辑只有一份（verifyAndReport），这里只丢掉「这次查没查」那个给界面看的字段。
+        // 两条入口各写一遍短路判断，迟早会分叉成两套结论。
+        CommitVerifyVO vo = verifyAndReport(taskId, operatorId, operatorName);
+        return RecoveryOutcome.valueOf(vo.outcome());
+    }
+
+    /**
+     * 与 {@link #verifyAndClaim} 同一条判定路径，但回执里带「这一次到底查没查」。
+     *
+     * <p><b>为什么需要这个区别</b>：成功路径上 {@code verifyAndClaim} 会短路——outbox 一旦
+     * {@code COMMITTED} 就直接回 {@code CLAIMED}，{@code verify()} 一行都不跑。短路本身是对的
+     * （见方法体注释），但回执只说 {@code CLAIMED}，看响应的人会以为「平台刚核过分支内容」，
+     * 实际只证明「这条提交早就被认领过」。要发现这件事，此前只能去翻审计表看有没有
+     * {@code CODEGEN_COMMIT_VERIFIED}——不能要求每个用户都那么做。</p>
+     *
+     * <p>所以这里把 {@code verifiedNow} 摊到回执上：
+     * <b>短路为 false，真跑过比对为 true</b>。想知道分支此刻的现状，走只读的
+     * {@link #inspect(Long)}。</p>
+     */
+    public CommitVerifyVO verifyAndReport(Long taskId, Long operatorId, String operatorName) {
         CodegenPublishOutbox outbox = publishOutboxService
                 .findByTaskId(taskId)
                 .orElse(null);
         if (outbox == null) {
-            return RecoveryOutcome.NOT_APPLICABLE;
+            return new CommitVerifyVO(RecoveryOutcome.NOT_APPLICABLE.name(),
+                    RecoveryOutcome.NOT_APPLICABLE.getLabel(), false);
         }
         if (outbox.getState() == OutboxState.COMMITTED && outbox.getCommitSha() != null) {
             // 已经认领过了：重复点按钮应当幂等成功，而不是报错或再写一条「刚刚认领」的假审计。
-            return RecoveryOutcome.CLAIMED;
+            // 但这里没有查过任何东西，所以 verifiedNow=false——说 true 就是替一次没发生的核对背书。
+            return new CommitVerifyVO(RecoveryOutcome.CLAIMED.name(),
+                    RecoveryOutcome.CLAIMED.getLabel(), false);
         }
         if (!outbox.getState().isRecoverable()) {
-            return RecoveryOutcome.NOT_APPLICABLE;
+            return new CommitVerifyVO(RecoveryOutcome.NOT_APPLICABLE.name(),
+                    RecoveryOutcome.NOT_APPLICABLE.getLabel(), false);
         }
         // 与定时路径共享同一个乐观锁（attempt 比较），只是<b>不共享时间闸门</b>：
         // 用户点按钮就是在说「现在查」，不该被后台的退避窗口挡住。
         if (!publishOutboxService.claimForManualCheck(outbox.getId(), outbox.getAttempt())) {
             CodegenPublishOutbox latest = publishOutboxService.requireById(outbox.getId());
-            return (latest.getState() == OutboxState.COMMITTED && latest.getCommitSha() != null)
+            boolean claimed = latest.getState() == OutboxState.COMMITTED
+                    && latest.getCommitSha() != null;
+            RecoveryOutcome outcome = claimed
                     ? RecoveryOutcome.CLAIMED : RecoveryOutcome.NOT_APPLICABLE;
+            // 抢锁失败也是「这一次没查」。
+            return new CommitVerifyVO(outcome.name(), outcome.getLabel(), false);
         }
         CodegenPublishOutbox claimed = publishOutboxService.requireById(outbox.getId());
         Verdict verdict = verify(claimed);
         applyVerdict(claimed, verdict, operatorId,
                 operatorName == null || operatorName.isBlank() ? SYSTEM_OPERATOR : operatorName);
-        return verdict.outcome();
+        return new CommitVerifyVO(verdict.outcome().name(), verdict.outcome().getLabel(), true);
     }
+
+    /**
+     * 只读比对：把 outbox 的期望文件集与分支<b>此刻</b>的实际内容摊开来。
+     *
+     * <p><b>它不判定，也不改任何东西。</b>不写 outbox、不写任务行、不写审计、不发提交。
+     * 分支内容与期望不一致时如实返回 {@code MISMATCH}，但那个词只表示
+     * 「此刻分支上不是那一批」——⑤ 成功之后开发人员本就会继续往这条分支 push，
+     * 那时不一致是<b>正常</b>的，把它做成一次判定就会误伤正常任务
+     * （这也是 {@code verifyAndClaim} 保留短路的同一个理由）。</p>
+     *
+     * @return 没有发布记录时返回 {@code null}（不造空记录）
+     */
+    public CodeGenOutboxVO inspect(Long taskId) {
+        return publishOutboxService.findByTaskId(taskId)
+                .map(this::inspectRow)
+                .orElse(null);
+    }
+
+    /**
+     * 只读比对（直接给行）。语义同 {@link #inspect(Long)}。
+     *
+     * <p>与 {@code verify(claimed)} 用的是同一套取数动作（{@code parseExpected} → {@code getBranch}
+     * → 逐文件 {@code getFileContent} → 同 {@code OutboxFile.sha256} 比哈希），
+     * 但<b>只读不写</b>：{@code verify} 之后会 {@code applyVerdict} 改状态，这里一个字节都不改。</p>
+     */
+    public CodeGenOutboxVO inspectRow(CodegenPublishOutbox outbox) {
+        if (outbox == null) {
+            return null;
+        }
+        List<ExpectedFile> expected = parseExpected(outbox.getExpectedFileSet());
+        List<PublishOutboxService.OutboxFile> expectedFiles = expected.stream()
+                .map(f -> new PublishOutboxService.OutboxFile(f.path(), f.sha256(), f.action()))
+                .toList();
+
+        boolean branchExists = false;
+        List<String> actual = new java.util.ArrayList<>();
+        if (!expectedFiles.isEmpty()) {
+            GitLabApiClient.BranchInfo branch =
+                    gitLabSyncService.getBranch(outbox.getRepoId(), outbox.getBranchName());
+            branchExists = branch != null && branch.exists();
+            if (branchExists) {
+                for (PublishOutboxService.OutboxFile f : expectedFiles) {
+                    actual.add(gitLabSyncService.getFileContent(outbox.getRepoId(),
+                            outbox.getBranchName(), f.path()));
+                }
+            }
+        }
+        return CodeGenOutboxVO.of(outbox.getCodeGenTaskId(),
+                outbox.getState() == null ? null : outbox.getState().name(),
+                outbox.getStep() == null ? null : outbox.getStep().name(),
+                outbox.getRepoId(), outbox.getBranchName(), outbox.getCommitSha(),
+                expectedFiles, actual, branchExists);
+    }
+
 
     /**
      * 回查：拿分支当前的 HEAD，逐个文件取真实内容算哈希，与 outbox 里记的逐项比对。
@@ -435,7 +519,14 @@ public class PublishRecoveryJob {
                 stageFrom, stageTo, detail);
     }
 
-    private record ExpectedFile(String path, String sha256) {
+    /**
+     * outbox 里记的一个期望文件。
+     *
+     * @param action 当时打算做的动作（create / update / delete）。比对本身不看它——
+     *               判定「这批内容是不是我的」只靠路径与内容哈希；但只读端要把原始意图
+     *               一并摊给用户看，否则他无法判断「这条该不该出现在分支上」。
+     */
+    private record ExpectedFile(String path, String sha256, String action) {
     }
 
     private record Verdict(RecoveryOutcome outcome, String sha, Map<String, Object> detail,
@@ -455,8 +546,9 @@ public class PublishRecoveryJob {
             for (JsonNode node : array) {
                 String path = node.path("path").asText(null);
                 String sha = node.path("contentSha256").asText(null);
+                String action = node.path("action").asText(null);
                 if (path != null && !path.isBlank() && sha != null && !sha.isBlank()) {
-                    files.add(new ExpectedFile(path, sha));
+                    files.add(new ExpectedFile(path, sha, action));
                 }
             }
             return files;

@@ -1,6 +1,7 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.dto.codegen.CodeGenOutboxVO;
 import com.bank.aird.dto.codegen.CodeGenTaskRequest;
 import com.bank.aird.dto.codegen.CodeGenTaskVO;
 import com.bank.aird.dto.codegen.CommitVerifyVO;
@@ -128,9 +129,27 @@ public class CodeGenController extends BaseController {
     @PreAuthorize("hasAuthority('codegen:verify-branch')")
     public ApiResponse<CommitVerifyVO> verifyCommit(@PathVariable Long id) {
         User user = currentUser();
-        PublishRecoveryJob.RecoveryOutcome outcome =
-                publishRecoveryJob.verifyAndClaim(id, user.getId(), user.getName());
-        return ApiResponse.ok(new CommitVerifyVO(outcome.name(), outcome.getLabel()));
+        // 走 verifyAndReport 而不是 verifyAndClaim：回执里要带 verifiedNow。
+        // 成功路径上这是短路回执（outbox 已被认领），届时 verifiedNow=false ——
+        // 看响应就知道「这次没查」，不必去翻审计表才发现。
+        return ApiResponse.ok(publishRecoveryJob.verifyAndReport(id, user.getId(), user.getName()));
+    }
+
+    /**
+     * 36c. 发布记录只读比对（{@code 平台当初打算提交哪些文件} vs {@code 分支此刻的真实内容}）。
+     *
+     * <p><b>这是一次查询，不是一次判定</b>：不改任何状态、不写审计、不发提交。
+     * 内容对不上时如实返回 {@code MISMATCH}，但那不表示任务失败——⑤ 成功之后开发人员
+     * 本就会继续往这条分支 push，那时不一致是正常的。要推进状态请用
+     * {@code verify-commit}，那一条才是有副作用、有留痕的判定。</p>
+     *
+     * <p>权限点与 {@code verify-commit} 相同（{@code codegen:verify-branch}）：
+     * 能看到别人分支内容的人，本来就是那几个能核对提交的人。</p>
+     */
+    @GetMapping("/code-gen/tasks/{id}/outbox")
+    @PreAuthorize("hasAuthority('codegen:verify-branch')")
+    public ApiResponse<CodeGenOutboxVO> outbox(@PathVariable Long id) {
+        return ApiResponse.ok(publishRecoveryJob.inspect(id));
     }
 
     /** 37. 回查记录。 */
