@@ -42,7 +42,12 @@ class TestReportCoverageThreeStateTest {
 
         assertTrue(md.contains("95.0%"), "采集到就显示真实数值");
         assertTrue(md.contains("达标"), "全部达阈值时结论为达标");
-        assertFalse(md.contains("未采集"), "采集到了就不该出现「未采集」");
+        // 断言落在门禁行上，而不是整篇 contains：报告别处（用例通过率）没有回填通道，
+        // 它如实写「未采集」是对的，不该被这条断言误伤。
+        for (String row : gateRows(md)) {
+            assertFalse(row.contains("未采集"),
+                    "三项都采集到时，门禁行不该出现「未采集」，实际：" + row);
+        }
     }
 
     @Test

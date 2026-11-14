@@ -477,7 +477,9 @@ public class MockAiService {
                 + CoverageGate.row("接口测试覆盖率", "= 100%", apiCoverage) + "\n"
                 + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
                 + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
-                + "- 用例通过率：100%\n\n"
+                // 用例通过率没有回填通道：写「100%」就是替没发生过的事做保证。
+                // 这行与 TestReportComposer 的口径保持一致——有数据才写数字。
+                + "- 用例通过率：未采集\n\n"
                 + "## 四、结论\n" + conclusion;
     }
 
