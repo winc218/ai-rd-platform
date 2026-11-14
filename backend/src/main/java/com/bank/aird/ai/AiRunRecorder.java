@@ -67,7 +67,12 @@ public class AiRunRecorder {
         row.setStructuredOutputJson(rawOutput);
         row.setRenderedPrompt(renderForLog(assembled));
         row.setExecStatus(status == null ? STATUS_SUCCESS : status);
-        row.setParseLevel(null);
+        // parseLevel 早就随 extra 送到这里了（RealAiGateway 组装），原先却硬写 null：
+        // 同一个方法紧接着又把这个 extra 原样塞进 execResultJson，于是「列里是 null、
+        // JSON 里有值」两处打架，前端标注与 L1~L5 分布统计都被这下拖死。
+        // 取不到就留 null —— 绝不默认 0：0 不是合法解析级别，落 0 等于把「没记录」
+        // 伪装成「L0」，比 null 更毒（null 还能被 != null 过滤掉，0 直接污染分布）。
+        row.setParseLevel(intOrNull(extra == null ? null : extra.get("parseLevel")));
         row.setRetried(Boolean.FALSE);
         row.setDegraded(STATUS_DEGRADED.equals(status));
         row.setLatencyMs((int) latency);
@@ -242,6 +247,45 @@ public class AiRunRecorder {
             m.putAll(extra);
         }
         return m;
+    }
+
+    /**
+     * 从 {@code extra} 里取一个整数，取不到或不可信一律回 {@code null}。
+     *
+     * <p>容忍 {@link Integer} 及其它整数值的 {@link Number}、以及能解析成整数的字符串
+     * （{@code "3"}）。小数、布尔、集合、{@code "L3"}、空白串都不猜，一律 {@code null}
+     * ——宁可承认「没记录」，也不编一个调用方没说过的级别。</p>
+     *
+     * <p><b>绝不回 0</b>：0 不是合法解析级别，编造 0 会把「未记录」伪装成「L0」，
+     * 直接污染 L1~L5 分布统计；{@code null} 至少还能被 {@code != null} 滤掉。</p>
+     */
+    private static Integer intOrNull(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            // 离散量：只接受整数值。2.5 截断成 2 就是在编造。
+            double value = number.doubleValue();
+            if (Double.isNaN(value) || Double.isInfinite(value) || value != Math.rint(value)) {
+                return null;
+            }
+            if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+                return null;
+            }
+            return (int) value;
+        }
+        if (raw instanceof CharSequence text) {
+            String trimmed = text.toString().trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            try {
+                return Integer.valueOf(trimmed);
+            } catch (NumberFormatException notANumber) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** 演示播种是否应写留痕。 */
