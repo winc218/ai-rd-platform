@@ -119,7 +119,7 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
       )}
       <ParseLevelTag
         presetKey="api_case"
-        onConfirm={(values) => message.success(`已人工校验并补录「接口测试案例」· 采用人工修正值（字段级修改已留痕${Object.keys(values).length} 项）`)}
+        onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
       />
       <MarkdownView markdown={markdown || ''} />
     </Card>

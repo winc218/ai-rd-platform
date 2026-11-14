@@ -510,7 +510,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       <Col span={24} style={{ marginBottom: 12 }}>
         <ParseLevelTag
           presetKey="feature_story"
-          onConfirm={(values) => message.success(`已人工校验并补录「特性与用户故事」· 采用人工修正值（已留痕${Object.keys(values).length} 项）`)}
+          onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
         />
       </Col>
       <Col span={24} style={{ marginBottom: 12 }}>

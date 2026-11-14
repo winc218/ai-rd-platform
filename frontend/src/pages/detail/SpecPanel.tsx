@@ -180,7 +180,7 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
       )}
       <ParseLevelTag
         presetKey="spec_generate"
-        onConfirm={(values) => message.success(`已人工校验并补录「需求规格说明书」· 采用人工修正值（字段级修改已留痕${Object.keys(values).length} 项）`)}
+        onConfirm={() => message.warning('该补录入口为 v1.1 演示态：改动不会保存，也不会产生留痕')}
       />
       {/* ③ 需规评审：AI 预评审意见块（v1.2 §5.2）。
           只在评审阶段（无 readOnlyHint）出现；② 生成阶段还没进入评审，不提供入口。

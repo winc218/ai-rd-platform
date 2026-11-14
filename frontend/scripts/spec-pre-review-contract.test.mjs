@@ -1050,5 +1050,47 @@ for (const file of walkSource(SRC_ROOT)) {
 }
 check('M2 全仓无 `?? 5` 兜底（未知不许冒充 L5）', q5, []);
 
+// ---------- N. 假动作：没有后端落库，就不许有成功提示 ----------
+//
+// 产品口径（Chief 原话）：「前端自己 message.success 的操作，如果没有对应的后端落库，
+// 就不许出现 success 提示。」这是今天唯一一件「假动作」——其余缺陷都是显示错误，
+// 只有它会让用户以为自己完成了一次真实操作。
+//
+// 判据可机械核对：`onConfirm` 是 ParseLevelTag 里补录动作的唯一出口，
+// 三个调用点传进去的都只有一句 toast。后端没有补录接口（grep 补录 → 只命中注释），
+// 所以任何在这里出现的 success 都是编的。
+//
+// N1 扫的是**所有** `onConfirm` 属性，不只这三个调用点：以后谁再挂一个
+// 「只弹成功、不落库」的回调，都会撞在这条上。
+console.log('\n---------- N. 假动作：补录回调不许假报成功 ----------');
+const fakeSuccess = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  codeLines(readFileSync(file, 'utf8')).forEach(({ line, text }) => {
+    if (!/\bonConfirm\s*=/.test(text)) return;
+    if (/message\.success/.test(text)) fakeSuccess.push(`${rel}:${line}`);
+  });
+}
+check('N1 没有任何 onConfirm 回调假报成功（补录无后端落库）', fakeSuccess, []);
+
+// N2：**编出来的计数**必须消失，不是「已留痕」这三个字。
+//
+// 第一版写成「代码里不许出现『已留痕』」，结果误报一条：
+//   SpecPreReviewPanel.tsx:153  '…本次已留痕为失败。'
+// 这句是真的——后端 `RealAiGateway.java:117/163/221` 三处 `recordFailure`，
+// 502 时确实会落一条失败留痕。扫关键词会把真话一起扫掉。
+//
+// 真正要钉的是**前端自己数出来的 N**：`已留痕${Object.keys(values).length} 项`。
+// N 由前端算，后端从没见过这些字段——这个计数才是编的。
+// 判据因此收紧到「已留痕」后紧跟模板插值或数字，即「有人在这里报了一个数」。
+const fabricatedCount = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  codeLines(readFileSync(file, 'utf8')).forEach(({ line, text }) => {
+    if (/已留痕\s*(?:\$\{|\d)/.test(text)) fabricatedCount.push(`${rel}:${line}`);
+  });
+}
+check('N2 代码里不再出现「已留痕 N 项」（N 由前端数，后端从未收到这些字段）', fabricatedCount, []);
+
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
