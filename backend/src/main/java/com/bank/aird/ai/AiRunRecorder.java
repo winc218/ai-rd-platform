@@ -119,9 +119,20 @@ public class AiRunRecorder {
     public Long recordFailure(AiCallContext ctx, PromptAssembler.Assembled assembled,
                               AiErrorCode errorCode, String message, long latencyMs,
                               Instant callStartedAt, AiRunMeta meta) {
+        return recordFailure(ctx, assembled, errorCode, message, latencyMs, callStartedAt, meta, null);
+    }
+
+    /**
+     * 失败留痕（带本次解析链到达的级别）。
+     *
+     * @param parseLevel 解析链到达的级别（{@code null} = 没走到解析，如鉴权/连接失败）
+     */
+    public Long recordFailure(AiCallContext ctx, PromptAssembler.Assembled assembled,
+                              AiErrorCode errorCode, String message, long latencyMs,
+                              Instant callStartedAt, AiRunMeta meta, Integer parseLevel) {
         try {
             return failureTx.execute(status ->
-                    writeFailureRow(ctx, assembled, errorCode, message, latencyMs, callStartedAt, meta));
+                    writeFailureRow(ctx, assembled, errorCode, message, latencyMs, callStartedAt, meta, parseLevel));
         } catch (RuntimeException e) {
             log.warn("AI 失败留痕写入异常（不掩盖业务异常）：{}",
                     AiErrorSanitizer.sanitize(e.getClass().getSimpleName()));
@@ -141,12 +152,18 @@ public class AiRunRecorder {
      */
     private Long writeFailureRow(AiCallContext ctx, PromptAssembler.Assembled assembled,
                                  AiErrorCode errorCode, String message, long latencyMs,
-                                 Instant callStartedAt, AiRunMeta meta) {
+                                 Instant callStartedAt, AiRunMeta meta, Integer parseLevel) {
         Instant startedAt = callStartedAt != null ? callStartedAt
                 : Instant.now().minusMillis(Math.max(0, latencyMs));
         SkillExecutionLog row = base(ctx, assembled, meta, startedAt);
         row.setExecStatus(STATUS_FAILED);
         row.setErrorCode(errorCode == null ? null : errorCode.name());
+        // 解析失败时调用方已经知道级别（"解析级别 L5" 就写在 message 里），
+        // 以前只写文案、不落列，于是列恒 null：前端「需人工确认 · L4」的级别后缀
+        // 从来没显示过，ParseQualityRecorder 的 L1~L5 分布也把失败行整个滤掉
+        // ——最需要看解析链退到几级的那批记录，恰好是统计里没有的那批。
+        // 复用 intOrNull：取不到留 null，绝不落 0（0 不是合法级别，会把「未记录」伪装成 L0）。
+        row.setParseLevel(parseLevel);
         row.setLatencyMs((int) latencyMs);
         row.setAiMode(AiMode.REAL.name());
         row.setRenderedPrompt(renderForLog(assembled));
@@ -158,6 +175,11 @@ public class AiRunRecorder {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("errorCode", errorCode == null ? null : errorCode.name());
         result.put("message", AiErrorSanitizer.sanitize(message));
+        if (parseLevel != null) {
+            // 只在真有值时才写：写 "parseLevel":null 会让回查方误以为「解析到了 L(null)」，
+            // 与成功路径「取不到就不落这个键」保持一致。
+            result.put("parseLevel", parseLevel);
+        }
         if (meta != null && meta.modelName() != null) {
             result.put("modelName", meta.modelName());
         }

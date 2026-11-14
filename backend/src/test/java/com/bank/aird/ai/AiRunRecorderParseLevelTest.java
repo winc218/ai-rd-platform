@@ -151,6 +151,68 @@ class AiRunRecorderParseLevelTest {
         assertDoesNotThrow(() -> recordAndCapture(Map.of("parseLevel", Boolean.FALSE)));
     }
 
+    // ---------- 失败留痕的 parseLevel（v1.2 终验补漏） ----------
+
+    /**
+     * 跑一次失败留痕并返回落库那一行。
+     *
+     * <p>与 {@link #recordAndCapture}（成功路径）分开写：失败路径走的是
+     * {@code REQUIRES_NEW} 独立事务里的 {@code writeFailureRow}，是另一条写入通路，
+     * 成功路径绿了不能代表它也绿。</p>
+     */
+    private SkillExecutionLog recordFailureAndCapture(Integer parseLevel) {
+        SkillExecutionLog[] captured = new SkillExecutionLog[1];
+        when(repo.save(any(SkillExecutionLog.class))).thenAnswer(inv -> {
+            captured[0] = inv.getArgument(0);
+            return inv.getArgument(0);
+        });
+        recorder.recordFailure(ctx(), null, AiErrorCode.AI_OUTPUT_INVALID, "模型输出无法解析",
+                1200L, Instant.now().minusMillis(1200), realMeta(), parseLevel);
+        assertNotNull(captured[0], "失败留痕必须落库");
+        return captured[0];
+    }
+
+    @Test
+    @DisplayName("失败留痕的 parseLevel 必须落库：调用方已经从解析结果里拿到了级别")
+    void failureLogCarriesParseLevel() {
+        SkillExecutionLog row = recordFailureAndCapture(5);
+
+        assertEquals(Integer.valueOf(5), row.getParseLevel(),
+                "失败文案里都写着「解析级别 L5」了，列里却是 null —— 同一个事实两处口径");
+    }
+
+    @Test
+    @DisplayName("失败留痕不编造：调用方不知道级别时留 null，绝不落 0")
+    void failureLogKeepsNullWhenUnknown() {
+        SkillExecutionLog row = recordFailureAndCapture(null);
+
+        assertNull(row.getParseLevel(), "鉴权/连接类失败压根没走到解析，没有级别可记");
+    }
+
+    @Test
+    @DisplayName("失败留痕的 parseLevel 与 execResultJson 说的是同一个事实")
+    void failureLogColumnAndResultJsonAgree() {
+        SkillExecutionLog row = recordFailureAndCapture(4);
+
+        assertEquals(Integer.valueOf(4), row.getParseLevel());
+        assertNotNull(row.getExecResultJson());
+        assertTrue(row.getExecResultJson().contains("\"parseLevel\":4"),
+                "落库列与 exec_result_json 必须一致，实际=" + row.getExecResultJson());
+    }
+
+    @Test
+    @DisplayName("失败留痕的级别入参是 Integer：null 照写（不编造），越界值不崩")
+    void failureLogToleratesNullAndOutOfRange() {
+        assertNull(recordFailureAndCapture(null).getParseLevel(),
+                "鉴权/连接类失败没走到解析，调用方传 null，落库也必须是 null");
+
+        // 入参是 Integer，脏值（"L3"/2.5/布尔）在这一层已经不可能出现，
+        // 所以这里不重复测「脏值」——那类用例属于成功路径的 intOrNull。
+        // 越界值不在这里校验：级别只有 L1~L5 是 ResilientJsonParser 的职责，
+        // 记录器只负责如实记，不负责替它改数。
+        assertDoesNotThrow(() -> recordFailureAndCapture(6));
+    }
+
     /** R7 用的直通事务管理器：{@code TransactionTemplate.execute} 直接执行回调，不做真实事务。 */
     private static org.springframework.transaction.PlatformTransactionManager passThroughTx() {
         return new org.springframework.transaction.PlatformTransactionManager() {
