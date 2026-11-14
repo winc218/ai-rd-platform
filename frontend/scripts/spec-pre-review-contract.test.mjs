@@ -14,7 +14,7 @@
  * 3. aiMode 不是 REAL 时必须自报是演示产出（沿用 AiModeBadge 口径，不新造词）。
  */
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -890,6 +890,101 @@ for (const [tag, raw] of [['0', 0], ['-1', -1], ['6', 6], ['2.5', 2.5], ['null',
 for (const [raw, want] of [[1, 'L1'], [4, 'L4'], [5, 'L5'], ['3', 'L3']]) {
   check(`L5b parseLevelLabel(${JSON.stringify(raw)}) → ${want}`, m.parseLevelLabel(raw), want);
 }
+
+// ---------- M. 全量路径扫描：还剩下几处编级别的「库存断言」 ----------
+//
+// 背景：D10 修的是「三处显示点」，但那三处是**我已知的**三处。K 段也只验了三个具名文件。
+// 说话「只剩两处」之前必须先证明这是**全仓**结论，否则下一次又会在第四个文件里发现第五处
+// （AiExecutionsCard 就是这么被发现的：K 段没扫它，它就在 JSX 里活着）。
+//
+// 这条断言因此写成**库存式**：
+//   - 出现新的代码级 L4/L5 → 红（逼人来登记或修正）
+//   - 已知两处被修掉却没更新清单 → 也红（逼人同步清单，而不是让清单独自腐烂）
+// 只有「清单与代码逐字对齐」才绿。冻结期它记录缺陷；解冻后它就是验收进度表。
+//
+// 只扫代码不扫注释：注释里写「不许出现 L4/L5」是规则本身，扫注释等于把规则当违规。
+console.log('\n---------- M. 全量扫描：编造级别的库存 ----------');
+const SRC_ROOT = join(FRONTEND, 'src');
+function walkSource(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) walkSource(p, out);
+    else if (/\.(ts|tsx)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+const L45 = /L\s*4\s*\/\s*L?5/i;
+const foundL45 = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const code = stripComments(readFileSync(file, 'utf8'));
+  if (L45.test(code)) foundL45.push(file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/'));
+}
+foundL45.sort();
+
+// 已知未修的两处（冻结令：只登记不改）。解冻修完一处就删一行。
+const KNOWN_L45 = [
+  'components/LinkSourceTag.tsx',      // :79  ParseQualityBar 的 Tooltip（用户可见）
+  'pages/detail/ConfirmBar.tsx',       // :268 ④ 放行勾选框旁 Tooltip（用户可见，最严重）
+].sort();
+
+// 先把欠账逐条打印出来再断言。为什么不用「一条恒红的断言」来记：
+// 恒红会把套件变成「总是失败」，于是没人再读它，留痕反而消失。
+// 所以用库存式两条锁——多一条红（新缺陷必须登记）、少一条也红（修好必须销账，
+// 否则清单会烂成一个永远吓人的数字）。欠账本身以 RED 记号逐行打印，可见但不阻塞。
+//
+// 行号必须报**源文件里的真实行号**：stripComments 会把整行注释删掉、行号整体前移，
+// 用它算出来的 `:76` 在源文件里是注释行，照着去找会扑空（第一次就踩了）。
+// 所以这里逐行吞注释、保留原行号。
+function codeLines(src) {
+  const out = [];
+  let inBlock = false;
+  src.split(/\r?\n/).forEach((line, i) => {
+    let rest = line;
+    let kept = '';
+    while (rest.length) {
+      if (inBlock) {
+        const end = rest.indexOf('*/');
+        if (end === -1) { rest = ''; break; }
+        rest = rest.slice(end + 2);
+        inBlock = false;
+      } else {
+        const start = rest.indexOf('/*');
+        const lineStart = rest.indexOf('//');
+        if (lineStart !== -1 && (start === -1 || lineStart < start)) {
+          kept += rest.slice(0, lineStart);
+          rest = '';
+        } else if (start !== -1) {
+          kept += rest.slice(0, start);
+          rest = rest.slice(start + 2);
+          inBlock = true;
+        } else {
+          kept += rest;
+          rest = '';
+        }
+      }
+    }
+    if (kept.trim()) out.push({ line: i + 1, text: kept });
+  });
+  return out;
+}
+for (const file of KNOWN_L45) {
+  const hit = codeLines(readFileSync(join(SRC_ROOT, file), 'utf8'))
+    .find((l) => L45.test(l.text));
+  console.log(`RED  待修（已登记，冻结期不改）: src/${file}:${hit ? hit.line : '?'}`);
+}
+check('M1 代码级「L4/L5」库存与清单逐字一致（新出现=红，修掉没销账=红）',
+  foundL45, KNOWN_L45);
+
+// M2：`?? 5` 这类「未知说成最低合法档」的兜底，全仓代码里必须一处不剩。
+// 与 M1 不同，这一条没有豁免清单——它不是待修项，是零容忍项。
+const q5 = [];
+for (const file of walkSource(SRC_ROOT)) {
+  if (/\?\?\s*5/.test(stripComments(readFileSync(file, 'utf8')))) {
+    q5.push(file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/'));
+  }
+}
+check('M2 全仓无 `?? 5` 兜底（未知不许冒充 L5）', q5, []);
 
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
