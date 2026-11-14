@@ -1,4 +1,6 @@
 import React from 'react';
+import { codegenModeADescription } from '../utils/codegenTemplate';
+import type { CodegenProvenanceResult } from '../utils/codegenTemplate';
 
 export type CodeGenModeValue = 'PLATFORM' | 'LOCAL';
 
@@ -7,15 +9,22 @@ export type CodeGenModeValue = 'PLATFORM' | 'LOCAL';
  *
  * <p>对齐原型 V5.0「模式选择卡」与 08 增量 PRD §6.4：模式A 平台自动生成（PLATFORM）/
  * 模式B 本地 Agent 生成（LOCAL）。</p>
+ *
+ * <p><b>模式A 的描述不写死</b>：代码来源按后端运行时状态分「真实模型产出 / 演示生成器产出 /
+ * 来源未确认」三种说法，真值在 `utils/codegenTemplate.ts`，由契约断言守着。
+ * 这里若写死「占位模板」，会在用户按下按钮之前就诬告真代码。</p>
  */
 export default function ModeRadios({
   value,
   onChange,
   disabled,
+  provenance,
 }: {
   value?: CodeGenModeValue | null;
   onChange?: (mode: CodeGenModeValue) => void;
   disabled?: boolean;
+  /** ⑤ 产出归属；模式A 描述用。漏传按「来源未确认」呈现。 */
+  provenance?: CodegenProvenanceResult | null;
 }) {
   const card = (mode: CodeGenModeValue, badge: string, icon: string, title: string, enumText: string, desc: string, flow: React.ReactNode) => {
     const selected = value === mode;
@@ -47,7 +56,7 @@ export default function ModeRadios({
         'A',
         '平台自动生成',
         'CodeGenMode.PLATFORM',
-        '由平台在容器内自动生成并推送 GitLab 分支、创建 MR；但提交的是占位模板（类骨架，无业务逻辑），不是 AI 生成的业务代码。',
+        codegenModeADescription(provenance),
         <>流程：容器内自动生成 → 推 GitLab 独立分支 <code>feature/REQ-{'{planCode}'}-{'{seq}'}</code> → 自动建 MR → 进⑥代码评审（<b>全自动自闭环，无人工确认环节</b>）</>,
       )}
       {card(

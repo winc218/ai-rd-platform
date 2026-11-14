@@ -11,7 +11,8 @@ import LocalBranchRegisterPanel from './LocalBranchRegisterPanel';
 import GitLabVerifyPanel from './GitLabVerifyPanel';
 import CodegenTemplateNotice from './CodegenTemplateNotice';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
-import { CODEGEN_TEMPLATE_BADGE_TEXT, codegenModeAToast } from '../../utils/codegenTemplate';
+import { codegenBadgeText, codegenBadgeTooltip, codegenModeAToast, provenanceInputFromTask, resolveCodegenProvenance } from '../../utils/codegenTemplate';
+import { aiApi } from '../../api/ai';
 
 /**
  * ⑤代码生成 · 双模式面板（对齐 08 增量 PRD §6.4 / §6.5、07 增量架构 §9.5，原型 V5.0）。
@@ -51,6 +52,51 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId, requirement.updatedAt]);
+
+  // ⑤ 产出归属：两级证据，强证据优先。
+  //
+  // 强证据（逐任务事实）：CodeGenTaskVO.skillRunId → GET /ai/executions/{id} 读那一条留痕的
+  //   aiMode / modelName。这是「这条任务当时到底走的哪个模式」，不是现在的配置。
+  // 弱证据（阶段兜底）：GET /ai/runtime-status 的 mode + stageSkills[⑤].applied，
+  //   只在老任务没有 skillRunId 时用。
+  //
+  // 两条都必须 silent 请求：404 / 网络失败是常态（老构建、老任务），
+  // 不能把页面刷成红色错误提示。失败时按契约降级，不猜任何一种结论。
+  const [aiStatus, setAiStatus] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    aiApi.runtimeStatus()
+      .then((resp: any) => { if (alive) setAiStatus(resp.data?.data || null); })
+      .catch(() => { if (alive) setAiStatus(null); });
+    return () => { alive = false; };
+  }, [reqId]);
+
+  // 留痕详情：把「有 id 但还没读回来」「读失败」严格区分开——
+  // 前者是读取中（PENDING），后者要退到阶段兜底，否则页面永远停在「稍后给出结论」。
+  //
+  // 用 tasks[0] 是沿用本组件既有约定（下方 mode / status / curIdx 都读它），
+  // 但「tasks[0] 是哪一条」已由接口层定死：`api/codeGen.ts` 的 tasksOfRequirement
+  // 按最新在前排过序（见 utils/codegenTaskOrder.ts）。所以这里的 tasks[0] 就是
+  // 「表格第一行」那条任务——徽标说的任务和表格显示的任务是同一个，
+  // basis === 'TASK' 那句「本任务」才名副其实。
+  const [execution, setExecution] = useState<any>(null);
+  const [executionFailed, setExecutionFailed] = useState(false);
+  const currentTask = tasks[0];
+  const skillRunId = currentTask?.skillRunId ?? null;
+  useEffect(() => {
+    let alive = true;
+    setExecution(null);
+    setExecutionFailed(false);
+    if (skillRunId == null) return () => { alive = false; };
+    aiApi.execution(Number(skillRunId))
+      .then((resp: any) => { if (alive) setExecution(resp.data?.data || null); })
+      .catch(() => { if (alive) { setExecution(null); setExecutionFailed(true); } });
+    return () => { alive = false; };
+  }, [skillRunId]);
+
+  const provenance = resolveCodegenProvenance(
+    provenanceInputFromTask(skillRunId, execution, executionFailed, aiStatus),
+  );
 
   // P0#2：阻断只认「涉及仓库为空」，状态真值来自后端 /repo-scope。
   // 「有仓库、待确认」不再拦人（旧实现用 localStorage.confirmed 直接阻断），只做中性提示，
@@ -92,7 +138,7 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
   const selectMode = async (m: 'PLATFORM' | 'LOCAL') => {
     try {
       await codeGenApi.create({ requirementId: reqId, mode: m });
-      message.success(m === 'PLATFORM' ? codegenModeAToast() : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
+      message.success(m === 'PLATFORM' ? codegenModeAToast(provenance) : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
       await load();
       reload();
     } catch {
@@ -115,15 +161,16 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           }
         />
         {pendingNote}
-        {/* 选择之前就要知道模式A 的产出是什么——等选完再提示，用户已经按下去了。 */}
-        <CodegenTemplateNotice mode="PLATFORM" />
+        {/* 选择之前就要知道模式A 的产出是什么——等选完再提示，用户已经按下去了。
+            说法按后端运行时状态走：真实 / 演示 / 未确认三种，不写死。 */}
+        <CodegenTemplateNotice mode="PLATFORM" provenance={provenance} />
         <div style={{ marginBottom: 12, fontSize: 12.5 }}>
           <b>本需求涉及仓库：</b>{' '}
           {links.map((l: any) => (
             <Tag key={l.id} style={{ fontSize: 11 }}>{l.repoKey || l.repoId}</Tag>
           ))}
         </div>
-        <ModeRadios value={null} onChange={(m) => canRun && selectMode(m)} disabled={!canRun} />
+        <ModeRadios value={null} onChange={(m) => canRun && selectMode(m)} disabled={!canRun} provenance={provenance} />
         {!canRun && (
           <Alert type="warning" showIcon style={{ marginTop: 10 }} message="当前角色无 codegen:run 权限，不可发起代码生成（可查看）。" />
         )}
@@ -132,6 +179,15 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
   }
 
   const isA = mode === 'PLATFORM';
+
+  // 标识配色按归属走：真实=绿（和「分支推送成功」的绿对得上，不再让人以为代码是假的）、
+  // 演示=警示黄；读取中=中性灰（还没出结论，不该报警）、未确认=中性灰（不给颜色暗示，
+  // 避免被读成任何一种结论）。
+  const badgeTone = provenance.provenance === 'REAL'
+    ? { border: '#52c41a', bg: '#f6ffed', fg: '#389e0d' }
+    : provenance.provenance === 'DEMO'
+      ? { border: token.colorWarning, bg: '#fff7e6', fg: token.colorWarning }
+      : { border: '#d9d9d9', bg: '#fafafa', fg: '#8c8c8c' };
   const steps = isA ? MODE_A_STEPS : MODE_B_STEPS;
   const statusOf = (t: any): string => {
     if (t.status === 'BLOCKED_VERIFY_FAILED') return 'VERIFYING';
@@ -168,9 +224,13 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
             状态 <code>CodeGenStatus.{tasks[0]?.status || 'PENDING'}</code>
           </span>
           {isA && (
-            <Tooltip title="模式A 当前提交进仓库的是类骨架模板（空方法体），不是 AI 生成的业务代码。分支推送、MR 创建、commit SHA 都是真实的。">
+            /* 产出归属三态：真实（绿）/ 演示（警示黄）/ 未确认（中性灰）。
+               颜色不是装饰——真实态还用警示色，用户就会以为代码有问题。
+               文案与 tooltip 真值都在 utils/codegenTemplate.ts，由契约断言守着。 */
+            <Tooltip title={codegenBadgeTooltip(provenance)}>
               <span
                 data-testid="codegen-template-badge"
+                data-provenance={provenance.provenance}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -178,15 +238,15 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
                   lineHeight: '18px',
                   padding: '0 8px',
                   borderRadius: 999,
-                  border: `1px solid ${token.colorWarning}`,
-                  background: '#fff7e6',
-                  color: token.colorWarning,
+                  border: `1px solid ${badgeTone.border}`,
+                  background: badgeTone.bg,
+                  color: badgeTone.fg,
                   fontSize: 12,
                   whiteSpace: 'nowrap',
                   marginInlineStart: 4,
                 }}
               >
-                {CODEGEN_TEMPLATE_BADGE_TEXT}
+                {codegenBadgeText(provenance)}
               </span>
             </Tooltip>
           )}
@@ -251,11 +311,12 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
 
       {isA ? (
         <>
-          {/* 事实：当前模式A 提交进仓库的是空方法体模板（后端 SkillMeta=template-local）。
-              原文案写「自动完成代码生成…产物直接落 GitLab」，配绿色对勾，用户打开仓库是两个空类。
-              口径：分支是真的，里面的代码还是占位模板。文案真值在 utils/codegenTemplate.ts，
-              由 scripts/codegen-template-contract.test.mjs 守着位置与措辞。 */}
-          <CodegenTemplateNotice mode="PLATFORM" />
+          {/* 产出归属按后端运行时状态走（真实 / 演示 / 未确认），不写死任何一种。
+              旧文案写「提交的是类骨架模板」，依据是后端 SkillMeta=template-local；
+              后端 6bd3e41 之后改成 aiGateway.fileResults 出模型产物并经 adapter 校验，
+              那条依据已过期，继续写会把真代码诬告成模板。文案真值在 utils/codegenTemplate.ts，
+              由 scripts/codegen-template-contract.test.mjs 守着（两个方向都守）。 */}
+          <CodegenTemplateNotice mode="PLATFORM" provenance={provenance} />
           {tasks[0] && <ConflictReportCard reportJson={tasks[0]?.conflictReportJson} />}
         </>
       ) : (

@@ -151,6 +151,24 @@ export const requirementApi = {
   saveReviewContent: (id: number, html: string) => client.put(`/requirements/${id}/review/content`, { html }),
   spec: (id: number) => client.get(`/requirements/${id}/spec`),
   /**
+   * ③ 需规预评审（v1.2）。
+   *
+   * <p><b>只读</b>：不推进状态机、不改需规正文，AI 出意见、人拍板。
+   * 回包含 `aiMode / score / decision / issues[] / suggestions[] / summary /
+   * needsHumanConfirm / parseLevel / finalDecisionBy / signature`。</p>
+   *
+   * <p><b>为什么 `silent`</b>：真实模型下一次调用约 16 秒，失败原因千差万别
+   * （503 模型不可用 / 502 输出解析失败 / 409 前置未满足），调用方要在块内
+   * 按状态码给出**可操作**的提示，而不是让全局拦截器弹一句英文。超时也算失败，
+   * 但绝不能显示成"成功"（用户红线）。</p>
+   */
+  preReviewSpec: (id: number) =>
+    client.post<{ code: number; message: string; data: any }>(
+      `/requirements/${id}/spec/pre-review`,
+      {},
+      SILENT,
+    ),
+  /**
    * 需规在线编辑保存。
    *
    * <p>`version`（可选，缺陷 P1-1 乐观锁）：传「我正在编辑的版本号」，后端与库中最新版不一致

@@ -1,0 +1,324 @@
+import React, { useState } from 'react';
+import { Alert, Button, Card, Empty, List, Space, Spin, Tag, Tooltip, Typography } from 'antd';
+import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
+import { requirementApi } from '../../api';
+import AiModeBadge from '../../components/AiModeBadge';
+import {
+  HUMAN_REVIEWED_LABEL,
+  PRE_REVIEW_TRIGGER_HINT,
+  PRE_REVIEW_TRIGGER_LABEL,
+  normalizePreReview,
+} from '../../utils/specPreReview';
+import type { PreReviewResult, PreReviewDecisionTone } from '../../utils/specPreReview';
+
+/** 结论标签配色：只按倾向取色，与结论文本怎么措辞无关。 */
+const DECISION_TONE_COLOR: Record<PreReviewDecisionTone, string> = {
+  pass: 'blue',
+  reject: 'volcano',
+  neutral: 'default',
+};
+
+/**
+ * ③ 需规评审 · 「AI 预评审意见」块（v1.2）。
+ *
+ * <p><b>产品硬判据</b>（`docs/product/v1.2-AI真实接入验收口径.md` §5.2 第 3 条 /
+ * §7 DoD 第 7 条）：本阶段页面必须<b>同时</b>呈现「AI 预评审意见」与「人工确认动作」两块，
+ * <b>不允许</b>把 AI 预评审渲染成「已评审通过」；人工未点确认前阶段状态不得是已通过。</p>
+ *
+ * <p>因此本组件刻意<b>只在面板内展示 AI 的意见</b>，把「确认 / 打回」留给页面右上角
+ * 既有的 {@code ConfirmBar}（那里才是状态机的唯一入口）。块内用一句
+ * {@code humanActionHint} 把用户指过去——「AI 说了什么」和「人点了什么」在视觉上
+ * 必须是两件不同的事，不能合成一个绿勾。</p>
+ *
+ * <p><b>为什么不自动请求</b>：真实模型一次约 16 秒且计费。页面打开就打，等于用户
+ * 每翻一次需求就付一次钱。必须由用户点按钮触发。</p>
+ *
+ * <p><b>为什么与正文编辑器并存</b>：AI 意见要看，正文也要能改，两者不是替代关系。
+ * 这块挂在签名条之后、编辑器之前，不占用「保存编辑 / 导出需规」的位置。</p>
+ */
+export interface SpecPreReviewPanelProps {
+  requirementId: number;
+  /** 当前需规版本（用于提示「这份意见评的是哪一版」）。 */
+  specVersion?: number | null;
+  /** 是否已有需规正文（无正文时后端会 404，故先置灰按钮）。 */
+  hasSpec: boolean;
+}
+
+/** 按 HTTP 状态码给出**可操作**的失败提示（silent 请求，全局不弹窗）。 */
+function failureText(err: any): { title: string; hint: string } {
+  const status = err?.response?.status;
+  if (status === 503) {
+    return {
+      title: '真实模型当前不可用',
+      hint: '后端返回 503：模型配置未启用或无可用凭据。请管理员在「系统设置 · 模型配置」检查后再试；'
+        + '系统不会伪造意见（真实失败不静默回退演示）。',
+    };
+  }
+  if (status === 502) {
+    return {
+      title: '模型输出未能解析',
+      hint: '后端返回 502：模型回复不符合预评审结构，本次已留痕为失败。'
+        + '可以重试一次；连续失败请把留痕 id 报给后端排查 prompt。',
+    };
+  }
+  if (status === 409) {
+    return {
+      title: '当前状态不允许预评审',
+      hint: '后端返回 409，多半是需规尚未生成或状态已推进。请先确认需规正文存在。',
+    };
+  }
+  if (status === 404) {
+    return {
+      title: '需规尚不存在',
+      hint: '该需求还没有需规文档，无法预评审。',
+    };
+  }
+  if (err?.code === 'ECONNABORTED' || status === 504) {
+    return {
+      title: '等待超时（未拿到结论）',
+      hint: '真实模型调用超过前端等待上限。这不代表失败已经确认——'
+        + '请稍后重新发起一次，或到「操作记录 · AI 执行」查看本次留痕结果。',
+    };
+  }
+  return {
+    title: '预评审请求失败',
+    hint: err?.response?.data?.message || err?.message || '未知错误，请查看浏览器控制台与后端日志。',
+  };
+}
+
+export default function SpecPreReviewPanel({
+  requirementId,
+  specVersion,
+  hasSpec,
+}: SpecPreReviewPanelProps) {
+  /** `null` = 用户还没点（不发任何请求）。 */
+  const [result, setResult] = useState<PreReviewResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<{ title: string; hint: string } | null>(null);
+  /** 这份意见评的是哪一版（回包里的 specVersion 优先）。 */
+  const [evaluatedVersion, setEvaluatedVersion] = useState<number | null>(null);
+
+  const run = async () => {
+    setLoading(true);
+    setFailure(null);
+    try {
+      const resp = await requirementApi.preReviewSpec(requirementId);
+      const data = resp?.data?.data ?? null;
+      // 回包为空也要渲染：至少让用户看到「AI 没给出结论」，而不是空白块
+      const normalized = normalizePreReview(data);
+      setResult(normalized);
+      setEvaluatedVersion(normalized.specVersion);
+    } catch (err: any) {
+      setResult(null);
+      setFailure(failureText(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 需规版本与「这份意见评的版本」不一致 → 意见可能过期，必须说出来
+  const staleVersion = result != null
+    && evaluatedVersion != null
+    && specVersion != null
+    && Number(evaluatedVersion) !== Number(specVersion);
+
+  const header = (
+    <Space wrap>
+      <ExperimentOutlined />
+      <span>{result ? result.title : 'AI 预评审意见'}</span>
+      {result && <AiModeBadge mode={result.badgeMode} modelName={result.modelName} />}
+      {result && evaluatedVersion != null && <Tag>评的是 v{evaluatedVersion}</Tag>}
+      {result && result.needsHumanConfirm && (
+        <Tooltip title="解析链判定本次输出需人工核对（L4/L5）">
+          <Tag color="orange">需人工核对 · L{result.parseLevel ?? 5}</Tag>
+        </Tooltip>
+      )}
+      {staleVersion && (
+        <Tooltip title={`当前正文已是 v${specVersion}，这份意见评的是 v${evaluatedVersion}`}>
+          <Tag color="gold">意见可能已过期</Tag>
+        </Tooltip>
+      )}
+    </Space>
+  );
+
+  const trigger = (
+    <Tooltip title={PRE_REVIEW_TRIGGER_HINT}>
+      <Button
+        type={result ? 'default' : 'primary'}
+        size="small"
+        icon={result ? <ReloadOutlined /> : <ExperimentOutlined />}
+        loading={loading}
+        disabled={!hasSpec}
+        onClick={run}
+      >
+        {result ? '重新发起预评审' : PRE_REVIEW_TRIGGER_LABEL}
+      </Button>
+    </Tooltip>
+  );
+
+  return (
+    <Card
+      size="small"
+      data-testid="spec-pre-review-panel"
+      style={{ marginBottom: 12 }}
+      title={header}
+      extra={trigger}
+    >
+      {!hasSpec && (
+        <Alert
+          type="info"
+          showIcon
+          message="需规尚未生成，暂无可预评审的内容"
+          description="等 ② 需规生成完成后，本块才可发起 AI 预评审。"
+        />
+      )}
+
+      {hasSpec && loading && (
+        <div style={{ padding: '16px 0', textAlign: 'center' }}>
+          <Spin />
+          <div style={{ marginTop: 8, fontSize: 12.5, color: '#5f7183' }}>
+            正在调用真实模型（约 16 秒）… 期间可继续查看正文，不会自动刷新。
+          </div>
+        </div>
+      )}
+
+      {hasSpec && !loading && failure && (
+        <Alert
+          type="error"
+          showIcon
+          message={failure.title}
+          description={
+            <Space direction="vertical" size={4}>
+              <span style={{ fontSize: 12.5 }}>{failure.hint}</span>
+              <Button size="small" onClick={run}>重试</Button>
+            </Space>
+          }
+        />
+      )}
+
+      {hasSpec && !loading && !failure && !result && (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={
+            <span style={{ fontSize: 12.5 }}>
+              尚未发起 AI 预评审。点右上角按钮后，AI 会给出一份<b>建议</b>，
+              最终结论仍由人工拍板。
+            </span>
+          }
+        />
+      )}
+
+      {hasSpec && !loading && result && (
+        <div data-testid="spec-pre-review-body">
+          {/* 演示产出必须自报家门，不能让人误以为看到了模型能力 */}
+          {result.isDemo && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message={result.demoNote}
+              description="后端本次回包的 aiMode 不是 REAL。意见内容来自演示生成器，不代表模型能力，不能作为评审依据。"
+            />
+          )}
+
+          {/* 结论 + 分数：一律「建议」口径。
+              配色走 decisionTone 而不是枚举等值判断——真实回包的 decision 是
+              「不通过，需修改后重新评审」这类自由文本，拿 'PASS' 比会永远落进 else。 */}
+          <Space wrap size={8} style={{ marginBottom: 8 }}>
+            <Tag color={DECISION_TONE_COLOR[result.decisionTone]}>
+              {result.decisionLabel}
+            </Tag>
+            <Tag>{result.score == null ? 'AI 未给评分' : `建议评分 ${result.score} / 100`}</Tag>
+            {result.finalDecisionByHuman && <Tag color="green">拍板权：人工</Tag>}
+          </Space>
+
+          {/* 归属说明：无论后端给什么，这句都必须出现 */}
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 10 }}
+            message={result.finalDecisionLabel}
+            description={result.humanActionHint}
+          />
+
+          {/* L4/L5 降级：明确告知确认前要做什么（对应后端 409） */}
+          {result.needsHumanConfirm && (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message={`本次意见解析级别 L${result.parseLevel ?? 5}，需人工核对后才能确认`}
+              description={
+                <span style={{ fontSize: 12.5 }}>
+                  {result.humanConfirmNote}
+                  {' '}勾选项在页面右上角确认弹窗内，标签为「{HUMAN_REVIEWED_LABEL}」。
+                </span>
+              }
+            />
+          )}
+
+          {result.summary && (
+            <Typography.Paragraph style={{ marginBottom: 10, fontSize: 13 }}>
+              <b>总体结论：</b>{result.summary}
+            </Typography.Paragraph>
+          )}
+
+          {/* 问题清单逐条列出；为空也要说清楚为什么空 */}
+          <div style={{ marginBottom: 10 }}>
+            <b style={{ fontSize: 13 }}>问题清单（{result.issues.length} 条）</b>
+            {result.issues.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: '#5f7183', marginTop: 4 }}>
+                {result.emptyIssuesText}
+              </div>
+            ) : (
+              <List
+                size="small"
+                dataSource={result.issues}
+                renderItem={(it, idx) => (
+                  <List.Item style={{ padding: '4px 0', fontSize: 12.5 }}>
+                    <Space align="start">
+                      <Tag>{idx + 1}</Tag>
+                      <span>{it}</span>
+                    </Space>
+                  </List.Item>
+                )}
+              />
+            )}
+          </div>
+
+          {result.suggestions.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <b style={{ fontSize: 13 }}>修改建议（{result.suggestions.length} 条）</b>
+              <List
+                size="small"
+                dataSource={result.suggestions}
+                renderItem={(it, idx) => (
+                  <List.Item style={{ padding: '4px 0', fontSize: 12.5 }}>
+                    <Space align="start">
+                      <Tag color="geekblue">{idx + 1}</Tag>
+                      <span>{it}</span>
+                    </Space>
+                  </List.Item>
+                )}
+              />
+            </div>
+          )}
+
+          {/* 签名条：真实五要素 / 演示固定文案 */}
+          <div
+            data-testid="spec-pre-review-signature"
+            style={{
+              marginTop: 6,
+              paddingTop: 8,
+              borderTop: '1px solid #eef2f7',
+              fontSize: 12,
+              color: '#5f7183',
+            }}
+          >
+            {result.signatureText}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}

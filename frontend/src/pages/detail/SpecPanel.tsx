@@ -9,6 +9,7 @@ import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
 import ParseLevelTag from '../../components/ParseLevelTag';
 import { usePermission } from '../../stores/auth';
+import SpecPreReviewPanel from './SpecPreReviewPanel';
 
 /**
  * ②③ 需规：富文本在线编辑 + 导出（有模板→Word 占位符填充；无模板→Markdown）。
@@ -181,6 +182,16 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
         presetKey="spec_generate"
         onConfirm={(values) => message.success(`已人工校验并补录「需求规格说明书」· 采用人工修正值（字段级修改已留痕${Object.keys(values).length} 项）`)}
       />
+      {/* ③ 需规评审：AI 预评审意见块（v1.2 §5.2）。
+          只在评审阶段（无 readOnlyHint）出现；② 生成阶段还没进入评审，不提供入口。
+          与下方正文编辑器并存：AI 意见要看，正文也要能改，两者不是替代关系。 */}
+      {!readOnlyHint && (
+        <SpecPreReviewPanel
+          requirementId={requirement.id}
+          specVersion={typeof spec?.version === 'number' ? spec.version : null}
+          hasSpec={Boolean(spec)}
+        />
+      )}
       <RichEditor
         value={html}
         onChange={setHtml}
