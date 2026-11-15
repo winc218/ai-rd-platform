@@ -3480,7 +3480,7 @@ const TEST_REPORT_MD = `# 测试报告 · 对公账户开户流程线上化改�
 - 双录视频存储成本较高，建议评估对象存储生命周期策略；
 - 建议将本需求接口用例纳入回归集，保障后续变更。
 
-> 本报告由 AI Skill「test_report」汇总全链路质量数据生成，平台内置轻量执行器（mvn test + JaCoCo）产出原始数据。`;
+> 本报告由 AI Skill「test_report」汇总全链路质量数据生成；原始数据来自客户既有 CICD 或开发人员本机产出的 JUnit / JaCoCo 报告，经平台接收、校验归属后汇总（报告缺失时标注「未采集」，不等同测试未通过）。`;
 
 /* AI 评审意见（打字机演示） */
 const REVIEW_OPINION = `【需求可行性评审意见】
@@ -4345,7 +4345,7 @@ function renderStagePanel(req, dims){
       ${renderAuditBar(req, s.no)}
       <div class="alert blue" style="margin-bottom:14px">
         <b>AI 职责：</b>${esc(s.ai)}　|　<b>人工职责：</b>${esc(s.person)}<br>
-        <b>门禁条件：</b>${esc(s.gate)}${(s.no===6||s.no===7)?'　|　<b>执行：</b>平台内置轻量执行器 mvn test + JaCoCo':''}
+        <b>门禁条件：</b>${esc(s.gate)}${(s.no===6||s.no===7)?'　|　<b>校验：</b>外部测试报告':''}
       </div>
       ${renderStageContent(req, s.no, dims)}
       ${advanceBtn}
