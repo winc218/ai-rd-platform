@@ -957,9 +957,14 @@ sequenceDiagram
 >
 > **判定三态**：`NOT_VERIFIED`（未收到可绑定报告）/ `FAIL`（报告存在且 `failures > 0`）/ `PASS`（报告存在、`failures = 0` 且归属校验成立）。**报告缺失 ≠ 测试没通过**——流水线多为 fail-fast，测试失败时后续步骤不执行、报告压根不产生，缺失只能记「未验证」，**既不得记失败也不得记通过**，前端覆盖率显示「未采集」而非 `0.0` 或 `0%`。
 >
-> **仍待确认的三件事**（本章不当作已定）：① 报告如何送到平台（仓库回读 / 人工上传 / 接口推送）；② 报告格式是否固定为 JUnit XML + JaCoCo XML + `build-info.json`；③ 覆盖率门槛（行 ≥90% / 分支 100%）沿用 PRD 还是交 CICD 判定。
+> **三件事的当前状态（2026-11-15 19:20 更新）**：① **已定**——人工上传（客户 2026-11-15 18:40 答复「上传 jacoco/surefire 原始文件由平台解析」），实现见 `TestReportIngestService`；② **已定**——`jacoco.xml` + `TEST-*.xml` / `junit.xml` + `build-info.json`（归属凭据，必传）；③ **仍未定**——阈值（行 ≥90% / 分支 100%）暂按 PRD 由平台判定（`CoverageGate`）；若客户 CICD 自己判定，平台应改为只展示。
 >
-> **当前实现状态（2026-11-15 实测；事实陈述，非承诺）**：本章描述的**报告接收校验流程与 `NOT_VERIFIED` 编排分支尚未实现**。① `reportIngestor` / `TestReportIngestor` / `ReportIngestor` / `GateResult` / `StageOutcome` / `awaitingReport` 在 `backend/src/main` 与 `frontend/src` **均零命中**；② `CoverageGate.Verdict.NOT_VERIFIED` 已实现但**只到渲染层**——`CoverageGate.judge(...)` 的三个调用点（`MockAiService.java:444-446`、`codegen/TestReportComposer.java:60-62`、`ai/RealAiGateway.java:376-378` 的 `promptText`）都只用于拼报告文本；③ 编排层判放行读的是**文件级 `passed` 布尔键**（`AutoLoopOrchestrator.java:123` `if (!Boolean.TRUE.equals(fr.get("passed")))`），该键由 `SkillOutputAdapter.toReviewVerdict` 从模型输出 `overallPassed` / `passed` 归一化而来，**与覆盖率无连接**——`AutoLoopOrchestrator` 全类 `report` 零命中；④ 模型输出既无 `overallPassed` 也无 `passed` 时，`RealAiGateway.java:326-347` 留痕后抛 `AiOutputInvalidException`（502），用户看到的是「AI 调用失败」而非「等待报告」。**因此现状是：`NOT_VERIFIED` 在界面上可见（显示「未采集（未验证）」），在门禁判定与编排上不存在。** 本段与 §A3.4.1a 为设计口径，在实现落地前**不得当作平台已具备的能力**向客户陈述。
+> **当前实现状态（2026-11-15 19:20 实测；事实陈述，非承诺）**：报告接收链路**已落地**（本节此前记录的「`reportIngestor` 全仓零命中」已失效）。
+> ① `TestReportIngestService` + `POST /api/v1/requirements/{id}/reports/ingest`（multipart）：文件类型白名单（`jacoco.xml` / `junit.xml` / `TEST-*.xml` / `build-info.json`）、单文件 20MB 与总量 50MB 限额、路径穿越与 XXE 防护（StAX 关闭 DTD 与外部实体）、归属校验（`build-info.commitSha` 对被验 commit，短 sha 按前缀比）。
+> ② 落库 `test_report_ingest`（V31，一次接收一行，**失败行也留痕**）；聚合见 `CoverageAggregator`：**外部报告优先于阶段产物指标**，且「最新报告不成立」时**不回落到旧指标**（回落等于「这份证据不对，那就用编的数」）。
+> ③ 判定已进编排：`StageGate` 读同一份聚合，`failures>0` 时判 `FAIL / TESTS_FAILED`（与覆盖率不达标分开——前者改代码，后者补用例）。
+> ④ **仍未实现**：⑦ 的「接口覆盖率」需要「用例 ↔ 接口清单」映射（见 §A4.4），原始 junit 不含该信息，因此 ⑦ 收到报告后仍显示「接口覆盖率未采集」。平台不做推断，也不拿别的数顶替。
+> ⑤ 与本章无关但常被误读：平台**仍不执行任何命令**（无 `ProcessBuilder`、不跑 Maven、不产覆盖率）。
 
 ### A4.1 职责与接收校验流程
 
@@ -1022,6 +1027,8 @@ sequenceDiagram
 >     return true;
 > }
 > ```
+
+> **对上述伪码的一处修正（2026-11-15 实测）**：`if (containsDoctype(head)) return false;` 会把**每一份真实的 jacoco.xml** 拒掉——jacoco 官方产物固定带 `<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "http://www.jacoco.org/jacoco/trunk/coverage/report.dtd">`。实测（JDK 17 StAX）：同一份带 DOCTYPE 的文档在 `SUPPORT_DTD=false` 下**正常解析**；把内部子集换成 `<!ENTITY xxe SYSTEM "file:///...">` 后解析**直接抛异常**。因此实现采用「关闭 DTD 加载与外部实体」，而不是「见 DOCTYPE 即拒」——不解析别人给的 DTD，比假装没人会带 DOCTYPE 更可靠。
 
 ### A4.3 覆盖率门禁判定（三态）
 
