@@ -1,7 +1,8 @@
 # 需求端到端 AI 研发交付平台 — Skill 体系设计
 
-> 编写人：高见远（软件架构师）　|　文档版本：**v3.0**　|　关联文档：`01-PRD.md`(**v4.0**)、`02-架构设计.md`(**v9.0**)、`03-AI模型服务接入规范样例.md`、**`05-在线编辑与文档导出设计.md`（在线编辑与导出权威设计）**
+> 编写人：高见远（软件架构师）　|　文档版本：**v3.1**　|　关联文档：`01-PRD.md`(**v4.0**)、`02-架构设计.md`(**v9.3**)、`03-AI模型服务接入规范样例.md`、**`05-在线编辑与文档导出设计.md`（在线编辑与导出权威设计）**
 > 项目名称：`ai_rd_delivery_platform`
+> **v3.1 变更（本次，执行器口径同步）**：依据**客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」**，平台**不执行代码与测试、不产出覆盖率、不内置 Maven/JaCoCo 执行器**；覆盖率与测试结论的唯一来源是**客户既有 CICD 或开发人员本机产出的报告**，平台只做「**接收 → 校验 → 展示**」。判定为**三态** `NOT_VERIFIED`/`FAIL`/`PASS`——**报告缺失 ≠ 测试没通过**（流水线 fail-fast，失败时后续步骤不执行、报告压根不产生，缺失只能记「未验证」）。本版改动四处：① **口径性断言（A 类）**：§0 定位表第 2 行、§A3 说明、§A4 全章、§B2 任务 T09、文末交付物中的「平台内置轻量执行器跑 `mvn test`」改为上述口径；② **历史变更行（B 类）**：文首 v1.x/v2.0/v3.0 历史行**原文保留**，仅在行尾追加「（已被 v3.1 变更取代，见 §A4 当前口径）」；③ **字段与类名（C 类）**：`requiresExecution`、`exec_result_json`、`{{execResult}}`、`executor/*` 类名**一律不改名**（改名会砸实现），只改语义注释——`requiresExecution` 由「是否需要执行器跑测试」改为「该阶段是否需要校验外部测试报告」；④ **时序图（D 类）**：`EXEC` 参与者保留，职责改为「报告接收与校验」，`JaCoCo 解析`能力**保留**（确实解析 `jacoco.xml`，只是不再自己跑）。**仍待确认的三件事**：报告如何送到平台（仓库回读 / 人工上传 / 接口推送）、报告格式是否固定为 JUnit XML + JaCoCo XML + `build-info.json`、覆盖率门槛（行 ≥90% / 分支 100%）沿用 PRD 还是交 CICD 判定。
 > **v3.0 变更（本次，依客户 7 项调整含 RBAC 权限模型 + `02-架构设计.md` v9.0）**：**Skill 配置侧的 `stage` 字段枚举「保持 11 阶段」（不随流程合并为 8）**，以便**区分「生成 Skill」与「评审 Skill」**（如 `code_gen` 生成 vs `code_review` 评审）；新增 **§A3.1.1「流程 8 阶段（展示）↔ Skill 11 阶段（配置）」映射表**，明确**编排引擎如何对应**（如流程⑤`code_gen_review` → 依次调用 `stage=代码生成` 与 `stage=代码评审` 两个 Skill）；**Skill 管理接口按 11 阶段分组返回**（§A2.6）；新增 **「同一阶段仅允许一个默认启用 Skill」唯一约束**（§A2.7，`(stage, is_default)` / GoldenDB 唯一虚拟列方案）；新增 **Skill 管理增强接口：删除 Skill（校验引用）、修改 Skill 绑定阶段（含拖拽调整）、设为默认启用、同阶段排序**（§A2.8）；Part B 任务清单同步新增 **T31（Skill 管理增删改 + 11 阶段分组/唯一默认 + 阶段拖拽绑定）**。**本版与 `02-架构设计.md` v9.0 的 RBAC 权限模型对齐**：`Skill 管理`/`模板管理`/`系统管理` 菜单**仅平台管理员可见**，Skill 管理相关接口权限点统一挂 `@PreAuthorize`（见 §A2.8 权限点列 + §B4）。
 > **v2.0 变更（历史）**：依客户重大流程调整（PRD v4.0）与 `02-架构设计.md` v8.0，需求级流程由 **11 阶段合并为 8 阶段**——**三组合并 + AI 自闭环编排**：⑤ 代码生成+代码评审、⑥ 单测生成+单测评审、⑦ 接口用例生成+接口测试 三组各合并为一个「**生成→自动评审/执行→判定→失败自动修复重试→仍失败阻断**」的自闭环阶段（原 8/9/10 序号重排）；§A3.1 映射表更新为 **8 阶段**（合并阶段含**成对 skillCode**）并标注**特性级阶段 12/13**（提测 / UAT 完成）；新增 §A3.4 **AutoLoopOrchestrator 自闭环编排器**（重试可配置、`BLOCKED` 阻断 + 人工 `FORCE_PASS`/`RETRY`/`TERMINATE`）；人工卡点由 5 处**减为 3 处**（需求评审确认、需规评审、特性与用户故事确认），代码评审/单测评审改为 **AI 自动**。对应 `MergedStageEnum`、`ArtifactResult` 文件级结果、`StageBlockRecord` 阻断留痕（详见 `02` §4/§5.6）。
 > **v1.2 变更（历史）**：依客户 9 项反馈与 `02-架构设计.md` v5.0，流程由 **12 阶段调整为 11 阶段**——**移除「需求上传」作为独立流程阶段**（它是需求的**前置动作/入口**，非阶段；解析成功即进入「需求评审」）；§A3.1 映射表同步更新为 **11 阶段**（原阶段编号整体前移 1 位）；`StageEnum` 删除 `requirement_upload`；新增「**在线编辑与文档导出**」能力对 Skill 体系的影响说明（`spec_writing` 产出可在线编辑为富文本、`feasibility_review` 人工评审内容可富文本编辑并导出，详见 `05`）。
@@ -24,10 +25,10 @@
 | # | 客户确认 | 对本设计的约束 |
 | --- | --- | --- |
 | 1 | 平台**不做研发流水线**（客户已有 CICD），只做「**AI 能力调度 + 人工卡点管控 + 阶段门禁推进**」 | 平台**不建构建/部署/发布流水线**，不接管客户 CICD；只负责 **8 阶段**状态推进、AI 能力调用、人工卡点、质量门禁 |
-| 2 | 执行方式 = 平台**内置轻量执行器**跑 `mvn test` + JaCoCo（**非自建完整 CICD，非外接 CICD**） | 执行器是「Skill 产出物的**验证器**」，**只跑测试、采覆盖率、出通过率**，不做构建/部署/镜像/发布 |
+| 2 | 执行方式 = **平台不执行代码与测试**；执行归**客户既有 CICD 或开发人员本机**，平台只做报告的**接收 → 校验 → 展示**（v3.1 当前口径，依据客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」） | 平台**不内置任何执行器**（Maven/JaCoCo/newman 均不跑），只接收外部产出的 `jacoco.xml` + `junit.xml` + `build-info.json`，校验归属后解析出覆盖率与通过率，判定为 `PASS`/`FAIL`/`NOT_VERIFIED` 三态 |
 | 3 | Skill 包格式 = **Markdown 技能包**（`SKILL.md` 为主文件，含 Prompt 模板 + 流程说明 + 参数 Schema；可选附件），上传后存 **OBS**，**全公司共用同一套 Skill** | Skill 的唯一真实来源是 OBS 上的 `SKILL.md` 包；平台**改 Prompt 不发版**；支持版本/灰度/回滚 |
 
-> **一句话定位**：平台 = **调度器（编排 + 门禁 + 卡点）**；Skill = **可运营的能力资产（存 OBS，改即生效）**；执行器 = **产出物的照妖镜（mvn test + JaCoCo）**。三者职责清晰、互不越界。
+> **一句话定位**：平台 = **调度器（编排 + 门禁 + 卡点）**；Skill = **可运营的能力资产（存 OBS，改即生效）**；测试结论 = **外部报告（客户 CICD / 开发人员本机产出，平台只接收校验）**。三者职责清晰、互不越界。
 
 ---
 
@@ -62,7 +63,7 @@
 | `modelParams` | object | ✅ | 模型调用参数：`temperature`、`maxTokens`、`topP`、`timeoutSec`、`modelHint` |
 | `inputSchema` | object | ✅ | 输入参数的 **JSON Schema**（draft-07），声明可用变量（如 `requirementContent`） |
 | `outputSchema` | object | ✅ | AI 输出的 **JSON Schema**（draft-07），供网关结构化校验 |
-| `requiresExecution` | boolean | ✅ | 该阶段是否需要「轻量执行器」（true=需 mvn test/JaCoCo） |
+| `requiresExecution` | boolean | ✅ | **字段名不变，v3.1 起语义变更**：该阶段是否需要**校验外部测试报告**（true=需接收并校验客户 CICD / 开发人员本机产出的 jacoco.xml + junit.xml；**不是**「平台跑 mvn test」） |
 | `humanGate` | boolean | ✅ | 该阶段是否为**人工卡点**（true=必须人工放行/打回） |
 | `attachments` | string[] | ❌ | 附件相对路径列表 |
 | `tags` | string[] | ❌ | 检索标签 |
@@ -78,7 +79,7 @@
 | `{{requirementTitle}}` | 需求单 | 需求标题 |
 | `{{prevStageOutput}}` | 上一阶段 AI 产出 | 上游产物（如需规/代码） |
 | `{{reviewComment}}` | 人工打回意见 | 打回重生成时注入 |
-| `{{execResult}}` | 执行器结果 | `mvn test` + JaCoCo 结果（覆盖率/通过率） |
+| `{{execResult}}` | 外部测试报告校验结果 | 接收并解析外部 jacoco.xml + junit.xml 后的覆盖率/通过率/三态（**字段名不变，v3.1 起平台不执行**） |
 | `{{coverageGate}}` | 门禁阈值 | 行≥90%、分支100% 等硬指标 |
 
 ### A1.2 完整 `SKILL.md` 示例（以「需求可行性评审」为例）
@@ -296,7 +297,7 @@ erDiagram
         text input_schema_json "输入Schema快照"
         text output_schema_json "输出Schema快照"
         varchar model_params_json "模型参数快照"
-        boolean requires_execution "是否需执行器"
+        boolean requires_execution "是否需校验外部测试报告"
         boolean human_gate "是否人工卡点"
         varchar content_sha256 "包内容校验和"
         varchar change_note "变更说明"
@@ -327,7 +328,7 @@ erDiagram
         text raw_output "模型原始输出"
         varchar structured_output_json "结构化结果"
         enum exec_status "PENDING|RUNNING|SUCCESS|FAILED|DEGRADED|VALIDATION_FAILED"
-        varchar exec_result_json "执行器结果(覆盖率/通过率)"
+        varchar exec_result_json "报告校验结果(覆盖率/通过率/三态)"
         int latency_ms
         varchar token_usage_json
         varchar error_msg
@@ -623,7 +624,7 @@ sequenceDiagram
 >
 > 每合并阶段**内层**仍为两个 Skill 顺序执行，`MergedStageEnum` 承载合并状态（详见 `02` §4/§5.2）。**需求上传仍为前置动作/入口（非阶段）**；原「特性与用户故事生成」保持为人工确认卡点。
 
-| 序 | 阶段（`MergedStageEnum`） | skillCode（成对=合并阶段） | 技能名 | 人工卡点 | 需执行器 | 自闭环 | 上游输入 | 结构化产物 |
+| 序 | 阶段（`MergedStageEnum`） | skillCode（成对=合并阶段） | 技能名 | 人工卡点 | 需校验外部报告 | 自闭环 | 上游输入 | 结构化产物 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | — | *（前置动作）需求上传* | — | （人工动作，无 Skill，**非阶段**） | ✅ 人工上传 | ❌ | ❌ | 需求文件 | 解析正文 → 进入阶段 1 |
 | 1 | `requirement_review` 需求评审 | `feasibility_review` | 需求可行性评审 | ✅ **人工二次确认**（可**在线编辑**并导出，见 `05` §4） | ❌ | ❌ | 需求正文 | 评分+意见+待澄清 |
@@ -631,8 +632,8 @@ sequenceDiagram
 | 3 | `spec_review` 需规评审 | — | （人工评审，无 Skill） | ✅ **人工评审** | ❌ | ❌ | 需规 | 通过/打回 |
 | 4 | `feature_story_generation` 特性与用户故事生成 | `feature_story_generation` | 特性与用户故事生成 | ✅ **人工确认**（可**在线增删改**，见 `05` §6.4） | ❌ | ❌ | 需求正文 + 已通过需规 | 特性清单 + 用户故事清单 |
 | 5 | **`code_gen_review` 代码生成评审** | `code_gen` + `code_review` | 代码生成 + 代码 AI 审查 | ❌ **AI 自动** | ❌ | ✅ **自闭环** | 特性与用户故事 | 代码文件 + 问题分级（文件级） |
-| 6 | **`unit_test_verify` 单元测试验证** | `unit_test_gen` + `unit_test_verify` | 单测生成 + 覆盖率评审 | ❌ **AI 自动** | ✅ **执行器** | ✅ **自闭环** | 代码 | 测试文件 + 覆盖率/通过率（文件级） |
-| 7 | **`api_case_test` 接口用例与测试** | `api_case_gen` + `api_test` | 接口用例生成 + 接口测试 | ❌ **AI 自动** | ✅ **执行器** | ✅ **自闭环** | 代码/需规 | 接口用例 + 覆盖结果（文件级） |
+| 6 | **`unit_test_verify` 单元测试验证** | `unit_test_gen` + `unit_test_verify` | 单测生成 + 覆盖率评审 | ❌ **AI 自动** | ✅ **校验外部报告**（客户 CICD / 本机产出） | ✅ **自闭环** | 代码 | 测试文件 + 覆盖率/通过率（文件级） |
+| 7 | **`api_case_test` 接口用例与测试** | `api_case_gen` + `api_test` | 接口用例生成 + 接口测试 | ❌ **AI 自动** | ✅ **校验外部报告**（客户 CICD / 本机产出） | ✅ **自闭环** | 代码/需规 | 接口用例 + 覆盖结果（文件级） |
 | 8 | `test_report` 测试报告生成 | `test_report` | 测试报告生成 | ❌ | ❌ | ❌ | 全链路结果 | 测试报告 |
 | 12 | **`feature_submit_test` 提测（特性级）** | `feature_submit_test` | 提测 | ✅ **人工卡点**（提测单/范围确认） | ❌ | ❌ | 特性全部故事 8 阶段达标 | 提测记录 |
 | 13 | **`feature_uat_done` UAT 完成（特性级）** | `feature_uat_done` | UAT 完成确认 | ✅ **人工卡点**（UAT 结论） | ❌ | ❌ | 提测通过 | UAT 结论 |
@@ -641,12 +642,12 @@ sequenceDiagram
 > - **「需求上传」为前置动作（非阶段）**，无 Skill 但入口门禁校验（文件解析成功 / 正文非空），解析成功即进入**阶段 1 需求评审**；阶段 **3 需规评审**为人工评审阶段（无 Skill，有门禁校验）。
 > - **人工卡点共 3 处**（需求级）：阶段 **1 需求评审确认**（需求管理员）、**3 需规评审**（开发人员）、**4 特性与用户故事确认**（需求管理员）；另有**特性级 2 处**（阶段 12 提测 / 13 UAT 完成）。**v2.0 删除原「代码生成评审」「单测生成评审」两处人工卡点**（改为 AI 自动）。
 > - **AI 自闭环 3 处**：阶段 **5/6/7**（合并阶段）由 **AutoLoopOrchestrator** 驱动 `生成 → 自动评审/执行 → 判定 → 失败自动修复重试 → 仍失败 `BLOCKED` 阻断`；重试次数可配置（默认 3，见 §A3.4）。
-> - **AI 自动评审 2 处**（内层）：`code_review`（原阶段 6）、`unit_test_verify`（原阶段 8）；阶段 **6/7** 联用**轻量执行器**采集覆盖率与通过率。
+> - **AI 自动评审 2 处**（内层）：`code_review`（原阶段 6）、`unit_test_verify`（原阶段 8）；阶段 **6/7** 联用**测试报告接收与校验**（`TestReportIngestor`）读取客户 CICD / 开发人员本机产出的 `jacoco.xml` + `junit.xml`，平台**不执行测试**（v3.1 口径，依据客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」）。
 > - 合并阶段**产出文件级明细**（`ArtifactResult`）：代码评审=文件名/评审指标/详细记录；单测/接口=文件名/用例数/覆盖率/通过率（详见 `02` §4.18）。
 
 ### A3.1.1 流程 8 阶段 ↔ Skill 11 阶段 映射表（v3.0 新增，★核心）
 
-> **为什么要两套阶段**：**流程展示侧（8 阶段）**面向用户，三组合并后步骤条简洁；**Skill 配置侧（11 阶段）**面向运营，**必须区分「生成 Skill」与「评审 Skill」**（它们的 Prompt、`outputSchema`、是否需执行器都不同），故**不合并**。二者由**编排引擎静态映射**衔接。
+> **为什么要两套阶段**：**流程展示侧（8 阶段）**面向用户，三组合并后步骤条简洁；**Skill 配置侧（11 阶段）**面向运营，**必须区分「生成 Skill」与「评审 Skill」**（它们的 Prompt、`outputSchema`、是否需校验外部测试报告都不同），故**不合并**。二者由**编排引擎静态映射**衔接。
 
 **Skill 配置侧 11 阶段枚举（`SkillStageEnum`）**：
 
@@ -673,8 +674,8 @@ sequenceDiagram
 | ③ `SPEC_REVIEW` 需规评审 | `SPEC_REVIEW` | 1:1（人工评审，无 Skill 或仅有门禁） | 人工卡点 |
 | ④ `FEATURE_STORY_GENERATION` 特性与用户故事生成 | `FEATURE_STORY_GENERATION` | 1:1，单 Skill | `feature_story_generation`；人工卡点 |
 | **⑤ `CODE_GEN_REVIEW` 代码生成评审** | **`CODE_GENERATE` → `CODE_REVIEW`** | **1:2，自闭环** | **先调 `code_gen`（生成）→ 再调 `code_review`（评审）→ 门禁判定** |
-| **⑥ `UNIT_TEST_VERIFY` 单元测试验证** | **`UNIT_TEST_GENERATE` → `UNIT_TEST_VERIFY`** | **1:2，自闭环** | **先调 `unit_test_gen` → 再调 `unit_test_verify` + 执行器（JaCoCo）** |
-| **⑦ `API_CASE_TEST` 接口用例与测试** | **`API_CASE_GENERATE` → `API_TEST`** | **1:2，自闭环** | **先调 `api_case_gen` → 再调 `api_test` + 执行器（newman/MockMvc）** |
+| **⑥ `UNIT_TEST_VERIFY` 单元测试验证** | **`UNIT_TEST_GENERATE` → `UNIT_TEST_VERIFY`** | **1:2，自闭环** | **先调 `unit_test_gen` → 再调 `unit_test_verify` + 校验外部报告（JaCoCo XML，客户侧产出）** |
+| **⑦ `API_CASE_TEST` 接口用例与测试** | **`API_CASE_GENERATE` → `API_TEST`** | **1:2，自闭环** | **先调 `api_case_gen` → 再调 `api_test` + 校验外部结果（客户 CICD 或本机跑 newman/MockMvc 后回传）** |
 | ⑧ `TEST_REPORT` 测试报告生成 | `TEST_REPORT` | 1:1，单 Skill | `test_report` |
 | 12 `FEATURE_SUBMIT_TEST` 提测（特性级） | `FEATURE_SUBMIT_TEST` | 1:1，单 Skill | 人工卡点 |
 | 13 `FEATURE_UAT_DONE` UAT 完成（特性级） | `FEATURE_UAT_DONE` | 1:1，单 Skill | 人工卡点 |
@@ -723,7 +724,7 @@ sequenceDiagram
     participant RENDER as PromptRenderer
     participant GW as AI网关
     participant LLM as 内网模型服务
-    participant EXEC as 轻量执行器
+    participant EXEC as 测试报告接收与校验<br/>(不执行测试)
     participant GATE as 门禁引擎
     participant DB as GoldenDB
 
@@ -825,9 +826,10 @@ public StageOutcome run(Long requirementId, MergedStageEnum stage) {
         // 1) 生成：执行合并阶段内层第 1 个 Skill（code_gen / unit_test_gen / api_case_gen）
         SkillOutcome gen = skillOrchestrator.execute(requirementId, stage.genSkillCode(), round);
 
-        // 2) 自动评审/执行：内层第 2 个 Skill（code_review / unit_test_verify / api_test） + 执行器
+        // 2) 自动评审/校验：内层第 2 个 Skill（code_review / unit_test_verify / api_test） + 外部报告校验
         SkillOutcome judge = skillOrchestrator.execute(requirementId, stage.judgeSkillCode(), round);
-        ExecResult exec = stage.requiresExecution() ? executor.run(requirementId, gen.artifacts()) : null;
+        // v3.1：平台不执行测试（executor.run 已删除），改为接收并校验外部报告；无报告 → NOT_VERIFIED
+        ExecResult exec = stage.requiresExecution() ? reportIngestor.ingest(requirementId, stage) : null;
 
         // 3) 判定：门禁（含覆盖率/通过率硬指标）+ 文件级 ArtifactResult 落库
         GateResult gate = gateService.evaluate(requirementId, stage, judge, exec);
@@ -887,7 +889,7 @@ sequenceDiagram
     participant AL as AutoLoopOrchestrator
     participant ORCH as SkillOrchestrator
     participant GW as AI网关
-    participant EXEC as 轻量执行器
+    participant EXEC as 测试报告接收与校验<br/>(不执行测试)
     participant GATE as 门禁引擎
     participant AR as ArtifactResult服务
     participant BLK as 阻断服务
@@ -902,8 +904,8 @@ sequenceDiagram
         ORCH->>GW: 自动评审
         GW-->>ORCH: judgeResult(问题分级/用例结果)
         opt requiresExecution=true(6/7)
-            AL->>EXEC: run(mvn test + JaCoCo)
-            EXEC-->>GATE: {覆盖率, 通过率}
+            AL->>EXEC: ingest(reqId, stage, commitSha)  # 接收客户CICD/本机产出的报告
+            EXEC-->>GATE: {覆盖率, 通过率} 或 NOT_VERIFIED(报告缺失/归属不符)
         end
         AL->>GATE: evaluate(stage, judge, exec)
         GATE-->>AL: GateResult(passed, reasons)
@@ -929,77 +931,88 @@ sequenceDiagram
 
 ---
 
-## A4. 轻量执行器设计（Maven + JaCoCo）
+## A4. 测试报告接收与校验设计（平台不执行代码与测试）
 
-> **再次强调边界**：执行器**只做测试执行与覆盖率采集**，不做构建、部署、镜像、发布。它是 Skill 产出物（代码/测试）的**验证器**，服务于合并阶段 **⑥ 单元测试验证** 与 **⑦ 接口用例与测试** 的门禁判定（由 AutoLoopOrchestrator 编排）。
+> **边界（v3.1 当前口径，依据：客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」）**：**平台不执行代码与测试，也不产出覆盖率，不内置也不调用 Maven/JaCoCo 等任何执行器。** 覆盖率与测试结论的**唯一来源**是**客户既有 CICD 或开发人员本机**执行产生的报告；平台只做「**接收 → 校验 → 展示**」，服务于合并阶段 **⑥ 单元测试验证** 与 **⑦ 接口用例与测试** 的门禁判定（由 AutoLoopOrchestrator 编排）。
+>
+> **判定三态**：`NOT_VERIFIED`（未收到可绑定报告）/ `FAIL`（报告存在且 `failures > 0`）/ `PASS`（报告存在、`failures = 0` 且归属校验成立）。**报告缺失 ≠ 测试没通过**——流水线多为 fail-fast，测试失败时后续步骤不执行、报告压根不产生，缺失只能记「未验证」，**既不得记失败也不得记通过**，前端覆盖率显示「未采集」而非 `0.0` 或 `0%`。
+>
+> **仍待确认的三件事**（本章不当作已定）：① 报告如何送到平台（仓库回读 / 人工上传 / 接口推送）；② 报告格式是否固定为 JUnit XML + JaCoCo XML + `build-info.json`；③ 覆盖率门槛（行 ≥90% / 分支 100%）沿用 PRD 还是交 CICD 判定。
 
-### A4.1 职责与执行流程
+### A4.1 职责与接收校验流程
 
-**核心职责**：在受控沙箱目录内执行 `mvn test`，解析 `target/site/jacoco/jacoco.xml`，提取 **行覆盖率、分支覆盖率、测试通过率**。
+**核心职责**：**接收**外部报告 → **校验归属**（`build-info.json` 的 `commitSha` 必须等于被验 commit，**不接受 XML 内时间戳**）→ **解析** `jacoco.xml`（行/分支覆盖率）与 `junit.xml`（通过率）→ 输出门禁可消费的 `CoverageReport`。
 
 ```mermaid
 sequenceDiagram
     participant ORCH as SkillOrchestrator
-    participant EXEC as LightweightExecutor
-    participant SB as SandboxManager
-    participant RD as ResourceGuard
-    participant MVN as MavenRunner(白名单)
+    participant EXEC as TestReportIngestor(报告接收与校验)
+    participant SB as SandboxManager(报告落盘隔离)
+    participant RD as ResourceGuard(体积/解压限额)
+    participant SRC as 客户CICD/开发人员本机
     participant JX as JaCoCoParser
     participant STX as SurefireParser
     participant GATE as 门禁引擎
     participant AUDIT as 审计日志
 
-    ORCH->>EXEC: runExec(requirementId, workdir, cmd=mvn test)
-    EXEC->>SB: 申请沙箱目录 /sandbox/{reqId}/{uuid}
-    SB->>SB: 复制产物到沙箱(只读挂载源码, 禁网)
-    EXEC->>RD: 资源预检(CPU/内存/磁盘/时间)
-    EXEC->>MVN: 命令白名单校验(仅 mvn/git 等)
-    MVN->>MVN: 执行 mvn -f pom.xml test jacoco:report<br/>超时=600s, 内存=-Xmx2g, 无网络
-    MVN-->>JX: target/site/jacoco/jacoco.xml
-    MVN-->>STX: target/surefire-reports/*.xml
-    JX->>JX: 解析 LINE/BRANCH 的 covered/missed
-    STX->>STX: 统计 tests/failures/errors
-    EXEC->>AUDIT: 写执行日志(命令/耗时/退出码/产物sha256)
-    EXEC-->>GATE: {lineCoverage, branchCoverage, passRate}
-    GATE->>GATE: 门禁判定(行≥90% 且 分支==100%)
+    SRC-->>EXEC: 提交报告包(jacoco.xml + junit.xml + build-info.json)
+    ORCH->>EXEC: ingest(requirementId, stage, commitSha)
+    EXEC->>SB: 申请独立报告落盘目录 /reports/{reqId}/{uuid}
+    SB->>SB: 写入报告(路径穿越校验, 禁止符号链接)
+    EXEC->>RD: 体积/解压炸弹预检(单包上限, 条目数上限)
+    EXEC->>EXEC: 归属校验 build-info.commitSha == 被验 commit
+    alt 归属校验失败或报告缺失
+        EXEC-->>GATE: NOT_VERIFIED(未验证, 不判失败也不判通过)
+    else 归属成立
+        JX->>JX: 解析 jacoco.xml 的 LINE/BRANCH covered/missed
+        STX->>STX: 统计 junit.xml 的 tests/failures/errors
+        EXEC-->>GATE: {lineCoverage, branchCoverage, passRate, state}
+    end
+    EXEC->>AUDIT: 写接收日志(来源/文件sha256/commitSha/归属结论)
+    GATE->>GATE: 门禁判定(三态: PASS / FAIL / NOT_VERIFIED)
 ```
 
-### A4.2 安全约束（银行内网重点）★
+> 注：`LightweightExecutor`/`SandboxManager`/`CommandWhitelist`/`ResourceGuard`/`JaCoCoParser`/`SurefireParser` **类名保留**（改名会砸实现），职责从「沙箱内跑 `mvn test`」改为「报告接收、落盘隔离、体积限额、覆盖率与通过率解析」。`CommandWhitelist` 保留但**不再用于执行用户代码**（无外部命令可执行），其白名单校验改为报告包内文件类型白名单。
 
-| # | 约束 | 实现 |
+### A4.2 安全约束（银行内网重点，v3.1 报告接收口径）★
+
+> **口径切换说明**：S1–S8 原为「平台沙箱内跑 `mvn test`」的执行安全约束。v3.1 平台**不再执行任何外部命令**，`ProcessBuilder`/命令白名单/`-Xmx`/`-o` 禁网等执行侧约束**已无适用对象**，下表按「报告接收与校验」重新定义；编号不变以便对照历史设计。
+
+| # | 约束 | v3.1 实现 |
 | --- | --- | --- |
-| **S1** | **只在指定工作目录执行** | 每次执行在**独立沙箱目录** `/sandbox/{reqId}/{uuid}`；JVM `ProcessBuilder.directory(sandbox)` 强制工作目录；沙箱外路径不可访问（`chroot`/容器隔离可选增强） |
-| **S2** | **命令白名单** | 仅允许 `mvn`、`git`（只读命令如 `git clone/checkout`）；**禁止任意 shell**（`sh -c`、`bash -c`、`cmd`、`powershell`、管道、重定向、`;`、`&&`、`$(...)`）；命令以**数组形式**传入 `ProcessBuilder`（不经过 shell 解析），杜绝命令注入 |
-| **S3** | **超时控制** | 单次执行硬超时（默认 600s，可配）；`Process.waitFor(timeout)` 超时即 `destroyForcibly()` 杀进程树 |
-| **S4** | **资源限制** | 内存 `-Xmx`（默认 2G）、CPU 核数限制、磁盘配额（沙箱目录大小上限）、并发执行数上限（信号量） |
-| **S5** | **网络隔离** | 沙箱执行**禁网**（`mvn -o` 离线模式 + 依赖预置到本地仓库；容器方案下 `network=none`），防外联与数据外泄 |
-| **S6** | **执行日志审计** | 每次执行写 `skill_execution_log.exec_result_json` + 独立执行审计：命令、参数、工作目录、耗时、退出码、stdout/stderr（截断脱敏）、产物 `sha256` |
-| **S7** | **最小权限运行** | 执行器以**低权限专用账号**运行，非 root；沙箱目录归属该账号 |
-| **S8** | **路径穿越防护** | 校验产物路径不逃逸沙箱根目录（`canonicalPath` 前缀校验） |
+| **S1** | **只在指定目录落盘** | 每次接收在**独立报告目录** `/reports/{reqId}/{uuid}`（不复用 `skill_execution_log` 目录）；文件名按白名单 + `canonicalPath` 前缀校验，**禁止符号链接与 `..`** |
+| **S2** | **受理格式白名单** | 只受理 `jacoco.xml`、`junit.xml`（或 `TEST-*.xml`）、`build-info.json`；XML 解析**禁用 DTD 与外部实体**（`XMLConstants.FEATURE_SECURE_PROCESSING=true`、`disallow-doctype-decl`），防 XXE 与实体膨胀 |
+| **S3** | **处理超时** | 单个报告包的解析硬超时（默认 120s）；超时中断解析并记 `NOT_VERIFIED` + 原因「解析超时」，**不判失败** |
+| **S4** | **体积与解压限额** | 单包上限（默认 50 MB）、压缩包条目数上限、单条目解压上限与总解压上限（防解压炸弹）；超限直接拒收并记审计 |
+| **S5** | **不出网** | 报告接收与解析全程无外呼；解析库只用 JDK 内置 `javax.xml`，不引入会联网的第三方解析组件 |
+| **S6** | **接收日志审计** | 每次接收写 `skill_execution_log.exec_result_json`（**列名不变**）+ 独立审计：**报告来源**（CICD / 本机 / 上传人）、文件 `sha256`、`build-info.json` 的 `commitSha`、与目标 commit 的**归属比对结论**、解析耗时、三态结果 |
+| **S7** | **最小权限落盘** | 报告目录以**低权限专用账号**归属，非 root；平台只读该目录、不执行其中任何文件 |
+| **S8** | **路径穿越与符号链接防护** | 校验条目路径不逃逸报告根目录（`canonicalPath` 前缀校验），拒绝符号链接与硬链接、拒绝绝对路径条目 |
 
-> **命令白名单校验伪码**：
+> **受理格式校验伪码**（原 `isAllowed(List<String> cmd)` 命令白名单已随之废弃，`CommandWhitelist` 类名保留、职责改为报告包内文件类型白名单）：
 > ```
-> boolean isAllowed(List<String> cmd) {
->     if (cmd.isEmpty()) return false;
->     String bin = basename(cmd.get(0));
->     if (!ALLOWED_BINS.contains(bin)) return false;   // {mvn, git}
->     for (String a : cmd) {
->         if (SHELL_METACHAR.matcher(a).find()) return false;  // ;|&$`>< 等
->         if (a.contains("..")) return false;                   // 路径穿越
->     }
+> boolean isAccepted(String entryName, byte[] head) {
+>     if (entryName.contains("..") || entryName.startsWith("/") ) return false; // 路径穿越
+>     String base = basename(entryName);
+>     if (!ALLOWED_FILES.contains(base) && !base.matches("TEST-.*\\.xml")) return false;
+>     if (!HEAD_BYTES.matcher(head).find()) return false;   // 只接受 XML / JSON 头，拒绝可执行与脚本
+>     if (containsDoctype(head)) return false;              // 禁 DTD，防 XXE
 >     return true;
 > }
 > ```
 
-### A4.3 覆盖率门禁判定
+### A4.3 覆盖率门禁判定（三态）
 
 ```
-GateResult evaluateCoverage(ExecResult r):
-    linePassed   = r.lineCoverage   >= 90.0    // 行覆盖率 ≥ 90%
+GateResult evaluateCoverage(ReportResult r):
+    // 三态优先：报告缺失/归属不符 → NOT_VERIFIED，既不判失败也不判通过
+    if (r == null || r.state == NOT_VERIFIED):
+        return GateResult.of(NOT_VERIFIED, "未收到可绑定本 commit 的测试报告(报告缺失≠测试没通过)")
+    linePassed   = r.lineCoverage   >= 90.0    // 行覆盖率 ≥ 90%（阈值归属仍待确认，见 A4 开头）
     branchPassed = r.branchCoverage == 100.0   // 分支覆盖率 == 100%
     passed = linePassed && branchPassed
     if (!passed):
-        结论 = "不通过"
+        结论 = "不通过"(FAIL)
         原因[] = 逐项列出未达标指标(实际值 vs 阈值)
         → 阶段 9 的 unit_test_review skill 将「门禁结果 + 原因」注入 {{execResult}}/{{coverageGate}}
         → AI 生成「不通过结论 + 具体原因 + 改进建议」
@@ -1012,38 +1025,38 @@ GateResult evaluateCoverage(ExecResult r):
 - 门禁判定**幂等**：同一执行任务只产出一条结果。
 - 阈值集中在 `Constants`/配置单一来源（行 90 / 分支 100），禁止硬编码散落。
 
-### A4.4 接口测试执行方案（第一版可行方案）
+### A4.4 接口测试方案（v3.1：平台不执行，只接收结果）
 
-**问题**：接口覆盖率不像行覆盖率有 JaCoCo 现成工具，需定义口径与执行方式。
+**问题**：接口覆盖率不像行覆盖率有 JaCoCo 现成工具，需定义口径；且 v3.1 起**平台不执行任何用例**，只接收外部执行结果。
 
-**可行方案（第一版，平台内执行，不依赖外部 CI）**：
+**方案（v3.1 当前口径）**：
 
 ```mermaid
 flowchart LR
     A[需规/代码] --> B[api_test_gen skill: AI 生成接口用例]
-    B --> C{用例形式}
-    C -->|方案A 推荐| D[Postman Collection JSON<br/>→ 平台内 newman 执行]
-    C -->|方案B 备选| E[Spring MockMvc/JUnit<br/>→ mvn test 执行]
-    D --> F[接口覆盖率汇总]
-    E --> F
+    B --> C[用例交付到客户 CICD 或开发人员本机执行]
+    C --> D[产出具执行结果(junit.xml 或 用例结果 JSON)]
+    D --> E[平台接收并校验归属]
+    E --> F[接口覆盖率汇总]
     F --> G[已覆盖接口数 / 应覆盖接口数 = 接口覆盖率]
-    G --> H[门禁: 接口 100% 才进入报告生成]
+    G --> H[门禁: 三态判定(PASS/FAIL/NOT_VERIFIED)]
 ```
 
-| 方案 | 用例形式 | 执行方式 | 覆盖率统计 | 适用性 |
+| 方案 | 用例形式 | 执行方 | 覆盖率统计 | 适用性 |
 | --- | --- | --- | --- | --- |
-| **A（推荐）** | AI 生成 **Postman Collection v2.1 JSON**（含请求/断言） | 平台内置 **newman** 或自研 HTTP 客户端执行 | 从**接口清单**（AI 从代码/需规抽取 `path+method` 全集）中统计「已被用例覆盖」的比例 | 通用，不绑定框架，与客户现有 Postman 资产兼容 |
-| **B（备选）** | AI 生成 **JUnit/Spring MockMvc** 测试类 | 复用 `mvn test`（与单测同一执行器） | 通过 JUnit 标签/命名约定做接口清单映射 | 与 Java 工程同栈，覆盖率可与单测共用 JaCoCo |
+| **A（推荐）** | AI 生成 **Postman Collection v2.1 JSON**（含请求/断言） | **客户 CICD 或开发人员本机**跑 newman | 从**接口清单**（AI 从代码/需规抽取 `path+method` 全集）中统计「已被用例覆盖」的比例 | 通用，不绑定框架，与客户现有 Postman 资产兼容 |
+| **B（备选）** | AI 生成 **JUnit/Spring MockMvc** 测试类 | **客户 CICD 或开发人员本机**跑（与单测同一条流水线） | 通过 JUnit 标签/命名约定做接口清单映射 | 与 Java 工程同栈，覆盖率可与单测共用 JaCoCo |
 
-**接口覆盖率口径（第一版）**：
+**接口覆盖率口径（v3.1）**：
 ```
 接口覆盖率 = 已覆盖接口数 / 应覆盖接口数 × 100%
 应覆盖接口 = AI 从代码(Controller 路由)或需规中抽取的 (method, path) 全集
-已覆盖接口 = 接口用例实际执行且断言通过的唯一 (method, path) 集合
-门禁: 接口覆盖率 == 100% 才放行 → 否则阻断并给出「未覆盖接口清单」
+已覆盖接口 = 外部执行结果中「断言通过」的唯一 (method, path) 集合
+门禁: 接口覆盖率 == 100% 且报告归属成立 → PASS
+      报告缺失/归属不符 → NOT_VERIFIED；有报告但覆盖率<100% → FAIL（阈值归属仍待确认）
 ```
 
-> **第一版策略**：以「**AI 生成案例 + 平台内执行**」实现闭环，方案 A（newman）为主，方案 B（MockMvc）为备选；接口覆盖率采用**清单映射**口径（不追求 JaCoCo 级字节码插桩，避免过度工程）。后续若客户要求字节码级接口覆盖，可引入 JaCoCo agent 对集成测试插桩，属 P2 增强。
+> **v3.1 策略变化**：原「AI 生成案例 + **平台内执行**（newman / mvn test）」已废止（依据：客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」）。现在平台**只生成用例、只接收结果**；用例怎么跑、在哪跑由客户 CICD 或开发人员决定。接口覆盖率仍采用**清单映射**口径（不做字节码插桩级接口覆盖）。
 
 ---
 
@@ -1107,13 +1120,15 @@ sequenceDiagram
 
 ## A6. 待明确事项（Unclear）
 
-1. **代码生成 Skill 范围**：是从零生成新工程还是存量工程辅助？影响 `code_dev` 的 `inputSchema`（是否需要 `repoUrl/branch`）与执行器是否需 `mvn compile`。
-2. **与客户既有 CICD 的边界**：平台执行器结果是否需回传客户 CICD？当前设计为**完全独立**（客户确认 2：非外接 CICD）。
-3. **接口覆盖率口径**：第一版采用「清单映射」口径；若客户要求字节码级接口覆盖需引入 JaCoCo agent 集成测试插桩（P2）。
+1. **代码生成 Skill 范围**：是从零生成新工程还是存量工程辅助？影响 `code_dev` 的 `inputSchema`（是否需要 `repoUrl/branch`）。（v3.1：平台不执行，故不再牵涉 `mvn compile`）
+2. **报告如何送到平台（v3.1 待确认）**：仓库回读 / 人工上传 / 接口推送三选一或组合，直接决定 §A4.1 的接收通道与鉴权方式。当前设计：**平台不执行、不接管客户 CICD**，只接收外部报告；**报告回传路径未定**。
+2b. **报告格式是否固定（v3.1 待确认）**：是否固定为 JUnit XML + JaCoCo XML + `build-info.json` 三件套？客户 CICD 若只给汇总数字，则归属校验与文件级覆盖率明细都退化。
+2c. **覆盖率门槛归属（v3.1 待确认）**：行 ≥90% / 分支 100% 沿用 PRD 由平台判定，还是交给客户 CICD 判定、平台只展示？（§A4.3 暂按平台判定实现）
+3. **接口覆盖率口径**：v3.1 仍采用「清单映射」口径；字节码级接口覆盖（JaCoCo agent 插桩）为 P2，且**执行必在客户侧**。
 4. **Skill 包附件限制**：附件类型/大小上限暂定 20MB，待客户确认（PRD 待确认项 6）。
 5. **灰度策略**：需求单维度灰度规则（按百分比/按需求计划）待客户确认是否第一版需要。
 6. **模型能力边界**：内网模型是否支持 JSON mode/Function Calling，决定结构化输出降级路径（与 `03` 文档一致，按不支持设计兜底）。
-7. **执行器沙箱隔离强度**：容器级隔离（network=none + 只读挂载）vs 进程级沙箱，取决于客户 K8s/虚机环境是否允许容器运行时。
+7. **报告包体积上限与隔离强度（v3.1 改写）**：报告包单包上限（暂定 50 MB）、是否启用容器级隔离做解析沙箱，取决于客户 K8s/虚机环境是否允许容器运行时；**执行侧沙箱（network=none / 只读挂载）已不再需要**，因平台不执行外部命令。
 8. **`feature_story_generation` 清单结构与关联（v1.1 新增）**：两张清单是否需强制「特性—用户故事」层级（当前为**弱关联** `featureRef` 可空）？导出格式（Excel/Markdown）？对应 PRD v2.0 待确认项 10。
 9. **特性/用户故事人工编辑范围（v1.1 新增）**：人工确认卡点是否允许在页面上直接编辑清单（当前设计允许，编辑后 `source=MANUAL_EDITED`），还是仅可确认/打回？
 10. **自闭环重试次数取值（v2.0 新增）**：默认 3 次是否合适？重试成本（token/时长）与需求规模的关系？是否按合并阶段分别配置（当前支持三级覆盖）？对应 PRD v4.0 待确认项。
@@ -1140,12 +1155,12 @@ org.springframework.boot:spring-boot-starter-data-redis  # L2/L3 缓存(已含)
 org.yaml:snakeyaml:2.x                        # SKILL.md front-matter 解析(Spring Boot 自带)
 com.networknt:json-schema-validator:1.x       # inputSchema/outputSchema 校验
 com.github.spullara.mustache.java:compiler:0.9.x  # {{var}} 模板渲染(或自研轻量渲染)
-org.jacoco:jacoco-maven-plugin:0.8.x          # 执行器侧覆盖率(工程内)
-org.apache.maven.plugins:maven-surefire-plugin # 执行器侧测试
+org.jacoco:jacoco-maven-plugin:0.8.x          # 【v3.1：客户侧工程用】覆盖率由客户 CICD/本机构建产出，平台只解析 jacoco.xml
+org.apache.maven.plugins:maven-surefire-plugin # 【v3.1：客户侧工程用】平台只解析 junit.xml
 com.fasterxml.jackson.*                        # JSON(已含)
 
-# 执行器侧（沙箱内/测试工程）
-# newman(接口测试, 方案A, Node 侧) 或 REST Assured(方案B, Java 侧)
+# v3.1：报告解析侧——只用 JDK 内置 javax.xml(禁 DTD/外部实体防 XXE)，无新增第三方解析依赖
+# v3.1：平台不再需要 mvn/newman/Node 运行时；原「执行器侧（沙箱内/测试工程）」整块废止
 ```
 
 ## B2. 任务清单（Skill 体系第二迭代）
@@ -1157,7 +1172,7 @@ com.fasterxml.jackson.*                        # JSON(已含)
 | **T06** | Skill 包解析与存储底座（OBS + 缓存 + 校验） | `skill/SkillParser.java`、`skill/SkillValidator.java`、`skill/SkillCacheManager.java`、`infra/ObsClient.java`、`entity/{Skill,SkillVersion}.java`、`repository/{SkillRepository,SkillVersionRepository}.java`、`resources/db/migration/V*__skill.sql`、`config/OssConfig.java` | T05 | P1 |
 | **T07** | Skill 管理模块（上传/版本/启停/默认/详情） | `service/SkillService.java`、`controller/SkillController.java`、`dto/skill/*`、`skill/SkillBindingService.java`、`entity/{SkillBinding}.java`、`repository/SkillBindingRepository.java`、前端 `pages/SkillManage.tsx`、`api/skill.ts` | T06 | P1 |
 | **T08** | SkillOrchestrator 编排引擎 + Prompt 渲染 + 执行留痕 | `skill/SkillOrchestrator.java`、`skill/PromptRenderer.java`、`skill/SkillBindingResolver.java`、`service/StageSkillService.java`、`entity/SkillExecutionLog.java`、`repository/SkillExecutionLogRepository.java`、`ai/StructuredValidator.java`（对接） | T06,T07 | P1 |
-| **T09** | 轻量执行器（Maven + JaCoCo + 沙箱安全） | `executor/LightweightExecutor.java`、`executor/SandboxManager.java`、`executor/CommandWhitelist.java`、`executor/ResourceGuard.java`、`executor/JaCoCoParser.java`、`executor/SurefireParser.java`、`service/CoverageGateService.java`、`entity/{ExecTask,CoverageReport}.java` | T06 | P1 |
+| **T09** | **测试报告接收与校验**（v3.1 原「轻量执行器（Maven + JaCoCo + 沙箱安全）」，类名保留避免砸实现） | `executor/TestReportIngestor.java`（新增，接收入口）、`executor/LightweightExecutor.java`（类名保留，职责改为报告接收+归属校验）、`executor/SandboxManager.java`（改为报告落盘隔离）、`executor/CommandWhitelist.java`（改为文件类型白名单）、`executor/ResourceGuard.java`（改为体积/解压限额）、`executor/JaCoCoParser.java`、`executor/SurefireParser.java`、`executor/BuildInfoVerifier.java`（新增，`commitSha` 归属校验）、`service/CoverageGateService.java`（三态）、`entity/{ExecTask,CoverageReport}.java` | T06 | P1 |
 | **T10** | **8 阶段流程** Skill 定义 + 人工卡点 + 前端流程页 | `resources/skills-builtin/*/SKILL.md`（**8 阶段技能包，含 `feature_story_generation/SKILL.md`**）、`service/HumanGateService.java`、`controller/ReviewController.java`（扩）、`service/StateMachineService.java`（**8 阶段/`MergedStageEnum`**）、前端 `pages/Pipeline.tsx`、`components/{GateBadge,PipelineSteps}.tsx` | T07,T08,T09,**T13** | P1 |
 | **T18** | **（v2.0 新增）AutoLoopOrchestrator 自闭环编排 + 文件级结果 + 阻断处理** | `skill/AutoLoopOrchestrator.java`、`service/BlockService.java`、`service/ArtifactResultService.java`、`entity/{ArtifactResult,StageBlockRecord}.java`、`repository/{ArtifactResultRepository,StageBlockRepository}.java`、`dto/artifact/*`、`controller/ArtifactResultController.java`、枚举 `MergedStageEnum`/`BlockActionEnum`、前端 `components/{ArtifactDetailTable,BlockActionDialog}.tsx`、`api/artifact.ts`、`resources/db/migration/V7__autoloop_artifact_result_ac_accept.sql` | T08,T10,**T27** | P1 |
 | **T17** | **（v1.2 新增）在线编辑与文档导出底座** | 见 `05` §6 与 `02` §9.2（`service/{SpecDocService,ReviewContentService}.java`、`doc/{HtmlToDocxConverter,PlaceholderReplacer,MarkdownExporter}.java`、`entity/SpecDocument.java`、前端 `components/RichTextEditor.tsx` 等） | T10,T13 | P1 |
@@ -1196,11 +1211,12 @@ graph LR
 - 技能包版本目录不可变(immutable)，回滚=改默认版本指针，旧版本永存
 - 三级缓存：L1 Caffeine(Local) → L2 本地磁盘 → L3 Redis；OBS 不可达时降级本地磁盘，最终兜底内置技能
 - 所有 AI 输出必须经 outputSchema(JSON Schema) 校验，失败触发一次修复重试，再失败记 VALIDATION_FAILED 并告警
-- 执行器命令白名单 = {mvn, git}；禁止 shell 元字符与 -c 调用；沙箱独立目录 + 禁网 + 超时 + 资源限制 + 全量审计
-- 门禁阈值单一来源：行覆盖率 90%、分支覆盖率 100%、接口覆盖率 100%，禁止散落硬编码
+- 【v3.1】**平台不执行代码与测试、不产出覆盖率**：只接收客户 CICD 或开发人员本机产出的 `jacoco.xml` + `junit.xml` + `build-info.json`，校验归属（`commitSha`）→ 解析 → 展示；**命令白名单/沙箱执行/cgroup 资源限制等执行侧约束全部废止**，改为报告落盘隔离 + 体积限额 + XXE 防护 + 归属审计
+- 【v3.1】测试结论判定为**三态** `NOT_VERIFIED`/`FAIL`/`PASS`：报告缺失或归属不符一律 `NOT_VERIFIED`（**报告缺失 ≠ 测试没通过**，fail-fast 流水线失败时压根不产报告），前端覆盖率显示「未采集」而非 `0.0`
+- 门禁阈值单一来源：行覆盖率 90%、分支覆盖率 100%、接口覆盖率 100%，禁止散落硬编码（**v3.1 待确认**：门槛沿用 PRD 由平台判定，还是交 CICD 判定）
 - humanGate=true 的阶段状态机不自动流转，必须真实人工 User 放行/打回
 - 每次 Skill 执行写 skill_execution_log（含 skill_version_id / rendered_prompt / 结构化输出 / 执行结果），全链路可回放
-- 平台不建流水线：执行器只跑 mvn test + JaCoCo，不做构建/部署/发布；不复用也不替代客户 CICD
+- 平台不建流水线、**也不跑测试**：执行归客户 CICD 或开发人员本机；平台只做报告接收、归属校验、解析与展示，不做构建/部署/发布，不复用也不替代客户 CICD
 - OBS 为华为 OBS(S3 兼容)，本地磁盘兜底(配置开关 skill.storage.mode=obs|local)
 - 【v1.1】流程为 11 阶段（v2.0 合并为 8 阶段）：**「需求上传」为前置动作/入口（非阶段）**；「特性与用户故事生成」阶段(skillCode=feature_story_generation, humanGate=true)位于「需规评审」后
 - 【v1.1】feature_story_generation 的 outputSchema 必含 features[] 与 userStories[]；产物落 feature/user_story 表，source∈{AI_GENERATED,MANUAL_EDITED}；支持**在线增删改**（见 `05` §6.4）
@@ -1230,7 +1246,7 @@ graph LR
 | Skill 定义与元数据模型（A1，含 feasibility_review + **feature_story_generation** 两个 SKILL.md 示例 + ER 图；**v3.0**：`stage` 保持 **11 阶段**/`+is_default`/`+sort`） | ✅ |
 | Skill 存储与加载机制（A2，OBS 上传/加载/版本/离线 + **v3.0 §A2.6 按 11 阶段分组** + **§A2.7 同阶段唯一默认唯一约束** + **§A2.8 增删改/阶段拖拽接口**） | ✅ |
 | Skill 编排引擎（A3，**流程 8 阶段**映射 + **§A3.1.1 8↔11 映射表（★）** + 特性级 12/13 + 时序图 + 状态机 + **§A3.4 AutoLoopOrchestrator 自闭环编排/阻断处置**） | ✅ |
-| 轻量执行器设计（A4，Maven+JaCoCo + 安全约束 + 接口测试方案） | ✅ |
+| 测试报告接收与校验设计（A4，**v3.1 平台不执行**：报告接收+归属校验+JaCoCo/Surefire 解析+三态门禁 + 接收侧安全约束 S1–S8 + 接口测试方案改为「平台生成用例、客户侧执行、平台只接收结果」） | ✅ |
 | 人工卡点设计（A5，**3 处人工卡点（需求级）+ 2 处特性级** + 流转 + 阻断处置） | ✅ |
 | 任务分解（Part B，第二迭代 7 任务 + v1.2 依赖 T13/T17 + v2.0 T18 自闭环 + **v3.0 T31 Skill 管理增删改/11 阶段拖拽**） | ✅ |
 | **关联：RBAC 权限模型（`02-架构设计.md` §4.19/§4.20 + §5.7 Skill 11 阶段）** | ✅ |
