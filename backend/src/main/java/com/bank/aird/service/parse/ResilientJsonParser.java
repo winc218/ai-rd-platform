@@ -116,7 +116,7 @@ public class ResilientJsonParser implements AiJsonParser {
         }
 
         boolean degraded = level >= LEVEL_BRACKETED;
-        boolean needsHuman = needsHumanConfirm(level);
+        Boolean needsHuman = needsHumanConfirm(level);
         if (level >= LEVEL_BRACKETED) {
             log.debug("AI 输出解析降级：命中 L{}（degraded={}, needsHumanConfirm={}）", level, degraded, needsHuman);
         }
