@@ -302,8 +302,85 @@ function hasImplicitCondition(raw: string): boolean {
  * 提前引用会直接抛 {@code Cannot read properties of undefined (reading 'join')}。</p>
  */
 const DEFER_HINT = new RegExp(
-  `(?:${IMPLICIT_CONDITION_VERBS.join('|')})后|待补充|需补充|后再评审|再评审`,
+  `(?:${IMPLICIT_CONDITION_VERBS.join('|')})后|待补充|需补充|后再评审|再评审`
+  // 过程词：`建议复审后再提交` 这种「改完再来一轮」的说法，今天落到 :582 兜底 → neutral
+  // （界面显示「AI 未给出明确结论」），而模型明明给了处置意见。
+  //
+  // **必须带「后再」这个结构，不能只写裸词。** 契约 I3 守着「复审」单独出现仍是 neutral——
+  // 那是一个词，不是一句话，「没结论就是没结论」这条不能被我这一改推翻
+  // （实测第一版就是因为写了裸词 `|复审|` 把 I3 弄红的）。
+  //
+  // 加进这张表也是安全的：**本表只在「一个结论词都没有」时才被查到**，
+  // 所以「已复审通过，可以进入开发」在上面的证据分支就 return 了，不受影响。
+  + `|(?:复审|重新评审|补充材料)[^，。；！？,;!?\\n]{0,4}?后再`,
 );
+
+/**
+ * 「条件小句 + 之后/以后/然后 + 结论词」：条件与结论被**逗号隔开**的句式。
+ *
+ * <p>2026-11-15 的实测缺口：判定链只看「同一小句里的动词+后+结论词」，
+ * 句号一断就什么都看不见了。于是下面这两句今天同色：</p>
+ * <ul>
+ *   <li>{@code 已整改，之后可以放行} → pass（对，条件已满足）</li>
+ *   <li>{@code 尚未整改，之后同意放行} → pass（错，东西还没改）</li>
+ * </ul>
+ * <p>两句意思正好相反，颜色一样。**根因不是优先级排错，是条件小句根本没进判定。**</p>
+ */
+const DEFERRED_CONDITION = new RegExp(
+  `(?:${IMPLICIT_CONDITION_VERBS.join('|')})[^，。；！？]{0,10}[，。；！？][^，。；！？]{0,4}`
+  + '(?:之后|以后|然后再|然后)[^，。；！？]{0,12}'
+  + `(?:${POSITIVE_HINTS.join('|')}|进入|放行|上线|交付|合并)`,
+);
+
+/** 完成标记。**只用在「跨小句那个判断」里**，见 {@link hasDeferredCondition}。 */
+const COMPLETION_MARKERS = /已|已经|完成|齐备|到位/;
+
+/**
+ * 跨小句的条件句，且条件**尚未满足**。
+ *
+ * <p>为什么要先看完成标记再判：</p>
+ * <ul>
+ *   <li>{@code 已整改，之后可以放行} —— 条件已满足，结论就是通过，<b>不许降级</b>；</li>
+ *   <li>{@code 已提交补充说明，之后同意放行} —— 同上，完成标记在条件小句里；</li>
+ *   <li>{@code 整改，之后可以放行} —— 没有完成标记，是「改完才能放」。</li>
+ * </ul>
+ * <p>把前两句一起降成 conditional，等于把「从一个错误换成另一个错误」——
+ * 与 {@link IMPLICIT_CONDITION} 刻意不认「补充后重新评审通过」是同一条理由。</p>
+ */
+function hasDeferredCondition(raw: string): boolean {
+  const hit = DEFERRED_CONDITION.exec(raw);
+  if (!hit) return false;
+  // 条件小句要**从它所在小句的起点**切起，不能从动词本身切。
+  // `已整改，之后可以放行` 里那个「已」在动词前面，从动词切就把它丢了，
+  // 于是「已整改」和「整改」会一起被判成 conditional —— 一个错换成另一个错。
+  const sepIdx = hit[0].search(/之后|以后|然后再|然后/);
+  const clauseStart = clauseSegmentStart(raw, hit.index);
+  const conditionClause = raw.slice(clauseStart, hit.index + (sepIdx < 0 ? 0 : sepIdx));
+  return !COMPLETION_MARKERS.test(conditionClause);
+}
+
+/**
+ * 否定词直接作用于**条件动词**（未整改 / 尚未修复 / 不整改）。
+ *
+ * <p>这一条比「条件小句没进判定」更尖锐：</p>
+ * <pre>
+ * 已整改，之后可以放行     pass
+ * 尚未整改，之后同意放行   pass   ← 只差一个字，意思相反，颜色一样
+ * </pre>
+ *
+ * <p><b>不能写成「出现 未/不/没有 就判 conditional」。</b> 否定词修饰谁决定了答案：</p>
+ * <ul>
+ *   <li>{@code 尚未整改} —— 否定修饰<b>条件本身</b>（整改这件事没发生）→ conditional</li>
+ *   <li>{@code 未发现阻断项} —— 否定修饰<b>发现动作</b>，条件（无阻断）其实已满足 → pass</li>
+ *   <li>{@code 没有问题} —— 否定修饰名词的存在性，等于说条件成立 → pass</li>
+ * </ul>
+ * <p>所以只在「否定词紧贴条件动词表里的词」时才降级。"发现 / 存在 / 有" 不在动词表里，
+ * 「问题 / 风险 / 阻断项」也不在，后两类天然不会被误伤。</p>
+ */
+const CONDITION_NEGATED = new RegExp(
+  `(?:尚未|未完成|未曾|没有|未|不)(?:${IMPLICIT_CONDITION_VERBS.join('|')})`,
+);
+
 
 /**
  * 句子是否表达了「这个肯定还不完整」。
@@ -564,6 +641,16 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
     evidence.sort((a, b) => a.pos - b.pos);
     const last = evidence[evidence.length - 1];
     if (last.polarity < 0) return 'reject';
+    // ④ 条件小句必须先于「有结论就是通过」生效。
+    //
+    // 顺序不能换成「先看结论词」——`已整改，之后可以放行` 和 `尚未整改，之后同意放行`
+    // 的最后一条证据都是 +1，只按证据判，这两句必然同色，而它们意思相反。
+    // 所以补两条结构判断，都只看条件那一侧：
+    //   a. 否定词紧贴条件动词（尚未整改 / 未整改 / 不整改）→ 条件是「还没做」
+    //   b. 条件小句 + 之后/然后 + 结论词，且条件小句没有完成标记 → 「改完才能放」
+    // a 在 b 之前：`尚未整改，之后同意放行` 两条都命中，结论相同，但 a 不依赖
+    // 「之后」这个连接词，短句 `尚未整改，同意放行` 也要能判出来。
+    if (CONDITION_NEGATED.test(raw) || hasDeferredCondition(raw)) return 'conditional';
     return hasAnyConditionalHint(raw) ? 'conditional' : 'pass';
   }
 

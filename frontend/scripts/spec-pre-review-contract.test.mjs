@@ -728,6 +728,42 @@ checkTrue('G16c REJECT_BG 是具名常量（设计 token 没有浅红底，只�
 checkTrue('G16c REJECT_BG 的值被钉住（挪出分支不等于绕过断言）',
   rejectBg === '#fef2f2', `实际 ${JSON.stringify(rejectBg)}`);
 
+// G16d：reject 的**字色 vs 自身胶囊底**必须过 WCAG 1.4.4 的 4.5:1（正文文字线）。
+//
+// 这条以前是缺的：G13/G15 只验了 conditional/pass 的**边框**（1.4.11 的 3:1），
+// reject 的**字色**一直没人算。而 reject 是四档里唯一「结论是拒绝」的档，
+// 字看不清等于判决书看不清。
+//
+// **不硬编码 #b91c1c，读产品代码读的那同一个文件。** 理由：设计侧真调色时，
+// 硬编码的断言会红在错的地方——看起来像「有人改坏了代码」，实际是「设计改了 token」，
+// 下一个人就会去改断言而不是去看颜色。读 `tokens-B.json` 则跟着一起变：
+// 调成达标的颜色，断言仍然绿；调到不达标，断言红在「对比度」这件真事上。
+// （`frontend/src/theme/antdTheme.ts:18-20` 是整块直传 `tokensB.token`，中间没有
+//  重新映射或 fallback，所以文件里的值就是 `theme.useToken().colorError` 的值。）
+const TOKENS_B = (() => {
+  try {
+    return JSON.parse(readFileSync(join(FRONTEND, '..', 'docs', 'design', 'v1.1', 'tokens-B.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+})();
+checkTrue('G16d tokens-B.json 读得到（reject 色值的唯一来源）',
+  Boolean(TOKENS_B && TOKENS_B.token), '读不到 docs/design/v1.1/tokens-B.json');
+const colorError = TOKENS_B?.token?.colorError;
+checkTrue('G16d tokens-B.json 里有 colorError',
+  typeof colorError === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorError),
+  `实际 ${JSON.stringify(colorError)}`);
+const rejectFgOnBg = contrast(colorError, rejectBg);
+checkTrue('G16d reject 字色 vs 胶囊底 ≥ 4.5:1（WCAG 1.4.4 正文；读 tokens-B.json 真值）',
+  rejectFgOnBg >= 4.5,
+  `token.colorError=${colorError} vs REJECT_BG=${rejectBg} = ${rejectFgOnBg}:1`);
+
+// G16e：活体检查——把 token 换成一个确实不达标的浅红，G16d 的算法必须判失败。
+// 不加这条，G16d 可能只是被某个恒真的比较碰巧满足（今天已经踩过四次同类假绿）。
+const CONTRAST_PROBE_WEAK = contrast('#fca5a5', rejectBg);
+checkTrue('G16e 活体检查：浅红 #fca5a5 必须被判不达标（断言不是恒绿）',
+  CONTRAST_PROBE_WEAK < 4.5, `#fca5a5 vs ${rejectBg} = ${CONTRAST_PROBE_WEAK}:1，竟然达标`);
+
 // G17：`toneStyle` 里不许出现**未命名的**十六进制字面量。
 // 颜色要么走 token（reject 的 token.colorError），要么走具名常量（CONDITIONAL_* / PASS_*）。
 // 这条把「颜色不许散落在组件里」的纪律变成机器可判的 —— 也是产品经理一直在守的那条。
@@ -2714,6 +2750,93 @@ check('S18f 单参调用保持向后兼容（老接口无该字段时不改变�
 // 环境全站变成「未记录」。这条边界单独钉住。
 check('S18g 状态字段整格缺失时保持既有行为（不因未升级后端就全站变「未记录」）',
   m.toParseLevel(3, undefined), 3);
+
+// ---------- R16. 条件小句必须进入判定（R15 + C 组 + 过程词，同一个缺口） ----------
+//
+// 2026-11-15 实测：判定链今天只有一条规则——句里出现「同意放行/可以放行」就 pass，
+// 出现「不能通过」就 reject。**两个结论词之间那段条件小句，一个字都没读。**
+// 于是 `已整改，之后可以放行` 和 `尚未整改，之后同意放行` 同色，而这两句意思正好相反。
+// 这不是十三条彼此独立的 bug，是同一个缺口：
+//
+//   A 组（带完成标记）      今天 pass，且**本来就该** pass → 写成反向锁（零风险）
+//   B 组（无完成标记）      该 conditional，今天 pass/neutral → 跟实现同一笔
+//   C 组（否定修饰条件动词）该 conditional，今天 pass       → 跟实现同一笔
+//   陷阱组（否定修饰发现/存在动词或名词）  该 pass，今天 pass → 反向锁（**必须有**）
+//
+// 陷阱组为什么不能省：把 C 组写成「出现 尚未/未/没有/不 就判 conditional」，
+// 这七句会一起翻成 conditional——用两个新 bug 换两个旧 bug。
+// 而没有陷阱组，谁给「不」加一个短路，C 组立刻全绿且没有任何一条会红。
+//
+// A 组为什么也留：它防的是「下一个人为了让 B 组变绿，把完成标记那条路径砍掉」。
+// 但它**测不出任何新 bug**（今天全绿），这句话写在这里，免得下次有人看 A 组全绿
+// 就以为 A 组守住了什么。
+
+// A 组：反向锁。带「已/完成」等完成标记 + 结论词在后 → 条件已满足，就是 pass。
+const R16_A = [
+  '接口已补齐，之后可以放行',
+  '问题已修复，之后同意放行',
+  '已整改，之后可以放行',
+  '已整改完成，之后可以放行',
+  '已提交补充说明，之后同意放行',
+  '已复审通过，可以进入开发',
+];
+for (const s of R16_A) {
+  check(`R16-A（反向锁）${JSON.stringify(s)} 条件已满足 → pass`, toneOf(s), 'pass');
+}
+
+// 陷阱组：否定词修饰的是「发现/存在」这类动词或「问题/风险」这类名词，
+// 等于在说「条件成立」→ pass。这七句今天全绿，写进去零风险，
+// 但它们是 C 组唯一的护栏。
+const R16_TRAP = [
+  '没有问题，可以放行',
+  '没有风险，同意放行',
+  '不存在阻断问题，同意放行',
+  '未发现阻断项，同意放行',
+  '没有遗留问题，可以放行',
+  '无阻断问题，同意放行',
+  '不影响放行，同意通过',
+];
+for (const s of R16_TRAP) {
+  check(`R16-陷阱（反向锁）${JSON.stringify(s)} 否定不修饰条件 → pass`, toneOf(s), 'pass');
+}
+
+// B 组：无完成标记的条件句 → conditional。「之后」把条件与结论分到两个小句，
+// 而结论词在后，今天取最后一个证据只看到结论，于是 pass。
+const R16_B = [
+  '补充说明，之后同意放行',
+  '整改，之后可以放行',
+];
+for (const s of R16_B) {
+  check(`R16-B ${JSON.stringify(s)} 条件未满足 → conditional`, toneOf(s), 'conditional');
+}
+
+// C 组：否定词作用于条件动词（整改/修复/完成），且句中没有任何完成标记
+// → 条件是「还没做」→ conditional。与 A 组的差别只有一个「已」字。
+const R16_C = [
+  '尚未整改，之后同意放行',
+  '未整改，之后可以放行',
+  '没有整改，同意放行',
+  '不整改，同意放行',
+  '未完成整改，同意放行',
+  '尚未修复，同意放行',
+];
+for (const s of R16_C) {
+  check(`R16-C ${JSON.stringify(s)} 条件被否定 → conditional`, toneOf(s), 'conditional');
+}
+
+// 过程词：只有「过程词 + 无结论词」才是有条件；加了结论词就是另一个分支。
+// 「建议复审后再提交」= 改完再来一轮（conditional），
+// 「已复审通过，可以进入开发」= 已经过了（pass）。两条必须同时成立，
+// 否则把过程词加进条件词表就是一次纯粹的放宽。
+const R16_PROC = ['建议复审后再提交', '建议重新评审后再提交', '建议补充材料后再提交'];
+for (const s of R16_PROC) {
+  check(`R16-过程词 ${JSON.stringify(s)} 无结论词 → conditional`, toneOf(s), 'conditional');
+}
+
+// R16 的方向一致性：conditional 与 pass 必须是两种颜色，不能靠一个分支同时满足。
+checkTrue('R16 方向一致性：B/C/过程词不得与陷阱组同色（否则判据自相矛盾）',
+  R16_B.concat(R16_C, R16_PROC).every((s) => toneOf(s) !== 'pass'),
+  `实际 ${JSON.stringify(R16_B.concat(R16_C, R16_PROC).map((s) => [s, toneOf(s)]))}`);
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

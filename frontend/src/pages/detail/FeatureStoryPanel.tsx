@@ -18,7 +18,8 @@ import { AcStatusTag, HasPermission } from '../../components/Common';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { ConfidenceTag, LinkSourceTag } from '../../components/LinkSourceTag';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
-import { humanConfirmTriText, parseLevelLabel, resolveHumanConfirm } from '../../utils/specPreReview';import RepoSelect from '../../components/RepoSelect';
+import { humanConfirmTriText, parseLevelLabel, resolveHumanConfirm } from '../../utils/specPreReview';
+import RepoSelect from '../../components/RepoSelect';
 import ModuleSelect from '../../components/ModuleSelect';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
@@ -542,7 +543,7 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
             而「需人工确认」是另一条独立事实，必须自己活下来。 */}
         <ArtifactSignatureBar signature={storySignature} />
         {tri !== false && (
-          <Tooltip title={tri === null ? triText.hint : `解析链判定需人工核对（${parseLevelLabel(humanFlag.parseLevel)}）；确认为最终结果前请先核对内容。`}>
+          <Tooltip title={tri === null ? triText.hint : `解析链判定需人工核对（${parseLevelLabel(humanFlag.parseLevel, humanFlag.execution?.parseLevelState)}）；确认为最终结果前请先核对内容。`}>
             <span
               data-testid={tri === null ? 'story-human-unknown-tag' : 'story-needs-human-tag'}
               style={{
