@@ -137,7 +137,11 @@ class TestReportComposerTest {
             assertTrue(md.contains("| 门禁项 | 阈值 | 实测 | 结论 |"), "表头缺失（叙述=" + narrative + "）");
             assertTrue(md.contains("| 单元测试行覆盖率 | ≥ 90% | 95.0% | 达标 |"), "行覆盖率行缺失");
             assertTrue(md.contains("| 接口测试覆盖率 | = 100% | 100.0% | 达标 |"), "接口覆盖率行缺失");
-            assertTrue(md.contains("| 代码评审 Blocker/Critical | 0 | 0 | 达标 |"), "代码评审行缺失");
+            // 这一行原来钉的是「0 | 0 | 达标」——而全仓没有任何地方采集 Blocker/Critical 计数，
+            // 那三个字等于宣称「查过了，一个都没有」。AC-38 之后改为如实写「未接入（平台无采集通道）」，
+            // 断言随之改成新形态：**仍然要求这一行在场**，只是不许再替没发生的检查做保证。
+            assertTrue(md.contains("| 代码评审 Blocker/Critical | 0 | — | 未接入（平台无采集通道） |"),
+                    "代码评审行缺失，或仍宣称已采集过");
             assertTrue(md.contains("## 四、结论"), "叙述为空时平台结论更要完整");
         }
     }

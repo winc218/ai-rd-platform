@@ -438,49 +438,12 @@ public class MockAiService {
     public String generateTestReport(Requirement req, int totalStories, int totalCases,
                                      CoverageSample avgLine, CoverageSample avgBranch,
                                      CoverageSample apiCoverage) {
-        // 三态判定与阈值统一走 CoverageGate：⑧ 的真实链路（TestReportComposer）用的是同一份实现。
-        // 这里若另写一份，Mock 判「未采集」、真实判「未达标」的分叉就会重新长出来——
-        // 同一个需求的两份报告给出两个结论，比只有一个来源更糟。
-        CoverageGate.Verdict lineV = CoverageGate.judge(avgLine, CoverageGate.LINE_THRESHOLD);
-        CoverageGate.Verdict branchV = CoverageGate.judge(avgBranch, CoverageGate.BRANCH_THRESHOLD);
-        CoverageGate.Verdict apiV = CoverageGate.judge(apiCoverage, CoverageGate.API_THRESHOLD);
-
-        boolean anyNotCollected = CoverageGate.anyNotCollected(avgLine, avgBranch, apiCoverage);
-        boolean anyFail = lineV == CoverageGate.Verdict.FAIL || branchV == CoverageGate.Verdict.FAIL
-                || apiV == CoverageGate.Verdict.FAIL;
-
-        StringBuilder noteSb = new StringBuilder();
-        if (anyNotCollected) {
-            noteSb.append("\n> 说明：本次有门禁项<b>未采集到执行结果</b>（表中标注「未采集」），"
-                    + "这些项既不判为达标也不判为未达标——没有数据不等于没通过。"
-                    + "若要得到可判定的门禁结论，请先完成 ⑤⑥⑦ 的真实执行并把结果回填。\n\n");
-        }
-
-        String conclusion;
-        if (anyFail) {
-            conclusion = "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新生成报告。\n";
-        } else if (anyNotCollected) {
-            conclusion = "本报告存在未采集的门禁项，**不能判定为通过**。"
-                    + "已知项未见不达标，但缺数据的项需补齐执行结果后重新生成报告。\n";
-        } else {
-            conclusion = "全部质量门禁通过，需求具备提测条件，建议进入提测环节（特性级 12 阶段）。\n";
-        }
-
-        return "# " + req.getTitle() + " 测试报告\n\n"
-                + "## 一、测试概述\n本报告覆盖需求「" + req.getCode() + "」全部 " + totalStories
-                + " 个用户故事的单元测试与接口测试执行结果。\n\n"
-                + noteSb
-                + "## 二、质量门禁结果\n"
-                + CoverageGate.tableHeader() + "\n"
-                + CoverageGate.row("单元测试行覆盖率", "≥ 90%", avgLine) + "\n"
-                + CoverageGate.row("单元测试分支覆盖率", "= 100%", avgBranch) + "\n"
-                + CoverageGate.row("接口测试覆盖率", "= 100%", apiCoverage) + "\n"
-                + "| 代码评审 Blocker/Critical | 0 | 0 | 达标 |\n\n"
-                + "## 三、执行统计\n- 用户故事数：" + totalStories + "\n- 测试用例总数：" + totalCases + "\n"
-                // 用例通过率没有回填通道：写「100%」就是替没发生过的事做保证。
-                // 这行与 TestReportComposer 的口径保持一致——有数据才写数字。
-                + "- 用例通过率：未采集\n\n"
-                + "## 四、结论\n" + conclusion;
+        // 正文只有一份实现：TestReportRenderer。此前这里与 TestReportComposer 各存一份，
+        // 靠注释互相提醒「口径要一致」——AC-38 那两条硬编码（「用例通过率：未采集」、
+        // 「代码评审……达标」）正是这么分叉出来的：一处改了，另一处没跟上，
+        // 同一个需求的两份报告给出两个说法。
+        return TestReportRenderer.render(req.getTitle(), req.getCode(), totalStories, totalCases,
+                avgLine, avgBranch, apiCoverage);
     }
 
     /**
