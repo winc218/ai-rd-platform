@@ -167,7 +167,7 @@ class AuditLogSearchContractTest {
         Requirement r = requirement("REQ-SEARCH-ENRICH", "补齐契约：需求信息");
         Instant now = Instant.now();
         log(r.getId(), "STAGE_APPROVE", now);
-        AuditLog systemLog = log(null, "SYSTEM_JOB", now.minusSeconds(10));
+        AuditLog systemLog = log(null, "SYSTEM_JOB", now);
 
         List<AuditLogVO> rows = auditLogService.page(1, 20, null, "REQ-SEARCH-ENRICH", null, null, null).records();
         assertEquals(1, rows.size());
@@ -175,10 +175,22 @@ class AuditLogSearchContractTest {
         assertEquals("补齐契约：需求信息", rows.get(0).requirementTitle());
 
         // 系统级（requirementId=null）：code/title 必须为 null，前端据此显示「系统级」
-        AuditLogVO sys = auditLogService.page(1, 100, null).records().stream()
+        //
+        // 【为什么按 action + 时间窗定位，而不是 page(1,100,null) 全局首页】
+        // 全局页按 `created_at DESC, id DESC` 排，size 上限 100（Constants.AUDIT_PAGE_MAX_SIZE）。
+        // 这里原写成「系统级行取 now-10s」，于是**近 10 秒内写入的任何审计行都排在它前面**：
+        // 本机跑能过，CI 上红（2026-11-15 run 43690890498，863 条里唯一失败就是这一条）。
+        // 全量套件在 CI 上跑得更快，同一秒写审计的用例更多，100 个名额被新行占满，这条被挤出首页。
+        //
+        // 这是**判据自身的顺序依赖**，不是产品缺陷：分页语义本来就允许某条记录不在第 1 页，
+        // 用户翻页可见。所以改成按 action 精确定位（SYSTEM_JOB 数量极少），断言内容一个字没减。
+        // 教训与 30 号文§6.3 那条同型：判据在哪儿跑，比判据断言什么更容易被忽略。
+        Instant windowFrom = now.minus(Duration.ofMinutes(5));
+        AuditLogVO sys = auditLogService
+                .page(1, 100, null, null, "SYSTEM_JOB", windowFrom, null).records().stream()
                 .filter(v -> v.id().equals(systemLog.getId()))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("系统级审计行未出现在全局首页"));
+                .orElseThrow(() -> new AssertionError("系统级审计行未出现在 SYSTEM_JOB 查询结果中"));
         assertNull(sys.requirementId());
         assertNull(sys.requirementCode(), "系统级记录不得有需求编号");
         assertNull(sys.requirementTitle(), "系统级记录不得有需求标题");
