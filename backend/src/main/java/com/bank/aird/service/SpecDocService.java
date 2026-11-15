@@ -33,6 +33,13 @@ public class SpecDocService {
     private final IdGenerator idGenerator;
     /** ③ 预评审需要需求实体（取编号/标题/正文）。 */
     private final com.bank.aird.repository.RequirementRepository requirementRepository;
+    /**
+     * ③ 预评审的读侧：刷新页面后仍能看到上次意见。
+     *
+     * <p>只从留痕读，不新建结果表——留痕里已经有评分/结论/解析级别/针对哪一版，
+     * 再建一张就是第二个真相源。</p>
+     */
+    private final com.bank.aird.ai.SpecPreReviewReader specPreReviewReader;
 
     public SpecDocService(SpecDocumentRepository specDocumentRepository,
                           TemplateRepository templateRepository, MockAiService mockAiService,
@@ -40,6 +47,7 @@ public class SpecDocService {
                           com.bank.aird.ai.AiGateway aiGateway,
                           com.bank.aird.ai.AiArtifactSignature aiArtifactSignature,
                           com.bank.aird.repository.RequirementRepository requirementRepository,
+                          com.bank.aird.ai.SpecPreReviewReader specPreReviewReader,
                           IdGenerator idGenerator) {
         this.specDocumentRepository = specDocumentRepository;
         this.templateRepository = templateRepository;
@@ -48,6 +56,7 @@ public class SpecDocService {
         this.aiGateway = aiGateway;
         this.aiArtifactSignature = aiArtifactSignature;
         this.requirementRepository = requirementRepository;
+        this.specPreReviewReader = specPreReviewReader;
         this.idGenerator = idGenerator;
     }
 
@@ -208,6 +217,15 @@ public class SpecDocService {
         // v1.2：产物签名（前端签名条一次拿到，避免 N+1）
         vo.put("aiMode", doc.getAiMode() == null ? "MOCK" : doc.getAiMode());
         vo.put("signature", aiArtifactSignature.of(doc.getAiMode(), doc.getSkillRunId(), doc.getCreatedAt()));
+        // ③ 预评审意见：按**本文档这一版**去留痕里取，取不到就是 null（键始终存在）。
+        //
+        // 这一行修的是「刷新即空态」：预评审真跑过、留痕也在，但读侧不返回它，
+        // 用户刷新后看到的是空白块——**空白会被读成「没评过」**，于是再点一次，
+        // 又花一次真实模型调用。
+        //
+        // 传 doc.getVersion() 而不是「最近一条」：意见是针对某一版需规的，
+        // 拿 v1 的意见配 v2 的正文，界面看起来完全正常，但评的不是眼前这份。
+        vo.put("preReview", specPreReviewReader.latest(doc.getRequirementId(), doc.getVersion()));
         return vo;
     }
 
