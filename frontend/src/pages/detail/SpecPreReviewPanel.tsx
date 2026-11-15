@@ -7,6 +7,7 @@ import {
   HUMAN_REVIEWED_LABEL,
   PRE_REVIEW_TRIGGER_HINT,
   PRE_REVIEW_TRIGGER_LABEL,
+  humanConfirmTriText,
   normalizePreReview,
 } from '../../utils/specPreReview';
 import type { PreReviewResult, PreReviewDecisionTone } from '../../utils/specPreReview';
@@ -223,11 +224,24 @@ export default function SpecPreReviewPanel({
       <span>{result ? result.title : 'AI 预评审意见'}</span>
       {result && <AiModeBadge mode={result.badgeMode} modelName={result.modelName} />}
       {result && evaluatedVersion != null && <Tag>评的是 v{evaluatedVersion}</Tag>}
-      {result && result.needsHumanConfirm && (
+      {result && result.needsHumanConfirm === true && (
         <Tooltip title={`解析链判定本次输出需人工核对（${result.parseLevelText}）`}>
           {/* 级别文案由 utils 统一出（parseLevelText），面板不自己算 ——
               同一个 null 原来 utils 算 0、这里算 5，同一份数据两个答案。 */}
           <Tag color="orange">{result.humanConfirmBadge}</Tag>
+        </Tooltip>
+      )}
+      {/* 三态第三档：`null` = 未留痕（后端 UNKNOWN）。它必须**沉默但可见**——
+          `false`（查实不需要）可以什么都不显示，`null` 不行：不显示就和 `false` 撞了，
+          用户会以为系统查过。
+          这里原来写的是 `result.needsHumanConfirm &&`（纯真值短路），null 直接走空分支，
+          而这一处既不是 `Boolean(` 也不是 `??`，两种扫描正则都没抓到它——
+          所以它不是「漏了一个文件」，是「漏了一种写法」。 */}
+      {result && result.needsHumanConfirm === null && (
+        <Tooltip title={humanConfirmTriText(null).hint}>
+          <Tag data-testid="pre-review-human-unknown" color="default">
+            {result.humanConfirmUnknownText}
+          </Tag>
         </Tooltip>
       )}
       {staleVersion && (
@@ -343,7 +357,7 @@ export default function SpecPreReviewPanel({
           />
 
           {/* L4/L5 降级：明确告知确认前要做什么（对应后端 409） */}
-          {result.needsHumanConfirm && (
+          {result.needsHumanConfirm === true && (
             <Alert
               type="error"
               showIcon
@@ -353,6 +367,24 @@ export default function SpecPreReviewPanel({
                 <span style={{ fontSize: 12.5 }}>
                   {result.humanConfirmNote}
                   {' '}勾选项在页面右上角确认弹窗内，标签为「{HUMAN_REVIEWED_LABEL}」。
+                </span>
+              }
+            />
+          )}
+          {/* 三态第三档：未留痕。用 warning 不是 error——
+              我们不知道要不要核对，不等于「已判定要核对」。
+              error 是给「结论已知且是坏消息」用的，这里没有结论。 */}
+          {result.needsHumanConfirm === null && (
+            <Alert
+              data-testid="pre-review-human-unknown-alert"
+              type="warning"
+              showIcon
+              style={{ marginBottom: 10 }}
+              message="本次预评审未留下「是否需人工确认」的判定（未留痕）"
+              description={
+                <span style={{ fontSize: 12.5 }}>
+                  {humanConfirmTriText(null).hint}
+                  {' '}如果你要拿这份意见做阶段决策，请自行人工核对内容后再确认。
                 </span>
               }
             />

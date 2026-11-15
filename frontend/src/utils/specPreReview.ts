@@ -681,8 +681,15 @@ export interface PreReviewResult {
   suggestions: string[];
   /** 问题清单为空时的文案；非空时为 `''`。 */
   emptyIssuesText: string;
-  /** 解析链 L4/L5 判定需人工确认。 */
-  needsHumanConfirm: boolean;
+  /**
+   * 需人工确认的**三态**：`true` 需人工核对 / `false` 查实不需要 / `null` 未留痕不知道。
+   *
+   * <p><b>不许写成 `boolean`</b>：那样 `null` 在类型层就先被压成 `false` 了，
+   * 而本屏的「沉默」承载的是「查实不需要」这个含义——两者处置正好相反
+   * （规格 §7.2.3：null 必须沉默但可见）。这一处是六处渲染点里唯一漏接的，
+   * `=== true` 恰好既不是 `Boolean(` 也不是 `??` 写法，两种扫描都没命中它。</p>
+   */
+  needsHumanConfirm: boolean | null;
   /** `needsHumanConfirm` 为真时的提示（说清确认前必须勾什么）；否则 `''`。 */
   humanConfirmNote: string;
   /** 解析级别 1~5；后端没给（或给了非法值）时为 `null`，表示**不知道**，不是「最低档」。 */
@@ -697,6 +704,15 @@ export interface PreReviewResult {
   parseLevelText: string;
   /** 结论是否已确定（`needsHumanConfirm` 是确定的，级别才是不确定的，两件事分开）。 */
   humanConfirmBadge: string;
+  /**
+   * `needsHumanConfirm` 为 `null`（未留痕）时的说明文案；其余两态为空串。
+   *
+   * <p>为什么不复用 `humanConfirmBadge`：那个字段只在 `true` 时有内容，`null` 时
+   * 天然是空串，而空串在这一屏的含义是「查实不需要」——两者处置相反。
+   * 三态文案统一由 `humanConfirmTriText` 出，这里只是把它转出来给面板用，
+   * 面板不自己判，免得第三份文案。</p>
+   */
+  humanConfirmUnknownText: string;
   /** 命中的模型名（签名缺失时退回顶层字段）。 */
   modelName: string | null;
   /** 签名条文案（真实态五要素 / 演示态固定文案）。 */
@@ -804,7 +820,12 @@ export function normalizePreReview(resp: any): PreReviewResult {
   const issues = toStringArray(raw.issues);
   const suggestions = toStringArray(raw.suggestions);
   const sig = raw.signature && typeof raw.signature === 'object' ? raw.signature : null;
-  const needsHumanConfirm = raw.needsHumanConfirm === true;
+  // 三态的唯一出口。**不许再写 `raw.needsHumanConfirm === true`**：那是这一屏唯一
+  // 的压平点，把「未留痕」（null）压成「查实不需要」（false），而两者在本屏的处置
+  // 正好相反——规格 §7.2.3：`false` 可以沉默，`null` 必须「沉默但可见」。
+  // 传整个 raw 而不是单个字段，因为 `needsHumanConfirmState` 比取值更能说明「不知道」
+  // （后者是后端 AiThreeState 的 UNKNOWN，前者才是 DECIDED/false）。
+  const needsHumanConfirm = resolveHumanConfirm(raw);
   // 解析级别只认 1~5 的**真实整数**。`Number(null)` 是 0、`Number('')` 是 0，
   // 所以不能只靠 `Number.isFinite`——那样后端明确返回 null（我们确实不知道）时
   // 会得到 0，而 L0 在解析链里根本不存在，等于把「不知道」说成「降到了 0 档」。
@@ -845,7 +866,9 @@ export function normalizePreReview(resp: any): PreReviewResult {
     humanConfirmNote,
     parseLevel,
     parseLevelText,
-    humanConfirmBadge: needsHumanConfirm ? `需人工核对 · ${parseLevelText}` : '',
+    humanConfirmBadge: needsHumanConfirm === true ? `需人工核对 · ${parseLevelText}` : '',
+    // null 态的文案与 hint 都由 HUMAN_CONFIRM_TRI_STATE 出（唯一出口），面板只负责渲染。
+    humanConfirmUnknownText: needsHumanConfirm === null ? humanConfirmTriText(null).tag : '',
     modelName: (sig?.modelName ? String(sig.modelName) : null) || (raw.modelName ? String(raw.modelName) : null),
     signatureText: isDemo ? SIGNATURE_MOCK_TEXT : buildRealSignature(sig),
     demoNote: isDemo ? DEMO_NOTE : '',

@@ -1329,8 +1329,8 @@ for (const [raw, want] of [[1, 'L1'], [4, 'L4'], [5, 'L5'], ['3', 'L3']]) {
 // 扫过（「出现没出现过这个字段名」），从没人验过它的实际值。
 //
 // 而它会被逐字渲染到三处：
-//   SpecPreReviewPanel.tsx:227  Tooltip「解析链判定本次输出需人工核对（${result.parseLevelText}）」
-//   SpecPreReviewPanel.tsx:351  Alert 「本次意见${result.parseLevelText}，需人工核对后才能确认」
+//   SpecPreReviewPanel.tsx:228  Tooltip「解析链判定本次输出需人工核对（${result.parseLevelText}）」
+//   SpecPreReviewPanel.tsx:365  Alert 「本次意见${result.parseLevelText}，需人工核对后才能确认」
 //   specPreReview.ts:619        humanConfirmBadge「需人工核对 · ${parseLevelText}」
 // 所以「D10 修好了」在这条出口上是没有守护的：今天改回去，全套断言照样绿。
 //
@@ -2284,6 +2284,97 @@ checkTrue('S12c false 态文案必须说「无需」（查实不需要是有证�
   /无需|不需要/.test(triRendered[1]), `实际 ${JSON.stringify(triRendered[1])}`);
 checkTrue('S12d true 态文案必须说「需人工」',
   /需人工/.test(triRendered[2]), `实际 ${JSON.stringify(triRendered[2])}`);
+
+// ---------- S13. ③ 预评审面板：三态必须三出（这一屏唯一漏接的地方） ----------
+//
+// 背景（2026-11-15）：六处三态渲染点里，只有 ③ 面板没接。它不是漏了一个文件，
+// 是漏了**一种写法**——`result.needsHumanConfirm && (...)` 是纯真值短路，
+// 既不是 `Boolean(` 也不是 `??`，S4 那两条扫描正则天然抓不到，S8 的文件清单里也没它。
+//
+// 为什么**不**把它塞进 TRI_SITES：那张表里的五处是**直接消费留痕原始字段**的渲染点，
+// S8c 因此可以要求它们各自调 `resolveHumanConfirm`。③ 面板消费的是已经归一过的
+// `PreReviewResult`（它的三态由 utils 里的 resolveHumanConfirm 算出），
+// 若把它塞进 TRI_SITES，S8c 会逼它在面板里再调一次 resolveHumanConfirm ——
+// 那就是同一个判据两处实现，正是这一整轮在清的东西。所以这里单开一段，判它的**分支完整性**。
+console.log('\n---------- S13. ③ 预评审面板三态必须三出 ----------');
+const PRE_PANEL_SRC = readFileSync(
+  join(FRONTEND, 'src', 'pages', 'detail', 'SpecPreReviewPanel.tsx'), 'utf8');
+const PRE_PANEL_CODE = stripComments(PRE_PANEL_SRC);
+
+// (a) 不许真值短路。这行的原样就是这次事故的形态，正则直接锁它。
+checkTrue('S13a ③ 面板不得用真值短路判 needsHumanConfirm（null 会走空分支，和 false 撞）',
+  !/\bneedsHumanConfirm\s*&&/.test(PRE_PANEL_CODE),
+  '仍有 `needsHumanConfirm &&` 形态');
+
+// (b) 必须同时存在 `=== true` 与 `=== null` 两个显式分支。
+// 只查「没有 &&」不够：把 `&&` 改成 `!== false` 也同样把 null 压进了 true 一侧，
+// 而 `!== false` 不匹配任何一条压平正则。三值全显式列出才是穷尽，才不需要猜。
+checkTrue('S13b ③ 面板必须有 `=== true` 显式分支',
+  /needsHumanConfirm\s*===\s*true/.test(PRE_PANEL_CODE), '缺 true 分支');
+checkTrue('S13b-2 ③ 面板必须有 `=== null` 显式分支（未留痕必须可见）',
+  /needsHumanConfirm\s*===\s*null/.test(PRE_PANEL_CODE), '缺 null 分支');
+checkTrue('S13b-3 ③ 面板不得出现 `!== false` 之类把 null 混进 true 的写法',
+  !/needsHumanConfirm\s*!==\s*false/.test(PRE_PANEL_CODE), '有 !== false 形态');
+
+// (c) 行为层：同一个 raw，三种输入必须产出三种**互不相同**的结果。
+// 这条不绑实现方式 —— 类型改了、正则加了、分支写法换了它都还成立，只有在
+// 「null 被压成 false」时才会红。它是这一段的守门断言，(a)(b) 只是它的形状备忘。
+const triOfRaw = (patch) => {
+  const r = m.normalizePreReview({ ...REAL_RESP, ...patch });
+  return {
+    flag: r.needsHumanConfirm,
+    badge: r.humanConfirmBadge,
+    unknownText: r.humanConfirmUnknownText,
+  };
+};
+const tNull = triOfRaw({ needsHumanConfirm: null, needsHumanConfirmState: 'UNKNOWN' });
+const tFalse = triOfRaw({ needsHumanConfirm: false, needsHumanConfirmState: 'DECIDED' });
+const tTrue = triOfRaw({ needsHumanConfirm: true, needsHumanConfirmState: 'DECIDED' });
+check('S13c-1 未留痕（UNKNOWN）→ needsHumanConfirm 必须是 null，不许是 false', tNull.flag, null);
+check('S13c-2 未留痕时 unknownText 必须非空（沉默但可见）', tNull.unknownText !== '', true);
+check('S13c-3 查实不需要（DECIDED/false）→ 必须安静：unknownText 为空串', tFalse.unknownText, '');
+checkContains('S13c-4 查实不需要的 tag 必须说「无需」', m.humanConfirmTriText(tFalse.flag).tag, '无需');
+checkContains('S13c-5 需人工的 tag 必须说「需人工」', m.humanConfirmTriText(tTrue.flag).tag, '需人工');
+// 「三出」的严格形态：三种输入的 (flag, 文案) 两两不同。少一样就说明有一档被吞了。
+const triSignatures = [tNull, tFalse, tTrue].map((x) => `${String(x.flag)}|${x.unknownText}`);
+checkTrue('S13d 三种输入必须产出三种互不相同的 (取值, 未留痕文案) 组合',
+  new Set(triSignatures).size === 3, `实际 ${JSON.stringify(triSignatures)}`);
+
+// (d) 自证：把 null 分支的文案换成空串，S13c-2 必须能发现它（这条判据是活的）。
+// 不能写成 `!('' !== '')` —— 那是个恒真的表达式，它证明不了任何东西（今天已经栽过一次）。
+// 这里拿**判据本身用的同一个谓词**喂两个样本，一个该过、一个该红。
+const unknownTextNonEmpty = (s) => s !== '';
+checkTrue('S13e 「未留痕文案必须非空」这条判据对空串会红、对真文案会绿（它是活的）',
+  unknownTextNonEmpty('') === false && unknownTextNonEmpty(tNull.unknownText) === true,
+  `空串样本=${unknownTextNonEmpty('')}，真实样本=${unknownTextNonEmpty(tNull.unknownText)}`);
+
+// (f) 渲染层：值对不等于渲染出来。S13c-2 验的是 `humanConfirmUnknownText` 这个**字段**非空，
+// 但如果有人把 `{result.humanConfirmUnknownText}` 换成 `<span/>`，字段仍然非空、判据全绿，
+// 而界面上什么都不会显示。这正是 S10 那一批栽过的假绿（空占位分支）。
+// 所以必须**按分支起点切片**，只在 null 分支内部找那个字段。
+// 片长 500 够用：真实分支体约 200 字符；截长会把紧邻的 `{staleVersion && ...}` 卷进来。
+const nullBranchStart = PRE_PANEL_CODE.search(/needsHumanConfirm\s*===\s*null/);
+const nullBranch = nullBranchStart >= 0
+  ? PRE_PANEL_CODE.slice(nullBranchStart, nullBranchStart + 500)
+  : '';
+checkTrue('S13f null 分支内部必须真的渲染出 humanConfirmUnknownText（不是只算出来）',
+  /humanConfirmUnknownText/.test(nullBranch),
+  `切片前 120 字：${JSON.stringify(nullBranch.slice(0, 120))}`);
+// 反向：不许用 `false &&` 把整个 null 分支短路掉（结构上还在、实际上永不执行）。
+//
+// ⚠️ 这一条第一版写在切片**内部**找 `false &&`，实测 0 红：变异 `{false && result.needsHumanConfirm === null && (`
+// 里那个 `false &&` 在切片起点**之前**，切片从 `needsHumanConfirm === null` 开始，正好把它切在外面。
+// 同一个错误今天已经犯过两次（S10 的全文件 grep、S12 的 title 属性）。
+// 修法：在**切片起点之前的同一行**里找，而不是在切片内部找。取该行行首到匹配点的前缀。
+const nullBranchLineStart = PRE_PANEL_CODE.lastIndexOf('\n', nullBranchStart) + 1;
+const nullBranchPrefix = PRE_PANEL_CODE.slice(nullBranchLineStart, nullBranchStart);
+checkTrue('S13f-2 null 分支不得被 `false &&` / `!true &&` 短路（写法还在但不执行）',
+  !/\bfalse\s*&&/.test(nullBranchPrefix) && !/!true\s*&&/.test(nullBranchPrefix),
+  `分支起点同一行的前缀：${JSON.stringify(nullBranchPrefix)}`);
+// 自证：这条判据认得「切片里没有那个字段」的样子（否则它只是恒绿）。
+checkTrue('S13g 「null 分支必须渲染该字段」这条判据对不含它的样本会红（它是活的）',
+  !/humanConfirmUnknownText/.test('<span/>') && /humanConfirmUnknownText/.test(nullBranch),
+  '判据本身没有区分能力');
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
