@@ -48,6 +48,21 @@ public class MockAiGateway implements AiGateway {
      * 会让"哪次用了哪个 Skill"无法对照。</p>
      */
     private AiRunMeta recordMock(AiCallContext ctx, Long requirementId, String rawOutput, long latencyMs) {
+        return recordMock(ctx, requirementId, rawOutput, latencyMs, java.util.Map.of());
+    }
+
+    /**
+     * 同上，但带上这条调用特有的元数据（如 {@code specVersion}）。
+     *
+     * <p><b>为什么 Mock 也要写这些</b>：读侧（刷新后显示上次预评审）是按版本匹配留痕的，
+     * 而 `specVersion` 原先只有 {@code RealAiGateway} 写。默认部署恰恰是 Mock ——
+     * 于是"刷新后仍能看到意见"在演示态下完全不生效，读侧永远找不到匹配版本。
+     * 这是真机冒烟才发现的：单测喂的是"已经带版本号的留痕"，绕过了写入侧。</p>
+     *
+     * <p>口径与真实链路对齐：<b>两条链路写同样的元数据</b>，不给 Mock 单开例外。</p>
+     */
+    private AiRunMeta recordMock(AiCallContext ctx, Long requirementId, String rawOutput, long latencyMs,
+                                 java.util.Map<String, Object> extraFields) {
         AiRunMeta meta = AiRunMeta.mock(MOCK_MODEL, latencyMs);
         if (ctx == null || requirementId == null) {
             return meta;
@@ -58,9 +73,14 @@ public class MockAiGateway implements AiGateway {
             // 默认出来的（读侧把 null 当 false）。改 fail-closed 之后，键缺失会被判成
             // 「不知道 → 要人工核对」，于是 ④⑧ 的演示流程会全部卡死——下一个人为了跑通
             // 演示就会把读侧改回 fail-open。先把事实写下来，读侧才敢严格。
+            java.util.Map<String, Object> fields = new java.util.LinkedHashMap<>();
+            fields.put("skillApplied", false);
+            fields.put("needsHumanConfirm", false);
+            if (extraFields != null) {
+                fields.putAll(extraFields);
+            }
             Long runId = runRecorder.recordSuccess(ctx, null, meta, rawOutput,
-                    AiRunRecorder.STATUS_SUCCESS,
-                    java.util.Map.of("skillApplied", false, "needsHumanConfirm", false));
+                    AiRunRecorder.STATUS_SUCCESS, fields);
             return new AiRunMeta(runId, AiMode.MOCK, MOCK_MODEL, null, null, latencyMs, null, null, null,
                     meta.startedAt());
         } catch (RuntimeException e) {
@@ -118,7 +138,13 @@ public class MockAiGateway implements AiGateway {
                 List.of("演示模式：未调用真实模型，不产出预评审问题清单"),
                 List.of("切换到真实 AI 后，此处显示模型给出的预评审意见"),
                 "演示模式（Mock）下的需规预评审占位结果；最终结论由人工拍板。");
-        return AiResult.of(draft, recordMock(ctx, requirement.getId(), com.bank.aird.common.JsonUtil.toJson(draft), System.currentTimeMillis() - start));
+        // 带上 specVersion：读侧靠它判断这条意见评的是哪一版。拿不到就**不写这个键**
+        // ——写 0 会让读侧把它当成 v0 去匹配，那比没有更糟。
+        java.util.Map<String, Object> extra = (spec == null || spec.getVersion() == null)
+                ? java.util.Map.of()
+                : java.util.Map.of("specVersion", spec.getVersion());
+        return AiResult.of(draft, recordMock(ctx, requirement.getId(),
+                com.bank.aird.common.JsonUtil.toJson(draft), System.currentTimeMillis() - start, extra));
     }
 
     @Override

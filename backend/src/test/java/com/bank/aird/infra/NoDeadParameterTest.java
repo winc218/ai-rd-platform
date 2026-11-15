@@ -127,8 +127,9 @@ class NoDeadParameterTest {
             // ---------- debt：真死形参，还没轮到修 ----------
             new Entry("com/bank/aird/ai/AiRunMeta.java", "withReview", "reviewRunId",
                     Category.debt, "本应把评审留痕 id 串进下一跳 meta，现在直接丢了；改它要动调用链，不在本批"),
-            new Entry("com/bank/aird/ai/MockAiGateway.java", "specReview", "spec",
-                    Category.debt, "AiGateway 接口方法的形参，删它要先改接口；Mock 不看正文属实现自由"),
+            // MockAiGateway.specReview 的 spec 形参已于 2026-11-15 用上（留痕写 specVersion，
+            // 供 ③ 预评审读侧按版本匹配）。这条 debt 因此失效——守卫自己报出来的，
+            // 不是我们想起来删的：NoDeadParameterTest.allowlistHasNoStaleEntries。
             new Entry("com/bank/aird/ai/PromptAssembler.java", "buildSystemPrompt", "skill",
                     Category.debt, "提示词装配本该按 skill 取覆盖，现在只用 version；属未接完的能力"),
             new Entry("com/bank/aird/ai/PromptAssembler.java", "buildSystemPrompt", "vars",
