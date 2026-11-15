@@ -1936,12 +1936,22 @@ checkTrue('N3-7 localStorage 读写必须保留（删了会让用户切页丢选
 // 它只检查这一个已知函数。**通用版（扫全部函数体）需要按括号配对切函数**，
 // 属下一批；今天先用「已知样本被钉死」这一半，比一个扫不全的通用正则更可靠。
 
-// ---------- P. PING 的四档文案必须真的到得了界面 ----------
+// ---------- P. PING 的后端说明文案必须真的到得了界面 ----------
 //
-// 后端 `AiRuntimeStatusService.java:80-87` 把四档说明算好了（连通正常 / 达到 token 上限 /
-// 正文为空 / 正常），DTO `ModelConfigTestVO` 也有 `message` 字段，
+// 后端 `AiRuntimeStatusService` 的 `pingMessage` 把「这次测试连接到底算不算成功、
+// 不成功是哪一种」算成了一句话，DTO `ModelConfigTestVO` 也有 `message` 字段，
 // **但前端 `SystemManage.tsx` 的 `ok=true` 分支把它丢了**，硬编码成「连通正常 · {n} ms」。
-// 于是用户点多少次「测试连接」，看到的都是同一句，与后端是哪一档毫无关系。
+// 于是用户点多少次「测试连接」，看到的都是同一句，与后端算出的是哪一种毫无关系。
+//
+// 上面这两句**不写档位数量、不写后端行号**，因为这两个数都会变：
+//   · 档位数量——后端加一档，这里的数字就成了假话；
+//   · `.java:NN`——方法挪一行就作废，而且改的往往不是这句话。
+// 写具体数字的版本我已经写过一次（就是被 PING-D 判红的那一版），教训记在这：
+// **注释里抄一个会随别的文件变化的数，没有任何机制能让它保持同步；那就只写谁负责。**
+// 想知道现在分几种情况，去读 `pingMessage` 本身，别读这里。
+//
+// 这条禁令由下面的 PING-D 判据守着——**判据自己的说明书也得有判据**，
+// 否则今天修的第六例会以第七例的形式长回来。
 //
 // 这就是「算好了没人看见」那一类：值是对的，但没有任何路径能让用户看到它。
 //
@@ -2049,6 +2059,65 @@ checkTrue('PING-C 注释不许抄后端档位数量（该数随后端变化，�
 checkTrue('PING-C-0c ok 分支原文切片必须切到真代码（防「起点取 SRC、长度取 CODE」混坐标）',
   /okText/.test(okBranchRaw),
   `原文切片里没有 okText，末 100 字符：${JSON.stringify(okBranchRaw.slice(-100))}`);
+
+// PING-D：PING-C 只守 `SystemManage.tsx` 的注释，**判据文件自己的注释没人守**——同一个坑的第六例。
+//
+// P 段开头那段背景说明原来写的是（原文已删，见下）：
+//   「后端 `AiRuntimeStatusService.java:80-87` 把四档说明算好了（…）」
+// 两处都会过期，而且是两种不同的过期法：
+//   · `.java:80-87`——后端方法挪一行就作废（`pingMessage` 现在不在那儿）；
+//   · 「四档」——今天是四档，明天三档五档，这个词自己会漂。
+//
+// 更要紧的是第三点：**同样的「四档」在不同提交上指的不是同一批档位**。
+// `a0535c` 前后那版是（连通正常 / 达到 token 上限 / 正文为空 / 正常），
+// `073b1e3` 那版的第四条是「上游未返回 finish_reason」——都是四个，切法不同。
+// 所以就算行号对上了，「四档」这个词也可能已经指另外四件事。
+//
+// PING-C 管不到这里：它扫的是 `SystemManage.tsx`。这条补的是**判据自己的说明书**。
+//
+// 作用域要卡准，不能全文件扫：P 段后半段大量引用「第 1 版写了两档 / 第 3 版想写四档」
+// 这类**历史错话的原文**，那是解释为什么要有这条判据，删掉等于把理由删了。
+// 所以只扫 P 段开头到第一行代码之间的背景说明——那一段的职责是**陈述后端现状**，
+// 它才必须一直是真话。
+//
+// **锚点必须唯一定位，不能用宽前缀。** 第一版我写 `indexOf('// ---------- P. ')`，
+// 而文件里第一次出现它的地方是 :873 的 `P. D13`（另一段也叫 P.），于是切片
+// 从 :873 一路跨到 :1946，把 R15 那一段十几处 `.java:NN` 全卷进来——判据红了，
+// 但红的是别人的文字。**这又是「探针只认一种写法」，第 7 次，而且是判据自己犯的。**
+// 所以锚点用 `P. PING`，并加 PING-D-0c 证明切到的是 PING 段而不是 D13 段
+// （照 PING-C-0c 那一档：验证切片本身，不验证长度）。
+const CONTRACT_SELF = readFileSync(join(HERE, 'spec-pre-review-contract.test.mjs'), 'utf8');
+const P_INTRO_START = CONTRACT_SELF.indexOf('// ---------- P. PING');
+const P_INTRO_END = CONTRACT_SELF.indexOf('const SYSTEM_MANAGE_SRC =');
+const P_INTRO = P_INTRO_START >= 0 && P_INTRO_END > P_INTRO_START
+  ? CONTRACT_SELF.slice(P_INTRO_START, P_INTRO_END)
+  : '';
+const P_INTRO_COMMENTS = (P_INTRO.match(/^\s*\/\/.*$/gm) || []).join('\n');
+/** 会过期的两类抄写：档位计数、后端文件行号。返回命中片段，判据用「期望 []」比较。 */
+function staleClaims(text) {
+  const counts = (text.match(/[0-9两二三四五六七八九十]\s*档/g) || []);
+  const lineNos = (text.match(/\.java:\d+(-\d+)?/g) || []);
+  // 「四档」在段里出现两次：`P.` 段的标题行（描述这一节守什么）和背景说明里的引用。
+  // 标题行也照样算——它同样会被读成「后端现在四档」，不能因为它在标题里就豁免。
+  return [...counts, ...lineNos];
+}
+checkTrue('PING-D-0 P 段背景说明切片非空（判据自身活体检查）',
+  P_INTRO_COMMENTS.length > 100, `实际 ${P_INTRO_COMMENTS.length} 字符`);
+// PING-D-0c：**切片必须切到 PING 段本身，不是别的 P 段。**
+// 这一条是上面那个 bug 的活体检查，形状照抄 PING-C-0c：验证检查者自己。
+// 第一版锚点写成 `// ---------- P. `，落到 :873 的 `P. D13` 段，跨了 1073 行，
+// 别人那段的 `.java:NN` 全被判出来，而 PING-D-0 只查长度，照样绿。
+// 判据：切片里必须出现 PING 段的独有内容（`ModelConfigTestVO`），且不许出现 D13 段的内容。
+checkTrue('PING-D-0c 切片必须切到 PING 段本身（防宽前缀锚点落到别的 P 段）',
+  /ModelConfigTestVO/.test(P_INTRO_COMMENTS) && !/D13/.test(P_INTRO_COMMENTS),
+  `切片首 80 字符：${JSON.stringify(P_INTRO_COMMENTS.slice(0, 80))}`);
+// 正向控制：同一套判据必须认得出「它该抓的坏样子」，否则下面那条恒绿也是空的。
+// 样本照抄bug 的原形（不是造一个新错法），这样它红了才等于「原文那两处会被抓」。
+check('PING-D-0b 正向控制：staleClaims 认得出档位计数与后端行号',
+  staleClaims('// 后端 `AiRuntimeStatusService.java:80-87` 把四档说明算好了'),
+  ['四档', '.java:80-87']);
+check('PING-D P 段背景说明不许抄后端档位数量与后端文件行号（都会过期，只写谁负责）',
+  staleClaims(P_INTRO_COMMENTS), []);
 
 // ---------- O. ParseLevelTag 整条演示链已被移除 ----------
 //
@@ -2723,10 +2792,17 @@ console.log('\n---------- S14. 全 src 扫真值短路（第三种压平写法�
 //   · `specPreReview.ts` `humanConfirmBadge`——null 由 `humanConfirmUnknownText` 承担
 // 这两行**不许**被 S14 判红，也不许被「好心」改成三档：null 说 409 那句话是假的。
 //
-// 已知边界（写在这里免得下一个人以为它全覆盖）：S14 按行扫，**跨行的三元扫不到**。
-// `humanConfirmNote` 恰好就是跨行写法（`= needsHumanConfirm` 与 `? ...` 分行），
-// 所以它天然不命中——这不是判据识别对了，是它压根没被扫到。要补跨行扫描必须先有
-// 上面那张合法二元清单做豁免，否则一开就会把正解判成违规。
+// 已知边界：**S14 自己**按行扫，跨行的三元它扫不到。`humanConfirmNote` 恰好就是
+// 跨行写法（`= needsHumanConfirm` 与 `? ...` 分行），所以它天然不命中——这不是判据
+// 识别对了，是它压根没被扫到。
+//
+// 这个缺口由下面的 **S14c** 补上（跨行扫描 + 白名单），所以现在「跨行」不再是无主地带。
+// 但两张判据的分工要写清楚，免得下一个人以为 S14 一条就守住了：
+//   · S14 —— 同一行内的三种写法，全 src，无需豁免；
+//   · S14c —— 字段和运算符被换行隔开的写法，全 src，**必须有白名单**，
+//     因为跨行扫描一开就会把 `parseLevel ?` 和 `humanConfirmNote` 这两类正解一起判掉。
+// 上面那张「合法二元清单」的每一条在 S14c 里都必须落成一个**可执行的**行为守卫，
+// 不是一句「已评审」——理由见 S14c 段。
 const TRUTHY_PATTERNS = [
   { re: /(?<![\w])needsHumanConfirm\s*&&/, why: '`&&` 真值短路：null 与 false 都走空分支' },
   { re: /(?<![\w])needsHumanConfirm\s*\|\|/, why: '`||` 真值兜底：null 被当成「没给」而落进兜底值' },
