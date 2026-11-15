@@ -14,15 +14,28 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FRONTEND = join(HERE, '..', '..', '..', '..', 'frontend');
+// probes/ → hardcoded-defaults-audit → v1.2-ai → evidence → docs → 仓库根：五层
+const REPO = join(HERE, '..', '..', '..', '..', '..');
+const FRONTEND = join(REPO, 'frontend');
 const BADGE = join(FRONTEND, 'src', 'components', 'ArtifactSignatureBar.tsx');
 const CONFIRM = join(FRONTEND, 'src', 'pages', 'detail', 'ConfirmBar.tsx');
 const SCRIPT = join(FRONTEND, 'scripts', 'spec-pre-review-contract.test.mjs');
 
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 16);
 
-// 自包含备份：放系统临时目录，不进仓库，不会变成 git 残留
-const BK = mkdtempSync(join(tmpdir(), 'k5b-probe-'));
+// 自包含备份：放系统临时目录，不进仓库，不会变成 git 残留。
+// 本机 `mkdtemp(process.env.TMPDIR)` 会 EPERM（2026-11-15 实测），
+// 兜底退到仓库的 tmp/（`.gitignore:62 /tmp/` 已忽略），仍然不进 git。
+function makeBackupDir() {
+  try {
+    return mkdtempSync(join(tmpdir(), 'k5b-probe-'));
+  } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+    const fallbackRoot = join(REPO, 'tmp');
+    return mkdtempSync(join(fallbackRoot, 'k5b-probe-'));
+  }
+}
+const BK = makeBackupDir();
 const ORIG_B = join(BK, 'badge.orig.tsx');
 const ORIG_C = join(BK, 'confirm.orig.tsx');
 copyFileSync(BADGE, ORIG_B);

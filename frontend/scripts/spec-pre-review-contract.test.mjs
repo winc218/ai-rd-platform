@@ -2848,6 +2848,216 @@ S14_CLEAN.forEach((s) => {
 });
 check('S14b 正向控制：S14 的三条正则认得出三种写法、且不误报 `?.` 与归一写法', S14_DEAD, []);
 
+// ---------- S14c. 跨行写法：字段名和运算符被换行隔开 ----------
+console.log('\n---------- S14c. 跨行真值消费（S14 按行扫，扫不到这一种） ----------');
+//
+// 为什么必须有这一条：`humanConfirmNote` 从建起来那天起就是跨行写法
+// （`= needsHumanConfirm` 与 `? ...` 分行），S14 从来没扫到它，而它一直绿着。
+// 今天全组栽的六次同型缺陷，共同点都是「我以为覆盖了」和「真的覆盖了」之间有缝——
+// 这一次缝隙就写在 S14 自己的边界说明里（原文写着「跨行的三元扫不到」），写了却没人补。
+//
+// 做法：`codeLines` 剥注释但保留每一行的换行，把整篇 `join('\n')` 后正则里的 `\s*`
+// 自然跨行。**不拼接相邻两行**——`humanConfirmNote` 中间夹了两行注释，按相邻行拼会漏；
+// 也不把正则扩成贪婪吞多行，那会把「字段被比较」和「字段被消费」混成一件事。
+//
+// 要求①（区分「被比较」与「被消费」）落在正则本身，不靠事后排除：
+// 只认**紧跟**在字段名后面的 `&&` / `||` / `?`（可隔空白与换行）。于是
+// `typeof source.needsHumanConfirmState === 'string' ? ...` 里字段后面是 ` ===`，
+// 根本匹配不上——它是负样本（正确的扫描不该命中它），不是白名单项。
+// 第一版探针把这类算成「第 4 处命中」，是探针误报，不是漏扫。
+const TRI_FIELDS = ['needsHumanConfirm', 'needsHumanConfirmState', 'parseLevel', 'parseLevelState'];
+const crossRe = (field) => new RegExp(`(?<![\\w$])${field}\\s*(&&|\\|\\||\\?(?![:.?]))`, 'g');
+const FN_DECL = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/;
+/** 命中点所属的具名函数（白名单按 `文件:函数名` 定位，不按行号——行号今天漂过无数次）。 */
+function enclosingFunction(lines, lineNo) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (lines[i].line > lineNo) continue;
+    const mm = lines[i].text.match(FN_DECL);
+    if (mm) return mm[1];
+  }
+  return null;
+}
+/** 扫一批源码，只返回**跨行**命中（同一行的留给 S14，避免重复计账）。 */
+function crossLineScan(entries) {
+  const out = [];
+  for (const { rel, src } of entries) {
+    const lines = codeLines(src);
+    const text = lines.map((l) => l.text).join('\n');
+    const starts = [];
+    let off = 0;
+    for (const l of lines) { starts.push(off); off += l.text.length + 1; }
+    const lineAt = (o) => {
+      let lo = 0; let hi = starts.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= o) lo = mid; else hi = mid - 1; }
+      return lines[lo].line;
+    };
+    for (const field of TRI_FIELDS) {
+      const re = crossRe(field);
+      let mm;
+      while ((mm = re.exec(text))) {
+        const fieldLine = lineAt(mm.index);
+        const opLine = lineAt(mm.index + mm[0].length - 1);
+        if (fieldLine === opLine) continue;
+        const fn = enclosingFunction(lines, fieldLine);
+        out.push({
+          rel, field, fn, opLine, key: `${rel}:${fn}`, op: mm[1],
+        });
+      }
+    }
+  }
+  return out;
+}
+const S14C_HITS = crossLineScan(walkSource(SRC_ROOT).map((f) => ({
+  rel: f.slice(SRC_ROOT.length + 1).replace(/\\/g, '/'),
+  src: readFileSync(f, 'utf8'),
+})));
+S14C_HITS.forEach((h) => console.log(
+  `       跨行命中 src/${h.rel}:${h.fn}←${h.field} op=${JSON.stringify(h.op)} @${h.opLine}`,
+));
+
+// 白名单：每一条都必须带 (a) 指向代码事实的「为什么合法」、(b) 一个**可执行**的行为守卫、
+// (c) 一个能让该守卫变红的反例实现。只有 (a) 的叫批注，不叫豁免。
+//
+// 「白名单长度 > 有行为断言守卫的数量就 FAIL」这一条在这里落成 S14C-5：
+// 没有 guard 或没有反例实现的条目直接算红。想加名字就得同时交一条能咬人的断言，
+// 否则加不进来——这挡的正是「将来有人往数组里直接塞一行字符串」。
+const S14C_WHITELIST = [
+  {
+    where: 'components/ArtifactSignatureBar.tsx:ArtifactSignatureBar',
+    field: 'parseLevel',
+    why: 'Tooltip 标题里是 `parseLevel ? 「命中 L${parseLevel}」 : 「解析级别未记录」`。'
+      + '这里的三态不存在：`parseLevel` 的类型是 `number | null`，而它唯一的来源 '
+      + '`toParseLevel` 只输出 null 或 1..5（值域封闭由本条的守卫断言）。'
+      + 'null 那一支说的是「解析级别未记录」而不是 L0——「不知道」本来就该这么讲。',
+    impl: m.toParseLevel,
+    dirtyImpl: (raw) => { const n = Number(raw); return Number.isFinite(n) ? n : null; },
+    guard: (fn) => {
+      const bad = [];
+      for (const raw of ['', 0, 6, -1, true, [3], 'abc']) {
+        const got = fn(raw, undefined);
+        if (got !== null && !(Number.isInteger(got) && got >= 1 && got <= 5)) {
+          bad.push(`toParseLevel(${JSON.stringify(raw)}) = ${JSON.stringify(got)}（值域不封闭，二元三元就漏档）`);
+        }
+      }
+      return bad.length ? bad.join('；') : null;
+    },
+  },
+  {
+    where: 'pages/detail/ConfirmBar.tsx:ConfirmBar',
+    field: 'parseLevel',
+    why: '同一处 parseLevel 二元。差别在来源：`toParseLevel(latest?.parseLevel, latest?.parseLevelState)`'
+      + '把**取值和状态一起**传，所以「后端说 UNKNOWN、值却像个真级别」时结果是 null，'
+      + 'else 支那句「解析级别未记录」才是对的。本条守卫断言的就是「状态压过取值」。',
+    impl: m.toParseLevel,
+    dirtyImpl: (raw) => Number(raw),
+    guard: (fn) => {
+      const bad = [];
+      // 状态取后端真实输出的两个大写枚举。**第一版我在这里塞了小写 `'unknown'`，
+      // 于是守卫在真实实现上就红了**——那不是实现有问题，是判据自己发明了一个
+      // 后端从不发送的取值。判据红了先怀疑判据：这一条就是被自己的守卫抓住的。
+      const pairs = [[3, 'UNKNOWN'], [5, 'NOT_APPLICABLE'], [1, 'UNKNOWN']];
+      for (const [raw, state] of pairs) {
+        if (fn(raw, state) !== null) bad.push(`toParseLevel(${JSON.stringify(raw)}, ${JSON.stringify(state)}) 没归成 null`);
+      }
+      return bad.length ? bad.join('；') : null;
+    },
+  },
+  {
+    where: 'utils/specPreReview.ts:normalizePreReview',
+    field: 'needsHumanConfirm',
+    why: '`humanConfirmNote` 是三态里**只有 true 有意义**的那一支：那句话是「必须勾选已人工核对，'
+      + '否则后端 409」，`false` 和 `null` 说它都是假话。null 的可见性由同一函数返回的'
+      + '`humanConfirmUnknownText` 承担（字段名就叫这个）。本条守卫同时断言两件事：'
+      + '409 说明只在 true 出现、null 档的可见性确有另一个字段承担——少一条就会退化成「沉默」，'
+      + '而规格要的是「沉默但可见」。',
+    impl: (resp) => m.normalizePreReview(resp),
+    dirtyImpl: (resp) => ({
+      humanConfirmNote: resp.needsHumanConfirm !== false ? '409 说明' : '',
+      humanConfirmUnknownText: resp.needsHumanConfirm === null ? '未留痕' : '',
+    }),
+    guard: (fn) => {
+      const of = (tri) => fn({ aiMode: 'REAL', needsHumanConfirm: tri });
+      const bad = [];
+      if (!of(true).humanConfirmNote) bad.push('true 档没有 409 说明（该说的话丢了）');
+      if (of(false).humanConfirmNote) bad.push('false 档出现了 409 说明（说假话）');
+      if (of(null).humanConfirmNote) bad.push('null 档出现了 409 说明（说假话）');
+      if (!of(null).humanConfirmUnknownText) bad.push('null 档没人承担可见性（沉默而非沉默但可见）');
+      if (of(true).humanConfirmUnknownText || of(false).humanConfirmUnknownText) {
+        bad.push('humanConfirmUnknownText 只该在 null 档有值');
+      }
+      return bad.length ? bad.join('；') : null;
+    },
+  },
+];
+const S14C_WHERE = new Set(S14C_WHITELIST.map((e) => e.where));
+const S14C_UNKNOWN = S14C_HITS.filter((h) => !S14C_WHERE.has(h.key))
+  .map((h) => `src/${h.rel}:${h.fn} [${h.field} ${JSON.stringify(h.op)} 跨行消费，且不在白名单]`);
+check('S14C-1 白名单外的跨行真值消费必须为空（S14 的跨行盲区由这一条补上）', S14C_UNKNOWN, []);
+// 反向：白名单里每一条都必须**真的**命中。否则白名单会腐烂成一份自我感觉良好的名单
+// （文件改名了、函数被拆了，条目还留着，看着像"处理过"）。
+const S14C_MISSING = S14C_WHITELIST.filter((e) => !S14C_HITS.some((h) => h.key === e.where))
+  .map((e) => `${e.where}（白名单里有，代码里已经没有了）`);
+check('S14C-2 白名单每一条都必须真的命中（文件改名/函数拆走后必须来销账）', S14C_MISSING, []);
+// 每个条目必须有可执行守卫 + 能让它变红的反例实现。
+const S14C_UNGARDED = S14C_WHITELIST
+  .filter((e) => typeof e.guard !== 'function' || typeof e.dirtyImpl !== 'function')
+  .map((e) => e.where);
+check('S14C-5 白名单每条都要「行为守卫 + 反例实现」（防只往数组里加名字）', S14C_UNGARDED, []);
+// 守卫必须一边绿一边红：在真实实现上通过，在它自己的反例实现上必须失败。
+//
+// **每一项都要先过形状检查再调用**：M4 变异（往数组里塞一条只有 `where/why` 的条目）
+// 第一版在这里抛 `TypeError: e.guard is not a function`，脚本直接崩了。
+// 崩溃不是红——红会指名「哪一条、缺什么」，崩溃只会留一行堆栈，读者得自己猜。
+// 而且崩在循环里意味着**后面的断言一条都没跑**，等于把已知问题换成了未知问题。
+// 现在缺守卫记成一条红并跳过调用，其余条目照常验完。
+const S14C_GUARD_FAILS = [];
+const S14C_GUARD_DEAD = [];
+for (const e of S14C_WHITELIST) {
+  if (typeof e.guard !== 'function' || typeof e.dirtyImpl !== 'function') {
+    S14C_GUARD_FAILS.push(`${e.where}：条目缺 guard/dirtyImpl，跳过守卫验证（S14C-5 会单独判它）`);
+    continue;
+  }
+  const realMsg = e.guard(e.impl);
+  if (realMsg) S14C_GUARD_FAILS.push(`${e.where}：守卫在**真实实现**上就失败了——${realMsg}`);
+  const dirtyMsg = e.guard(e.dirtyImpl);
+  if (!dirtyMsg) S14C_GUARD_DEAD.push(`${e.where}：守卫对它自己的反例实现仍是绿的（守卫没有牙齿）`);
+}
+check('S14C-3 每条白名单守卫都必须在真实实现上通过', S14C_GUARD_FAILS, []);
+check('S14C-4 每条白名单守卫都必须能判出自己的反例实现（否则它只是恒绿）', S14C_GUARD_DEAD, []);
+// S14C-7：把「白名单长度 > 有行为断言守卫的数量就 FAIL」写成一条显式计数断言。
+//
+// S14C-5 判「有没有交守卫」，S14C-4 判「守卫有没有牙齿」，两条合起来已经有这个含意；
+// 但单独写一条计数，是为了让**加名字的成本**在输出里看得见：
+// 谁往数组里塞一条，报错会直接说「白名单 4 条，其中只有 3 条带有效守卫」，
+// 而不是散在两条里要人拼。判据的可读性也是判据的一部分。
+const S14C_GUARDED = S14C_WHITELIST.filter((e) => typeof e.guard === 'function'
+  && typeof e.dirtyImpl === 'function'
+  && !e.guard(e.impl)
+  && Boolean(e.guard(e.dirtyImpl))).length;check('S14C-7 白名单条目数必须等于「带有效守卫的条目数」（加名字不加守卫就红）',
+  S14C_WHITELIST.length, S14C_GUARDED);
+// 正向控制：同一套扫描必须认得出跨行脏样本，也必须放过「字段被比较」那种形状。
+const S14C_DIRTY_SRC = [
+  'function dirtyOne(a) {',
+  '  const v = a.needsHumanConfirm',
+  '    ? 1 : 0;',
+  '  return v;',
+  '}',
+].join('\n');
+const S14C_NEG_SRC = [
+  'function negOne(source) {',
+  '  const state = typeof source.needsHumanConfirmState === \'string\'',
+  '    ? source.needsHumanConfirmState.toUpperCase()',
+  '    : null;',
+  '  return state;',
+  '}',
+].join('\n');
+const S14C_DIRTY_HITS = crossLineScan([{ rel: 'synthetic/dirty.ts', src: S14C_DIRTY_SRC }]);
+const S14C_NEG_HITS = crossLineScan([{ rel: 'synthetic/neg.ts', src: S14C_NEG_SRC }]);
+check('S14C-6a 正向控制：跨行脏样本必须被扫出来（判据不是恒绿）',
+  S14C_DIRTY_HITS.map((h) => `${h.rel}:${h.fn}:${h.field}`), ['synthetic/dirty.ts:dirtyOne:needsHumanConfirm']);
+check('S14C-6b 负样本：`typeof x === \'string\' ? …` 这种「字段被比较」不许命中（要求①）',
+  S14C_NEG_HITS.map((h) => `${h.rel}:${h.fn}:${h.field}`), []);
+
 // ---------- S15. 数据层只有一个出口：`=== true/false` 只许出现在具名函数体里 ----------
 //
 // 「压平 ≠ 二元」——同一条标准必须两端都写，否则下一轮又会把正解当漏项（或反过来）。
@@ -3469,6 +3679,28 @@ for (const s of R16_D) {
 // 仍然必须是 reject —— 本条不许把 reject 那一档吃掉。
 for (const s of ['拒绝修复，不能通过', '无修复计划，不予通过']) {
   check(`R16-D-2 ${JSON.stringify(s)} 结论词本身是否定 → 仍 reject`, toneOf(s), 'reject');
+}
+
+// R16-E：**过程词不许把否定结论吃掉**。
+//
+// R16-过程词 那条说「光有过程词、没有结论词 → conditional」。它只钉了一个方向。
+// 反过来的方向没人钉：`补充说明，之后不能通过` 里既有过程词（补充）又有**否定结论词**
+// （不能通过），谁说了算？实测今天是 reject（否定结论词说了算），但这一点
+// 只是「今天恰好如此」，契约里一个字都没有 —— 下一个调 CONDITION 表的人
+// 完全可能顺手让过程词优先，把这句话洗成 conditional 甚至 pass，
+// 而全量依然全绿。这条就是那个缺口的锁。
+//
+// 样本与前文各组的重叠已核（`grep` 逐串比对，均无重复）：
+// `补充说明` 系列在本文件其他位置没有出现，R16-A/B/C/C2/C2b/C3/D/D-2 也都不含它。
+// 反向对照 R16-E-2 用的是同一句式换肯定结论词，用来证明支点是**结论词的极性**，
+// 不是「句子里有补充二字就一律 reject」——没有这一条，把 `补充` 加进
+// NEGATIVE_HINTS 也能让上面那条绿。
+for (const s of ['补充说明，之后不能通过', '补充材料，之后不能通过', '补充说明之后不能通过']) {
+  check(`R16-E ${JSON.stringify(s)} 过程词不得吃掉否定结论词 → reject`, toneOf(s), 'reject');
+}
+for (const s of ['补充说明，之后可以重新提交', '补充材料，之后可以重新提交']) {
+  checkTrue(`R16-E-2 ${JSON.stringify(s)} 同句式换肯定结论词 → 不得判 reject（支点是结论词极性）`,
+    toneOf(s) !== 'reject', `实际 ${toneOf(s)}`);
 }
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
