@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { aiApi } from '../api/ai';
 import type { AiExecutionVO } from '../api/ai';
-import { resolveHumanConfirm } from '../utils/specPreReview';
+import { resolveHumanConfirm, toParseLevel } from '../utils/specPreReview';
 
 /**
  * 某需求某阶段最近一次 AI 留痕的「需人工确认」标记（解析链 L4/L5）。
@@ -71,7 +71,10 @@ export function useHumanConfirmFlag(
           // 不许写 `Boolean(latest.needsHumanConfirm)`：`Boolean(null)` 是 `false`，
           // 「不知道」到界面就变成「不需要」了。`resolveHumanConfirm` 按状态位归一成三态。
           needsHumanConfirm: resolveHumanConfirm(latest),
-          parseLevel: latest?.parseLevel ?? null,
+          // 必须走 `toParseLevel`（唯一出口）并带上 `parseLevelState`。
+          // 原先写的是 `latest?.parseLevel ?? null`——那等于绕开这个出口自己判一遍：
+          // 后端明确说 UNKNOWN 时，取值 3 仍会原样透出，界面上就是「L3」。
+          parseLevel: toParseLevel(latest?.parseLevel, latest?.parseLevelState),
           execution: latest || null,
         });
       } catch {

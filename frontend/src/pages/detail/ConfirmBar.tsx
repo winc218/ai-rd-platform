@@ -89,8 +89,9 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
         // 三态原样透出：`Boolean(...)` 会把 null 变成 false，等于把「不知道」
         // 说成「不需要」，用户就不勾「已人工复核」了。未知时给 null，由渲染层说明。
         setNeedsHuman(latest ? resolveHumanConfirm(latest) : null);
-        // 同一个对象上顺手取，不另外查一次，也不猜
-        setParseLevel(toParseLevel(latest?.parseLevel));
+        // 同一个对象上顺手取，不另外查一次，也不猜。
+        // 必须带上 `parseLevelState`：状态 UNKNOWN / NOT_APPLICABLE 时不许显示数字。
+        setParseLevel(toParseLevel(latest?.parseLevel, latest?.parseLevelState));
       } catch {
         if (alive) {
           setNeedsHuman(null);   // 接口不可用：不擅自加校验，后端兜底

@@ -66,8 +66,8 @@ export const PARSE_LEVEL_UNKNOWN_TEXT = '解析级别未记录';
  * 这句话本轮已经出现过四份实现（utils 算 0、两个 Panel 算 5、签名条算出区间 `L4/L5`），
  * 四份里有三份在编数字。**同一件事只要还有第二份实现，迟早会漂移回编数字那条路。**</p>
  */
-export function parseLevelLabel(raw: unknown): string {
-  const level = toParseLevel(raw);
+export function parseLevelLabel(raw: unknown, state?: unknown): string {
+  const level = toParseLevel(raw, state);
   return level === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${level}`;
 }
 
@@ -702,7 +702,17 @@ export interface PreReviewResult {
    * ——同一份数据四个答案。级别未知时这里给「解析级别未记录」，一个数字都不出现。</p>
    */
   parseLevelText: string;
-  /** 结论是否已确定（`needsHumanConfirm` 是确定的，级别才是不确定的，两件事分开）。 */
+  /**
+   * 「需人工核对 · Lx」徽标文案。**这一栏只表达 `true`（需人工）**，其余两态为空串。
+   *
+   * <p><b>不要在名字上把它读成三态</b>：`null`（未留痕）由 `humanConfirmUnknownText`
+   * 承担，`false`（查实不需要）本来就该安静——那是有证据支撑的沉默。两个字段配成一对，
+   * 一个管 `true`、一个管 `null`，所以这里二元是**正解**不是压平
+   * （判据见 `isHumanConfirmRequired` 上方的「压平 ≠ 二元」）。</p>
+   *
+   * <p>判据走 `isHumanConfirmRequired` 这个具名出口，不在这里裸写 `=== true`：
+   * 那样数据层就多一处「把三态当二态用」的机会，契约 S15 逐行守着这条边界。</p>
+   */
   humanConfirmBadge: string;
   /**
    * `needsHumanConfirm` 为 `null`（未留痕）时的说明文案；其余两态为空串。
@@ -747,7 +757,24 @@ function fmtLatency(ms: unknown): string | null {
  * （最典型的「我们确实不知道」）时会被算成 0，于是界面显示「降到 L0」——L0 在
  * 解析链里根本不存在。0 也要当未知处理，不能当「第 0 档」。</p>
  */
-export function toParseLevel(raw: unknown): number | null {
+export function toParseLevel(raw: unknown, state?: unknown): number | null {
+  // 「状态」比「取值」更能说明「不知道」。
+  //
+  // `parse_level_state` 这一列 2026-11-15 起就在库里，但在此之前没有一处前端读它，
+  // 于是 `UNKNOWN` + `parseLevel=3` 被画成 `L3`（还因为 `>= 3` 染成橙色）——
+  // 一个「不知道」被画成了「知道且很严重」。
+  //
+  // 为什么 UNKNOWN 时连 L1 都不显示：`877f76a` 之前 `RealAiGateway.java` 有三条路径
+  // 往 `parse_level` 里硬写 `0`/`1`/`0`（`:139`/`:215`/`:386`），与真实 L1 在库里
+  // **字节级相同**，没有第三列能区分。V29 的迁移注释明确拒绝「1..5 就当 APPLIED」
+  // 的回填，理由正是任何按值显示的方案都会把那批假值包装成「有出处」。
+  //
+  // 注意 `state === undefined`（字段整格缺失）**不等于** `'UNKNOWN'`：
+  // 前者是「接口没告诉我们」（老后端 / 未升级环境），后者是「后端明确说不知道」。
+  // 缺失时保持既有行为，否则一次前端发版会让所有未升级后端的环境全站变「未记录」。
+  if (state === 'UNKNOWN' || state === 'NOT_APPLICABLE') {
+    return null;
+  }
   // 只接受 number 与「纯数字字符串」。不能直接 Number(raw)：`Number(true)` 是 1、
   // `Number([3])` 是 3，会把布尔真值当成「命中了 L1」。先把类型挡在门外。
   if (raw == null || raw === '') {
@@ -829,9 +856,13 @@ export function normalizePreReview(resp: any): PreReviewResult {
   // 解析级别只认 1~5 的**真实整数**。`Number(null)` 是 0、`Number('')` 是 0，
   // 所以不能只靠 `Number.isFinite`——那样后端明确返回 null（我们确实不知道）时
   // 会得到 0，而 L0 在解析链里根本不存在，等于把「不知道」说成「降到了 0 档」。
-  const parseLevel = toParseLevel(raw.parseLevel);
+  // 第二个参数是 `parseLevelState`：状态说 UNKNOWN/NOT_APPLICABLE 时，取值再像
+  // 真级别也不显示（`877f76a` 之前那三条硬写路径与真实值字节级相同，无法区分）。
+  const parseLevel = toParseLevel(raw.parseLevel, raw.parseLevelState);
   // 级别未知时的诚实说法：不写 L0、不写 L5、更不写区间猜测（如「L4/L5」）。
-  const parseLevelText = parseLevelLabel(raw.parseLevel);
+  // 这里必须带上 state：否则上面已经按 state 归成 null 了，这句却还显示 `L3`，
+  // 同一屏两处对同一个级别给出不同答案。
+  const parseLevelText = parseLevelLabel(raw.parseLevel, raw.parseLevelState);
 
   const humanConfirmNote = needsHumanConfirm
     // 级别未知时不许出现数字（详见 PARSE_LEVEL_UNKNOWN_TEXT）。

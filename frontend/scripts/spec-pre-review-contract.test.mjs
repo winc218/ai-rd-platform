@@ -2396,6 +2396,19 @@ console.log('\n---------- S14. 全 src 扫真值短路（第三种压平写法�
 // 前缀用 `(?<![\w])`：只排除「粘在更长的标识符后面」（`xneedsHumanConfirm`），
 // **不排除点号**——第二版写成 `(?<![.\w])`，结果 `a.needsHumanConfirm &&` 反而认不出，
 // S14b 当场自己抓到了（这就是正向控制存在的意义）。
+// **压平 ≠ 二元。** 扫描只拦「本该三出却被压成两态」的写法，不拦合法的二元。
+// 判据是这个字段的三态在该位置是否承载不同语义：
+//   · 三态都要有不同结果（徽标显示哪一句、Alert 走哪一条）→ 二元就是压平，必须三档；
+//   · 三态只有一个值有意义（409 说明只在 true 时成立）→ **二元是正解**，写三档反而错。
+// 本仓现存的合法二元（都只表达 true，另两态由别的字段承担）：
+//   · `specPreReview.ts` `humanConfirmNote`——「必须勾选已人工核对，否则 409」只在 true 成立
+//   · `specPreReview.ts` `humanConfirmBadge`——null 由 `humanConfirmUnknownText` 承担
+// 这两行**不许**被 S14 判红，也不许被「好心」改成三档：null 说 409 那句话是假的。
+//
+// 已知边界（写在这里免得下一个人以为它全覆盖）：S14 按行扫，**跨行的三元扫不到**。
+// `humanConfirmNote` 恰好就是跨行写法（`= needsHumanConfirm` 与 `? ...` 分行），
+// 所以它天然不命中——这不是判据识别对了，是它压根没被扫到。要补跨行扫描必须先有
+// 上面那张合法二元清单做豁免，否则一开就会把正解判成违规。
 const TRUTHY_PATTERNS = [
   { re: /(?<![\w])needsHumanConfirm\s*&&/, why: '`&&` 真值短路：null 与 false 都走空分支' },
   { re: /(?<![\w])needsHumanConfirm\s*\|\|/, why: '`||` 真值兜底：null 被当成「没给」而落进兜底值' },
@@ -2666,6 +2679,41 @@ checkTrue(
   && /SKILL_STAGES_OF_FLOW\.FEATURE_STORY/.test(STORY_CODE),
   '未用统一映射表查留痕阶段；手写字符串会在后端改枚举名时静默失效',
 );
+
+// ---------- 18. 级别展示必须看 parseLevelState，不能只看 parseLevel ----------
+//
+// 背景（本批实测）：`parse_level_state` 这一列 2026-11-15 之后在库里就有了，
+// 但前端一个消费点都没有。于是 `UNKNOWN + parseLevel=3` 照样渲染成 `L3`，
+// 而且因为 `>= 3` 还会被染成橙色——**一个「不知道」被画成了「知道且很严重」**。
+//
+// 「UNKNOWN + 有值」为什么危险：`877f76a` 之前 `RealAiGateway` 有三条路径往
+// `parse_level` 里硬写 `0`/`1`/`0`（`:139`/`:215`/`:386`），与真实 L1 在库里
+// **字节级相同**。V29 的迁移注释明确拒绝「1..5 就当 APPLIED」的回填，
+// 理由正是任何按值显示的方案都会把那批假 1 包装成「有出处」。
+// 所以 UNKNOWN 一律不显示数字，与值是多少无关。
+//
+// 判据只验行为、不验签名：`toParseLevel` 第二参数怎么写（可选参数 / 默认值 /
+// 解构）都行，因为「参数个数」数不出这些写法（实测 `.length` 在四种合法写法里
+// 三种仍是 1）。验签名会让下一个人为了迁就判据去改签名。
+check('S18a APPLIED 才算「有级别」：toParseLevel(3, "APPLIED") 原样返回 3',
+  m.toParseLevel(3, 'APPLIED'), 3);
+check('S18b UNKNOWN + 有值 → null（不许把「不知道」画成 L3）',
+  m.toParseLevel(3, 'UNKNOWN'), null);
+check('S18c NOT_APPLICABLE + 有值 → null（本来就没走解析链）',
+  m.toParseLevel(3, 'NOT_APPLICABLE'), null);
+check('S18d UNKNOWN 时 L1 也不许显示（假 1 与真 L1 字节级相同）',
+  m.toParseLevel(1, 'UNKNOWN'), null);
+check('S18e APPLIED 仍受 1~5 边界约束（不因加了 state 就放松）',
+  m.toParseLevel(9, 'APPLIED'), null);
+check('S18f 单参调用保持向后兼容（老接口无该字段时不改变既有行为）',
+  m.toParseLevel(3), 3);
+
+// 状态字段缺失 ≠ 状态是 UNKNOWN：前者是「接口没告诉我们」（老后端/未部署），
+// 后者是「后端明确说不知道」。两者都必须不显示数字吗？
+// —— 不是。缺失时保持既有行为，否则一次前端发版会让所有未升级后端的
+// 环境全站变成「未记录」。这条边界单独钉住。
+check('S18g 状态字段整格缺失时保持既有行为（不因未升级后端就全站变「未记录」）',
+  m.toParseLevel(3, undefined), 3);
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

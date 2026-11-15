@@ -144,11 +144,14 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
     },
     {
       title: '解析级别', dataIndex: 'parseLevel', width: 92,
-      // `0` 是哨兵，不是级别：AiResult.of() 硬写 0，而 parseLevel 合法域是 1~5。
-      // 早先这里只判 `v == null`，于是 0 会渲染成灰 Tag「L0」——一个不存在的档位。
-      // 统一走 toParseLevel（唯一出口），它已经把 0 / 越界 / 非整数全部归成 null。
-      render: (v: unknown) => {
-        const level = toParseLevel(v);
+      // 必须同时看 `parseLevelState`：状态是 UNKNOWN / NOT_APPLICABLE 时，取值再像
+      // 真级别也不显示。`877f76a` 之前 `RealAiGateway.java:139/:215/:386` 往这一列
+      // 硬写过 0/1/0，与真实 L1 在库里字节级相同——按值显示会把假 1 包装成「有出处」。
+      //
+      // 下面这行注释原来说「`0` 是哨兵，`AiResult.of()` 硬写 0」，已过期：
+      // `AiResult.of()` 现在返回 null，0 只是那批历史行的遗留。别再据此判断。
+      render: (v: unknown, r: AiExecutionVO) => {
+        const level = toParseLevel(v, r.parseLevelState);
         return level === null
           ? <span style={{ color: 'var(--aird-text-tertiary)' }} title={PARSE_LEVEL_UNKNOWN_TEXT}>—</span>
           : <Tag color={level >= 4 ? 'orange' : 'default'} style={{ marginInlineEnd: 0 }}>L{level}</Tag>;
@@ -164,7 +167,7 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
         const tri = resolveHumanConfirm(r);
         if (tri === true) {
           return (
-            <Tooltip title={`解析链判定需人工核对（${parseLevelLabel(r.parseLevel)}）；该产物在真实模式下不得当作成功沿用`}>
+            <Tooltip title={`解析链判定需人工核对（${parseLevelLabel(r.parseLevel, r.parseLevelState)}）；该产物在真实模式下不得当作成功沿用`}>
               {tag}
             </Tooltip>
           );
