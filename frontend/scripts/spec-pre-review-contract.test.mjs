@@ -3028,6 +3028,135 @@ check('S18f 单参调用保持向后兼容（老接口无该字段时不改变�
 check('S18g 状态字段整格缺失时保持既有行为（不因未升级后端就全站变「未记录」）',
   m.toParseLevel(3, undefined), 3);
 
+// ---------- 18b. parseLevelLabel 第二实参判据（模式 D） ----------
+//
+// **这条为什么不是多余的，先看实测。** 2026-11-15 把 `parseLevelLabel` 的第二形参
+// 从 `state?: unknown` 改成 `state: unknown`（去掉可选）之后，编译器只拦住三种
+// 坏写法里的一种：
+//
+//   删掉第二实参 `parseLevelLabel(r.parseLevel)`        → error TS2554: Expected 2 arguments, but got 1.
+//   写死 `parseLevelLabel(r.parseLevel, undefined)`     → tsc 绿
+//   写死 `parseLevelLabel(r.parseLevel, "APPLIED")`     → tsc 绿
+//
+// 后两种和「省略」在运行时等价：`undefined` 走进 `toParseLevel` 的老后端兼容分支，
+// 于是 `UNKNOWN + parseLevel=3` 照样被画成 `L3`——正是本段要消灭的那个画面。
+// 形参类型是 `unknown`，`undefined` 与任意字符串都合法，编译器没有立场拒绝它们。
+//
+// 所以这条判据保的是**编译期拦不住的那两类写法**，不是「比类型系统更严」。
+// 类型系统管「漏传」，这条管「传错」，两者不重叠。
+//
+// 干净态为什么红 0：全站三处调用全都带 `.parseLevelState`。
+// 唯一的裸标识符转手在 `specPreReview.ts:70` 的 `toParseLevel(raw, state)`——
+// 那是 utils 内部把自己的形参原样往下传，它上面根本没有对象可点。
+// 豁免写死在这一个文件，不给别处开口子。
+const PARSE_LABEL_EXEMPT_FILE = 'utils/specPreReview.ts';
+
+// 从 `(` 起配平取实参串（认引号与转义，免得字符串里的括号把配平带歪）。
+function argsTextAt(src, lparen) {
+  let depth = 0;
+  let quote = null;
+  for (let i = lparen; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') { i += 1; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return src.slice(lparen + 1, i);
+    }
+  }
+  return null;
+}
+
+// 按顶层逗号切实参（嵌套的 ()/[]/{} 与引号里的逗号都不切）。
+function splitTopArgs(text) {
+  const out = [];
+  let depth = 0;
+  let quote = null;
+  let cur = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      cur += ch;
+      if (ch === '\\') { cur += text[i + 1] ?? ''; i += 1; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim() !== '' || out.length > 0) out.push(cur.trim());
+  return out;
+}
+
+// 扫 src，返回每个 parseLevelLabel **调用点**（跳过函数定义行）。
+function findParseLabelCalls(src) {
+  const calls = [];
+  for (const mm of src.matchAll(/parseLevelLabel\s*\(/g)) {
+    const before = src.slice(Math.max(0, mm.index - 30), mm.index);
+    if (/function\s+$/.test(before)) continue; // 定义，不是调用
+    const lparen = src.indexOf('(', mm.index);
+    const text = argsTextAt(src, lparen);
+    if (text === null) continue;
+    calls.push({ line: src.slice(0, mm.index).split('\n').length, args: splitTopArgs(text) });
+  }
+  return calls;
+}
+
+// 判一个调用点是否合规：第二实参必须存在，且以 `.parseLevelState` 收尾；
+// 豁免文件里的裸 `state`（唯一出口原样转手）。
+function parseLabelCallProblem(rel, call) {
+  if (rel === PARSE_LABEL_EXEMPT_FILE && call.args[1] === 'state') return null;
+  if (call.args.length < 2) return `${rel}:${call.line} 只传了 1 个实参（第二实参省略 = 状态永远丢失）`;
+  const arg = call.args[1];
+  if (arg === 'undefined') return `${rel}:${call.line} 第二实参写死 undefined（与省略等价，tsc 拦不住）`;
+  if (/^['"`]/.test(arg)) return `${rel}:${call.line} 第二实参是字面量 ${arg}（必是假的，tsc 拦不住）`;
+  if (!/\.parseLevelState$/.test(arg)) return `${rel}:${call.line} 第二实参 ${arg} 不以 .parseLevelState 收尾`;
+  return null;
+}
+
+const parseLabelProblems = [];
+let parseLabelCallCount = 0;
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  for (const call of findParseLabelCalls(stripComments(readFileSync(file, 'utf8')))) {
+    parseLabelCallCount += 1;
+    const problem = parseLabelCallProblem(rel, call);
+    if (problem) parseLabelProblems.push(problem);
+  }
+}
+check('S18h parseLevelLabel 的每个调用点都必须把状态传下去（模式 D：第二实参以 .parseLevelState 收尾）',
+  parseLabelProblems, []);
+// 扫描器自身不能恒绿：一个调用点都没找到时，上面的空数组毫无意义。
+checkTrue('S18i 扫描器确实找到了调用点（找不到就说明正则或 walkSource 坏了，S18h 成了空判）',
+  parseLabelCallCount >= 3, `只找到 ${parseLabelCallCount} 个调用点`);
+
+// S18h 的活体检查：拿合成源码喂给同一个判据，三种坏写法必须各自被判出。
+// 没有这一条，S18h 可能只是「今天恰好没违规」，而不是「违规时真会红」。
+const PARSE_LABEL_FAKE = [
+  'const a = parseLevelLabel(r.parseLevel, r.parseLevelState);', // 1 合规
+  'const b = parseLevelLabel(r.parseLevel);',                    // 2 省略
+  'const c = parseLevelLabel(r.parseLevel, undefined);',         // 3 写死 undefined
+  'const d = parseLevelLabel(r.parseLevel, "APPLIED");',         // 4 字面量
+  'const e = parseLevelLabel(x, humanFlag.execution?.parseLevelState);', // 5 合规
+].join('\n');
+const fakeProblems = findParseLabelCalls(PARSE_LABEL_FAKE)
+  .map((call) => parseLabelCallProblem('pages/T.tsx', call))
+  .filter((p) => p !== null);
+check('S18j 活体检查：合成源码里三种坏写法必须全被判出（判据不是恒绿）',
+  fakeProblems.length, 3);
+checkTrue('S18k 活体检查：合规的两处必须放过（判据不是恒红）',
+  findParseLabelCalls(PARSE_LABEL_FAKE)
+    .filter((call) => parseLabelCallProblem('pages/T.tsx', call) === null).length === 2,
+  '合规样本被误判');
+
 // ---------- R16. 条件小句必须进入判定（R15 + C 组 + 过程词，同一个缺口） ----------
 //
 // 2026-11-15 实测：判定链今天只有一条规则——句里出现「同意放行/可以放行」就 pass，
