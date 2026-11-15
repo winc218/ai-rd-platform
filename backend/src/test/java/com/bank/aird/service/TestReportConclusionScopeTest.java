@@ -1,5 +1,6 @@
 package com.bank.aird.service;
 
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.service.codegen.TestReportComposer;
 import org.junit.jupiter.api.Test;
@@ -42,12 +43,12 @@ class TestReportConclusionScopeTest {
 
     /** Mock 链路（演示态默认走这条）。 */
     private String mockReport(CoverageSample line, CoverageSample branch, CoverageSample api) {
-        return mockAiService.generateTestReport(requirement(), 3, 30, line, branch, api);
+        return mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(line, branch, api, 30));
     }
 
     /** 真实链路（⑧ 的 REAL 模式走这条）。 */
     private String realReport(CoverageSample line, CoverageSample branch, CoverageSample api) {
-        return composer.render("个人理财产品线上申购", "REQ-T1", 3, 30, line, branch, api);
+        return composer.render("个人理财产品线上申购", "REQ-T1", 3, new CoverageSummary(line, branch, api, 30));
     }
 
     private static String conclusionOf(String md) {
@@ -85,15 +86,20 @@ class TestReportConclusionScopeTest {
     // ---------- 2. 术语：未接入 ≠ 未采集 ----------
 
     @Test
-    void 没有采集通道的项写未接入而不是未采集() {
+    void 用例通过率有通道但这次没拿到_写未采集并说明在等什么() {
         String md = realReport(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0));
 
-        assertTrue(md.contains("- 用例通过率：" + TestReportRenderer.NOT_INTEGRATED),
-                "用例通过率没有回填通道，必须写「未接入（平台无采集通道）」。实际：\n" + md);
-        assertFalse(md.contains("- 用例通过率：未采集"),
-                "写成「未采集」等于把「平台没这条通道」伪装成「这次没记录」，读者会一直等一次不会来的重跑");
-        assertNotEquals("未采集", TestReportRenderer.NOT_INTEGRATED,
-                "两个词必须字形可区分，否则读者分不出该等重跑还是根本等不到");
+        // 口径变更（v3.1 报告接收）：通过率此前确实是「未接入（平台无采集通道）」，
+        // 因为平台没有任何接收测试报告的路径。现在 jacoco/surefire 上传通道已实现
+        // （TestReportIngestService），继续写「未接入」就成了新的假话——
+        // 通道存在、只是这次没传。AC-38 ① 要求两词字形可区分，正是为了这一刻能改对：
+        // 「未采集」= 可等（传一份报告就行），「未接入」= 等不到（平台没有这条路）。
+        assertTrue(md.contains("- 用例通过率：" + TestReportRenderer.PASS_RATE_NOT_COLLECTED),
+                "没有收到 junit 报告时，通过率必须写「未采集」并说明在等哪份文件。实际：\n" + md);
+        assertFalse(md.contains("- 用例通过率：" + TestReportRenderer.NOT_INTEGRATED),
+                "通道已经实现了，再写「平台无采集通道」就是假话。实际：\n" + md);
+        assertNotEquals(TestReportRenderer.PASS_RATE_NOT_COLLECTED, TestReportRenderer.NOT_INTEGRATED,
+                "两个词必须字形可区分，否则读者分不出该等重传还是根本等不到");
     }
 
     @Test

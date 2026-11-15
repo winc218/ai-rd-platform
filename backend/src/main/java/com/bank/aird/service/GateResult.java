@@ -31,6 +31,13 @@ public record GateResult(Verdict verdict, Cause cause, String detail) {
         FILES_NOT_PASSED,
         /** 覆盖率采到了但未达阈值。下一步：补测试。 */
         COVERAGE_FAILED,
+        /**
+         * 外部报告（surefire/junit）里有用例失败。
+         *
+         * <p>与 {@link #COVERAGE_FAILED} 分开：覆盖率不达标是「测得不够」，用例失败是
+         * 「测了没过」。前者补用例，后者改代码——下一步动作不同，压成一个值会让人做错事。</p>
+         */
+        TESTS_FAILED,
         /** 覆盖率没采到，无法判定。下一步：接执行器 / 回填报告——<b>不是改代码</b>。 */
         COVERAGE_NOT_COLLECTED
     }

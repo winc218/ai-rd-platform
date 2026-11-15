@@ -84,6 +84,13 @@ public class StageGate {
             return GateResult.pass();
         }
         CoverageSummary summary = coverageAggregator.aggregate(requirementId);
+        // 用例失败优先于覆盖率：覆盖率再高，有失败用例也不能放行。
+        // 这条来自外部报告（surefire/junit），是平台在报告接收链路落地之前根本看不到的事实。
+        if (summary.hasFailedCases()) {
+            return GateResult.fail(GateResult.Cause.TESTS_FAILED,
+                    "外部报告显示 " + summary.failedCases() + " 条用例失败（通过率 "
+                            + CoverageGate.measuredText(summary.passRate()) + "），需先修复失败用例");
+        }
         if (stage == MergedStageEnum.UNIT_TEST_VERIFY) {
             return judgeSamples("单元测试行覆盖率", summary.line(), CoverageGate.LINE_THRESHOLD,
                     "单元测试分支覆盖率", summary.branch(), CoverageGate.BRANCH_THRESHOLD);

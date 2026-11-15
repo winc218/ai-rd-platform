@@ -435,15 +435,12 @@ public class MockAiService {
      *       「0% 达标」——这本身就是伪造结论。现在按阈值真实比较。</li>
      * </ol>
      */
-    public String generateTestReport(Requirement req, int totalStories, int totalCases,
-                                     CoverageSample avgLine, CoverageSample avgBranch,
-                                     CoverageSample apiCoverage) {
+    public String generateTestReport(Requirement req, int totalStories, CoverageSummary coverage) {
         // 正文只有一份实现：TestReportRenderer。此前这里与 TestReportComposer 各存一份，
         // 靠注释互相提醒「口径要一致」——AC-38 那两条硬编码（「用例通过率：未采集」、
         // 「代码评审……达标」）正是这么分叉出来的：一处改了，另一处没跟上，
         // 同一个需求的两份报告给出两个说法。
-        return TestReportRenderer.render(req.getTitle(), req.getCode(), totalStories, totalCases,
-                avgLine, avgBranch, apiCoverage);
+        return TestReportRenderer.render(req.getTitle(), req.getCode(), totalStories, coverage);
     }
 
     /**

@@ -206,16 +206,11 @@ public class PipelineService {
         // ⑥⑦ 的放行判定（StageGate）读的是同一个方法的同一次结果——这是 AC-37 要求的
         // 「显示与判定同源」。此处若再自己算一遍，分叉就会长回来。
         CoverageSummary cov = coverageAggregator.aggregate(requirement.getId());
-        int totalCases = cov.totalCases();
-        CoverageSample avgLine = cov.line();
-        CoverageSample avgBranch = cov.branch();
-        CoverageSample apiCoverage = cov.api();
 
         com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
                 com.bank.aird.enums.SkillStageEnum.TEST_REPORT, MergedStageEnum.TEST_REPORT,
                 requirement.getId());
-        com.bank.aird.ai.AiResult<String> result = aiGateway.testReport(aiCtx, requirement, stories.size(),
-                totalCases, avgLine, avgBranch, apiCoverage);
+        com.bank.aird.ai.AiResult<String> result = aiGateway.testReport(aiCtx, requirement, stories.size(), cov);
         String report = result.value();
         int nextVersion = testReportRepository.findTopByRequirementIdOrderByVersionDesc(requirement.getId())
                 .map(r -> r.getVersion() + 1).orElse(1);

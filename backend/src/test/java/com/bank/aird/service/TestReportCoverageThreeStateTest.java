@@ -1,5 +1,6 @@
 package com.bank.aird.service;
 
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.Requirement;
 import org.junit.jupiter.api.Test;
 
@@ -37,8 +38,7 @@ class TestReportCoverageThreeStateTest {
 
     @Test
     void collectedCoverageIsRenderedAsNumberAndJudgedByThreshold() {
-        String md = mockAiService.generateTestReport(requirement(), 3, 30,
-                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0));
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0), 30));
 
         assertTrue(md.contains("95.0%"), "采集到就显示真实数值");
         assertTrue(md.contains("达标"), "全部达阈值时结论为达标");
@@ -53,8 +53,7 @@ class TestReportCoverageThreeStateTest {
     @Test
     void collectedZeroCoverageStillShowsZeroAndFails() {
         // 真测了、结果就是 0%——三态不能把真缺陷放过
-        String md = mockAiService.generateTestReport(requirement(), 3, 30,
-                CoverageSample.of(0.0), CoverageSample.of(0.0), CoverageSample.of(0.0));
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.of(0.0), CoverageSample.of(0.0), CoverageSample.of(0.0), 30));
 
         assertTrue(md.contains("0.0%"), "测了 0% 就要如实显示 0%，这与「没测」是两回事");
         assertTrue(md.contains("未达标"), "测了没过必须判未达标");
@@ -62,8 +61,7 @@ class TestReportCoverageThreeStateTest {
 
     @Test
     void collectedLowCoverageFailsThreshold() {
-        String md = mockAiService.generateTestReport(requirement(), 3, 30,
-                CoverageSample.of(72.0), CoverageSample.of(80.0), CoverageSample.of(90.0));
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.of(72.0), CoverageSample.of(80.0), CoverageSample.of(90.0), 30));
 
         assertTrue(md.contains("72.0%"));
         assertTrue(md.contains("未达标"));
@@ -73,8 +71,7 @@ class TestReportCoverageThreeStateTest {
 
     @Test
     void uncollectedCoverageNeverRendersZeroPercent() {
-        String md = mockAiService.generateTestReport(requirement(), 3, 0,
-                CoverageSample.notCollected(), CoverageSample.notCollected(), CoverageSample.notCollected());
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.notCollected(), CoverageSample.notCollected(), CoverageSample.notCollected(), 0));
 
         assertFalse(md.contains("0.0%"),
                 "没采集到时不得出现 0.0%——那会被读成「实测 0%」");
@@ -83,8 +80,7 @@ class TestReportCoverageThreeStateTest {
 
     @Test
     void uncollectedCoverageIsNeitherPassNorFail() {
-        String md = mockAiService.generateTestReport(requirement(), 3, 0,
-                CoverageSample.notCollected(), CoverageSample.notCollected(), CoverageSample.notCollected());
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.notCollected(), CoverageSample.notCollected(), CoverageSample.notCollected(), 0));
 
         // 只看门禁表的「结论」列与最终结论段：说明文字里解释「既不判达标也不判未达标」是合法的，
         // 断言必须落在判定结果上，而不是整篇 contains（否则说明文字会把断言碰红，测出来的不是行为）。
@@ -127,8 +123,7 @@ class TestReportCoverageThreeStateTest {
     @Test
     void partiallyCollectedReportsEachLineHonestly() {
         // 行覆盖率采到了，分支/接口没采到
-        String md = mockAiService.generateTestReport(requirement(), 3, 10,
-                CoverageSample.of(93.0), CoverageSample.notCollected(), CoverageSample.notCollected());
+        String md = mockAiService.generateTestReport(requirement(), 3, new CoverageSummary(CoverageSample.of(93.0), CoverageSample.notCollected(), CoverageSample.notCollected(), 10));
 
         assertTrue(md.contains("93.0%"), "采到的那一项照常显示");
         assertTrue(md.contains("未采集"), "没采到的那两项必须标未采集，不能因为同表里有一项采到了就整体显示数字");

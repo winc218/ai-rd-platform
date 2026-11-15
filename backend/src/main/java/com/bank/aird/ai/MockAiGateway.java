@@ -6,6 +6,7 @@ import com.bank.aird.ai.model.SpecReviewDraft;
 import com.bank.aird.ai.model.StoryDraft;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.service.CoverageSample;
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.SpecDocument;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
@@ -173,12 +174,9 @@ public class MockAiGateway implements AiGateway {
 
     @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
-                                       int totalStories, int totalCases,
-                                       CoverageSample avgLine, CoverageSample avgBranch,
-                                       CoverageSample apiCoverage) {
+                                       int totalStories, CoverageSummary coverage) {
         long start = System.currentTimeMillis();
-        String md = mockAiService.generateTestReport(requirement, totalStories, totalCases,
-                avgLine, avgBranch, apiCoverage);
+        String md = mockAiService.generateTestReport(requirement, totalStories, coverage);
         return AiResult.of(md, recordMock(ctx, requirement.getId(), md, System.currentTimeMillis() - start));
     }
 }

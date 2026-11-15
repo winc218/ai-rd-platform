@@ -9,6 +9,7 @@ import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
 import com.bank.aird.service.CoverageGate;
 import com.bank.aird.service.CoverageSample;
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
@@ -364,16 +365,16 @@ public class RealAiGateway implements AiGateway {
 
     @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
-                                       int totalStories, int totalCases,
-                                       CoverageSample avgLine, CoverageSample avgBranch,
-                                       CoverageSample apiCoverage) {
+                                       int totalStories, CoverageSummary coverage) {
         // 覆盖率数字来自真实执行结果（由调用方传入），不再有 93.5 这类字面量。
         // 未采集的项必须如实写「未采集」交给模型 —— 若这里传 0.0，模型会据此写出
         // 「实测 0%，未达标」这种把「没测」说成「测了没过」的结论。
-        String execSummary = "用户故事数=" + totalStories + "，用例总数=" + totalCases
-                + "，行覆盖率=" + CoverageGate.promptText(avgLine)
-                + "，分支覆盖率=" + CoverageGate.promptText(avgBranch)
-                + "，接口覆盖率=" + CoverageGate.promptText(apiCoverage)
+        String execSummary = "用户故事数=" + totalStories + "，用例总数=" + coverage.totalCases()
+                + "，行覆盖率=" + CoverageGate.promptText(coverage.line())
+                + "，分支覆盖率=" + CoverageGate.promptText(coverage.branch())
+                + "，接口覆盖率=" + CoverageGate.promptText(coverage.api())
+                + "，用例通过率=" + CoverageGate.promptText(coverage.passRate())
+                + "，失败用例数=" + (coverage.passRate().collected() ? coverage.failedCases() : "未采集")
                 + "。门禁表格由平台生成，请不要在叙述里另写表格；"
                 + "注意：标注「未采集」的项表示没有执行结果，既不是 0% 也不是未达标，"
                 + "请在叙述中如实写「未采集」，不得推断为未达标或达标。";
@@ -387,7 +388,7 @@ public class RealAiGateway implements AiGateway {
         String platformReport = testReportComposer.render(
                 requirement == null ? null : requirement.getTitle(),
                 requirement == null ? null : requirement.getCode(),
-                totalStories, totalCases, avgLine, avgBranch, apiCoverage);
+                totalStories, coverage);
         String report = testReportComposer.compose(platformReport, out.response.content());
         return AiResult.of(report, out.meta(runId));
     }

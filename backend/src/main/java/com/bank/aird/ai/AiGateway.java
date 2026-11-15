@@ -6,6 +6,7 @@ import com.bank.aird.ai.model.SpecReviewDraft;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
 import com.bank.aird.service.CoverageSample;
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.UserStory;
 import com.bank.aird.enums.MergedStageEnum;
 
@@ -54,9 +55,12 @@ public interface AiGateway {
      * <p>覆盖率用 {@link CoverageSample} 传：<b>「没采集到」与「测了是 0」必须在类型上分开</b>。
      * 原来传 {@code double} 并以 {@code 0.0} 表示「没有执行结果」，下游无从区分，
      * 页面只能把「没测」显示成「实测 0%」。</p>
+     *
+     * <p><b>v3.1 起改传整个 {@link CoverageSummary}</b>：报告需要的不再只是三项覆盖率——
+     * 外部 surefire 报告还带来用例通过率与失败数（原来平台连「有没有用例失败」都不知道）。
+     * 若继续按参数逐个加，每加一个指标都要改 7 个文件；收成一个聚合值，增加指标时改动面
+     * 只落在 {@code CoverageAggregator} 与渲染器两处。</p>
      */
     AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
-                                int totalStories, int totalCases,
-                                CoverageSample avgLine, CoverageSample avgBranch,
-                                CoverageSample apiCoverage);
+                                int totalStories, CoverageSummary coverage);
 }

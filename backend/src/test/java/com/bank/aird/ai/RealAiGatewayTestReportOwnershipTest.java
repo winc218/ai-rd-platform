@@ -1,5 +1,6 @@
 package com.bank.aird.ai;
 
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.entity.ModelConfig;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.enums.MergedStageEnum;
@@ -97,8 +98,8 @@ class RealAiGatewayTestReportOwnershipTest {
     void 传入全0_模型写全部达标_报告的结论仍是平台算的未达标() {
         stubModel();
 
-        String report = gateway.testReport(ctx, req, 3, 30,
-                CoverageSample.of(0.0), CoverageSample.of(0.0), CoverageSample.of(0.0)).value();
+        String report = gateway.testReport(ctx, req, 3,
+                new CoverageSummary(CoverageSample.of(0.0), CoverageSample.of(0.0), CoverageSample.of(0.0), 30)).value();
 
         // 平台表格在：数值来自入参，不是模型复述的 100%
         assertTrue(report.contains("| 单元测试行覆盖率 | ≥ 90% | 0.0% | 未达标 |"),
@@ -118,8 +119,8 @@ class RealAiGatewayTestReportOwnershipTest {
     @Test
     void 模型在prompt里被告知不要另写表格() {
         stubModel();
-        gateway.testReport(ctx, req, 3, 30,
-                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.notCollected());
+        gateway.testReport(ctx, req, 3,
+                new CoverageSummary(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.notCollected(), 30));
 
         // 装配时传给 prompt 的 prevOutput 就是 execSummary，从 mock 捕获
         org.mockito.ArgumentCaptor<String> captor = org.mockito.ArgumentCaptor.forClass(String.class);

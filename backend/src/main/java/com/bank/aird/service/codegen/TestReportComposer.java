@@ -1,7 +1,7 @@
 package com.bank.aird.service.codegen;
 
 import com.bank.aird.service.CoverageGate;
-import com.bank.aird.service.CoverageSample;
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.service.TestReportRenderer;
 import org.springframework.stereotype.Component;
 
@@ -57,10 +57,8 @@ public class TestReportComposer {
      * <p>本类保留的职责是<b>组装顺序</b>：平台结论在前、模型叙述降级在后。这个顺序是这一层
      * 特有的语义（谁先被读到、谁说「不构成门禁结论」），不该混进正文渲染里。</p>
      */
-    public String render(String title, String code, int totalStories, int totalCases,
-                         CoverageSample avgLine, CoverageSample avgBranch, CoverageSample apiCoverage) {
-        return TestReportRenderer.render(title, code, totalStories, totalCases,
-                avgLine, avgBranch, apiCoverage);
+    public String render(String title, String code, int totalStories, CoverageSummary coverage) {
+        return TestReportRenderer.render(title, code, totalStories, coverage);
     }
 
     /**

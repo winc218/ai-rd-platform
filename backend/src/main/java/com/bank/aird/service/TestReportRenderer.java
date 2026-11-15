@@ -1,5 +1,9 @@
 package com.bank.aird.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 /**
  * ⑧ 测试报告正文的<b>唯一渲染处</b>：Mock 链路与真实链路都从这里出字。
  *
@@ -10,20 +14,19 @@ package com.bank.aird.service;
  * 「两处逐字相同」不再需要断言维持，它在结构上就成立。</p>
  *
  * <h3>「未采集」与「未接入」必须分开（AC-38 ①）</h3>
- * <p>这两个词以前混用，但它们是两件事：</p>
  * <ul>
- *   <li><b>未采集</b>：平台<b>有</b>采集通道，这一次没拿到数据（覆盖率三项就是这种）。</li>
- *   <li><b>未接入（平台无采集通道）</b>：平台<b>压根没有</b>这条通道。用例通过率与
- *       代码评审 Blocker/Critical 属此类——全仓没有 {@code PASS_RATE} 阈值，
- *       也没有任何地方采集 Blocker/Critical 计数。</li>
+ *   <li><b>未采集</b>：平台<b>有</b>采集通道，这一次没拿到数据。覆盖率三项、以及
+ *       <b>v3.1 起的用例通过率</b>都属此类——报告接收链路（{@code TestReportIngestService}）
+ *       就是那条通道。</li>
+ *   <li><b>未接入（平台无采集通道）</b>：平台<b>压根没有</b>这条通道。目前只剩
+ *       「代码评审 Blocker/Critical」一项：全仓没有任何地方采集这个计数。</li>
  * </ul>
  * <p>把后者写成「未采集」，等于把「世界上没有这个数据」伪装成「这一次没记录」——
  * 读者会以为系统试过了、下次补齐就行，于是永远等一个不会发生的事。</p>
  *
  * <h3>结论句只说它真判过的范围（AC-38 ②）</h3>
- * <p>表里永远存在两项未接入，所以「全部质量门禁通过」这类全称断言在这张表上<b>不成立</b>：
- * 它把两项从未判定过的项一起算进了「通过」。结论改为点名「哪三项判过、哪两项没接入」，
- * 把「要不要提测」交回给人——这不是把责任推掉，是不替人做他没授权的判断。</p>
+ * <p>表里永远有一项未接入（代码评审），所以「全部质量门禁通过」这类全称断言在这张表上
+ * <b>不成立</b>。结论点名「哪几项判过、哪一项没接入」，把「要不要提测」交回给人。</p>
  */
 public final class TestReportRenderer {
 
@@ -35,6 +38,15 @@ public final class TestReportRenderer {
     public static final String NOT_INTEGRATED = "未接入（平台无采集通道）";
 
     /**
+     * 用例通过率有通道、这次没拿到时的写法。
+     *
+     * <p>v3.1 之前这里写的是「未接入」，因为平台确实没有接收报告的通路。现在通路有了
+     * （人工上传 jacoco/surefire），继续写「未接入」就成了新的假话——所以改成「未采集」
+     * 并说明在等哪份文件，让人知道下一步该做什么。</p>
+     */
+    public static final String PASS_RATE_NOT_COLLECTED = "未采集（尚未收到 surefire/junit 报告）";
+
+    /**
      * 代码评审 Blocker/Critical 行。
      *
      * <p><b>实测列写 {@code —} 而不是 {@code 0}</b>：全仓没有任何地方采集 Blocker/Critical 计数
@@ -43,9 +55,6 @@ public final class TestReportRenderer {
      */
     private static final String CODE_REVIEW_ROW =
             "| 代码评审 Blocker/Critical | 0 | — | " + NOT_INTEGRATED + " |";
-
-    /** 表里始终未接入的项（用于结论句点名，两处必须同步增删）。 */
-    private static final String UNDECIDED_ITEMS = "用例通过率、代码评审 Blocker/Critical";
 
     private TestReportRenderer() {
     }
@@ -56,22 +65,25 @@ public final class TestReportRenderer {
      * @param title        需求标题（可空）
      * @param code         需求编号（可空）
      * @param totalStories 用户故事数
-     * @param totalCases   测试用例总数
-     * @param avgLine      单元测试行覆盖率（未采集时传 null 或未采集样本）
-     * @param avgBranch    单元测试分支覆盖率
-     * @param apiCoverage  接口测试覆盖率
+     * @param cov          覆盖率与用例统计（唯一来源：{@link CoverageAggregator}）
      */
-    public static String render(String title, String code, int totalStories, int totalCases,
-                                CoverageSample avgLine, CoverageSample avgBranch,
-                                CoverageSample apiCoverage) {
-        CoverageGate.Verdict lineV = CoverageGate.judge(avgLine, CoverageGate.LINE_THRESHOLD);
-        CoverageGate.Verdict branchV = CoverageGate.judge(avgBranch, CoverageGate.BRANCH_THRESHOLD);
-        CoverageGate.Verdict apiV = CoverageGate.judge(apiCoverage, CoverageGate.API_THRESHOLD);
+    public static String render(String title, String code, int totalStories, CoverageSummary cov) {
+        CoverageSample line = cov == null ? CoverageSample.notCollected() : cov.line();
+        CoverageSample branch = cov == null ? CoverageSample.notCollected() : cov.branch();
+        CoverageSample api = cov == null ? CoverageSample.notCollected() : cov.api();
+        CoverageSample passRate = cov == null ? CoverageSample.notCollected() : cov.passRate();
+        int totalCases = cov == null ? 0 : cov.totalCases();
+        int failedCases = cov == null ? 0 : cov.failedCases();
 
-        boolean anyNotCollected = CoverageGate.anyNotCollected(avgLine, avgBranch, apiCoverage);
-        boolean anyFail = lineV == CoverageGate.Verdict.FAIL
+        CoverageGate.Verdict lineV = CoverageGate.judge(line, CoverageGate.LINE_THRESHOLD);
+        CoverageGate.Verdict branchV = CoverageGate.judge(branch, CoverageGate.BRANCH_THRESHOLD);
+        CoverageGate.Verdict apiV = CoverageGate.judge(api, CoverageGate.API_THRESHOLD);
+
+        boolean anyCoverageNotCollected = CoverageGate.anyNotCollected(line, branch, api);
+        boolean anyCoverageFail = lineV == CoverageGate.Verdict.FAIL
                 || branchV == CoverageGate.Verdict.FAIL
                 || apiV == CoverageGate.Verdict.FAIL;
+        boolean testsFailed = passRate.collected() && failedCases > 0;
 
         StringBuilder sb = new StringBuilder();
         sb.append("# ").append(title == null ? "测试报告" : title).append(" 测试报告\n\n")
@@ -79,48 +91,79 @@ public final class TestReportRenderer {
                 .append("本报告覆盖需求「").append(code == null ? "" : code).append("」全部 ")
                 .append(totalStories).append(" 个用户故事的单元测试与接口测试执行结果。\n\n");
 
-        if (anyNotCollected) {
+        if (anyCoverageNotCollected) {
             sb.append("> 说明：本次有门禁项**未采集到执行结果**（表中标注「未采集」），")
                     .append("这些项既不判为达标也不判为未达标——没有数据不等于没通过。")
-                    .append("若要得到可判定的门禁结论，请先完成 ⑤⑥⑦ 的真实执行并把结果回填。\n\n");
+                    .append("要得到可判定的门禁结论，需先上传本阶段对应的报告")
+                    .append("（⑥：jacoco.xml + TEST-*.xml；⑦：接口用例执行结果）。\n\n");
         }
 
         sb.append("## 二、质量门禁结果\n")
                 .append("> 本表数值与结论由平台按执行结果计算，不由模型生成。\n\n")
                 .append(CoverageGate.tableHeader()).append("\n")
-                .append(CoverageGate.row("单元测试行覆盖率", "≥ 90%", avgLine)).append("\n")
-                .append(CoverageGate.row("单元测试分支覆盖率", "= 100%", avgBranch)).append("\n")
-                .append(CoverageGate.row("接口测试覆盖率", "= 100%", apiCoverage)).append("\n")
+                .append(CoverageGate.row("单元测试行覆盖率", "≥ 90%", line)).append("\n")
+                .append(CoverageGate.row("单元测试分支覆盖率", "= 100%", branch)).append("\n")
+                .append(CoverageGate.row("接口测试覆盖率", "= 100%", api)).append("\n")
                 .append(CODE_REVIEW_ROW).append("\n\n")
                 .append("## 三、执行统计\n")
                 .append("- 用户故事数：").append(totalStories).append("\n")
                 .append("- 测试用例总数：").append(totalCases).append("\n")
-                // 不是「未采集」而是「未接入」：平台没有用例级 pass/fail 的回填通道。
-                .append("- 用例通过率：").append(NOT_INTEGRATED).append("\n\n")
+                .append("- 用例通过率：").append(passRateText(passRate, failedCases)).append("\n\n")
                 .append("## 四、结论\n")
-                .append(conclusionOf(anyFail, anyNotCollected));
+                .append(conclusionOf(anyCoverageFail, testsFailed, anyCoverageNotCollected,
+                        passRate, failedCases));
 
         return sb.toString();
+    }
+
+    /** 通过率文案：采到写数值与失败数，没采到写「未采集」并说明在等哪份文件。 */
+    private static String passRateText(CoverageSample passRate, int failedCases) {
+        if (!passRate.collected()) {
+            return PASS_RATE_NOT_COLLECTED;
+        }
+        return String.format(Locale.ROOT, "%.2f%%", passRate.percent())
+                + "（" + failedCases + " 条失败）";
     }
 
     /**
      * 平台结论。
      *
-     * <p>四种组合各有各的话，不能合并：①有未达标 → 不许提测；②有未采集且无未达标 → 缺数据，
-     * <b>不构成通过</b>（也不说成未达标）；③三项覆盖率全达标 → <b>只说这三项达标</b>，
-     * 并点名两项未接入；④不可能出现（未采集优先于达标）。</p>
+     * <p>每种组合各有各的话，不能合并：①有用例失败 → 先修用例；②覆盖率未达标 → 先补测试；
+     * ③覆盖率没采到 → 缺数据，<b>不构成通过</b>；④都判过且达标 → <b>只说判过的那几项</b>，
+     * 并点名代码评审一项未接入。</p>
      */
-    static String conclusionOf(boolean anyFail, boolean anyNotCollected) {
-        if (anyFail) {
-            return "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新生成报告。\n";
+    static String conclusionOf(boolean anyCoverageFail, boolean testsFailed,
+                               boolean anyCoverageNotCollected,
+                               CoverageSample passRate, int failedCases) {
+        if (testsFailed) {
+            return "存在失败的测试用例（" + failedCases + " 条，通过率 "
+                    + String.format(Locale.ROOT, "%.2f%%", passRate.percent())
+                    + "），暂不建议进入提测环节；请先修复失败用例后重新上传报告。\n";
         }
-        if (anyNotCollected) {
+        if (anyCoverageFail) {
+            return "存在未达标的质量门禁，暂不建议进入提测环节；请先补齐未达标项后重新上传报告。\n";
+        }
+        if (anyCoverageNotCollected) {
             return "本报告存在未采集的门禁项，**不能判定为通过**。"
                     + "已知项未见不达标，但缺数据的项需补齐执行结果后重新生成报告。\n";
         }
-        // 不再写「全部质量门禁通过」：表里永远有两项未接入，那句话把它们一起算进了通过。
-        return "已判定的三项覆盖率门禁（单元测试行覆盖率、单元测试分支覆盖率、接口测试覆盖率）均达标。"
-                + UNDECIDED_ITEMS + " 两项为 " + NOT_INTEGRATED + "，**本结论不覆盖这两项**，"
-                + "不构成全量通过；是否进入提测环节由人工据此判断。\n";
+        // 不再写「全部质量门禁通过」：表里永远有代码评审一项未接入，
+        // 那句话会把从未判定过的项一起算进通过。
+        List<String> judged = new ArrayList<>(List.of("单元测试行覆盖率", "单元测试分支覆盖率", "接口测试覆盖率"));
+        StringBuilder sb = new StringBuilder("已判定的");
+        if (passRate.collected()) {
+            judged.add("用例通过率");
+            sb.append("四项");
+        } else {
+            sb.append("三项");
+        }
+        sb.append("（").append(String.join("、", judged)).append("）均达标");
+        if (passRate.collected()) {
+            sb.append("，用例通过率 ").append(String.format(Locale.ROOT, "%.2f%%", passRate.percent()));
+        }
+        sb.append("。代码评审 Blocker/Critical 为 ").append(NOT_INTEGRATED)
+                .append("，**本结论不覆盖这一项**，不构成全量通过；")
+                .append("是否进入提测环节由人工据此判断。\n");
+        return sb.toString();
     }
 }

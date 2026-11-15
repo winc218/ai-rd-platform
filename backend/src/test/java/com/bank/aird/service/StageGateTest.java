@@ -36,6 +36,33 @@ class StageGateTest {
         when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(line, branch, api, 0));
     }
 
+    /** 外部报告里有失败用例：覆盖率再高也不能放行（v3.1 起平台才看得到这个事实）。 */
+    @Test
+    void 有用例失败时覆盖率达标也不放行() {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0),
+                10, CoverageSample.of(80.0), 2));
+
+        GateResult result = gate.judgeCoverage(MergedStageEnum.UNIT_TEST_VERIFY, REQ);
+
+        assertEquals(GateResult.Verdict.FAIL, result.verdict());
+        assertEquals(GateResult.Cause.TESTS_FAILED, result.cause(),
+                "用例失败与覆盖率不达标必须分开：前者改代码，后者补用例");
+        assertTrue(result.detail().contains("2 条用例失败"), result.detail());
+    }
+
+    /** 用例全过（通过率 100%、失败 0）时，不应被失败判定误伤。 */
+    @Test
+    void 用例全过不影响达标判定() {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0),
+                10, CoverageSample.of(100.0), 0));
+
+        GateResult result = gate.judgeCoverage(MergedStageEnum.UNIT_TEST_VERIFY, REQ);
+
+        assertEquals(GateResult.Verdict.PASS, result.verdict());
+    }
+
     private static List<Map<String, Object>> files(boolean passed) {
         Map<String, Object> f = new LinkedHashMap<>();
         f.put("fileName", "TransferService.java");

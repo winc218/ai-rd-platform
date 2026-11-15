@@ -1,5 +1,6 @@
 package com.bank.aird.service.codegen;
 
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.service.CoverageSample;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +30,7 @@ class TestReportComposerTest {
     private String report(CoverageSample line, CoverageSample branch, CoverageSample api,
                           String narrative) {
         return composer.compose(
-                composer.render("个人理财产品线上申购", "REQ-T1", 3, 30, line, branch, api),
+                composer.render("个人理财产品线上申购", "REQ-T1", 3, new CoverageSummary(line, branch, api, 30)),
                 narrative);
     }
 

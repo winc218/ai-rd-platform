@@ -36,7 +36,10 @@ class GateSameSourceTest {
     private static final long REQ = 1L;
 
     private final ArtifactResultService artifactResultService = mock(ArtifactResultService.class);
-    private final CoverageAggregator aggregator = new CoverageAggregator(artifactResultService);
+    private final com.bank.aird.repository.TestReportIngestRepository ingestRepository =
+            mock(com.bank.aird.repository.TestReportIngestRepository.class);
+    private final CoverageAggregator aggregator =
+            new CoverageAggregator(artifactResultService, ingestRepository);
     private final StageGate gate = new StageGate(aggregator);
     private final TestReportComposer composer = new TestReportComposer();
 
@@ -56,8 +59,7 @@ class GateSameSourceTest {
     }
 
     private String reportOf(CoverageSummary cov) {
-        return composer.render("转账限额", "REQ-T1", 1, cov.totalCases(),
-                cov.line(), cov.branch(), cov.api());
+        return composer.render("转账限额", "REQ-T1", 1, cov);
     }
 
     // ---------- 1. 没有 metrics：报告说未采集，门禁也不许通过 ----------

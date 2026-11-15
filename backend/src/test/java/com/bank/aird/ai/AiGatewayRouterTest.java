@@ -1,5 +1,6 @@
 package com.bank.aird.ai;
 
+import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.ai.model.ReviewOutput;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.service.CoverageSample;
@@ -104,11 +105,10 @@ class AiGatewayRouterTest {
     @Test
     void testReportDelegates() {
         when(modeService.current()).thenReturn(AiMode.MOCK);
-        when(mockGateway.testReport(any(), any(), any(Integer.class), any(Integer.class),
-                any(CoverageSample.class), any(CoverageSample.class), any(CoverageSample.class)))
+        when(mockGateway.testReport(any(), any(), any(Integer.class), any(CoverageSummary.class)))
                 .thenReturn(AiResult.of("# 报告", AiRunMeta.mock("mock-model", 1)));
-        assertEquals("# 报告", router.testReport(ctx, req, 3, 30,
-                CoverageSample.of(91.0), CoverageSample.of(100.0), CoverageSample.of(100.0)).value());
+        assertEquals("# 报告", router.testReport(ctx, req, 3,
+                new CoverageSummary(CoverageSample.of(91.0), CoverageSample.of(100.0), CoverageSample.of(100.0), 30)).value());
     }
 
     @Test
