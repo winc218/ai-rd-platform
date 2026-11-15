@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.bank.aird.dto.system.SystemRuntimeConfigVO;
+import com.bank.aird.service.SystemConfigService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +53,9 @@ class ReportSelfDeclaredPolicyBlockTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SystemConfigService systemConfigService;
 
     /**
      * 挑一条<b>没有任何带 commit 的 codegen 任务</b>的需求：这样「平台无该需求的提交记录」成立，
@@ -90,6 +96,22 @@ class ReportSelfDeclaredPolicyBlockTest {
         assertTrue(row.getNote().contains("BLOCK"), "note 要写明是配置导致的判定，不然运维会去查代码：" + row.getNote());
         assertTrue(row.getNote().contains("未验证"), row.getNote());
         assertTrue(row.getId() != null, "不成立也要落库留痕：查「传过一份只能自证的报告」靠这一行");
+    }
+
+    /**
+     * 生效值必须能在运行时配置透视里查到。
+     *
+     * <p>这是「可发现」那一半：配错（尤其环境变量名拼错）时值会静默回落 ACCEPT，
+     * 若透视里看不到生效值，运维没有任何地方能确认自己到底收紧了没有。</p>
+     */
+    @Test
+    @DisplayName("运行时配置透视暴露自证策略的生效值")
+    void effectivePolicyIsVisibleInRuntimeConfig() {
+        SystemRuntimeConfigVO.ReportPolicyVO policy = systemConfigService.current().report();
+
+        assertNotNull(policy, "运行配置透视里缺少 report 段，等于配置无处可查");
+        assertEquals("BLOCK", policy.selfDeclaredPolicy());
+        assertTrue(policy.selfDeclaredBlocked());
     }
 
     /** 数字仍然解析落库：报告本身是真的，只是不能用于放行（与「解析失败」区分开）。 */

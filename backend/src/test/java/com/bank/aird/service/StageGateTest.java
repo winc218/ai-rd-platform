@@ -36,6 +36,19 @@ class StageGateTest {
         when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(line, branch, api, 0));
     }
 
+    /**
+     * 带「⑦ 是否有归属成立报告」的汇总。
+     *
+     * <p>⑦ 降级后这个标记就是它的门禁项之一（另一项是用例失败），所以凡是断言 ⑦ 的用例
+     * 都必须显式给出它，不能靠默认值——默认值走的是「没有报告」那条保守路径。</p>
+     */
+    private void coverageOfApiStage(CoverageSample api, Integer failedCases, boolean apiReportVerified) {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.notCollected(), CoverageSample.notCollected(), api,
+                0, CoverageSample.of(100.0), failedCases == null ? 0 : failedCases, false,
+                apiReportVerified));
+    }
+
     /** 外部报告里有失败用例：覆盖率再高也不能放行（v3.1 起平台才看得到这个事实）。 */
     @Test
     void 有用例失败时覆盖率达标也不放行() {
@@ -140,8 +153,10 @@ class StageGateTest {
      */
     @Test
     void 接口测试阶段不再按接口覆盖率判定() {
-        // api 采样哪怕写着 80%（模拟演示数据里的产物指标），也不得影响 ⑦ 的判定
-        coverageOf(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(80.0));
+        // api 采样哪怕写着 80%（模拟演示数据里的产物指标），也不得影响 ⑦ 的判定。
+        // 这里给 apiReportVerified=true：本条要验的是「覆盖率数值不参与判定」，
+        // 而不是「没有报告也能过」——后者由下面几条单独钉。
+        coverageOfApiStage(CoverageSample.of(80.0), null, true);
 
         GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
 
@@ -151,17 +166,55 @@ class StageGateTest {
                 "⑦ 的判定说明里不该再出现接口覆盖率：" + r.detail());
     }
 
-    /** ⑦ 降级后仅存的门禁项：接口用例有阻断失败就不放行（与覆盖率无关）。 */
+    /** ⑦ 降级后仅存的门禁项之一：接口用例有阻断失败就不放行（与覆盖率无关）。 */
     @Test
     void 接口测试阶段有用例失败即不放行() {
-        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
-                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.notCollected(),
-                12, CoverageSample.of(83.33), 2));
+        coverageOfApiStage(CoverageSample.notCollected(), 2, true);
 
         GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
 
         assertEquals(GateResult.Verdict.FAIL, r.verdict(), "有用例失败必须挡住 ⑦：" + r);
         assertEquals(GateResult.Cause.TESTS_FAILED, r.cause(), "原因必须是「用例失败」而不是「覆盖率未达标」");
+    }
+
+    /**
+     * ⑦ 一份报告都没收到 → NOT_VERIFIED（PRD：未收到报告不判通过也不判失败）。
+     *
+     * <p>这条是降级最容易漏掉的边界：没有报告时 {@code hasFailedCases()} 也是 false
+     * （它要求采到通过率），只看失败数就会把「没证据」读成「没失败 → 通过」。</p>
+     */
+    @Test
+    void 接口测试阶段没有报告时不得放行() {
+        coverageOfApiStage(CoverageSample.notCollected(), null, false);
+
+        GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
+
+        assertEquals(GateResult.Verdict.NOT_VERIFIED, r.verdict(), "没有可判定的报告不能判通过：" + r);
+        assertEquals(GateResult.Cause.API_REPORT_MISSING, r.cause(), "原因要能被机器读出来是「缺报告」");
+        assertTrue(String.valueOf(r.detail()).contains("未收到 ⑦"), r.detail());
+        assertTrue(String.valueOf(r.detail()).contains("无法判定"), r.detail());
+        assertTrue(String.valueOf(r.detail()).contains("接口覆盖率本期未接入"),
+                "必须点明不是接口覆盖率在挡——否则用户会去补一份 jacoco：" + r.detail());
+        assertFalse(r.passed());
+    }
+
+    /**
+     * ⑥ 有成立报告、⑦ 没有 → ⑦ 仍不放行。
+     *
+     * <p>本条的要点是「不许用 ⑥ 的通过率冒充 ⑦ 的判定」。聚合结果里通过率是采到了的
+     * （来自 ⑥ 的 surefire），若只看「有没有失败数」，⑦ 会被这份别处的证据放行。</p>
+     */
+    @Test
+    void 接口测试阶段不得借用六阶段的报告放行() {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.notCollected(),
+                10, CoverageSample.of(100.0), 0, false, false));
+
+        GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
+
+        assertEquals(GateResult.Verdict.NOT_VERIFIED, r.verdict(),
+                "⑥ 的报告不能替代 ⑦ 的证据：" + r);
+        assertEquals(GateResult.Cause.API_REPORT_MISSING, r.cause());
     }
 
     @Test

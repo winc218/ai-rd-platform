@@ -87,6 +87,38 @@ class TestReportApiCoverageDegradedTest {
                 "缺数据不能判通过：\n" + md);
     }
 
+    /**
+     * ⑦ 报告缺失 → 结论必须说「未收到」，且与「未接入」用词可区分。
+     *
+     * <p>覆盖率是<b>没有通道</b>（未接入），报告是<b>这次没交</b>（未收到）。混用会让读者以为
+     * ⑦ 的问题也出在平台侧，于是永远不去补那份报告。</p>
+     */
+    @Test
+    void 没有七阶段报告时结论要说未收到() {
+        // 4 参构造 → apiReportVerified=false（保守：没写明就是没有）
+        String md = render(lineAndBranchCollected());
+        String conclusion = md.substring(md.indexOf("## 四、结论"));
+
+        assertTrue(conclusion.contains("未收到"), "没收到 ⑦ 报告必须说出口：" + conclusion);
+        assertTrue(conclusion.contains("该项未判定"), "要说清后果，否则读者以为它已判过：" + conclusion);
+        assertFalse(conclusion.contains("三项均达标"), conclusion);
+    }
+
+    /** 收到 ⑦ 报告时，一个字都不许提「未收到」——否则成了反向假话。 */
+    @Test
+    void 有七阶段报告时结论不提未收到() {
+        String md = TestReportRenderer.render("个人理财产品线上申购", "REQ-T1", 3,
+                new CoverageSummary(CoverageSample.of(95.0), CoverageSample.of(100.0),
+                        CoverageSample.notCollected(), 30,
+                        CoverageSample.of(100.0), 0, false, true));
+        String conclusion = md.substring(md.indexOf("## 四、结论"));
+
+        assertFalse(conclusion.contains("未收到"),
+                "报告已经收到了，还说「未收到」就是新的假话：" + conclusion);
+        assertTrue(conclusion.contains("未接入"),
+                "接口覆盖率的「未接入」口径仍要在：" + conclusion);
+    }
+
     /** 判定范围也要跟着少一项：只判行/分支（有用例统计时再加通过率）。 */
     @Test
     void 结论只点数已判定的两项() {

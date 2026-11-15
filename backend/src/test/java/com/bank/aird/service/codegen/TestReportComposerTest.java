@@ -70,6 +70,10 @@ class TestReportComposerTest {
         // 客户 2026-11-15 拍板「本期不做」，⑦ 门禁随之降级（见 StageGate）。
         assertTrue(md.contains(TestReportRenderer.API_COVERAGE_ROW), "接口覆盖率行应为「未接入」：\n" + md);
         assertFalse(md.contains("| 接口测试覆盖率 | = 100% |"), "接口覆盖率不再是判定项，不该再摆阈值：\n" + md);
+        // 字面量钉住整串（照抄代码评审行的手法）：只引用常量的话，改常量文案不会有任何测试变红，
+        // 而这一笔的主题就是「平台不能声称自己没做过的事」——文案就是产品。
+        assertTrue(md.contains("| 接口测试覆盖率 | — | — | 未接入（平台无采集通道） |"),
+                "接口覆盖率行必须与这句话逐字一致，改了文案就要有人重新判断它是否还诚实：\n" + md);
     }
 
     // ---------- 3. 未采集不显示 0 ----------
@@ -155,7 +159,7 @@ class TestReportComposerTest {
             // 这一行原来钉的是「0 | 0 | 达标」——而全仓没有任何地方采集 Blocker/Critical 计数，
             // 那三个字等于宣称「查过了，一个都没有」。AC-38 之后改为如实写「未接入（平台无采集通道）」，
             // 断言随之改成新形态：**仍然要求这一行在场**，只是不许再替没发生的检查做保证。
-            assertTrue(md.contains("| 代码评审 Blocker/Critical | 0 | — | 未接入（平台无采集通道） |"),
+            assertTrue(md.contains("| 代码评审 Blocker/Critical | = 0 | — | 未接入（平台无采集通道） |"),
                     "代码评审行缺失，或仍宣称已采集过");
             assertTrue(md.contains("## 四、结论"), "叙述为空时平台结论更要完整");
         }

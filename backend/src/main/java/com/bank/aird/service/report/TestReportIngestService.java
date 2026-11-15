@@ -60,22 +60,17 @@ public class TestReportIngestService {
     public static final String ACTION_INGEST = "REPORT_INGEST";
     public static final String ACTION_REJECT = "REPORT_INGEST_REJECTED";
 
-    /** 自证策略取值：采信（默认，保持 v3.1 行为）/ 不采信（判为未验证，不参与放行）。 */
-    static final String POLICY_ACCEPT = "ACCEPT";
-    static final String POLICY_BLOCK = "BLOCK";
-
     /**
-     * 「自证」报告的处理策略：{@code ACCEPT}（默认）或 {@code BLOCK}。
+     * 「自证」报告的处理策略：{@link SelfDeclaredPolicy#ACCEPT}（默认）或
+     * {@link SelfDeclaredPolicy#BLOCK}。
      *
      * <p>用<b>字段注入</b>而不是构造参数：本类构造器被单元测试直接 new（传 5 个 mock），
      * 加一个构造参数会逼所有调用点改签名，而这里只是一个策略开关。</p>
      *
-     * <p>默认 ACCEPT 的理由：这是客户的选择，不是我们的。{@code BLOCK} 会让「客户 CICD、
-     * 平台没有该需求提交记录」的场景在 ⑥⑦ 全卡死（连证据都进不了门禁）。我们不该替客户
-     * 默认做这个决定——默认保持现网行为，要收紧由部署方显式配。</p>
+     * <p>解析与默认值的理由都在 {@link SelfDeclaredPolicy}（包括「非法值回落 ACCEPT 但必须告警」）。</p>
      */
-    @org.springframework.beans.factory.annotation.Value("${app.report.self-declared-policy:ACCEPT}")
-    private String selfDeclaredPolicy = POLICY_ACCEPT;
+    @org.springframework.beans.factory.annotation.Value("${" + SelfDeclaredPolicy.KEY + ":" + SelfDeclaredPolicy.ACCEPT + "}")
+    private String selfDeclaredPolicy = SelfDeclaredPolicy.ACCEPT;
 
     private final RequirementRepository requirementRepository;
     private final TestReportIngestRepository ingestRepository;
@@ -274,13 +269,20 @@ public class TestReportIngestService {
     }
 
     /**
-     * 当前部署是否拒绝采信「自证」报告。
+     * 启动时检查一次策略配置是否可识别。
      *
-     * <p>只认 {@code BLOCK}（忽略大小写与空白）；其余任何值（含拼错）都按 {@code ACCEPT} 处理——
-     * 策略配置写错时应当退回「保持现网行为」，而不是悄悄把证据链掐死。</p>
+     * <p>放在这里而不是判定处，是为了**只告警一次**且出现在启动日志里：每传一份报告刷一条
+     * warn 会被当成噪音忽略掉。最常见的错是环境变量名拼错（少个 D），此时静默回落等于
+     * 让运维以为已收紧、实际仍在采信自证。</p>
      */
+    @jakarta.annotation.PostConstruct
+    void checkSelfDeclaredPolicy() {
+        SelfDeclaredPolicy.warnIfUnrecognized(log, selfDeclaredPolicy);
+    }
+
+    /** 当前部署是否拒绝采信「自证」报告（解析规则见 {@link SelfDeclaredPolicy}）。 */
     private boolean blockSelfDeclared() {
-        return selfDeclaredPolicy != null && POLICY_BLOCK.equalsIgnoreCase(selfDeclaredPolicy.trim());
+        return SelfDeclaredPolicy.blocked(selfDeclaredPolicy);
     }
 
     // ---------- 校验 ----------

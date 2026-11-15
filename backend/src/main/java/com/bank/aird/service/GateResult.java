@@ -39,7 +39,15 @@ public record GateResult(Verdict verdict, Cause cause, String detail) {
          */
         TESTS_FAILED,
         /** 覆盖率没采到，无法判定。下一步：接执行器 / 回填报告——<b>不是改代码</b>。 */
-        COVERAGE_NOT_COLLECTED
+        COVERAGE_NOT_COLLECTED,
+        /**
+         * ⑦ 没收到<b>归属成立</b>的接口用例执行报告，无法判定。
+         *
+         * <p>与 {@link #COVERAGE_NOT_COLLECTED} 分开：⑦ 降级后不看覆盖率，它缺的是「有没有报告」，
+         * 而不是「覆盖率采到没」。下一步动作也不同——去传/补一份归属能对上的 ⑦ 报告，
+         * 而不是去接什么覆盖率执行器。</p>
+         */
+        API_REPORT_MISSING
     }
 
     public static GateResult pass() {

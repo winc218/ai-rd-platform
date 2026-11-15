@@ -186,6 +186,99 @@ class CoverageAggregatorReportPriorityTest {
         assertFalse(aggregator.aggregate(REQ).selfDeclared());
     }
 
+    // ---------- ⑦ 是否有可判定的证据（apiEvidenceUsable） ----------
+
+    /** ⑦ 收到成立报告 → apiReportVerified=true（⑦ 降级后唯一还能判的东西）。 */
+    @Test
+    void 七阶段有可判定报告时标记证据可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY))).thenReturn(Optional.empty());
+        TestReportIngest apiRow = report(TestReportIngest.Ownership.VERIFIED, null, null, 8, 0, 100.0);
+        apiRow.setStage(MergedStageEnum.API_CASE_TEST);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST))).thenReturn(Optional.of(apiRow));
+
+        assertTrue(aggregator.aggregate(REQ).apiEvidenceUsable());
+    }
+
+    /**
+     * ⑦ 最新报告<b>对不上提交</b> → 仍算「没有可判定报告」。
+     *
+     * <p>「有一份对不上的报告」不等于「有报告」。若这里判成有，⑦ 就会因为「文件级 passed」被放行，
+     * 而实际上没有任何一份证据是成立的——这正是 {@code StageNumbers.fromReport} 不能兼作
+     * 「有没有报告」的原因（{@code none()} 的 fromReport 也是 true）。</p>
+     */
+    @Test
+    void 七阶段最新报告不成立时证据不可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY))).thenReturn(Optional.empty());
+        TestReportIngest apiRow = report(TestReportIngest.Ownership.MISMATCH, null, null, 8, 0, 100.0);
+        apiRow.setStage(MergedStageEnum.API_CASE_TEST);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST))).thenReturn(Optional.of(apiRow));
+
+        assertFalse(aggregator.aggregate(REQ).apiEvidenceUsable(),
+                "对不上提交的报告不能算「有可判定报告」");
+    }
+
+    /**
+     * 解析失败的行：{@code ownership} 仍是 VERIFIED，但 {@code receiptState=NOT_VERIFIED}、
+     * {@code caseCount=null} → <b>证据不可用</b>。
+     *
+     * <p>这条钉的正是「不能用 ownership 判有没有证据」：按 ownership 判的话，开发传一份截断的
+     * {@code TEST-*.xml} 会得到「⑥ 阻断、⑦ 通过」，而面板那一行写着「未验证」。</p>
+     */
+    @Test
+    void 七阶段报告解析失败时证据不可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY))).thenReturn(Optional.empty());
+        TestReportIngest broken = new TestReportIngest();
+        broken.setRequirementId(REQ);
+        broken.setStage(MergedStageEnum.API_CASE_TEST);
+        // 归属对上了（build-info 是对的），但报告本身解析不了
+        broken.setOwnership(TestReportIngest.Ownership.VERIFIED);
+        broken.setReceiptState(TestReportIngest.ReceiptState.NOT_VERIFIED);
+        broken.setCaseCount(null);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST))).thenReturn(Optional.of(broken));
+
+        assertFalse(aggregator.aggregate(REQ).apiEvidenceUsable(),
+                "ownership=VERIFIED 不等于有可判定的用例结果：解析失败没有 caseCount");
+    }
+
+    /** 有用例结果但跑的是空集（caseCount=0）→ 仍算没有证据：0 个用例证明不了「没有失败」。 */
+    @Test
+    void 七阶段零用例时证据不可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY))).thenReturn(Optional.empty());
+        TestReportIngest empty = report(TestReportIngest.Ownership.VERIFIED, null, null, 0, 0, null);
+        empty.setStage(MergedStageEnum.API_CASE_TEST);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST))).thenReturn(Optional.of(empty));
+
+        assertFalse(aggregator.aggregate(REQ).apiEvidenceUsable(),
+                "跑了 0 个用例不能当「没有失败」的证据");
+    }
+
+    /** ⑥ 有成立报告不能顺带让 ⑦ 也「有证据」——两个阶段各论各的证据。 */
+    @Test
+    void 六阶段有报告不代表七阶段证据可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        ingest(report(TestReportIngest.Ownership.VERIFIED, 92.0, 100.0, 12, 0, 100.0));
+
+        assertFalse(aggregator.aggregate(REQ).apiEvidenceUsable(),
+                "⑥ 的 surefire 不能当 ⑦ 的证据");
+    }
+
     /** ⑥⑦ 任一阶段用了自证报告，整批数字就没有外部锚点——汇总只能整体标一次。 */
     @Test
     void 只有七阶段是自证时也算自证() {

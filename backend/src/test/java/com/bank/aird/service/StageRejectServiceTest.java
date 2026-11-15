@@ -5,8 +5,10 @@ import com.bank.aird.entity.GenerationTask;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.SpecDocument;
 import com.bank.aird.entity.StageApproval;
+import com.bank.aird.entity.StageBlockRecord;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.EscalationLevel;
+import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.GenerationState;
 import com.bank.aird.enums.RejectTarget;
 import com.bank.aird.enums.RequirementStatus;
@@ -15,6 +17,7 @@ import com.bank.aird.repository.GenerationTaskRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.SpecDocumentRepository;
 import com.bank.aird.repository.StageApprovalRepository;
+import com.bank.aird.repository.StageBlockRecordRepository;
 import com.bank.aird.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +56,9 @@ class StageRejectServiceTest {
     private SpecDocumentRepository specDocumentRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private StageBlockRecordRepository stageBlockRecordRepository;
+
 
     private User user(String username) {
         return userRepository.findByUsername(username).orElseThrow();
@@ -246,17 +252,35 @@ class StageRejectServiceTest {
     // ---------- ⑧ 重跑 ----------
 
     @Test
-    void retestAllMovesToCodeGenReviewingThenBackToReportConfirm() {
+    void retestAllBlocksAtApiStageWhenNoApiReport() {
         Requirement req = requirementOf(RequirementStatus.REPORT_PENDING_CONFIRM);
-        StageRejectService.RejectResult result = stageRejectService.rejectDetailed(req.getId(), "TEST_REPORT",
-                user("qa"), "报告不可信，全链重跑", RejectTarget.RETEST_ALL, null, null);
 
-        // 不是原地重写报告：先退回 ⑤ 重跑，再回到 ⑧ 待确认
-        assertEquals(RequirementStatus.REPORT_PENDING_CONFIRM, result.requirement().getStatus());
-        GenerationTask task = result.task();
-        assertNotNull(task);
-        assertEquals(GenerationState.SUCCESS, task.getState());
-        assertEquals(RejectTarget.RETEST_ALL, result.record().getRejectTarget());
-        assertFalse(result.redoOwnerRoles().isEmpty());
+        // ⑦ 降级后它只剩一个门禁项：有没有可判定的接口用例执行结果。演示库没有任何
+        // test_report_ingest 行 → 重跑在 ⑦ 判 NOT_VERIFIED / API_REPORT_MISSING → 阻断。
+        // 改动前这里断言「重跑后回到 ⑧ 待确认」，那要求平台在没有 ⑦ 证据时也放行。
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                stageRejectService.rejectDetailed(req.getId(), "TEST_REPORT",
+                        user("qa"), "报告不可信，全链重跑", RejectTarget.RETEST_ALL, null, null));
+        assertTrue(ex.getMessage().contains("阻断"), ex.getMessage());
+
+        assertEquals(RequirementStatus.BLOCKED,
+                requirementRepository.findById(req.getId()).orElseThrow().getStatus(),
+                "⑦ 未判定 → 需求被阻断，不再自动回到 ⑧");
+
+        // 断言落到「哪一步挡的、为什么挡」：只断言阻断的话，换成任何别的阻断原因也会绿
+        StageBlockRecord block = apiCaseBlockOf(req.getId());
+        assertNotNull(block, "应留下 stage=⑦ 的阻断记录");
+        assertEquals(MergedStageEnum.API_CASE_TEST, block.getStage());
+        assertTrue(block.getReason().contains("未收到 ⑦"), "阻断原因要说明缺的是 ⑦ 报告：" + block.getReason());
+        assertTrue(block.getReason().contains("补交"), "还要给出可操作的下一步：" + block.getReason());
+    }
+
+    /** 取该需求最近一条 ⑦ 阶段的阻断记录。 */
+    private StageBlockRecord apiCaseBlockOf(Long requirementId) {
+        return stageBlockRecordRepository.findAll().stream()
+                .filter(b -> requirementId.equals(b.getRequirementId()))
+                .filter(b -> b.getStage() == MergedStageEnum.API_CASE_TEST)
+                .max(java.util.Comparator.comparing(StageBlockRecord::getId))
+                .orElse(null);
     }
 }

@@ -16,13 +16,30 @@ package com.bank.aird.dto.system;
  * @param webhook          GitLab Webhook 配置（架构 §5.3）
  * @param vectorRetrieval  向量检索（embedding 可插拔）
  * @param repoIndex        仓库索引策略（架构 §5 三层架构）
+ * @param report           测试报告接收策略（v3.2：自证开关的<b>生效值</b>）
  */
 public record SystemRuntimeConfigVO(
         InfrastructureVO infrastructure,
         ConcurrencyVO concurrency,
         WebhookVO webhook,
         VectorRetrievalVO vectorRetrieval,
-        RepoIndexVO repoIndex) {
+        RepoIndexVO repoIndex,
+        ReportPolicyVO report) {
+
+    /**
+     * 报告接收策略的<b>生效值</b>（v3.2）。
+     *
+     * <p>为什么要把「生效值」摆出来：{@code app.report.self-declared-policy} 配错（尤其环境变量名
+     * 拼错）时会静默回落 {@code ACCEPT}，运维以为已收紧、实际没有，事后无处可查。
+     * 这里同时给出原始配置值与归一化后的生效值，差异一眼可见。</p>
+     *
+     * @param selfDeclaredPolicyRaw 原始配置值（未配置时为 null）
+     * @param selfDeclaredPolicy    归一化后的生效值：ACCEPT / BLOCK
+     * @param selfDeclaredBlocked   生效值是否为「拒绝采信自证报告」
+     */
+    public record ReportPolicyVO(String selfDeclaredPolicyRaw, String selfDeclaredPolicy,
+                                 boolean selfDeclaredBlocked) {
+    }
 
     /**
      * 基础设施接入状态。

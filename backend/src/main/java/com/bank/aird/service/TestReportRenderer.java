@@ -54,7 +54,7 @@ public final class TestReportRenderer {
      * 写 0 等于替一次没发生的检查做了保证——与门上写「已消毒」但根本没进去过是同型的假话。</p>
      */
     private static final String CODE_REVIEW_ROW =
-            "| 代码评审 Blocker/Critical | 0 | — | " + NOT_INTEGRATED + " |";
+            "| 代码评审 Blocker/Critical | = 0 | — | " + NOT_INTEGRATED + " |";
 
     /**
      * 接口覆盖率行（v3.2：本期未接入）。
@@ -146,7 +146,7 @@ public final class TestReportRenderer {
                 .append("- 用例通过率：").append(passRateText(passRate, failedCases)).append("\n\n")
                 .append("## 四、结论\n")
                 .append(conclusionOf(anyCoverageFail, testsFailed, anyCoverageNotCollected,
-                        passRate, failedCases));
+                        passRate, failedCases, cov != null && cov.apiEvidenceUsable()));
 
         return sb.toString();
     }
@@ -169,10 +169,37 @@ public final class TestReportRenderer {
      *
      * <p>v3.2：不再写「三项均达标」——接口覆盖率本期未接入，把它算进「均达标」等于替一个
      * 从未判定过的项做保证；把它算进「未采集」又会让结论永远停在「不能判定」。</p>
+     *
+     * <p>另：⑦ 的报告是否收到，与上面几种组合<b>正交</b>——无论结论是失败、未达标还是达标，
+     * 「⑦ 没有可判定报告」都是必须单独说出口的事实，所以这里统一追加一句，而不是塞进某个分支。</p>
      */
     static String conclusionOf(boolean anyCoverageFail, boolean testsFailed,
                                boolean anyCoverageNotCollected,
-                               CoverageSample passRate, int failedCases) {
+                               CoverageSample passRate, int failedCases,
+                               boolean apiEvidenceUsable) {
+        return conclusionBase(anyCoverageFail, testsFailed, anyCoverageNotCollected, passRate, failedCases)
+                + apiReportNote(apiEvidenceUsable);
+    }
+
+    /**
+     * ⑦ 报告缺失时的说明；收到报告时返回空串（一个字都不加）。
+     *
+     * <p>措辞必须与「接口覆盖率未接入」区分开：覆盖率是<b>没有通道</b>（未接入），报告是
+     * <b>这次没交</b>（未收到）。两个词同时出现在同一份结论里，混用会让读者以为 ⑦ 的问题
+     * 也是「平台没通道」，从而永远不去补那份报告。</p>
+     */
+    private static String apiReportNote(boolean apiEvidenceUsable) {
+        if (apiEvidenceUsable) {
+            return "";
+        }
+        return "⑦ **未收到可判定**的接口用例执行结果（未上传、或已上传但未通过校验/不含用例），该项未判定；"
+                + "报告缺失或不成立 ≠ 测试没通过，也 ≠ 通过。"
+                + "补交一份校验通过且至少含 1 条用例的 ⑦ 报告后可重新判定。\n";
+    }
+
+    private static String conclusionBase(boolean anyCoverageFail, boolean testsFailed,
+                                         boolean anyCoverageNotCollected,
+                                         CoverageSample passRate, int failedCases) {
         if (testsFailed) {
             return "存在失败的测试用例（" + failedCases + " 条，通过率 "
                     + String.format(Locale.ROOT, "%.2f%%", passRate.percent())

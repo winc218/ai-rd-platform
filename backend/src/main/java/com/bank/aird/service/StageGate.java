@@ -30,11 +30,20 @@ import java.util.Map;
  * <h3>各阶段门禁项（v3.2：⑦ 已降级）</h3>
  * <p>⑥ 单元测试：<b>覆盖率（行 ≥90%、分支 100%）+ 用例无失败</b>——两种数据都有外部来源
  * （jacoco 给行/分支，surefire 给用例结果）。</p>
- * <p>⑦ 接口测试：<b>只判「接口用例无阻断失败」</b>。接口覆盖率<b>本期未接入</b>——它需要
+ * <p>⑦ 接口测试：<b>判两件事——「有归属成立的报告」+「接口用例无阻断失败」</b>。
+ * 降级降的是「不判覆盖率」，不是「不判有没有证据」：没有报告时 {@code hasFailedCases()} 同为 false，
+ * 只看失败数就会把「一份报告都没收到」读成「没有失败 → 通过」。接口覆盖率<b>本期未接入</b>——它需要
  * 「用例 ↔ 接口清单」映射，而 jacoco/surefire 都不含这个信息，平台没有任何通道能产出它。
  * 继续按覆盖率判 ⑦ 的后果不是「误放行」，而是<b>永远判不了</b>（读数恒为未采集 → 恒
  * {@code NOT_VERIFIED}），同样使 ⑦ 不可用。客户 2026-11-15 拍板「本期不做，⑦ 门禁降级」。</p>
  * <p>⑤ 代码生成：没有覆盖率语义，也就没有门禁——给它加要求是凭空造规则。</p>
+ *
+ * <h3>⑥ 与 ⑦ 刻意不对称（不是遗留）</h3>
+ * <p>⑥ 的覆盖率允许来自阶段产物指标（{@code CoverageAggregator.fromArtifacts}）：
+ * Mock / 历史数据能给出行 / 分支数，且它有明确阈值可判。</p>
+ * <p>⑦ 则<b>只认外部报告</b>的「有没有可解析的用例结果」——因为 ⑦ 已经没有覆盖率可判，
+ * 剩下唯一能判的东西就是「到底执行过没有」。把 ⑥ 的那套（认产物指标）顺手复制到 ⑦，
+ * 等于用 AI 自造的 {@code passed=true} 冒充「执行过」，正是这一笔要堵的口子。</p>
  */
 @Component
 public class StageGate {
@@ -107,8 +116,21 @@ public class StageGate {
                             + CoverageGate.measuredText(summary.passRate()) + "），需先修复失败用例");
         }
         if (stage == MergedStageEnum.API_CASE_TEST) {
-            // 接口覆盖率本期未接入：不判它，也不把它算成「缺数据」。没有通道 ≠ 这次没拿到，
-            // 拿「等一份报告」去描述一个不存在的通道，会让人一直等一个不会发生的事。
+            // 降级 ≠ 不判有没有证据。⑦ 现在只判两件事：用例无阻断失败（上面），以及
+            // **有没有一份归属成立的接口用例执行报告**。没有报告时 hasFailedCases() 也是 false
+            // （它要求采到通过率），若直接放行，「一份报告都没收到」就会被读成「没有失败 → 通过」，
+            // 违反 PRD「未收到报告记 NOT_VERIFIED，不判通过也不判失败」。
+            // 判的是「有没有可判定的证据」，不是「有没有一份 ownership=VERIFIED 的行」：
+            // 解析失败的报告 ownership 仍是 VERIFIED，却没有任何用例结果可用（详见
+            // CoverageSummary#apiEvidenceUsable）。
+            if (!summary.apiEvidenceUsable()) {
+                return GateResult.notVerified(GateResult.Cause.API_REPORT_MISSING,
+                        "未收到 ⑦ 可判定的接口用例执行结果（未上传、或已上传但未通过校验/不含用例），无法判定；"
+                                + "报告缺失或不成立 ≠ 测试没通过，也 ≠ 通过。"
+                                + "请补交一份校验通过、至少含 1 条用例的 ⑦ 接口用例执行报告"
+                                + "（含 build-info.json 便于校验归属）后重试。"
+                                + "注意：接口覆盖率本期未接入、不是它在挡你——要补的是 ⑦ 报告，不是再传一份 jacoco。");
+            }
             return GateResult.pass();
         }
         return judgeSamples("单元测试行覆盖率", summary.line(), CoverageGate.LINE_THRESHOLD,

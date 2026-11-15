@@ -84,7 +84,21 @@ public class SystemConfigService {
                 concurrency(),
                 webhook(),
                 vectorRetrieval(),
-                repoIndex());
+                repoIndex(),
+                reportPolicy());
+    }
+
+    /**
+     * 报告接收策略的生效值。
+     *
+     * <p>原始值与生效值都给：配错时两者不一致，页面上一眼能看出来（解析规则只有一份，
+     * 在 {@code SelfDeclaredPolicy}，与本服务不各写一套）。</p>
+     */
+    private SystemRuntimeConfigVO.ReportPolicyVO reportPolicy() {
+        String raw = environment.getProperty(com.bank.aird.service.report.SelfDeclaredPolicy.KEY);
+        return new SystemRuntimeConfigVO.ReportPolicyVO(raw,
+                com.bank.aird.service.report.SelfDeclaredPolicy.effective(raw),
+                com.bank.aird.service.report.SelfDeclaredPolicy.blocked(raw));
     }
 
     // ---------- ① 基础设施接入 ----------

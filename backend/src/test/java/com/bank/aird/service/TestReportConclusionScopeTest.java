@@ -106,7 +106,7 @@ class TestReportConclusionScopeTest {
     void 代码评审行不再宣称查过() {
         String md = realReport(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(100.0));
 
-        assertTrue(md.contains("| 代码评审 Blocker/Critical | 0 | — | " + TestReportRenderer.NOT_INTEGRATED + " |"),
+        assertTrue(md.contains("| 代码评审 Blocker/Critical | = 0 | — | " + TestReportRenderer.NOT_INTEGRATED + " |"),
                 "实测列不许写 0：平台根本不采集 Blocker/Critical 计数，写 0 是替没发生的检查做保证。实际：\n" + md);
         assertFalse(md.contains("| 代码评审 Blocker/Critical | 0 | 0 | 达标 |"),
                 "旧的「0 | 0 | 达标」正是本次要消掉的假话");

@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.bank.aird.dto.system.SystemRuntimeConfigVO;
+import com.bank.aird.service.SystemConfigService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,6 +47,9 @@ class ReportSelfDeclaredPolicyAcceptByDefaultTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private SystemConfigService systemConfigService;
+
     private Long requirementWithoutPlatformCommit() {
         List<Long> ids = jdbcTemplate.queryForList(
                 "SELECT id FROM requirement r WHERE NOT EXISTS (SELECT 1 FROM code_gen_task t"
@@ -63,6 +69,17 @@ class ReportSelfDeclaredPolicyAcceptByDefaultTest {
                         new TestReportIngestService.UploadedFile("build-info.json",
                                 ("{\"commitSha\":\"" + SELF_DECLARED_COMMIT + "\"}")
                                         .getBytes(StandardCharsets.UTF_8))));
+    }
+
+    /** 默认生效值必须是 ACCEPT，且透视里能看到——否则「默认放行」这件事本身无从核实。 */
+    @Test
+    @DisplayName("运行时配置透视显示默认生效值为 ACCEPT")
+    void effectivePolicyDefaultsToAccept() {
+        SystemRuntimeConfigVO.ReportPolicyVO policy = systemConfigService.current().report();
+
+        assertNotNull(policy);
+        assertEquals("ACCEPT", policy.selfDeclaredPolicy());
+        assertFalse(policy.selfDeclaredBlocked());
     }
 
     @Test

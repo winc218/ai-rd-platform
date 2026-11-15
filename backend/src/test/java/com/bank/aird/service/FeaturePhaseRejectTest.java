@@ -6,6 +6,7 @@ import com.bank.aird.entity.Feature;
 import com.bank.aird.entity.FeaturePhaseRecord;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.StageBlockRecord;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.LinkSource;
 import com.bank.aird.enums.MergedStageEnum;
@@ -18,6 +19,7 @@ import com.bank.aird.repository.GenerationTaskRepository;
 import com.bank.aird.repository.ReqRepoLinkRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.StageBlockRecordRepository;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.repository.UserStoryRepository;
 import org.junit.jupiter.api.Test;
@@ -58,6 +60,9 @@ class FeaturePhaseRejectTest {
     private RequirementRepository requirementRepository;
     @Autowired
     private UserStoryRepository userStoryRepository;
+    @Autowired
+    private StageBlockRecordRepository stageBlockRecordRepository;
+
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -188,8 +193,19 @@ class FeaturePhaseRejectTest {
         assertNotNull(rec.getUatRejectReason());
     }
 
+    /**
+     * ⑫⑬ 退回开发重跑 → <b>停在 ⑦ 阻断</b>（v3.2 ⑦ 降级后的新前置条件）。
+     *
+     * <p>改动前这条用例断言「重跑后回到 ⑧ 待确认」。⑦ 降级后它只剩一个门禁项：
+     * <b>有没有可判定的接口用例执行结果</b>（用例无失败 + 证据可用）。演示库没有任何
+     * {@code test_report_ingest} 行，因此重跑会在 ⑦ 判 {@code NOT_VERIFIED / API_REPORT_MISSING}
+     * 并阻断——PRD「未收到报告记 NOT_VERIFIED，不判通过也不判失败」。
+     *
+     * <p>断言特意落到<b>阻断原因与阻断阶段</b>，而不是只断言「抛了异常」：否则哪天它因为别的原因
+     * 阻断，这条用例照样绿，等于没测「因为 ⑦ 而阻断」。</p>
+     */
     @Test
-    void backToSpecGenPullsRequirementBackAndCreatesGenerationTask() {
+    void backToSpecGenBlocksAtApiStageWhenNoApiReport() {
         Feature feature = eligibleFeature();
         Long requirementId = feature.getRequirementId();
         assertEquals(RequirementStatus.COMPLETED, requirementRepository.findById(requirementId).orElseThrow().getStatus());
@@ -197,15 +213,30 @@ class FeaturePhaseRejectTest {
         addManualRepoLink(requirementId);
 
         submitTestService.submitTest(feature.getId(), user("reqm"), null);
-        Map<String, Object> vo = submitTestService.rejectSubmitTest(feature.getId(), user("qa"),
-                "提测结论与 AC 不符，需回到代码生成重跑", "BACK_TO_SPEC_GEN", null);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                submitTestService.rejectSubmitTest(feature.getId(), user("qa"),
+                        "提测结论与 AC 不符，需回到代码生成重跑", "BACK_TO_SPEC_GEN", null));
+        assertTrue(ex.getMessage().contains("阻断"), "重跑未通过应当阻断：" + ex.getMessage());
 
-        assertEquals(SubmitTestStatus.NOT_SUBMITTED, vo.get("submitTestStatus"), "回退开发需重置提测状态");
-        assertNotEquals(RequirementStatus.COMPLETED, vo.get("requirementStatus"), "应离开已完成终态");
-        assertNotNull(vo.get("generationTaskId"), "回退开发必须落生成任务");
-        // SYNC 下重跑在调用方事务内完成，最终应回到 ⑧ 待确认
-        assertEquals(RequirementStatus.REPORT_PENDING_CONFIRM, vo.get("requirementStatus"));
-        assertFalse(requirementRepository.findById(requirementId).orElseThrow().getStatus().isTerminal());
+        // 需求确实离开终态并进入阻断
+        Requirement after = requirementRepository.findById(requirementId).orElseThrow();
+        assertEquals(RequirementStatus.BLOCKED, after.getStatus(), "⑦ 未判定 → 需求被阻断");
+
+        // 阻断必须是因为 ⑦：阶段 + 原因两样都要对得上
+        StageBlockRecord block = apiCaseBlockOf(requirementId);
+        assertNotNull(block, "应留下 stage=⑦ 的阻断记录（否则无法证明是 ⑦ 挡的）");
+        assertEquals(MergedStageEnum.API_CASE_TEST, block.getStage());
+        assertTrue(block.getReason().contains("未收到 ⑦"), "阻断原因要说明缺的是 ⑦ 报告：" + block.getReason());
+        assertTrue(block.getReason().contains("补交"), "还要给出可操作的下一步：" + block.getReason());
+    }
+
+    /** 取该需求最近一条 ⑦ 阶段的阻断记录。 */
+    private StageBlockRecord apiCaseBlockOf(Long requirementId) {
+        return stageBlockRecordRepository.findAll().stream()
+                .filter(b -> requirementId.equals(b.getRequirementId()))
+                .filter(b -> b.getStage() == MergedStageEnum.API_CASE_TEST)
+                .max(java.util.Comparator.comparing(StageBlockRecord::getId))
+                .orElse(null);
     }
 
     /**
