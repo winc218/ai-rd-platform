@@ -4,7 +4,7 @@
 > 项目名称：`ai_rd_delivery_platform`
 > **v3.1 变更（本次，执行器口径同步）**：依据**客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」**，平台**不执行代码与测试、不产出覆盖率、不内置 Maven/JaCoCo 执行器**；覆盖率与测试结论的唯一来源是**客户既有 CICD 或开发人员本机产出的报告**，平台只做「**接收 → 校验 → 展示**」。判定为**三态** `NOT_VERIFIED`/`FAIL`/`PASS`——**报告缺失 ≠ 测试没通过**（流水线 fail-fast，失败时后续步骤不执行、报告压根不产生，缺失只能记「未验证」）。本版改动四处：① **口径性断言（A 类）**：§0 定位表第 2 行、§A3 说明、§A4 全章、§B2 任务 T09、文末交付物中的「平台内置轻量执行器跑 `mvn test`」改为上述口径；② **历史变更行（B 类）**：文首 v1.x/v2.0/v3.0 历史行**原文保留**，仅在行尾追加「（已被 v3.1 变更取代，见 §A4 当前口径）」；③ **字段与类名（C 类）**：`requiresExecution`、`exec_result_json`、`{{execResult}}`、`executor/*` 类名**一律不改名**（改名会砸实现），只改语义注释——`requiresExecution` 由「是否需要执行器跑测试」改为「该阶段是否需要校验外部测试报告」；④ **时序图（D 类）**：`EXEC` 参与者保留，职责改为「报告接收与校验」，`JaCoCo 解析`能力**保留**（确实解析 `jacoco.xml`，只是不再自己跑）。**仍待确认的三件事**：报告如何送到平台（仓库回读 / 人工上传 / 接口推送）、报告格式是否固定为 JUnit XML + JaCoCo XML + `build-info.json`、覆盖率门槛（行 ≥90% / 分支 100%）沿用 PRD 还是交 CICD 判定。
 > **v3.0 变更（本次，依客户 7 项调整含 RBAC 权限模型 + `02-架构设计.md` v9.0）**：**Skill 配置侧的 `stage` 字段枚举「保持 11 阶段」（不随流程合并为 8）**，以便**区分「生成 Skill」与「评审 Skill」**（如 `code_gen` 生成 vs `code_review` 评审）；新增 **§A3.1.1「流程 8 阶段（展示）↔ Skill 11 阶段（配置）」映射表**，明确**编排引擎如何对应**（如流程⑤`code_gen_review` → 依次调用 `stage=代码生成` 与 `stage=代码评审` 两个 Skill）；**Skill 管理接口按 11 阶段分组返回**（§A2.6）；新增 **「同一阶段仅允许一个默认启用 Skill」唯一约束**（§A2.7，`(stage, is_default)` / GoldenDB 唯一虚拟列方案）；新增 **Skill 管理增强接口：删除 Skill（校验引用）、修改 Skill 绑定阶段（含拖拽调整）、设为默认启用、同阶段排序**（§A2.8）；Part B 任务清单同步新增 **T31（Skill 管理增删改 + 11 阶段分组/唯一默认 + 阶段拖拽绑定）**。**本版与 `02-架构设计.md` v9.0 的 RBAC 权限模型对齐**：`Skill 管理`/`模板管理`/`系统管理` 菜单**仅平台管理员可见**，Skill 管理相关接口权限点统一挂 `@PreAuthorize`（见 §A2.8 权限点列 + §B4）。
-> **v2.0 变更（历史）**：依客户重大流程调整（PRD v4.0）与 `02-架构设计.md` v8.0，需求级流程由 **11 阶段合并为 8 阶段**——**三组合并 + AI 自闭环编排**：⑤ 代码生成+代码评审、⑥ 单测生成+单测评审、⑦ 接口用例生成+接口测试 三组各合并为一个「**生成→自动评审/执行→判定→失败自动修复重试→仍失败阻断**」的自闭环阶段（原 8/9/10 序号重排）；§A3.1 映射表更新为 **8 阶段**（合并阶段含**成对 skillCode**）并标注**特性级阶段 12/13**（提测 / UAT 完成）；新增 §A3.4 **AutoLoopOrchestrator 自闭环编排器**（重试可配置、`BLOCKED` 阻断 + 人工 `FORCE_PASS`/`RETRY`/`TERMINATE`）；人工卡点由 5 处**减为 3 处**（需求评审确认、需规评审、特性与用户故事确认），代码评审/单测评审改为 **AI 自动**。对应 `MergedStageEnum`、`ArtifactResult` 文件级结果、`StageBlockRecord` 阻断留痕（详见 `02` §4/§5.6）。
+> **v2.0 变更（历史）**：依客户重大流程调整（PRD v4.0）与 `02-架构设计.md` v8.0，需求级流程由 **11 阶段合并为 8 阶段**——**三组合并 + AI 自闭环编排**：⑤ 代码生成+代码评审、⑥ 单测生成+单测评审、⑦ 接口用例生成+接口测试 三组各合并为一个「**生成→自动评审/执行→判定→失败自动修复重试→仍失败阻断**」的自闭环阶段（原 8/9/10 序号重排）；§A3.1 映射表更新为 **8 阶段**（合并阶段含**成对 skillCode**）并标注**特性级阶段 12/13**（提测 / UAT 完成）；新增 §A3.4 **AutoLoopOrchestrator 自闭环编排器**（重试可配置、`BLOCKED` 阻断 + 人工 `FORCE_PASS`/`RETRY`/`TERMINATE`）；人工卡点由 5 处**减为 3 处**（需求评审确认、需规评审、特性与用户故事确认），代码评审/单测评审改为 **AI 自动**。对应 `MergedStageEnum`、`ArtifactResult` 文件级结果、`StageBlockRecord` 阻断留痕（详见 `02` §4/§5.6）。　（已被 v3.1 变更取代，见 §A4：⑥⑦ 的「执行」已移出平台，现为「AI 自动评审 + 校验外部报告」）
 > **v1.2 变更（历史）**：依客户 9 项反馈与 `02-架构设计.md` v5.0，流程由 **12 阶段调整为 11 阶段**——**移除「需求上传」作为独立流程阶段**（它是需求的**前置动作/入口**，非阶段；解析成功即进入「需求评审」）；§A3.1 映射表同步更新为 **11 阶段**（原阶段编号整体前移 1 位）；`StageEnum` 删除 `requirement_upload`；新增「**在线编辑与文档导出**」能力对 Skill 体系的影响说明（`spec_writing` 产出可在线编辑为富文本、`feasibility_review` 人工评审内容可富文本编辑并导出，详见 `05`）。
 > **v1.1 变更（历史）**：依 PRD v2.0 与 `02-架构设计.md` v4.0，流程由 **11 阶段扩为 12 阶段**——在「需规评审通过」后、原「代码生成」前**插入「特性与用户故事生成」阶段**（AI 生成「特性清单」+「用户故事清单」两张独立清单 + **人工确认卡点**）；新增 Skill **`feature_story_generation`**；术语「批次」全面替换为「需求计划」。
 
@@ -617,7 +617,7 @@ sequenceDiagram
 
 > **v3.0 口径澄清（重要）**：本表为**流程展示侧（`MergedStageEnum`，8 阶段）**的编排视图；**Skill 配置侧的 `stage` 字段仍为 11 阶段（`SkillStageEnum`）**，二者对应关系见 **§A3.1.1**。合并阶段（⑤⑥⑦）在**配置侧**由**两个独立 Skill（生成 + 评审）**构成，由 `AutoLoopOrchestrator` 依次调用。
 >
-> **v2.0 调整（客户重大流程调整）**：需求级流程由 **11 阶段合并为 8 阶段**，**三组「生成+评审/执行」合并为一个自闭环阶段**（每组由 **AutoLoopOrchestrator 自闭环编排**，**无人工卡点**）：
+> **v2.0 调整（客户重大流程调整）**：需求级流程由 **11 阶段合并为 8 阶段**，**三组「生成+评审/执行」合并为一个自闭环阶段**（每组由 **AutoLoopOrchestrator 自闭环编排**，**无人工卡点**）：　⚠️ v3.1 澄清：⑥⑦ 的「执行」已移出平台，现只「生成 + 校验外部报告」（见 §A4、§A3.4.1a）。
 > - **⑤ `code_gen_review` 代码生成评审** = `code_gen`(代码生成) + `code_review`(代码评审)
 > - **⑥ `unit_test_verify` 单元测试验证** = `unit_test_gen`(单测生成) + `unit_test_verify`(单测评审/覆盖率)
 > - **⑦ `api_case_test` 接口用例与测试** = `api_case_gen`(接口用例生成) + `api_test`(接口测试)
@@ -641,7 +641,7 @@ sequenceDiagram
 > **说明**：
 > - **「需求上传」为前置动作（非阶段）**，无 Skill 但入口门禁校验（文件解析成功 / 正文非空），解析成功即进入**阶段 1 需求评审**；阶段 **3 需规评审**为人工评审阶段（无 Skill，有门禁校验）。
 > - **人工卡点共 3 处**（需求级）：阶段 **1 需求评审确认**（需求管理员）、**3 需规评审**（开发人员）、**4 特性与用户故事确认**（需求管理员）；另有**特性级 2 处**（阶段 12 提测 / 13 UAT 完成）。**v2.0 删除原「代码生成评审」「单测生成评审」两处人工卡点**（改为 AI 自动）。
-> - **AI 自闭环 3 处**：阶段 **5/6/7**（合并阶段）由 **AutoLoopOrchestrator** 驱动 `生成 → 自动评审/执行 → 判定 → 失败自动修复重试 → 仍失败 `BLOCKED` 阻断`；重试次数可配置（默认 3，见 §A3.4）。
+> - **AI 自闭环 3 处**：阶段 **5/6/7**（合并阶段）由 **AutoLoopOrchestrator** 驱动 `生成 → 自动评审 → 判定 → 失败自动修复重试 → 仍失败 `BLOCKED` 阻断`；重试次数可配置（默认 3，见 §A3.4）。⑥⑦ 的「判定」含**校验外部报告**；报告未到时门禁为 `NOT_VERIFIED`，**不计入重试轮次**，走 §A3.4.1a 的「等待测试报告」分支。
 > - **AI 自动评审 2 处**（内层）：`code_review`（原阶段 6）、`unit_test_verify`（原阶段 8）；阶段 **6/7** 联用**测试报告接收与校验**（`TestReportIngestor`）读取客户 CICD / 开发人员本机产出的 `jacoco.xml` + `junit.xml`，平台**不执行测试**（v3.1 口径，依据客户 2026-11-15 11:36 答复「就按改 PRD（选 A）」）。
 > - 合并阶段**产出文件级明细**（`ArtifactResult`）：代码评审=文件名/评审指标/详细记录；单测/接口=文件名/用例数/覆盖率/通过率（详见 `02` §4.18）。
 
@@ -702,7 +702,7 @@ public final class MergedStageSkillMapping {
 }
 ```
 
-- **编排**：`AutoLoopOrchestrator` 取合并阶段 → `MergedStageSkillMapping.of(stage)` 得到**有序 Skill 阶段列表** → 依次取每个阶段的**唯一默认启用 Skill**（§A2.7）执行（生成 → 评审/执行）。
+- **编排**：`AutoLoopOrchestrator` 取合并阶段 → `MergedStageSkillMapping.of(stage)` 得到**有序 Skill 阶段列表** → 依次取每个阶段的**唯一默认启用 Skill**（§A2.7）执行（生成 → 评审；⑥⑦ 的第二步是**校验外部报告**，报告未到为 `NOT_VERIFIED`，见 §A3.4.1a）。
 - **前端**：**流程步骤条用 `MergedStageEnum`（8 个节点）**；**Skill 管理页用 `SkillStageEnum`（11 个分组）**（§A2.6）。
 - **一致性校验**：`SkillStageEnum` 与 `MergedStageEnum` 的归属字段（`SKILL→MERGED`）在启动时做**完整性校验**（每个 11 阶段必须归属且仅归属一个 8 阶段，反之合并阶段至少含一个生成 + 一个评审），不一致则**启动失败**（防配置漂移）。
 
@@ -757,10 +757,14 @@ sequenceDiagram
     end
     ORCH->>DB: 写 skill_execution_log + 阶段产物 + ArtifactResult(文件级)
     ORCH->>GATE: 门禁判定(outputSchema/humanGate/覆盖率阈值)
-    alt 合并阶段 且 门禁不通过
+    alt 合并阶段 且 门禁 NOT_VERIFIED(报告未到/归属不符)
+        GATE-->>AL: GateResult(verdict=NOT_VERIFIED, reason=未收到可绑定报告)
+        AL->>SM: 置「等待测试报告」(不计入重试轮次)
+        Note over AL,SM: 收到可绑定报告 → 重新判定；超过等待窗口仍无 → BLOCKED(原因=未收到可绑定报告)
+    else 合并阶段 且 门禁 FAIL(有报告但未达标)
         GATE-->>AL: GateResult(passed=false, reasons)
         AL->>ORCH: 自动修复重试(注入失败原因, retryRound+1)
-        Note over AL: 超过 maxRetry → 置 BLOCKED(等待人工处置)
+        Note over AL: 重新生成代码并重新判定；超过 maxRetry → 置 BLOCKED(等待人工处置)
     else humanGate = true
         GATE-->>SM: 置「待人工评审」状态
         SM-->>API: 返回待评审(等待人工放行/打回)
@@ -813,7 +817,7 @@ stateDiagram-v2
 
 ### A3.4 AutoLoopOrchestrator 自闭环编排器（v2.0 新增）
 
-> **职责**：对**三组合并阶段（⑤ 代码生成评审 / ⑥ 单元测试验证 / ⑦ 接口用例与测试）**实施「**生成 → 自动评审/执行 → 判定 → (失败)自动修复重试 → (仍失败)阻断**」的**语义级**闭环；与 `AiGateway` 的**网络级/结构校验级重试**是两层不同机制（详见 §A3.4.3）。
+> **职责**：对**三组合并阶段（⑤ 代码生成评审 / ⑥ 单元测试验证 / ⑦ 接口用例与测试）**实施「**生成 → 自动评审 → 判定 → (失败)自动修复重试 → (仍失败)阻断**」的**语义级**闭环；与 `AiGateway` 的**网络级/结构校验级重试**是两层不同机制（详见 §A3.4.3）。⑥⑦ 的「判定」含**校验外部报告**；报告未到为 `NOT_VERIFIED`，走 §A3.4.1a 的独立等待分支，不计入重试轮次。
 
 #### A3.4.1 自闭环伪代码
 
@@ -835,6 +839,10 @@ public StageOutcome run(Long requirementId, MergedStageEnum stage) {
         GateResult gate = gateService.evaluate(requirementId, stage, judge, exec);
         artifactResultService.persistFileLevel(requirementId, stage, judge, exec, gate); // 文件级明细
 
+        // 3a) v3.1：报告未到 / 归属不符 → NOT_VERIFIED，独立分支，不消耗重试轮次
+        if (gate.verdict() == NOT_VERIFIED) {
+            return StageOutcome.awaitingReport(stage);   // 置「等待测试报告」，挂起等报告
+        }                                                  // 超等待窗口 → 由定时任务置 BLOCKED(未收到可绑定报告)
         if (gate.passed()) {
             return StageOutcome.pass(stage, round);          // → 状态机自动进入下一阶段
         }
@@ -859,6 +867,18 @@ int resolveMaxRetry(Long reqId, MergedStageEnum stage) {
     return (byStage != null) ? byStage : props.getMaxRetryDefault();     // autoloop.max-retry.default = 3
 }
 ```
+
+#### A3.4.1a 报告未到（`NOT_VERIFIED`）不计入重试轮次（v3.1 口径）
+
+> **口径**：⑥⑦ 的测试结论来自**客户既有 CICD 或开发人员本机**回传的报告，报告天然**迟到**——fail-fast 流水线在失败时根本不产出报告。因此门禁拿到 `NOT_VERIFIED`（报告缺失 / 归属校验不通过）时，**平台不得把它当成「代码不行」去重新生成**，否则等于拿「没测」当「测了不达标」的证据，与本文档 §A4「报告缺失 ≠ 测试没通过」自相矛盾。
+>
+> **处理**：`NOT_VERIFIED` 走独立分支，**不消耗 `autoloop.max-retry.*` 的轮次**：
+>
+> 1. 阶段置「**等待测试报告**」，编排挂起，等待可绑定本 commit（`build-info.json` 的 `commitSha`）的报告到达；
+> 2. 报告到达 → 重新走门禁判定：`PASS` 直接进入下一阶段，`FAIL` 才进入第 1 轮修复重试；
+> 3. 超过等待窗口仍无报告 → 置 `BLOCKED`，原因写「**未收到可绑定本 commit 的测试报告**」，**不写「测试不通过」**；人工处置仍为 `FORCE_PASS` / `RETRY` / `TERMINATE`。
+>
+> **与 `FAIL` 的分界**：`FAIL`（有报告、未达标）才注入失败原因重新生成代码，即 §A3.4.3 的「重试手段」；`NOT_VERIFIED` **不重新生成代码，只等报告**。两者混用会让「不知道」被记成「不行」，正是 v3.1 口径要消除的缺陷。
 
 #### A3.4.2 阻断后的人工处置（`BlockActionEnum`）
 
@@ -1221,7 +1241,7 @@ graph LR
 - 【v1.1】流程为 11 阶段（v2.0 合并为 8 阶段）：**「需求上传」为前置动作/入口（非阶段）**；「特性与用户故事生成」阶段(skillCode=feature_story_generation, humanGate=true)位于「需规评审」后
 - 【v1.1】feature_story_generation 的 outputSchema 必含 features[] 与 userStories[]；产物落 feature/user_story 表，source∈{AI_GENERATED,MANUAL_EDITED}；支持**在线增删改**（见 `05` §6.4）
 - 【v1.1】需求组织容器由「批次」改为「需求计划(RequirementPlan)」；需求计划 1—N 需求(增量填充)，需求状态独立流转
-- 【v2.0】流程为 **8 阶段**（需求级）+ 特性级 12/13；合并阶段 `code_gen_review`/`unit_test_verify`/`api_case_test` 由 **AutoLoopOrchestrator** 自闭环编排（`生成→评审/执行→判定→重试→阻断`），**无人工卡点**
+- 【v2.0】流程为 **8 阶段**（需求级）+ 特性级 12/13；合并阶段 `code_gen_review`/`unit_test_verify`/`api_case_test` 由 **AutoLoopOrchestrator** 自闭环编排（`生成→评审/执行→判定→重试→阻断`），**无人工卡点**　⚠️ v3.1 澄清：序列中的「执行」已移出平台，现为「生成 → 评审 → 校验外部报告 → 判定」，报告未到不计重试轮次（§A3.4.1a）。
 - 【v2.0】合并阶段**内层两个 skillCode 成对**：`code_gen`+`code_review`、`unit_test_gen`+`unit_test_verify`、`api_case_gen`+`api_test`；`MergedStageEnum` 承载合并状态
 - 【v2.0】自闭环重试上限三级可配置：`autoloop.max-retry.default=3` > `autoloop.max-retry.{stage}` > `Requirement.autoloopMaxRetry`（需求单级优先）
 - 【v2.0】重试超限或门禁不通过 → **`BLOCKED` 阻断**（写 `StageBlockRecord`）；人工处置 `BlockActionEnum={FORCE_PASS,RETRY,TERMINATE}`；**FORCE_PASS 建议角色=需求管理员，放行原因必填**
