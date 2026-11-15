@@ -751,9 +751,9 @@ sequenceDiagram
         ORCH->>ORCH: 顺序执行 code_review / unit_test_verify / api_test
     end
     alt requiresExecution = true
-        ORCH->>EXEC: run(mvnTest+JaCoCo) 沙箱执行
-        EXEC->>EXEC: 解析 jacoco.xml → 行/分支覆盖率、通过率
-        EXEC-->>GATE: execResult
+        ORCH->>EXEC: ingest(外部报告 jacoco.xml + junit.xml)
+        EXEC->>EXEC: 归属校验(build-info.commitSha) → 解析 jacoco.xml 行/分支覆盖率、通过率
+        EXEC-->>GATE: execResult(PASS/FAIL/NOT_VERIFIED)
     end
     ORCH->>DB: 写 skill_execution_log + 阶段产物 + ArtifactResult(文件级)
     ORCH->>GATE: 门禁判定(outputSchema/humanGate/覆盖率阈值)
