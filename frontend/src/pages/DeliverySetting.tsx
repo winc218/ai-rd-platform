@@ -186,14 +186,25 @@ export default function DeliverySetting() {
 
   const doReset = () => {
     if (!resetReason.trim()) {
-      message.warning('请填写变更原因（留痕用）');
+      message.warning('请填写变更原因（仅记录在本机，便于你回看）');
       return;
     }
     resetDeliveryContract(reqId, resetReason.trim(), user?.name);
     setContract(getDeliveryContract(reqId));
     setResetOpen(false);
     setResetReason('');
-    message.success(`已解除只读，可重新设定交付契约（留痕：${resetReason.trim()}）`);
+    // 这里原来说的是「（留痕：<原因>）」——那是一句**合规断言**，而这个动作并不成立它：
+    // `resetDeliveryContract`（`src/utils/delivery.ts:50-59`）只写 localStorage，
+    // 后端 `controller/` 下没有任何 delivery/reset 端点、审计动作表里也没有对应项。
+    // 换句话说，解除的是**本机那个只读标记**，`RepoScope` 的确认状态后端一个字都没改。
+    //
+    // 银行场景里「已留痕」比「留痕失败」更危险：前者会让人停止自己留痕。
+    // 所以改成如实描述；真要做合规留痕，得先让 ④ 门禁只认后端 `RepoScope`
+    // （也就是让「解除只读」变成一次后端状态流转），那是另一笔，不是改文案能替代的。
+    // 判据见 `scripts/delivery-copy-contract.test.mjs`：声称留痕 ⟺ 真的调了后端。
+    message.success(
+      `已解除只读，可重新设定交付契约（仅本机生效；变更原因已记录在本机，未写入后端审计）`,
+    );
   };
 
   const changeStrategy = (v: 'STRICT' | 'INDEPENDENT') => {
