@@ -76,11 +76,23 @@ public class AiRunQueryService {
                 continue;
             }
             Object flag = result.get("needsHumanConfirm");
-            if (flag instanceof Boolean b) {
+            // 与展示路径（toVo）用同一个推导出口，不再各写一套。
+            // 以前这里是 `if (flag instanceof Boolean b) return b; return Boolean.TRUE;`：
+            // 键缺失时一律答「要拦」，看似保守，实际把 NOT_APPLICABLE（该阶段根本没有解析链，
+            // 写侧 parseStateOfSuccess(null) 明确知道）也当成「不知道」——
+            // ⑪ TEST_REPORT、② specMarkdown、④ 结构化适配分支都是 recordSuccess(..., null, null, null)
+            // 落库，永远不写这个键，于是每次确认都被 StageConfirmService 抛 409，
+            // 而展示路径同时告诉前端「不适用」，两边打架。
+            // 三态各自的答案：DECIDED → 按 flag；NOT_APPLICABLE → 不拦；UNKNOWN → 拦（真·漏写）。
+            String state = AiThreeState.confirmStateOf(flag, row.getParseLevelState());
+            if (AiThreeState.DECIDED.equals(state)) {
                 // 最近一条已有明确结论 → 以它为准，继续往前找会把已解决的问题翻出来
-                return b;
+                return (Boolean) flag;
             }
-            // 键缺失：写的人没说，读的人不能替他答「不需要确认」。
+            if (AiThreeState.NOT_APPLICABLE.equals(state)) {
+                return Boolean.FALSE;
+            }
+            // UNKNOWN：写的人没说，读的人不能替他答「不需要确认」。
             // 这里是门禁，答错的代价是放行一个本该拦下的确认；答「要拦」的代价只是多点一次勾。
             return Boolean.TRUE;
         }
