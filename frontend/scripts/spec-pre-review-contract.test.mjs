@@ -2376,5 +2376,187 @@ checkTrue('S13g 「null 分支必须渲染该字段」这条判据对不含它�
   !/humanConfirmUnknownText/.test('<span/>') && /humanConfirmUnknownText/.test(nullBranch),
   '判据本身没有区分能力');
 
+// ---------- S14. 第三种写法：全 src 扫「真值短路」，不再只扫名单 ----------
+//
+// S13a 只查了 `SpecPreReviewPanel.tsx` 一个文件，因为它就是这次事故的现场。
+// 但「漏了一种写法」这件事不是这个文件的问题：`x.needsHumanConfirm && (...)`、
+// `x.needsHumanConfirm || 兜底`、`x.needsHumanConfirm ? A : B`（不带 `?.`）
+// 这三种写法都会把 `null` 和 `false` 折成同一个结果，而且**任何一种都不匹配**
+// S4 那两条 `Boolean(` / `=== true` 正则。名单式扫描（TRI_SITES 五处）本质上
+// 靠人记住「还有哪些文件读这个字段」，今天已经证明记不住。
+//
+// 所以这一条改成**全目录扫**：只要 frontend/src 下有任何一行用真值语义消费
+// `needsHumanConfirm`，就红。注释里的举例不算（`codeLines` 逐行吞注释并保留行号）。
+console.log('\n---------- S14. 全 src 扫真值短路（第三种压平写法） ----------');
+// 三条正则都要能认**裸标识符**，不只是 `x.needsHumanConfirm`。
+// 第一版只写了 `\.needsHumanConfirm`，于是 `ConfirmBar` 里真正存在的写法
+// `needsHumanConfirm || false`（裸标识符，不带点号）一条都匹配不到——
+// 这是第二次栽在同一个坑上（S13 之前只扫名单，这次只扫带点号的形态）。
+//
+// 前缀用 `(?<![\w])`：只排除「粘在更长的标识符后面」（`xneedsHumanConfirm`），
+// **不排除点号**——第二版写成 `(?<![.\w])`，结果 `a.needsHumanConfirm &&` 反而认不出，
+// S14b 当场自己抓到了（这就是正向控制存在的意义）。
+const TRUTHY_PATTERNS = [
+  { re: /(?<![\w])needsHumanConfirm\s*&&/, why: '`&&` 真值短路：null 与 false 都走空分支' },
+  { re: /(?<![\w])needsHumanConfirm\s*\|\|/, why: '`||` 真值兜底：null 被当成「没给」而落进兜底值' },
+  // `(?!:)` 排除**可选属性声明** `needsHumanConfirm?: boolean | null`：
+  // 那个 `?` 属于类型语法，不是三元。第三版漏了这一条，三条类型声明被误报成压平点
+  // （api/ai.ts:85、ArtifactSignatureBar.tsx:74、specPreReview.ts:948 全是同一行形状）。
+  // 误报比漏报更危险：下一个人会为了让它变绿去改类型声明，而类型恰恰必须允许 null。
+  { re: /(?<![\w])needsHumanConfirm\s*\?(?![:.?])/, why: '`? :` 两态三元：null 落进 else 支，和 false 撞' },
+];
+const truthyHits = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  for (const { line, text } of codeLines(readFileSync(file, 'utf8'))) {
+    for (const { re, why } of TRUTHY_PATTERNS) {
+      if (re.test(text)) truthyHits.push(`${rel}:${line} [${why}]`);
+    }
+  }
+}
+check('S14 全 src 不得用真值语义消费 needsHumanConfirm（&& / || / ? :）', truthyHits, []);
+
+// 自证：同一批正则必须认得出三种写法，也必须放过归一后的写法。
+// 没有这段，上面那条在「正则写错」时会永远绿——这正是 M4 的病。
+const S14_DIRTY = ['a.needsHumanConfirm && (', 'b.needsHumanConfirm || false',
+  'c.needsHumanConfirm ? A : B',
+  // 裸标识符形态：ConfirmBar / hook 里真正出现过的那种（不带对象前缀）。
+  // 第一版漏了这三条，M2b 变异 0 红才暴露出来 —— 判据的样本必须覆盖真实写法，
+  // 否则它验的是「我想到的写法」而不是「代码里的写法」。
+  'needsHumanConfirm && (', 'needsHumanConfirm || false', 'needsHumanConfirm ? A : B'];
+const S14_CLEAN = ['const tri = resolveHumanConfirm(r);',
+  'r?.needsHumanConfirm',            // `?.` 是可选链，不是三元，必须放过
+  'needsHumanConfirm = resolveHumanConfirm(latest)',   // 赋值给具名出口的结果
+  // 可选属性声明：`?` 属于类型语法。这三条是第一轮误报的真实形状，必须放过。
+  'needsHumanConfirm?: boolean | null;',
+  '  needsHumanConfirm?: boolean | null;',
+  'if (tri === null) { x }'];
+const S14_DEAD = [];
+S14_DIRTY.forEach((s, i) => {
+  if (!TRUTHY_PATTERNS.some((p) => p.re.test(s))) S14_DEAD.push(`认不出脏样本 ${i}：${s}`);
+});
+S14_CLEAN.forEach((s) => {
+  const hit = TRUTHY_PATTERNS.find((p) => p.re.test(s));
+  if (hit) S14_DEAD.push(`对干净样本误报 ${JSON.stringify(s)} [${hit.re.source}]`);
+});
+check('S14b 正向控制：S14 的三条正则认得出三种写法、且不误报 `?.` 与归一写法', S14_DEAD, []);
+
+// ---------- S15. 数据层只有一个出口：`=== true/false` 只许出现在具名函数体里 ----------
+//
+// 「压平 ≠ 二元」——同一条标准必须两端都写，否则下一轮又会把正解当漏项（或反过来）。
+//
+// 判据只对 `specPreReview.ts`（数据层）收紧，不对渲染层：渲染层里
+// `result.needsHumanConfirm === true` / `=== null` 两支显式列全**是**正确的三次分派，
+// 禁掉它反而会逼出 `!== false` 这种把 null 混进 true 的写法（S13b-3 就是为它立的）。
+//
+// 数据层要严，因为这里的 `=== true` 一旦带上默认值（`?? false`、`Boolean()`、
+// 三元 else 支），谎话就从类型和归一化处进来了，渲染层再正确也救不回去。
+console.log('\n---------- S15. specPreReview.ts 的三态判据只许在具名出口里 ----------');
+const UTILS_RAW = UTILS_SRC;
+/** 取某个具名函数的行号区间（1-based，含首尾）。找不到返回 null。 */
+function bodyLineRange(src, name) {
+  const lines = src.split(/\r?\n/);
+  const startIdx = lines.findIndex((l) => new RegExp(`^export function ${name}\\s*\\(`).test(l));
+  if (startIdx === -1) return null;
+  for (let i = startIdx + 1; i < lines.length; i += 1) {
+    if (lines[i] === '}') return [startIdx + 1, i + 1];
+  }
+  return [startIdx + 1, lines.length];
+}
+/** 三态判据的两个具名出口：归一（VO → 三态）与「只表达需人工」的单态谓词。 */
+const EXIT_FNS = ['resolveHumanConfirm', 'isHumanConfirmRequired'];
+const EXIT_RANGES = EXIT_FNS.map((n) => bodyLineRange(UTILS_RAW, n));
+const inExit = (line) => EXIT_RANGES.some((r) => r && line >= r[0] && line <= r[1]);
+const BARE_TRITEST = /(?<![.\w])needsHumanConfirm\s*===\s*(true|false)/;
+const strayTriTests = codeLines(UTILS_RAW)
+  .filter(({ line, text }) => BARE_TRITEST.test(text) && !inExit(line))
+  .map(({ line, text }) => `specPreReview.ts:${line} ${text.trim()}`);
+check('S15 specPreReview.ts 里 `needsHumanConfirm === true/false` 只许出现在具名出口函数体内',
+  strayTriTests, []);
+
+// 出口函数必须真的存在——否则下面的「在函数体内就放过」会变成「全都放过」。
+check('S15b 两个具名出口都必须能被定位到（否则豁免范围退化成全文件）',
+  EXIT_RANGES.filter(Boolean).length, EXIT_FNS.length);
+
+// ---------- S15d. 具名出口的行为必须被钉住（形状对 ≠ 行为对）----------
+//
+// 变异 M4 抓到的缺口：把 `isHumanConfirmRequired` 的实现改成恒 `return false`，
+// 465 条**全绿**。因为 S15 只查「`=== true` 出现在哪个函数体里」——它守的是
+// 代码形状，不是行为。而这恰恰是最要命的一档：恒 false 意味着「需人工确认」的
+// 徽标永远不出现，用户不会去勾核对，比原来的压平更糟（压平至少还会显示 false 态）。
+//
+// 这条与 S13c-5 的分工：S13c-5 验的是**文案表**（`humanConfirmTriText`），
+// 这条验的是**谓词**（决定徽标渲不渲染的那一个）。两者可以各自独立改坏。
+console.log('\n---------- S15d. isHumanConfirmRequired 的行为（不只是形状）----------');
+checkTrue('S15d utils 导出 isHumanConfirmRequired（`需人工` 这一档的具名出口）',
+  typeof m.isHumanConfirmRequired === 'function',
+  '未导出该出口 → 数据层仍在各处散写 `=== true`');
+if (typeof m.isHumanConfirmRequired === 'function') {
+  const PREDICATE_CASES = [
+    ['true（需人工）', true, true],
+    ['false（查实不需要）', false, false],
+    ['null（未留痕）', null, false],
+    ['undefined（缺失）', undefined, false],
+  ];
+  for (const [tag, input, want] of PREDICATE_CASES) {
+    check(`S15d-${String(input)} isHumanConfirmRequired(${tag}) → ${want}`,
+      m.isHumanConfirmRequired(input), want);
+  }
+  // 状态位优先也要透传到谓词：UNKNOWN 的 `needsHumanConfirm=true` 是脏数据，
+  // 谓词必须跟着归一结果走（否则徽标会按脏值渲染成「需人工」）。
+  check('S15d-5 isHumanConfirmRequired({取值 true, state UNKNOWN}) → false（状态位优先）',
+    m.isHumanConfirmRequired({ needsHumanConfirm: true, needsHumanConfirmState: 'UNKNOWN' }), false);
+  check('S15d-6 isHumanConfirmRequired({取值 null, state NOT_APPLICABLE}) → false',
+    m.isHumanConfirmRequired({ needsHumanConfirm: null, needsHumanConfirmState: 'NOT_APPLICABLE' }), false);
+  // 三元必须互不相同：只有 true 那档能过，另两档都必须是 false。
+  // 这条防的是「恒 true」这种反向改坏（那样 false 态会被涂成需人工）。
+  const predSigs = [true, false, null].map((v) => String(m.isHumanConfirmRequired(v)));
+  checkTrue('S15d-7 谓词对三态不能同值（恒 true / 恒 false 都会在这里红）',
+    predSigs[0] === 'true' && predSigs[1] === 'false' && predSigs[2] === 'false',
+    `实际 ${JSON.stringify(predSigs)}`);
+}
+
+// 自证：拿一段**合成源码**（有函数头、有体内命中、有体外命中）喂给同一个// `bodyLineRange` + `inExit`，体内的第 5 行必须被放过、体外的第 10 行必须被判出。
+//
+// 第一版这里写错了：我拿 `const value = source.needsHumanConfirm; if (value === true)`
+// 当体内样本，而它根本不匹配 `needsHumanConfirm === true`（中间隔着 `value =`），
+// 于是「认不出体内样本」红得莫名其妙。判据本身没错，是样本不代表真实形态——
+// 合成一段真的含 `needsHumanConfirm === true` 在函数体内的源码，才验得准。
+const S15_FAKE_SRC = [
+  'export function resolveHumanConfirm(',            // 1
+  '  source: HumanConfirmSource,',                   // 2
+  '): HumanConfirmTri {',                            // 3
+  '  const needsHumanConfirm = source.needsHumanConfirm;',   // 4
+  '  if (needsHumanConfirm === true) {',              // 5 ← 体内，必须放过
+  '    return true;',                                 // 6
+  '  }',                                              // 7
+  '}',                                                // 8
+  '',                                                 // 9
+  'export const badge = needsHumanConfirm === true ? x : y;', // 10 ← 体外，必须判出
+].join('\n');
+const S15_FAKE_RANGE = bodyLineRange(S15_FAKE_SRC, 'resolveHumanConfirm');
+const inFakeExit = (line) => (S15_FAKE_RANGE
+  && line >= S15_FAKE_RANGE[0] && line <= S15_FAKE_RANGE[1]) || false;
+const s15Dead = [];
+if (!S15_FAKE_RANGE) s15Dead.push('定位不到合成源码里的函数体');
+if (!BARE_TRITEST.test('  if (needsHumanConfirm === true) {')) s15Dead.push('认不出裸的 === true');
+if (inFakeExit(5) !== true) s15Dead.push('体内样本（第 5 行）没有被放过');
+if (inFakeExit(10) !== false) s15Dead.push('体外样本（第 10 行）没有被判出');
+check('S15c 正向控制：S15 的判据对「体内」会放过、对「体外」会判出（不是恒绿也不是恒红）',
+  s15Dead, []);
+
+// ---------- S16. 「压平 ≠ 二元」这条标准必须写进代码，不能只活在对话里 ----------
+//
+// 今天半天之内，同一条标准被两个人从两个方向判错：先是我把只该有 true 分支的
+// 说明句算成压平点，再是 Chief 把 `humanConfirmBadge` 的二元判成漏了三态。
+// 判据不是「有没有 else」，而是「该位置三态是否承载不同语义」：
+//   · 三态都要有不同结果（徽标 / Alert 走哪一条）→ 二元就是压平，必须三档
+//   · 三态只有一个值有意义（409 说明只在 true 时成立）→ 二元是正解，写三档反而错
+// 把这条写进源码注释，读代码的人就不必再猜上一次的结论。
+const STANDARD_RE = /压平\s*≠\s*二元/;
+checkTrue('S16 「压平 ≠ 二元」的标准必须写在 specPreReview.ts 的注释里（不只活在对话中）',
+  STANDARD_RE.test(UTILS_RAW),
+  '未在 specPreReview.ts 找到该标准的说明，下一个人会重复今天两个方向的误判');
+
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

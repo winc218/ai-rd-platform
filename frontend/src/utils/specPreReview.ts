@@ -866,7 +866,8 @@ export function normalizePreReview(resp: any): PreReviewResult {
     humanConfirmNote,
     parseLevel,
     parseLevelText,
-    humanConfirmBadge: needsHumanConfirm === true ? `需人工核对 · ${parseLevelText}` : '',
+    humanConfirmBadge: isHumanConfirmRequired(needsHumanConfirm)
+      ? `需人工核对 · ${parseLevelText}` : '',
     // null 态的文案与 hint 都由 HUMAN_CONFIRM_TRI_STATE 出（唯一出口），面板只负责渲染。
     humanConfirmUnknownText: needsHumanConfirm === null ? humanConfirmTriText(null).tag : '',
     modelName: (sig?.modelName ? String(sig.modelName) : null) || (raw.modelName ? String(raw.modelName) : null),
@@ -995,7 +996,31 @@ export function resolveHumanConfirm(
   return null;
 }
 
+/**
+ * 「需人工确认」这一档的**具名出口**（三态里只有 `true` 有意义的那一支）。
+ *
+ * <p><b>压平 ≠ 二元</b>——判据是这个字段的三态在该位置<b>是否承载不同语义</b>：
+ * <ul>
+ *   <li>三态在该位置<b>都要有不同结果</b>（徽标显示哪一句、Alert 走哪一条）→
+ *       二元就是压平，必须三档显式分派</li>
+ *   <li>三态在该位置<b>只有一个值有意义</b>（例如 409 提示只在 `true` 时成立、
+ *       `false`/`null` 说这句话都是错的）→ <b>二元是正解</b>，硬写三档反而错</li>
+ * </ul>
+ * 这一条同一天里被从两个方向判错过（一次把只该有 `true` 的说明句算成压平点，
+ * 一次把这里的二元判成漏了三态），所以写进代码，读完不用再猜上一次的结论。</p>
+ *
+ * <p>为什么不直接写 `tri === true`：`needsHumanConfirm` 在数据层出现 `=== true`
+ * 的地方越少越好——每一处都是「把三态当二态用」的机会。收进具名函数后，
+ * 全文件只剩这里（和 `resolveHumanConfirm` 内部的取值归一）会碰到布尔比较，
+ * 契约 S15 逐行守着这条边界。</p>
+ *
+ * @param tri 已归一的三态（或原始取值，内部会再归一一次，调用点不必自行处理）
+ * @returns 只有该产物判定为「需人工核对」时才 `true`；`false`/`null` 一律 `false`
+ */
+export function isHumanConfirmRequired(tri: HumanConfirmTri): boolean {
+  return resolveHumanConfirm(tri) === true;
+}
+
 /** 取三态对应文案（漏传按 `null`，即「不知道」——两边都不站）。 */
-export function humanConfirmTriText(tri: HumanConfirmTri): { tag: string; hint: string } {
-  return HUMAN_CONFIRM_TRI_STATE[triKey(tri)] || HUMAN_CONFIRM_TRI_STATE.null;
+export function humanConfirmTriText(tri: HumanConfirmTri): { tag: string; hint: string } {  return HUMAN_CONFIRM_TRI_STATE[triKey(tri)] || HUMAN_CONFIRM_TRI_STATE.null;
 }
