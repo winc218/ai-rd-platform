@@ -66,7 +66,7 @@ export const PARSE_LEVEL_UNKNOWN_TEXT = '解析级别未记录';
  * 这句话本轮已经出现过四份实现（utils 算 0、两个 Panel 算 5、签名条算出区间 `L4/L5`），
  * 四份里有三份在编数字。**同一件事只要还有第二份实现，迟早会漂移回编数字那条路。**</p>
  */
-export function parseLevelLabel(raw: unknown, state?: unknown): string {
+export function parseLevelLabel(raw: unknown, state: unknown): string {
   const level = toParseLevel(raw, state);
   return level === null ? PARSE_LEVEL_UNKNOWN_TEXT : `L${level}`;
 }
