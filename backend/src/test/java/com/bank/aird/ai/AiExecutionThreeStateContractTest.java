@@ -200,4 +200,44 @@ class AiExecutionThreeStateContractTest {
         assertEquals("APPLIED", vo.parseLevelState());
         assertEquals(Integer.valueOf(4), vo.parseLevel());
     }
+
+    // ---------- ④ 推导出口本身 ----------
+
+    @Test
+    @DisplayName("T11 confirmStateOf 只有一个重载：签名里必须带 parseLevelState，不许有分不出「不适用」的单参版本")
+    void confirmStateOfHasExactlyOneOverloadCarryingParseLevelState() {
+        java.util.List<java.lang.reflect.Method> m =
+                java.util.Arrays.stream(AiThreeState.class.getDeclaredMethods())
+                        .filter(x -> x.getName().equals("confirmStateOf"))
+                        .toList();
+        assertEquals(1, m.size(),
+                "confirmStateOf 只能有一个出口。曾经有过单参 Boolean 重载，它把 null 一律判成"
+                        + " NOT_APPLICABLE，在本轮改造前每个调用点都对——那种「靠调用点集合守住」的代码"
+                        + "正是这轮在清的病：多接一个「跑了链但没得出级别」的阶段，它就把缺陷贴成"
+                        + "「设计如此」，且没有任何一处会报错。实际重载数=" + m.size());
+        assertEquals(2, m.get(0).getParameterCount(),
+                "唯一出口必须同时收 (flag, parseLevelState)：区分「不适用」与「不知道」的依据"
+                        + "只能在第二个参数里，少一个参就等于让它猜");
+    }
+
+    @Test
+    @DisplayName("T12 门面这条链：②⑪ 无解析链 → NOT_APPLICABLE；跑了链却没给结论 → UNKNOWN（不许都说成不适用）")
+    void facadeStateDistinguishesNotApplicableFromUnknown() {
+        // ②⑪ 这类纯文本阶段：parseLevel 为 null 是「本阶段不产生级别」。
+        assertEquals("NOT_APPLICABLE",
+                AiThreeState.confirmStateOf(null,
+                        AiThreeState.parseStateOfSuccess(null)),
+                "②⑪ 的 null 是写的人明确知道没进解析链 → 不适用");
+        // 将来任何「跑了解析链但 needsHumanConfirm 没给出来」的阶段：parse_level 有值（APPLIED），
+        // 所以它是 UNKNOWN，不能被上一行的规则顺手贴成「设计如此」。
+        assertEquals("UNKNOWN",
+                AiThreeState.confirmStateOf(null,
+                        AiThreeState.parseStateOfSuccess(4)),
+                "跑了链（parseLevel 有真值）却没写结论 → 这是漏写，不是不适用");
+        // 反面：失败路径的 null 级别是「链跑了没跑出级别」，也不许被当成不适用。
+        assertEquals("UNKNOWN",
+                AiThreeState.confirmStateOf(null,
+                        AiThreeState.parseStateOfFailure(null)),
+                "失败路径的 null 级别 = 链跑了没跑出级别，与 ②⑪ 的「本来就没这条链」是两件事");
+    }
 }
