@@ -41,6 +41,8 @@ public class AutoLoopOrchestrator {
     /** v1.2：AI 门面（模式判定用；真实模式解析失败必须抛错，不得沿用旧对象）。 */
     private final com.bank.aird.ai.AiGateway aiGateway;
     private final IdGenerator idGenerator;
+    /** ⑥⑦ 门禁的唯一判定处（文件级 + 覆盖率，与 ⑧ 报告同源）。 */
+    private final StageGate stageGate;
 
     @Value("${app.autoloop.max-retry.default:3}")
     private int defaultMaxRetry;
@@ -51,6 +53,7 @@ public class AutoLoopOrchestrator {
                                 StageBlockRecordRepository blockRecordRepository,
                                 AiStructuredOutputService aiStructuredOutputService,
                                 com.bank.aird.ai.AiGateway aiGateway,
+                                StageGate stageGate,
                                 IdGenerator idGenerator) {
         this.mockAiService = mockAiService;
         this.artifactResultService = artifactResultService;
@@ -58,6 +61,7 @@ public class AutoLoopOrchestrator {
         this.blockRecordRepository = blockRecordRepository;
         this.aiStructuredOutputService = aiStructuredOutputService;
         this.aiGateway = aiGateway;
+        this.stageGate = stageGate;
         this.idGenerator = idGenerator;
     }
 
@@ -105,6 +109,7 @@ public class AutoLoopOrchestrator {
         String lastReason = null;
         for (int round = 0; round <= maxRetry; round++) {
             boolean allPassed = true;
+            boolean anyFileResults = false;
             StringBuilder reasonBuilder = new StringBuilder();
             for (UserStory story : stories) {
                 boolean forceBlock = blockedStoryIds != null && blockedStoryIds.contains(story.getId());
@@ -118,12 +123,30 @@ public class AutoLoopOrchestrator {
                 List<Map<String, Object>> fileResults = aiResult.value();
                 // #5 多级容错解析链：AI 文件级结构化输出 L1~L5 解析 + 质量记录（L4/L5 需人工确认）
                 fileResults = parseFileResults(requirement, stage, fileResults, aiResult);
+                if (!fileResults.isEmpty()) {
+                    anyFileResults = true;
+                }
                 artifactResultService.upsertAll(requirement.getId(), stage, story.getId(), fileResults, round);
-                for (Map<String, Object> fr : fileResults) {
-                    if (!Boolean.TRUE.equals(fr.get("passed"))) {
-                        allPassed = false;
-                        reasonBuilder.append(story.getCode()).append("/").append(fr.get("fileName")).append(" 未达标；");
-                    }
+                // 文件级判定也走 StageGate，不再在这里裸读 fr.get("passed")。
+                // 这样「阶段过不过」只有一处出口，且与 ⑥⑦ 的覆盖率门禁合成同一个 GateResult。
+                GateResult fileGate = stageGate.judgeFiles(fileResults);
+                if (!fileGate.passed()) {
+                    allPassed = false;
+                    reasonBuilder.append(story.getCode()).append("：").append(fileGate.detail()).append("；");
+                }
+            }
+            // 轮末：覆盖率门禁。与 ⑧ 报告读同一次聚合、同一个 CoverageGate.judge——
+            // 报告写「未采集」时，这里必然不是 PASS（AC-37）。
+            //
+            // 只在**本阶段真的产出过文件级结果**时才判覆盖率：需求没有任何故事、这个阶段
+            // 压根没跑过时，「覆盖率为空」不是「采集失败」，而是「没有东西可覆盖」。
+            // 那种情况沿用既有语义（空阶段直接通过），否则一个空需求的演示链路会被卡在 ⑥，
+            // 而用户对此无能为力。有产物但缺指标，才是真正需要阻断的那种「未采集」。
+            if (anyFileResults) {
+                GateResult coverageGate = stageGate.judgeCoverage(stage, requirement.getId());
+                if (!coverageGate.passed()) {
+                    allPassed = false;
+                    reasonBuilder.append(coverageGate.detail()).append("；");
                 }
             }
             if (allPassed) {

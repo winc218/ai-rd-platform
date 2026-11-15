@@ -49,6 +49,8 @@ public class PipelineService {
     private final com.bank.aird.ai.AiGateway aiGateway;
     /** v1.2：产物签名组装。 */
     private final com.bank.aird.ai.AiArtifactSignature aiArtifactSignature;
+    /** 覆盖率聚合的唯一入口：报告与 ⑥⑦ 放行判定共用（AC-37 同源）。 */
+    private final CoverageAggregator coverageAggregator;
     private final IdGenerator idGenerator;
 
     public PipelineService(StateMachineService stateMachine, ReviewService reviewService,
@@ -62,6 +64,7 @@ public class PipelineService {
                            GenerationTaskRepository generationTaskRepository,
                            com.bank.aird.ai.AiGateway aiGateway,
                            com.bank.aird.ai.AiArtifactSignature aiArtifactSignature,
+                           CoverageAggregator coverageAggregator,
                            IdGenerator idGenerator) {
         this.stateMachine = stateMachine;
         this.reviewService = reviewService;
@@ -77,6 +80,7 @@ public class PipelineService {
         this.generationTaskRepository = generationTaskRepository;
         this.aiGateway = aiGateway;
         this.aiArtifactSignature = aiArtifactSignature;
+        this.coverageAggregator = coverageAggregator;
         this.idGenerator = idGenerator;
     }
 
@@ -198,51 +202,14 @@ public class PipelineService {
     @Transactional
     public void generateTestReport(Requirement requirement, GenerationContext ctx) {
         List<UserStory> stories = userStoryRepository.findByRequirementId(requirement.getId());
-        int totalCases = 0;
-        // 覆盖率从真实执行结果聚合（v1.2：替换原来写死的 93.5 / 100.0 / 100.0）
-        double lineSum = 0;
-        double branchSum = 0;
-        double apiSum = 0;
-        int lineCount = 0;
-        int branchCount = 0;
-        int apiCount = 0;
-        for (MergedStageEnum stage : new MergedStageEnum[]{MergedStageEnum.UNIT_TEST_VERIFY, MergedStageEnum.API_CASE_TEST}) {
-            var groups = artifactResultService.groupByStory(requirement.getId(), stage);
-            for (var g : groups) {
-                @SuppressWarnings("unchecked")
-                List<java.util.Map<String, Object>> files = (List<java.util.Map<String, Object>>) g.get("files");
-                for (var f : files) {
-                    Object metrics = f.get("metrics");
-                    if (metrics instanceof java.util.Map<?, ?> m) {
-                        if (m.get("caseCount") instanceof Number n) {
-                            totalCases += n.intValue();
-                        }
-                        // 只认执行器真实回填的覆盖率字段；缺失就不计入，绝不补一个"好看的数字"
-                        if (m.get("lineCoverage") instanceof Number n) {
-                            lineSum += n.doubleValue();
-                            lineCount++;
-                        }
-                        if (m.get("branchCoverage") instanceof Number n) {
-                            branchSum += n.doubleValue();
-                            branchCount++;
-                        }
-                        if (m.get("apiCoverage") instanceof Number n) {
-                            apiSum += n.doubleValue();
-                            apiCount++;
-                        }
-                    }
-                }
-            }
-        }
-        // 三态：采样到就带数值，没采到是「未采集」而不是 0。
-        // 这里不能落 0.0——0.0 在下游只能被读成「测了，结果是 0%」，
-        // 而本方法的语义是「聚合执行结果」，没采到就是不知道。
-        CoverageSample avgLine = lineCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(lineSum / lineCount);
-        CoverageSample avgBranch = branchCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(branchSum / branchCount);
-        CoverageSample apiCoverage = apiCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(apiSum / apiCount);
+        // 覆盖率聚合只有一处实现：CoverageAggregator。
+        // ⑥⑦ 的放行判定（StageGate）读的是同一个方法的同一次结果——这是 AC-37 要求的
+        // 「显示与判定同源」。此处若再自己算一遍，分叉就会长回来。
+        CoverageSummary cov = coverageAggregator.aggregate(requirement.getId());
+        int totalCases = cov.totalCases();
+        CoverageSample avgLine = cov.line();
+        CoverageSample avgBranch = cov.branch();
+        CoverageSample apiCoverage = cov.api();
 
         com.bank.aird.ai.AiCallContext aiCtx = com.bank.aird.ai.AiCallContext.of(
                 com.bank.aird.enums.SkillStageEnum.TEST_REPORT, MergedStageEnum.TEST_REPORT,
