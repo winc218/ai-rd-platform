@@ -138,8 +138,13 @@ $ grep -rn "isL5HumanConfirmEnabled()" backend/src/main/java
 产品经理给 AC-27 的第一版判法是按名字查开关：
 
 ```
-grep -rn "is[A-Z][A-Za-z]*Enabled()" backend/src/main/java     → 6 处，全部合规
+grep -rn "is[A-Z][A-Za-z]*Enabled()" backend/src/main/java     → 6 处，全部合规   ← 假绿
 ```
+
+> 那个「全部合规」不是结论，是**判据自己报告的健康**。6 处命中全是无关开关
+> （`isEmbeddingEnabled` / `isRemindEnabled` / `isPollEnabled` / `isRequireAllRepos`），
+> 真凶一处都没进来——**判据绿了，而它该抓的东西不在它的视野里。**
+> 2026-11-15 13:13 在 `57b7ece` 上复跑三个口径：`6` / `8` / `24`，均复现。
 
 **而它唯一要抓的那个真凶不在里面。** 原因是 `isL5HumanConfirmEnabled()` 的名字里带数字 `5`，
 字符类 `[A-Za-z]*` 跳到 `5` 就断了。把字符类改成 `[A-Za-z0-9]*` 之后：
@@ -182,6 +187,20 @@ app.repo.index.mock:true              叫 mock，不叫 enabled —— 按 enabl
 app.claim.enforce-claim / cc-admin    叫 enforce / admin —— 同族
 app.github.enabled / app.gitlab.enabled  ← 这两个恰好能被 is*Enabled() 抓到，是运气
 ```
+
+**还有一条更细的坑：数的单位是「行」还是「开关」，是两件事。**
+8 行去重之后只有 **5 个开关名**：
+
+```
+isEmbeddingEnabled()        3 行  ← 同一个开关被读了三次（三处注入的都是 RepoRetrievalConfig）
+isPollEnabled()             2 行  ← MrApprovalPoller.java:63 / ClaimConfigVO.java:25，同一个 poll 开关
+isRemindEnabled()           1 行  ← ClaimReminderScheduler.java:42
+isL4Enabled()               1 行
+isL5HumanConfirmEnabled()   1 行  ← 真凶
+```
+
+**换句话说，「8 处覆盖了 8 个开关」这个读法是错的，实际是 5 个。** 按行数报出去，
+会让人以为覆盖面比实际大一倍——而这恰好又是「计数口径跟生效口径不是同一件事」。
 
 **所以「按名字查」这件事本身只能当抽样，不能当穷举。** 它能给你几个样本来验证判据活着，
 但穷举必须回到 `@Value` 那一层 —— **配置项的名字是人起的，而 `@Value` 是框架登记的。**
