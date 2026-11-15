@@ -226,15 +226,17 @@ public class StageConfirmService {
      * StageApproval 已经写库，再抛 409 会让用户看到"操作失败"但数据其实已变——比不拦更糟。</p>
      *
      * <p>数据来源：{@code skill_execution_log} 中该需求该阶段最近一条成功记录里的
-     * {@code exec_result_json.needsHumanConfirm}。查不到记录（例如全部是 Mock 播种）视为
-     * <b>不需要</b>人工核对，不阻塞既有流程。</p>
+     * {@code exec_result_json.needsHumanConfirm}。查不到记录（例如还没跑过 AI）→
+     * <b>不阻塞</b>；但记录在、键却缺失（写的人没说）→ <b>拦</b>。</p>
      */
     private void assertHumanReviewedWhenRequired(Long requirementId, MergedStageEnum stage,
-                                                 boolean humanReviewed) {
-        if (humanReviewed) {
+                                                 Boolean humanReviewed) {
+        if (Boolean.TRUE.equals(humanReviewed)) {
             return;
         }
-        if (aiRunQueryService.needsHumanConfirm(requirementId, stage)) {
+        // 显式 Boolean.TRUE 比较：null（不知道）必须走拦下这条分支，不能用自动拆箱——
+        // 拆箱会抛 NPE，用户看到的是 500 而不是「请勾选已人工核对」。
+        if (Boolean.TRUE.equals(aiRunQueryService.needsHumanConfirm(requirementId, stage))) {
             throw BusinessException.conflict(
                     "该阶段 AI 产物为「需人工确认」（解析降级）：请先核对内容并勾选「已人工核对」后再确认");
         }

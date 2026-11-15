@@ -51,13 +51,30 @@ public class SkillExecutionLog {
     @Column(name = "parse_level")
     private Integer parseLevel;
 
-    /** 是否发生修复重试（解析失败回喂模型重试，#22=C）。 */
-    @Column(nullable = false)
-    private Boolean retried = false;
+    /**
+     * 解析级别的三态：{@code APPLIED} / {@code NOT_APPLICABLE} / {@code UNKNOWN}（V29 迁移）。
+     *
+     * <p><b>为什么不给默认值</b>：三态里「不知道」是一个合法取值（{@code UNKNOWN}），
+     * 而「没人写」不是。给默认值会让这两件事长得一模一样，等于把 {@code retried} 的旧毛病
+     * 挪个位置。列可空、无默认值，此后任何 {@code NULL} 都只可能是漏写，可查。</p>
+     */
+    @Column(name = "parse_level_state", length = 16)
+    private String parseLevelState;
 
-    /** 是否降级（L3+，质量下降）。 */
-    @Column(nullable = false)
-    private Boolean degraded = false;
+    /**
+     * 是否发生修复重试（解析失败回喂模型重试，#22=C）。
+     *
+     * <p><b>为什么可空</b>：{@code false} 是「知道、没重试」，{@code null} 是「不知道」。
+     * 原来 {@code nullable=false} + {@code = false} 把两者压成一个，于是「这条路径压根没有
+     * 解析链」和「解析过了但没重试」在库里长得一样，重试率的分母里就混进了沉默。
+     * V29 已把列改成可空（{@code MODIFY COLUMN retried BOOLEAN NULL}），实体同步去掉默认值。</p>
+     */
+    @Column(nullable = true)
+    private Boolean retried;
+
+    /** 是否降级（L3+，质量下降）。同样三态：{@code null} = 不知道。 */
+    @Column(nullable = true)
+    private Boolean degraded;
 
     /** 解析耗时（毫秒）。 */
     @Column(name = "parse_cost_ms")

@@ -101,16 +101,15 @@ class AiRunRecorderParseLevelTest {
     }
 
     @Test
-    @DisplayName("retried 不编造：extra 里没有就是不知道，不许当成「查过、没重试」")
+    @DisplayName("retried 不编造：extra 里没有就是不知道，落库是 NULL（不是「查过、没重试」）")
     void missingRetriedIsNotRecordedAsKnowledge() {
-        // 局限：retried 列是 BOOLEAN NOT NULL DEFAULT FALSE
-        //（db/migration/V13__ai_parse_quality.sql:10），实体默认 false，
-        // 所以「不适用」和「未重试」在库里仍是同一个值。这条用例锁的是
-        // 「记录器不主动编——不把 false 当成自己查出来的结论写进去」，
-        // 而不是「库里能区分两者」；真要区分得先动列约束，属下一批。
+        // V29 之后这条断言反过来了。改动前锁的是「实体默认值兜成 false」——
+        // 那正是把「不知道」伪装成「答否」。现在列可空、实体无默认值，
+        // 记录器不写，落库就该是 NULL，且只有真拿到 retried 的调用方才会写。
         SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", 1));
 
-        assertEquals(Boolean.FALSE, row.getRetried(), "实体默认值兜底，不是记录器编的");
+        assertNull(row.getRetried(),
+                "extra 里没有 retried → 必须落 NULL；写成 false 就是替调用方答了一个它没说的话");
     }
 
     @Test
@@ -120,10 +119,13 @@ class AiRunRecorderParseLevelTest {
                 recordAndCapture(Map.of("retried", "true")).getRetried(), "字面串 true 可接受");
         assertEquals(Boolean.FALSE,
                 recordAndCapture(Map.of("retried", "false")).getRetried(), "字面串 false 可接受");
-        assertEquals(Boolean.FALSE,
-                recordAndCapture(Map.of("retried", "yes")).getRetried(), "yes 不是布尔，不猜成 true");
-        assertEquals(Boolean.FALSE,
-                recordAndCapture(Map.of("retried", 1)).getRetried(), "数字 1 不猜成 true");
+        // 脏值不猜：这些既不是布尔也不是 true/false 字面串 → NULL（不知道），
+        // 不是 false。以前的断言写成 Boolean.FALSE，等于「猜不出就当没重试」，
+        // 那和把脏数据当结论是同一种错，只是方向偏保守。
+        assertNull(recordAndCapture(Map.of("retried", "yes")).getRetried(),
+                "yes 不是布尔 → NULL，不猜成 false 也不猜成 true");
+        assertNull(recordAndCapture(Map.of("retried", 1)).getRetried(),
+                "数字 1 不是布尔 → NULL，不猜成 true");
     }
 
     @Test

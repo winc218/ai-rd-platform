@@ -122,8 +122,13 @@ public class SpecDocService {
         vo.put("specVersion", doc.getVersion());
         vo.put("aiMode", result.meta() == null || result.meta().mode() == null
                 ? "MOCK" : result.meta().mode().name());
+        // 状态位与取值同一笔出去：只给 parseLevel 的话，前端拿到 null 还是分不清
+        // 「不适用」和「不知道」。这两个 state 是那个区分的唯一载体。
         vo.put("needsHumanConfirm", result.needsHumanConfirm());
+        vo.put("needsHumanConfirmState",
+                com.bank.aird.ai.AiThreeState.confirmStateOf(result.needsHumanConfirm()));
         vo.put("parseLevel", result.parseLevel());
+        vo.put("parseLevelState", com.bank.aird.ai.AiThreeState.parseStateOfSuccess(result.parseLevel()));
         vo.put("finalDecisionBy", "HUMAN");   // 明确：AI 只出建议，拍板权在人
         com.bank.aird.ai.model.SpecReviewDraft draft = result.value();
         if (draft != null) {

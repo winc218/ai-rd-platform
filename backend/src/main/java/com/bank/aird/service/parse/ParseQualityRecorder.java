@@ -99,6 +99,12 @@ public class ParseQualityRecorder {
     /**
      * 按阶段统计解析质量（对齐 §26.5 可观测：L1~L5 分布、重试率、L1/L2 占比）。
      *
+     * <p><b>重试率的分母是「知道有没有重试」的那些行，不是全部解析行。</b>
+     * V29 把 {@code retried} 改成可空之后，{@code null} = 不知道；把它算进分母、
+     * 分子却不加，重试率会被系统性拉低，而且拉低多少取决于有多少行漏写——界面上看不出来。
+     * 所以同时给出 {@code retriedKnown} / {@code retriedTrue} / {@code retriedUnknown}：
+     * 读的人先看 known，再看比率；{@code known=0} 时 {@code retryRatio} 只能是 0，不能是 NaN。</p>
+     *
      * @param stage 阶段标识；为空则统计全部
      */
     public QualityStats stats(String stage) {
@@ -107,12 +113,20 @@ public class ParseQualityRecorder {
                 .filter(r -> stage == null || stage.equals(r.getStage()))
                 .toList();
         Map<Integer, Long> distribution = new TreeMap<>();
-        long retried = 0;
+        long retriedTrue = 0;
+        long retriedKnown = 0;
+        long retriedUnknown = 0;
         long lowQuality = 0;
         for (SkillExecutionLog r : rows) {
             distribution.merge(r.getParseLevel(), 1L, Long::sum);
-            if (Boolean.TRUE.equals(r.getRetried())) {
-                retried++;
+            Boolean retried = r.getRetried();
+            if (retried == null) {
+                retriedUnknown++;
+            } else {
+                retriedKnown++;
+                if (retried) {
+                    retriedTrue++;
+                }
             }
             if (r.getParseLevel() >= ResilientJsonParser.LEVEL_BRACKETED) {
                 lowQuality++;
@@ -122,9 +136,11 @@ public class ParseQualityRecorder {
         long l1l2 = distribution.getOrDefault(ResilientJsonParser.LEVEL_DIRECT, 0L)
                 + distribution.getOrDefault(ResilientJsonParser.LEVEL_FENCED, 0L);
         double l1l2Ratio = total == 0 ? 0.0 : (double) l1l2 / total;
-        double retryRatio = total == 0 ? 0.0 : (double) retried / total;
+        // 分母只算 known：unknown 的行不知道有没有重试，算进去就是拿沉默当「没重试」。
+        double retryRatio = retriedKnown == 0 ? 0.0 : (double) retriedTrue / retriedKnown;
         double degradedRatio = total == 0 ? 0.0 : (double) lowQuality / total;
-        return new QualityStats(stage, total, distribution, l1l2Ratio, retryRatio, degradedRatio);
+        return new QualityStats(stage, total, distribution, l1l2Ratio,
+                retriedKnown, retriedTrue, retriedUnknown, retryRatio, degradedRatio);
     }
 
     /** 解析质量统计结果。 */
@@ -133,6 +149,9 @@ public class ParseQualityRecorder {
             long total,
             Map<Integer, Long> levelDistribution,
             double l1l2Ratio,
+            long retriedKnown,
+            long retriedTrue,
+            long retriedUnknown,
             double retryRatio,
             double degradedRatio) {
     }

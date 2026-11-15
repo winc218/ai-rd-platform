@@ -134,9 +134,9 @@ public class RealAiGateway implements AiGateway {
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
         // ② 是纯 Markdown 长文，不经分级解析链：没有级别、也没有修复重试可记。
-        // 这里的 0 只是 AiResult.int 说不出「未知」的占位，不是「L0」——下一批
-        // int→Integer 会连它一起去掉；本轮按 Chief 的冻结口径不动（只改 :285 那一处）。
-        Long runId = recordSuccess(ctx, out, 0, false, null);
+        // 传 null 而不是 0：0 从来不是合法级别，它过去只用来冒充「没级别」，
+        // 结果「没走解析链」和「解析出 L0」在库里长一个样。null 才是这句话的真话。
+        Long runId = recordSuccess(ctx, out, null, null, null);
         return AiResult.of(out.response.content(), out.meta(runId));
     }
 
@@ -210,10 +210,10 @@ public class RealAiGateway implements AiGateway {
         if (adapted != null && !adapted.isEmpty()) {
             // ④ 的结构化适配分支不走分级解析链（SkillOutputAdapter.toFeatureDrafts 直接映射），
             // 所以这里没有级别可报，retried 也无从谈起。原来那个 1 不是真值，它是
-            // 「恰好合法的档位」——会把「没解析链」冒充成「L1 直出」。本轮冻结不改它的值，
-            // 只把 retried 显式标成「不知道」（null），别让 AiRunRecorder 落假的 false。
-            Long runId = recordSuccess(ctx, out, 1, false, null);
-            return new AiResult<>(adapted, out.meta(runId), false, 1);
+            // 「恰好合法的档位」——会把「没解析链」冒充成「L1 直出」，而且和真实的 L1 在库里
+            // 无法区分。改成 null 之后，写侧才能如实贴出 NOT_APPLICABLE。
+            Long runId = recordSuccess(ctx, out, null, null, null);
+            return new AiResult<>(adapted, out.meta(runId), null, null);
         }
         AiStructuredOutputService.StageParseResult<FeatureDraft[]> parsed =
                 structuredOutput.parseStage(AiStructuredOutputService.STAGE_FEATURE_STORY,
@@ -383,7 +383,7 @@ public class RealAiGateway implements AiGateway {
                 AiStructuredOutputService.STAGE_SPEC_GENERATE);
         requireNotTruncatedRecorded(ctx, out);
         // ⑪ 与 ② 同形：纯叙述，不经分级解析链，级别与重试都不可知。
-        Long runId = recordSuccess(ctx, out, 0, false, null);
+        Long runId = recordSuccess(ctx, out, null, null, null);
 
         // 门禁表格由平台渲染，模型只提供叙述：原来把模型写的 Markdown 原样当报告，
         // 等于让模型决定门禁结论——传入 0% 它照样能写出一张「全部达标」的表。
@@ -453,8 +453,8 @@ public class RealAiGateway implements AiGateway {
      *
      * @param retried 解析链是否发生过修复重试；{@code null} = 该阶段没有解析链，不知道，别猜
      */
-    private Long recordSuccess(AiCallContext ctx, CallOutcome out, int parseLevel,
-                               boolean needsHumanConfirm, Boolean retried) {
+    private Long recordSuccess(AiCallContext ctx, CallOutcome out, Integer parseLevel,
+                               Boolean needsHumanConfirm, Boolean retried) {
         return recordSuccess(ctx, out, parseLevel, needsHumanConfirm, retried, null);
     }
 
@@ -474,11 +474,18 @@ public class RealAiGateway implements AiGateway {
      *
      * @param specVersion 该产物针对的需规版本；{@code null} = 本次调用与文档版本无关或拿不到
      */
-    private Long recordSuccess(AiCallContext ctx, CallOutcome out, int parseLevel,
-                               boolean needsHumanConfirm, Boolean retried, Integer specVersion) {
+    private Long recordSuccess(AiCallContext ctx, CallOutcome out, Integer parseLevel,
+                               Boolean needsHumanConfirm, Boolean retried, Integer specVersion) {
         Map<String, Object> extra = new LinkedHashMap<>();
-        extra.put("parseLevel", parseLevel);
-        extra.put("needsHumanConfirm", needsHumanConfirm);
+        // 三态一律「知道才写」：键缺失 = 不知道，与 false/null 的显式取值是两件事。
+        // 之前 parseLevel 与 needsHumanConfirm 都是无条件写，于是 ④ 的假 1 和真 L1
+        // 在留痕里无法区分；守卫比默认值诚实。
+        if (parseLevel != null) {
+            extra.put("parseLevel", parseLevel);
+        }
+        if (needsHumanConfirm != null) {
+            extra.put("needsHumanConfirm", needsHumanConfirm);
+        }
         // 只有真的知道才写：{} 里没有这个键 = 「不知道」，与 false = 「知道、没重试」是两件事。
         if (retried != null) {
             extra.put("retried", retried);
@@ -487,8 +494,9 @@ public class RealAiGateway implements AiGateway {
             extra.put("specVersion", specVersion);
         }
         extra.put("finishReason", out.response.finishReason());
-        String status = needsHumanConfirm ? AiRunRecorder.STATUS_HUMAN_CONFIRM
-                : (parseLevel >= 3 ? AiRunRecorder.STATUS_DEGRADED : AiRunRecorder.STATUS_SUCCESS);
+        String status = Boolean.TRUE.equals(needsHumanConfirm) ? AiRunRecorder.STATUS_HUMAN_CONFIRM
+                : (parseLevel != null && parseLevel >= 3 ? AiRunRecorder.STATUS_DEGRADED
+                        : AiRunRecorder.STATUS_SUCCESS);
         return runRecorder.recordSuccess(ctx, out.assembled, out.meta(null),
                 out.response.content(), status, extra);
     }

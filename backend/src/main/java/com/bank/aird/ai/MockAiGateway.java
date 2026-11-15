@@ -53,8 +53,14 @@ public class MockAiGateway implements AiGateway {
             return meta;
         }
         try {
+            // needsHumanConfirm=false 必须<b>显式写</b>，不能靠键缺失表达。
+            // Mock 不走解析链，所以「不需要人工核对」这个结论是对的；但以前它是从沉默里
+            // 默认出来的（读侧把 null 当 false）。改 fail-closed 之后，键缺失会被判成
+            // 「不知道 → 要人工核对」，于是 ④⑧ 的演示流程会全部卡死——下一个人为了跑通
+            // 演示就会把读侧改回 fail-open。先把事实写下来，读侧才敢严格。
             Long runId = runRecorder.recordSuccess(ctx, null, meta, rawOutput,
-                    AiRunRecorder.STATUS_SUCCESS, java.util.Map.of("skillApplied", false));
+                    AiRunRecorder.STATUS_SUCCESS,
+                    java.util.Map.of("skillApplied", false, "needsHumanConfirm", false));
             return new AiRunMeta(runId, AiMode.MOCK, MOCK_MODEL, null, null, latencyMs, null, null, null,
                     meta.startedAt());
         } catch (RuntimeException e) {

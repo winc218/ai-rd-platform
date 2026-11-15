@@ -1,0 +1,29 @@
+-- V30：把 skill_execution_log.degraded 也放开 NOT NULL，与 retried 一致地变成三态。
+--
+-- 起因：三态改造把实体改成了 `@Column(nullable = true) private Boolean degraded;`，
+-- 但库侧一直是 V13 的 `degraded BOOLEAN NOT NULL DEFAULT FALSE`。两边对同一件事说两套话，
+-- 结果是失败留痕插入时撞 `NULL not allowed for column "degraded"`（H2 23502）——
+-- 全量测试 798 条里 13 条红（3 failures / 10 errors）全是这一条根因。
+--
+-- 为什么改列而不是把实体改回去：失败路径压根没有「是否降级」这个事实。
+-- degraded 是成功路径用 `STATUS_DEGRADED.equals(status)` 算出来的（AiRunRecorder:106），
+-- writeFailureRow 一次都没 setDegraded。给失败行写 FALSE 就是编一个「没降级」的结论，
+-- 与 retried 犯过的错一模一样（「没写」被伪装成「答否」）。
+--
+-- 迁移顺序：这里**不需要**先回填，与 V29 的 retried 不同。
+--   retried / parse_level_state 是「新加的列」，历史行落库时是 NULL，所以要显式回填；
+--   degraded 是「已有列」，V13 的 NOT NULL DEFAULT FALSE 保证了现有行全是 TRUE/FALSE，
+--   一条 NULL 也没有。在这里写 `UPDATE ... WHERE degraded IS NULL` 是空操作——
+--   照抄 V29 的顺序会让人以为这里有脏数据要清，下一个改类似字段的人也会照着抄一遍空语句。
+-- 所以只有一步：直接放开约束。
+--
+-- 代价要说清：历史失败行的 degraded 是 V13 的 DEFAULT 强塞的 FALSE，它本身就是假事实，
+-- 而回填与否都改不了这一点（NULL 与 FALSE 在那批行上已经分不出来了）。
+-- 本迁移不制造新的假数据：放开之后，失败路径如实留 null。
+--
+-- 【为什么是 MODIFY COLUMN ... BOOLEAN NULL，而不是带 DEFAULT NULL】
+-- V29 注释里记了 H2 2.2.224（MySQL 模式）的实测：只有不带 DEFAULT 的写法，
+-- INFORMATION_SCHEMA.COLUMNS.COLUMN_DEFAULT 才是真 SQL NULL；带 `DEFAULT NULL`
+-- 会落成字符串 'NULL'，于是「漏写」和「真的不知道」在元数据上分不开——
+-- 那正是 retried 那个病换了个位置。
+ALTER TABLE skill_execution_log MODIFY COLUMN degraded BOOLEAN NULL;

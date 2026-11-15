@@ -39,6 +39,13 @@ public class AiRunRecorder {
     /** 留痕里「解析命中级别」的键名：{@code extra} 里用它传，{@code exec_result_json} 里也用它存。 */
     private static final String PARSE_LEVEL_KEY = "parseLevel";
 
+    /** 解析级别三态（V29 {@code parse_level_state}）：取值与推导统一由 {@link AiThreeState} 给出。 */
+    public static final String PARSE_STATE_APPLIED = AiThreeState.APPLIED;
+    /** 该阶段根本没有解析链（②⑪ 纯文本、④ 结构化适配），写的人明确知道。 */
+    public static final String PARSE_STATE_NOT_APPLICABLE = AiThreeState.NOT_APPLICABLE;
+    /** 解析链跑了但没跑出级别（失败路径）。 */
+    public static final String PARSE_STATE_UNKNOWN = AiThreeState.UNKNOWN;
+
     private final SkillExecutionLogRepository repository;
     private final IdGenerator idGenerator;
 
@@ -80,13 +87,19 @@ public class AiRunRecorder {
         // extra 里的原始值另做一套解释——「同一行留痕只能有一个真相」。
         Integer parseLevel = intOrNull(extra == null ? null : extra.get(PARSE_LEVEL_KEY));
         row.setParseLevel(parseLevel);
+        // 解析级别三态：成功路径传 null 的（②⑪④）是写的人<b>明确知道</b>自己没走解析链
+        // → NOT_APPLICABLE；失败路径的 null 是「链跑了、没跑出级别」→ UNKNOWN（见 writeFailureRow）。
+        // 两条路径分开写而不是抽一个函数按值反推：同一个 null 在两处意思不同，
+        // 合一就会把失败行贴成「不在这条链上」，比不写还糟。
+        row.setParseLevelState(AiThreeState.parseStateOfSuccess(parseLevel));
         // 修复重试：解析链真算出了 retried 的调用方会把它放进 extra，这里如实落库。
         // 没放进来的（②⑪ 纯 Markdown、④ 的结构化适配分支）本来就没有解析链，
-        // 也就没有「重试过没有」这个事实——不写，让实体默认值兜着；绝不在这里
+        // 也就没有「重试过没有」这个事实——不写，落库就是 NULL；绝不在这里
         // 硬写 Boolean.FALSE 冒充「我查过、确实没重试」。
-        // 局限（下一批）：retried 列是 BOOLEAN NOT NULL DEFAULT FALSE
-        //（db/migration/V13__ai_parse_quality.sql:10），结构上表达不了「未知」，
-        // 要真正区分「不适用 / 未重试」得先动列约束，本轮冻结不动。
+        // V29 已把列改成可空（`MODIFY COLUMN retried BOOLEAN NULL`，
+        // 见 db/migration/V29__ai_parse_level_state.sql），实体也去掉了 `= false` 默认值，
+        // 所以「不知道」现在真的能落成 NULL，而不是被三层兜底压成 false。
+        // 读侧统计（ParseQualityRecorder）必须把 NULL 排除出分母，不能当「没重试」算。
         Boolean retried = boolOrNull(extra == null ? null : extra.get("retried"));
         if (retried != null) {
             row.setRetried(retried);
@@ -181,6 +194,10 @@ public class AiRunRecorder {
         // ——最需要看解析链退到几级的那批记录，恰好是统计里没有的那批。
         // 复用 intOrNull：取不到留 null，绝不落 0（0 不是合法级别，会把「未记录」伪装成 L0）。
         row.setParseLevel(parseLevel);
+        // 失败路径的 null 是「解析链跑了、没跑出级别」→ UNKNOWN；
+        // 有级别就是 APPLIED。与成功路径的 NOT_APPLICABLE 分开写：两处 null 语义不同。
+        // 这里绝不能补默认值：没跑过解析 ≠ 不在这条链上。
+        row.setParseLevelState(AiThreeState.parseStateOfFailure(parseLevel));
         row.setLatencyMs((int) latencyMs);
         row.setAiMode(AiMode.REAL.name());
         row.setRenderedPrompt(renderForLog(assembled));

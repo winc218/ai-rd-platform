@@ -55,7 +55,7 @@ public class AiRunQueryService {
      * <p>卡点阶段到 Skill 阶段的映射：①③④⑧ 一一对应；⑤⑥⑦ 取「评审」那个 Skill 的留痕
      * （评审才是把关环节）。</p>
      */
-    public boolean needsHumanConfirm(Long requirementId, MergedStageEnum stage) {
+    public Boolean needsHumanConfirm(Long requirementId, MergedStageEnum stage) {
         if (requirementId == null || stage == null) {
             return false;
         }
@@ -76,13 +76,16 @@ public class AiRunQueryService {
                 continue;
             }
             Object flag = result.get("needsHumanConfirm");
-            if (Boolean.TRUE.equals(flag)) {
-                return true;
+            if (flag instanceof Boolean b) {
+                // 最近一条已有明确结论 → 以它为准，继续往前找会把已解决的问题翻出来
+                return b;
             }
-            // 最近一条已有明确结论（false）→ 以它为准，继续往前找会把已解决的问题翻出来
-            return false;
+            // 键缺失：写的人没说，读的人不能替他答「不需要确认」。
+            // 这里是门禁，答错的代价是放行一个本该拦下的确认；答「要拦」的代价只是多点一次勾。
+            return Boolean.TRUE;
         }
-        return false;
+        // 整个阶段一条成功留痕都没有（还没跑过 AI）：这是「不适用」，不是「不知道」。
+        return null;
     }
 
     /** 流程阶段 → 需要检查的 Skill 阶段（评审优先）。 */
@@ -149,8 +152,14 @@ public class AiRunQueryService {
                     .map(v -> v.getVersion()).orElse(null);
         }
         Map<String, Object> result = JsonUtil.fromJson(r.getExecResultJson(), Map.class);
-        boolean needsHumanConfirm = result != null
-                && Boolean.TRUE.equals(result.get("needsHumanConfirm"));
+        Object flag = result == null ? null : result.get("needsHumanConfirm");
+        // 与门禁 :58 用同一条推导（AiThreeState.confirmStateOf），不再各写一套。
+        // 以前这里是 `result != null && Boolean.TRUE.equals(...)`：键缺失、失败行、null JSON
+        // 统统短路成 false —— 那正是把「不知道」答成「不需要」的同一处 fail-open，
+        // 只是它落在展示路径上，没人拿它拦门而已。
+        Boolean needsHumanConfirm = flag instanceof Boolean b ? b : null;
+        String parseLevelState = r.getParseLevelState();
+        String needsHumanConfirmState = AiThreeState.confirmStateOf(flag, parseLevelState);
         // 失败原因：留痕时已过 AiErrorSanitizer（去 key/Bearer、截断 1200），这里不再二次加工。
         // 只有失败行才有 message，成功行为 null——前端据此决定是否显示「失败原因」。
         String errorMessage = null;
@@ -175,8 +184,8 @@ public class AiRunQueryService {
             }
         }
         return new AiExecutionVO(r.getId(), r.getStage(), stageName, skillCode, skillVersion,
-                r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(),
-                needsHumanConfirm, r.getLatencyMs(), r.getParseCostMs(),
+                r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(), parseLevelState,
+                needsHumanConfirm, needsHumanConfirmState, r.getLatencyMs(), r.getParseCostMs(),
                 r.getPromptTokens(), r.getCompletionTokens(), r.getFinishReason(), r.getErrorCode(),
                 errorMessage, r.getRound(), r.getStartedAt(), r.getFinishedAt(),
                 prompt, promptTruncated, output, outputTruncated);
