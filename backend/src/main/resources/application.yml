@@ -107,7 +107,10 @@ app:
       max-retries:
         default: ${AI_PARSE_MAX_RETRIES_DEFAULT:3}
         review: ${AI_PARSE_MAX_RETRIES_REVIEW:3}
+        # ② 需规生成是纯 Markdown 长文，不经分级解析链；此键仅为兼容保留
         spec: ${AI_PARSE_MAX_RETRIES_SPEC:3}
+        # ③ 需规预评审（走解析链，键名必须与 stageKey(STAGE_SPEC_REVIEW) 一致）
+        spec-review: ${AI_PARSE_MAX_RETRIES_SPEC_REVIEW:3}
         feature-story: ${AI_PARSE_MAX_RETRIES_FEATURE_STORY:3}
         code-gen: ${AI_PARSE_MAX_RETRIES_CODE_GEN:3}
         unit-test: ${AI_PARSE_MAX_RETRIES_UNIT_TEST:3}

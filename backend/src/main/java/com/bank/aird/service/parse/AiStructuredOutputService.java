@@ -222,6 +222,10 @@ public class AiStructuredOutputService {
         return switch (stage) {
             case STAGE_REQ_REVIEW -> "review";
             case STAGE_SPEC_GENERATE -> "spec";
+            // ③ 预评审走解析链，重试上限按它自己的键来；漏了这个 case 会落到
+            // default 得到 "spec_review"（下划线），getProperty 取不到 → 静默回退
+            // default=3——结果对、理由错，且没有任何测试会因此变红。
+            case STAGE_SPEC_REVIEW -> "spec-review";
             case STAGE_FEATURE_STORY -> "feature-story";
             case STAGE_CODE_GEN_REVIEW -> "code-gen";
             case STAGE_UNIT_TEST -> "unit-test";

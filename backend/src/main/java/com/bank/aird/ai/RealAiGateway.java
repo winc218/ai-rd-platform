@@ -102,7 +102,7 @@ public class RealAiGateway implements AiGateway {
     @Override
     public AiResult<ReviewOutput> review(AiCallContext ctx, Requirement requirement) {
         CallOutcome out = invoke(ctx, requirement, req -> req == null ? null : req.getContentText(),
-                DEFAULT_MAX_TOKENS, true, AiStructuredOutputService.STAGE_REQ_REVIEW);
+                DEFAULT_MAX_TOKENS, true);
         AiStructuredOutputService.StageParseResult<ReviewOutput> parsed =
                 structuredOutput.parseStage(AiStructuredOutputService.STAGE_REQ_REVIEW,
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
@@ -130,8 +130,7 @@ public class RealAiGateway implements AiGateway {
 
     @Override
     public AiResult<String> specMarkdown(AiCallContext ctx, Requirement requirement) {
-        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, false,
-                AiStructuredOutputService.STAGE_SPEC_GENERATE);
+        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, false);
         requireNotTruncatedRecorded(ctx, out);
         // ② 是纯 Markdown 长文，不经分级解析链：没有级别、也没有修复重试可记。
         // 传 null 而不是 0：0 从来不是合法级别，它过去只用来冒充「没级别」，
@@ -146,7 +145,7 @@ public class RealAiGateway implements AiGateway {
     public AiResult<SpecReviewDraft> specReview(AiCallContext ctx, Requirement requirement,
                                                  SpecDocument spec) {
         CallOutcome out = invoke(ctx, requirement, req -> spec == null ? null : spec.getContentMarkdown(),
-                DEFAULT_MAX_TOKENS, true, AiStructuredOutputService.STAGE_SPEC_REVIEW);
+                DEFAULT_MAX_TOKENS, true);
         AiStructuredOutputService.StageParseResult<SpecReviewDraft> parsed =
                 structuredOutput.parseStage(AiStructuredOutputService.STAGE_SPEC_REVIEW,
                         requirement.getId(), out.response.upstreamModel(), out.response.content(),
@@ -201,8 +200,7 @@ public class RealAiGateway implements AiGateway {
 
     @Override
     public AiResult<List<FeatureDraft>> featureStories(AiCallContext ctx, Requirement requirement) {
-        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, true,
-                AiStructuredOutputService.STAGE_FEATURE_STORY);
+        CallOutcome out = invoke(ctx, requirement, req -> null, LONG_DOC_MAX_TOKENS, true);
         // v1.2 SKILL 集成：E2E Skill 输出的是 {features[], userStories[], summary, ...}，
         // 与平台扁平的 FeatureDraft[] 字段名/层级都不同，直接反序列化必然 L5。
         // 先尝试结构适配；适配失败再走原有解析链（兼容仍输出扁平数组的 Skill）。
@@ -286,7 +284,7 @@ public class RealAiGateway implements AiGateway {
                 ctx == null ? null : ctx.rejectReason(), round,
                 ctx == null ? null : ctx.generationTaskId());
         CallOutcome genOut = invoke(genCtx, requirement, req -> story == null ? null : story.getTitle(),
-                LONG_DOC_MAX_TOKENS, true, stage.name());
+                LONG_DOC_MAX_TOKENS, true);
         // 解析链算出的级别必须带出来：旧实现只取 .value()，level 被丢掉，
         // 于是 :285 只能 recordSuccess(..., files, 0, false) 硬写 0——
         // 而 0 不是解析链的合法级别（ResilientJsonParser 只有 L1–L5），
@@ -308,7 +306,7 @@ public class RealAiGateway implements AiGateway {
                 ctx == null ? null : ctx.generationTaskId());
         String filesJson = com.bank.aird.common.JsonUtil.toJson(files);
         CallOutcome revOut = invoke(revCtx, requirement, req -> filesJson,
-                DEFAULT_MAX_TOKENS, true, stage.name());
+                DEFAULT_MAX_TOKENS, true);
         AiStructuredOutputService.StageParseResult<Map> revParsed =
                 structuredOutput.parseStage(stage.name(), requirement.getId(),
                         revOut.response.upstreamModel(), revOut.response.content(), Map.class, null, false);
@@ -379,8 +377,7 @@ public class RealAiGateway implements AiGateway {
                 + "。门禁表格由平台生成，请不要在叙述里另写表格；"
                 + "注意：标注「未采集」的项表示没有执行结果，既不是 0% 也不是未达标，"
                 + "请在叙述中如实写「未采集」，不得推断为未达标或达标。";
-        CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false,
-                AiStructuredOutputService.STAGE_SPEC_GENERATE);
+        CallOutcome out = invoke(ctx, requirement, req -> execSummary, LONG_DOC_MAX_TOKENS, false);
         requireNotTruncatedRecorded(ctx, out);
         // ⑪ 与 ② 同形：纯叙述，不经分级解析链，级别与重试都不可知。
         Long runId = recordSuccess(ctx, out, null, null, null);
@@ -404,7 +401,7 @@ public class RealAiGateway implements AiGateway {
 
     /** 一次完整调用：装配 → 调用 → 返回（失败时留痕并上抛）。 */
     private CallOutcome invoke(AiCallContext ctx, Requirement requirement, PrevOutputFn prevFn,
-                               int maxTokens, boolean jsonMode, String parseStage) {
+                               int maxTokens, boolean jsonMode) {
         AiModeService.Decision decision = aiModeService.decide();
         ModelConfig cfg = decision.config();
         if (cfg == null) {
