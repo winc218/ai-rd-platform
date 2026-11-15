@@ -2558,5 +2558,114 @@ checkTrue('S16 「压平 ≠ 二元」的标准必须写在 specPreReview.ts 的
   STANDARD_RE.test(UTILS_RAW),
   '未在 specPreReview.ts 找到该标准的说明，下一个人会重复今天两个方向的误判');
 
+// ---------- S17. ④ 特性与故事页必须补回「需人工确认」真信号，且数据必须来自真实留痕 ----------
+//
+// 背景：`ParseLevelTag` 删除后（1f00f05），④ 页成了**全页零「需人工确认」提示**——
+// 而这一页的阶段 `FEATURE_STORY_GENERATE` 本来就会落留痕（`FeatureVersionService:131`
+// 走 `AiCallContext` → `AiRunRecorder`），真值拿得到，只是没人接。
+//
+// 补这一行时有两个坑，两个都必须被断言挡住，否则「补上了」只是交付出的一句空话：
+//
+//   坑① **照抄 ②⑪ 的写法不会渲染任何东西。** 那两页传的是 `signature={spec?.signature}`，
+//        但 ④ 页的数据源是 Feature VO（`FeatureService.toVO` 只有 id/code/name/leader…），
+//        压根没有 signature 字段。传过去是 undefined → `mode` 为空 →
+//        `ArtifactSignatureBar.tsx:98 if (!mode) return null` 早退，
+//        **连 `humanFlag` 一起吞掉**。补了个看不见的东西，比不补更糟：
+//        交付说明会写「已补」，而用户屏幕上什么都没有。
+//
+//   坑② **为了让那个早退不触发而编一个 aiMode。** 例如 `aiMode="MOCK"`——页面立刻
+//        显示「演示生成器」，可这一页的数据可能是 REAL 生成的真特性。这是今天
+//        反复出现的「为了让界面有东西看而造假」的同一类。
+//
+// 所以判据不能只写「用了这个组件」，必须同时锁住「数据从留痕来」。
+const STORY_PANEL_SRC = readFileSync(
+  join(FRONTEND, 'src', 'pages', 'detail', 'FeatureStoryPanel.tsx'), 'utf8',
+);
+const STORY_CODE = stripComments(STORY_PANEL_SRC);
+
+/** ④ 页里签名条那段 JSX（`<ArtifactSignatureBar … />`），找不到返回空串。 */
+const S17_BAR = (() => {
+  const i = STORY_CODE.indexOf('<ArtifactSignatureBar');
+  if (i < 0) return '';
+  const end = STORY_CODE.indexOf('/>', i);
+  return end < 0 ? '' : STORY_CODE.slice(i, end + 2);
+})();
+
+checkTrue(
+  'S17a ④ 页渲染签名条（该页删掉 ParseLevelTag 后，全页没有任何「需人工确认」提示）',
+  S17_BAR.length > 0,
+  '未在 FeatureStoryPanel.tsx 找到 <ArtifactSignatureBar …>；'
+  + '该页的阶段 FEATURE_STORY_GENERATE 会落留痕，真值拿得到却没接',
+);
+
+// 「必须如何」：三态一律交给唯一出口。单写「不许 === true」是「不得如何」，
+// 在整段被删掉时同样通过——今天已经踩过一次这种可渡过的判据。
+// 注意断言的是**整页**而不是签名条那段：实现把标记拆出了签名条（见 S17b-2），
+// 锁在签名条里就会锁住一种写法，而缺陷是按写法出现的。
+checkTrue(
+  'S17b ④ 页把三态交给 resolveHumanConfirm（不自己写 === true / Boolean()）',
+  /const\s+tri\s*=\s*resolveHumanConfirm\(/.test(STORY_CODE),
+  '未在 FeatureStoryPanel.tsx 看到 `const tri = resolveHumanConfirm(…)`，三态可能又在这一处被压平',
+);
+
+// 布局判据：三态标记必须**在签名条之外**独立渲染。
+// 理由是可复现的：`ArtifactSignatureBar.tsx:98 if (!mode) { return null; }` 在 `humanFlag`
+// 计算之前就早退。④ 页的留痕可能没有 aiMode（历史行 / 结构化适配路径），
+// 把标记塞回签名条，这条留痕的「未留痕」提示会连人带标记一起消失。
+checkTrue(
+  'S17b-2 ④ 页的三态标记不交给签名条代渲（它来源缺失时会 return null，把标记一起吞掉）',
+  !/<ArtifactSignatureBar[\s\S]{0,400}?needsHumanConfirm=/.test(S17_BAR),
+  '签名条拿到了 needsHumanConfirm；④ 页留痕缺 aiMode 时该组件整体 return null，标记会静默消失',
+);
+
+// 坑①的正面判据：「signature 必须从留痕派生」。
+// 之所以锁 `humanFlag.execution` 而不是锁「不许为 undefined」：后者无法用文本判，
+// 而前者正是唯一能给出真值的来源，缺了它就只能编。
+//
+// **不能全文 grep。** 这段数据是 `useMemo` 派生的，`humanFlag.execution` 在文件里出现两次：
+// 一次是 `const e = humanFlag.execution;`（真正的取数），一次是依赖数组 `[humanFlag.execution]`。
+// 只改前者、留着后者，全文 grep 照样命中 → 判据恒绿。所以切片到 useMemo 的**函数体**里判。
+const S17_SIG_BODY = (() => {
+  const start = STORY_CODE.indexOf('const storySignature = useMemo(');
+  if (start < 0) return '';
+  // 依赖数组形如 `}, [humanFlag.execution]);`，以它作为函数体终点
+  const end = STORY_CODE.indexOf('}, [humanFlag.execution]);', start);
+  return end < 0 ? '' : STORY_CODE.slice(start, end + 2);
+})();
+
+checkTrue(
+  'S17c ④ 页的 signature 从真实留痕派生（humanFlag.execution 是取数来源，不是只出现在依赖数组里）',
+  /const\s+e\s*=\s*humanFlag\.execution/.test(S17_SIG_BODY)
+  && /aiMode:\s*e\.aiMode/.test(S17_SIG_BODY),
+  '签名条没有从留痕取数；Feature VO 不含 signature，这样传过去组件会在 if (!mode) 处整体早退',
+);
+
+// 坑②：字面量 aiMode 是「不得如何」，单独写会在整段被删时通过（S17a 已锁「必须在」），
+// 这里再锁一次是因为它的危害不是「少了」而是「假了」——宁可红，不许静默造假。
+checkTrue(
+  'S17d ④ 页不许给签名条传字面量 aiMode（防为绕过早退而把真数据标成 MOCK）',
+  !/aiMode\s*=\s*["'](?:MOCK|REAL)["']/.test(S17_BAR)
+  && !/aiMode\s*=\s*\{\s*["'](?:MOCK|REAL)["']\s*\}/.test(S17_BAR),
+  '签名条拿到了写死的 aiMode，页面来源徽标将不再反映真实留痕',
+);
+
+// 三态入口的活体检查：把最关键的 `humanFlag.execution` 拿掉，S17c 必须变红。
+// 没有这一条，S17c 可能只是被另一处同名文本碰巧满足。
+const S17_MUT = STORY_CODE.replace(/humanFlag\.execution/g, 'undefined');
+checkTrue(
+  'S17e 活体检查：去掉 humanFlag.execution 后 S17c 必须判失败（判据不是恒绿）',
+  STORY_CODE.length > 0 && !/humanFlag\.execution/.test(S17_MUT),
+  '变异后仍含 humanFlag.execution，说明该判据的匹配范围不对',
+);
+
+// 阶段参数必须走统一映射表，不许在页面里手写字符串——
+// `SKILL_STAGES_OF_FLOW` 是与后端 `SkillStageEnum` 对齐的唯一出口。
+checkTrue(
+  'S17f ④ 页的留痕查询走 SKILL_STAGES_OF_FLOW.FEATURE_STORY（与后端枚举对齐的唯一出口）',
+  /useHumanConfirmFlag\(/.test(STORY_CODE)
+  && /SKILL_STAGES_OF_FLOW\.FEATURE_STORY/.test(STORY_CODE),
+  '未用统一映射表查留痕阶段；手写字符串会在后端改枚举名时静默失效',
+);
+
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Checkbox, Col, Empty, Form, Input, InputNumber, List, Modal,
   Popconfirm, Row, Select, Space, Table, Tag, Tooltip, message,
@@ -15,8 +15,10 @@ import type { FeatureVersionVO } from '../../api/reject';
 import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AcStatusTag, HasPermission } from '../../components/Common';
+import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { ConfidenceTag, LinkSourceTag } from '../../components/LinkSourceTag';
-import RepoSelect from '../../components/RepoSelect';
+import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
+import { humanConfirmTriText, parseLevelLabel, resolveHumanConfirm } from '../../utils/specPreReview';import RepoSelect from '../../components/RepoSelect';
 import ModuleSelect from '../../components/ModuleSelect';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
@@ -97,6 +99,53 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
   );
   const viewingVersion = selectedVersion === 'latest' ? activeVersion : selectedVersion;
   const isHistorical = viewingVersion != null && activeVersion != null && viewingVersion !== activeVersion;
+
+  // ④ 页删掉 ParseLevelTag 之后（1f00f05），全页没有任何「需人工确认」提示。
+  // 真值本来拿得到：本阶段 FEATURE_STORY_GENERATE 走 AiCallContext → AiRunRecorder 落留痕。
+  // 与 ②⑪ 同一个 hook、同一个接口。
+  const humanFlag = useHumanConfirmFlag(
+    requirement.id,
+    SKILL_STAGES_OF_FLOW.FEATURE_STORY || [],
+    ctx.dataEpoch,
+  );
+
+  /**
+   * ④ 页签名条的数据源：**只能从留痕里派生**，不能照抄 ②⑪ 的 `signature={spec?.signature}`。
+   *
+   * <p>为什么不能照抄：②⑪ 传的是产物 VO 自带的 `signature`，而 ④ 页的数据源是 Feature VO
+   * （后端 `FeatureService.toVO` 只有 id/code/name/leader/…，**没有 signature 字段**）。
+   * 照抄过去是 `undefined` → `ArtifactSignatureBar.tsx:98 if (!mode) return null`
+   * 整体早退，**连 humanFlag 一起吞掉**。补了个看不见的东西，交付说明却会写「已补」。</p>
+   *
+   * <p>为什么不补一个写死的 `aiMode` 绕过早退：那会让这一页凭空显示「演示生成器」或
+   * 「真实生成」，而特性清单的真实来源是留痕。为了有东西可看而编来源，正是这一批要治的病。</p>
+   *
+   * <p>留痕缺失时返回 `null`（不是空对象）——组件按「来源未知」不渲染，
+   * 但「需人工确认」的三态由 `humanFlag` 单独承载，所以下面的标记不依赖这个对象。</p>
+   */
+  const storySignature = useMemo(() => {
+    const e = humanFlag.execution;
+    if (!e || !e.aiMode) {
+      return null;
+    }
+    return {
+      aiMode: e.aiMode,
+      modelName: e.modelName ?? null,
+      latencyMs: e.latencyMs ?? null,
+      promptTokens: e.promptTokens ?? null,
+      completionTokens: e.completionTokens ?? null,
+      skillCode: e.skillCode ?? null,
+      skillVersion: e.skillVersion ?? null,
+      generatedAt: e.finishedAt ?? e.startedAt ?? null,
+    };
+  }, [humanFlag.execution]);
+
+  // 三态标记：与 ②⑪ 同一套文案出口，不在这里自己拼字。
+  // `false`（查实不需要）安静地不显示——那是查过之后的结论；
+  // `null`（不知道）必须显示出来。
+  const tri = resolveHumanConfirm(humanFlag.needsHumanConfirm);
+  const triText = humanConfirmTriText(tri);
+
   const currentMeta = useMemo(
     () => versions.find((v) => v.version === viewingVersion) || null,
     [versions, viewingVersion],
@@ -487,6 +536,34 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
       <Col span={24}>
         {repoGateAlert}
         {versionBar}
+        {/* v1.2 §0.2 第 2 条：产物签名条（真实元素 / 演示文案），数据从留痕派生。
+            三态标记**故意不交给签名条渲染**：`ArtifactSignatureBar.tsx:98` 在来源缺失时
+            整体 `return null`，会把标记一起吞掉。本页留痕可能没有 aiMode（历史行），
+            而「需人工确认」是另一条独立事实，必须自己活下来。 */}
+        <ArtifactSignatureBar signature={storySignature} />
+        {tri !== false && (
+          <Tooltip title={tri === null ? triText.hint : `解析链判定需人工核对（${parseLevelLabel(humanFlag.parseLevel)}）；确认为最终结果前请先核对内容。`}>
+            <span
+              data-testid={tri === null ? 'story-human-unknown-tag' : 'story-needs-human-tag'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                height: 20,
+                lineHeight: '18px',
+                padding: '0 8px',
+                marginBottom: 10,
+                borderRadius: 999,
+                border: tri === null ? '1px dashed var(--aird-border)' : '1px solid #b45309',
+                background: tri === null ? 'transparent' : '#fff7e6',
+                color: tri === null ? 'var(--aird-text-tertiary)' : '#b45309',
+                fontSize: 12,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {triText.tag}
+            </span>
+          </Tooltip>
+        )}
         {isHistorical && (
           <Alert
             type="warning"
