@@ -1,5 +1,6 @@
 package com.bank.aird.service.parse;
 
+import com.bank.aird.ai.AiThreeState;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.config.AiParseConfig;
@@ -64,6 +65,11 @@ public class ParseQualityRecorder {
         row.setStage(stage);
         row.setModelName(modelName);
         row.setParseLevel(parsed.level());
+        // 第三个 writer 也要贴 state：V29 给这一列的口径是「可空、无默认值，此后任何 NULL 只可能是漏写」
+        // （历史行已在 V29:56 显式回填 UNKNOWN）。能走到这里就说明解析链真的跑过并算出了级别
+        // （parsed.level() 是 int，签名保证有值），所以是 APPLIED 而不是 UNKNOWN——
+        // 补 UNKNOWN 等于把「写者忘了说」永久伪装成「当时没有结论」，事后再也分不出来。
+        row.setParseLevelState(AiThreeState.parseStateOfSuccess(parsed.level()));
         row.setRetried(retried);
         row.setDegraded(parsed.degraded());
         row.setParseCostMs(parseCostMs);
