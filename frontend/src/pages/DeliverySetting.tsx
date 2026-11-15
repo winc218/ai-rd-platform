@@ -504,7 +504,7 @@ export default function DeliverySetting() {
       <Card
         size="small"
         style={{ marginBottom: 12 }}
-        title={<Space>统一提交策略（可配 · xrepo-strategy）<Tag color="purple">{strategy === 'STRICT' ? '严格 STRICT' : '独立 INDEPENDENT'}</Tag></Space>}
+        title={<Space>统一提交策略（未接后端 · 仅本机记忆）<Tag color="default">{strategy === 'STRICT' ? '严格 STRICT' : '独立 INDEPENDENT'}</Tag></Space>}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
           <div>

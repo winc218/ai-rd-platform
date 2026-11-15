@@ -1900,6 +1900,32 @@ checkTrue('N3-3 changeStrategy 必须明确写出「不会提交到后端 / 会�
 // 反向锁：把它改回 message.success 立刻红（上面 N3-2 已覆盖），
 // 但如果有人把提示整个删掉、函数体只剩 setXrepoStrategy + setStrategy，
 // N3-2 会绿而用户连「这个值会丢」都不知道了 —— 所以 N3-3 一起守。
+
+// N3-4：**卡片标题也必须说实话**（产品经理 2026-11-15 的第一条判据）。
+//
+// 只改 toast 是不够的。实测当时那一屏上三处同时在说「这个配置已生效」：
+//   :84   useState(getXrepoStrategy(reqId))        ← 刷新后仍显示上次选的值
+//   :200  setXrepoStrategy(reqId, v)               ← 仍写 localStorage
+//   :507  title「统一提交策略（可配 · xrepo-strategy）」+ 紫色 Tag
+//
+// toast 说了「仅保存在本地」，但旁边那条让它可信的线还在——用户会读成
+// 「存本地但生效了」。**文案改了、让它显得可信的周边没改，等于把不生效的值包装得更像真的。**
+//
+// 保留 localStorage 读写是对的（删掉会让用户切页丢选择，那是真实的功能退步）；
+// 要改的是标题：`可配`→`未接后端`，`xrepo-strategy`（内部配置键名）不许印在界面上，
+// 紫色 Tag 降成 default（紫色在站内表示「已生效的配置」）。
+const deliveryCode = codeLines(DELIVERY_SRC).map((c) => c.text).join('\n');
+checkTrue('N3-4 策略卡片标题必须写明「未接后端 / 仅本机记忆」（不许写「可配」冒充已生效）',
+  /未接后端|仅本机记忆/.test(deliveryCode), '标题仍在冒充已生效配置');
+checkTrue('N3-5 界面文案里不许出现内部配置键名 `xrepo-strategy`（那是 localStorage 的 key）',
+  !/xrepo-strategy/.test(deliveryCode), '内部键名被印在用户界面上');
+checkTrue('N3-6 策略 Tag 不许用 purple（站内紫色 = 已生效配置，此值未生效）',
+  !/Tag color="purple">\{strategy/.test(deliveryCode), 'Tag 仍是紫色');
+// 反向锁：localStorage 读写必须保留。**不许为了消灭一个虚假承诺去删掉一个真实功能**，
+// 删了用户切页就丢选择。这条守的是「别把 N3-4 修过头」。
+checkTrue('N3-7 localStorage 读写必须保留（删了会让用户切页丢选择，是功能退步）',
+  /setXrepoStrategy\(reqId, v\)/.test(deliveryCode) && /getXrepoStrategy\(reqId\)/.test(deliveryCode),
+  'localStorage 读写被删掉了');
 //
 // 判据的边界（写清楚，免得下一个人以为 N3 能抓全部假动作）：
 // 它只检查这一个已知函数。**通用版（扫全部函数体）需要按括号配对切函数**，
