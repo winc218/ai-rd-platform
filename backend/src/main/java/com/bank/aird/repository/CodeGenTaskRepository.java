@@ -26,6 +26,15 @@ public interface CodeGenTaskRepository extends JpaRepository<CodeGenTask, Long> 
     /** 按仓库 + MR IID 定位任务（webhook 事件驱动回查，对齐 07 §18.4）。 */
     Optional<CodeGenTask> findFirstByRepoIdAndMrIid(Long repoId, String mrIid);
 
+    /**
+     * 该需求最近一次<b>真的产生了 commit</b> 的编码任务。
+     *
+     * <p>报告归属校验要用它作为「被验 commit」的兜底：上传人没显式声明 commit 时，
+     * 平台用自己记录的这次提交去比对 {@code build-info.json}。没有这条记录就只能记
+     * {@code UNVERIFIABLE}——「我们不知道验的是哪个提交」不能被当成「验过了」。</p>
+     */
+    Optional<CodeGenTask> findFirstByRequirementIdAndCommitShaIsNotNullOrderByIdDesc(Long requirementId);
+
     long countByStatusIn(List<CodeGenStatus> statuses);
 
     boolean existsByRepoId(Long repoId);

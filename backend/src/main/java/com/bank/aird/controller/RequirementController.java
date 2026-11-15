@@ -53,6 +53,8 @@ public class RequirementController extends BaseController {
     private final StageApprovalQueryService stageApprovalQueryService;
     private final GenerationStatusService generationStatusService;
     private final FeatureVersionService featureVersionService;
+    /** ⑥⑦ 外部测试报告接收（v3.1：平台不执行测试，只接收 jacoco/surefire 原始文件）。 */
+    private final com.bank.aird.service.report.TestReportIngestService testReportIngestService;
 
     public RequirementController(RequirementService requirementService,
                                  StageConfirmService stageConfirmService,
@@ -70,7 +72,8 @@ public class RequirementController extends BaseController {
                                  StageRejectService stageRejectService,
                                  StageApprovalQueryService stageApprovalQueryService,
                                  GenerationStatusService generationStatusService,
-                                 FeatureVersionService featureVersionService) {
+                                 FeatureVersionService featureVersionService,
+                                 com.bank.aird.service.report.TestReportIngestService testReportIngestService) {
         this.requirementService = requirementService;
         this.stageConfirmService = stageConfirmService;
         this.blockHandlerService = blockHandlerService;
@@ -88,6 +91,7 @@ public class RequirementController extends BaseController {
         this.stageApprovalQueryService = stageApprovalQueryService;
         this.generationStatusService = generationStatusService;
         this.featureVersionService = featureVersionService;
+        this.testReportIngestService = testReportIngestService;
     }
 
     // ---------- 上传 / 列表 / 详情 ----------
@@ -412,6 +416,54 @@ public class RequirementController extends BaseController {
     public ApiResponse<TestReportVO> testReport(@PathVariable Long id) {
         // 叠加式变更：markdown 保留，新增 version/generatedAt/generationTaskId/revisionNote
         return ApiResponse.ok(pipelineService.testReportDetail(id));
+    }
+
+    // ---------- ⑥⑦ 外部测试报告接收 ----------
+
+    /**
+     * 上传 jacoco/surefire 原始报告，由平台解析后作为 ⑥⑦ 门禁的读数来源。
+     *
+     * <p><b>为什么是 multipart 直传而不是「接口推送 JSON」</b>：客户选定的形态是「人工上传原始文件」。
+     * 让上传人先把 jacoco 数字抄成 JSON，等于在平台外面多一道人工转换——那一层抄错不会有人发现，
+     * 而原件就在手里。所以这里收原件，解析放在平台内。</p>
+     *
+     * <p>权限复用 {@code report:confirm}：同属「测试报告」这一功能域。更细的
+     * {@code report:ingest} 需要新增权限点与角色绑定，属独立的一笔，不夹在这里改。</p>
+     */
+    @PostMapping(value = "/{id}/reports/ingest", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('report:confirm')")
+    public ApiResponse<com.bank.aird.dto.report.TestReportIngestVO> ingestReport(
+            @PathVariable Long id,
+            @RequestParam String stage,
+            @RequestParam(required = false) String commitSha,
+            @RequestParam("files") MultipartFile[] files) throws IOException {
+        MergedStageEnum stageEnum;
+        try {
+            stageEnum = MergedStageEnum.valueOf(stage);
+        } catch (IllegalArgumentException e) {
+            throw BusinessException.badRequest("未知阶段：" + stage);
+        }
+        List<com.bank.aird.service.report.TestReportIngestService.UploadedFile> uploaded = new java.util.ArrayList<>();
+        if (files != null) {
+            for (MultipartFile f : files) {
+                uploaded.add(new com.bank.aird.service.report.TestReportIngestService.UploadedFile(
+                        f.getOriginalFilename(), f.getBytes()));
+            }
+        }
+        var actor = currentUser();
+        var row = testReportIngestService.ingest(id,
+                new com.bank.aird.service.report.TestReportIngestService.Command(
+                        stageEnum, commitSha, actor.getId(), actor.getName()),
+                uploaded);
+        return ApiResponse.ok(com.bank.aird.dto.report.TestReportIngestVO.of(row));
+    }
+
+    /** 某需求的报告接收流水（新的在前）：收了哪几次、每次归属对不对，都可查。 */
+    @GetMapping("/{id}/reports")
+    public ApiResponse<List<com.bank.aird.dto.report.TestReportIngestVO>> reportIngests(@PathVariable Long id) {
+        return ApiResponse.ok(testReportIngestService.history(id).stream()
+                .map(com.bank.aird.dto.report.TestReportIngestVO::of)
+                .toList());
     }
 
     // ---------- ⑤⑥⑦ 文件级结果 ----------

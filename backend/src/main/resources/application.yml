@@ -55,7 +55,12 @@ spring:
   servlet:
     multipart:
       max-file-size: 20MB
-      max-request-size: 30MB
+      # 报告接收（⑥⑦）一次可传多份 TEST-*.xml + jacoco.xml + build-info.json，
+      # 业务侧总上限 50MB（TestReportIngestService.MAX_TOTAL_BYTES）。
+      # 这里必须比它大：multipart 的边界/头/分隔符都算在请求体里，
+      # 两边取同一个数会让「卡在 50MB 上限的业务校验」永远轮不到执行——
+      # 请求先被容器拒掉，用户看到的是上传失败，而平台日志里没有任何业务原因。
+      max-request-size: 60MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}

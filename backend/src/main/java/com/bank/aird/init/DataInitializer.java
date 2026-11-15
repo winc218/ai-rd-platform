@@ -69,6 +69,8 @@ public class DataInitializer implements ApplicationRunner {
     private final UserStoryService userStoryService;
     private final ArtifactResultService artifactResultService;
     private final com.bank.aird.config.StorageService storageService;
+    /** 覆盖率聚合的唯一实现：种子数据也不许自己再算一份。 */
+    private final com.bank.aird.service.CoverageAggregator coverageAggregator;
 
     @Value("${app.demo.seed-enabled:true}")
     private boolean seedEnabled;
@@ -153,7 +155,8 @@ public class DataInitializer implements ApplicationRunner {
                            SpecDocService specDocService,
                            UserStoryService userStoryService,
                            ArtifactResultService artifactResultService,
-                           com.bank.aird.config.StorageService storageService) {
+                           com.bank.aird.config.StorageService storageService,
+                           com.bank.aird.service.CoverageAggregator coverageAggregator) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.planRepository = planRepository;
@@ -187,6 +190,7 @@ public class DataInitializer implements ApplicationRunner {
         this.userStoryService = userStoryService;
         this.artifactResultService = artifactResultService;
         this.storageService = storageService;
+        this.coverageAggregator = coverageAggregator;
     }
 
     @Override
@@ -857,55 +861,14 @@ public class DataInitializer implements ApplicationRunner {
     private void testReportOf(Requirement r) {
         List<UserStory> stories = userStoryRepository.findByRequirementId(r.getId());
 
-        int totalCases = 0;
-        double lineSum = 0;
-        double branchSum = 0;
-        double apiSum = 0;
-        int lineCount = 0;
-        int branchCount = 0;
-        int apiCount = 0;
-
-        for (MergedStageEnum stage : new MergedStageEnum[]{
-                MergedStageEnum.UNIT_TEST_VERIFY, MergedStageEnum.API_CASE_TEST}) {
-            for (Map<String, Object> group : artifactResultService.groupByStory(r.getId(), stage)) {
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> files = (List<Map<String, Object>>) group.get("files");
-                for (Map<String, Object> f : files) {
-                    if (!(f.get("metrics") instanceof Map<?, ?> m)) {
-                        continue;
-                    }
-                    if (m.get("caseCount") instanceof Number n) {
-                        totalCases += n.intValue();
-                    }
-                    // 只认真实回填的字段；缺了就不计入计数，不补 0
-                    if (m.get("lineCoverage") instanceof Number n) {
-                        lineSum += n.doubleValue();
-                        lineCount++;
-                    }
-                    if (m.get("branchCoverage") instanceof Number n) {
-                        branchSum += n.doubleValue();
-                        branchCount++;
-                    }
-                    if (m.get("apiCoverage") instanceof Number n) {
-                        apiSum += n.doubleValue();
-                        apiCount++;
-                    }
-                }
-            }
-        }
-
-        CoverageSample avgLine = lineCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(lineSum / lineCount);
-        CoverageSample avgBranch = branchCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(branchSum / branchCount);
-        CoverageSample apiCoverage = apiCount == 0
-                ? CoverageSample.notCollected() : CoverageSample.of(apiSum / apiCount);
+        // 覆盖率聚合只允许一个实现（CoverageAggregator）：⑥⑦ 门禁、⑧ 报告、种子数据都读它。
+        // 这里原先抄了一份同样的循环，属于「同一件事有第二份实现」——改一处忘一处的老路。
+        com.bank.aird.service.CoverageSummary cov = coverageAggregator.aggregate(r.getId());
 
         TestReport tr = new TestReport();
         tr.setId(idGenerator.nextId());
         tr.setRequirementId(r.getId());
-        tr.setContentMarkdown(mockAiService.generateTestReport(r, stories.size(), totalCases,
-                avgLine, avgBranch, apiCoverage));
+        tr.setContentMarkdown(mockAiService.generateTestReport(r, stories.size(), cov));
         tr.setVersion(1);
         tr.setCreatedAt(Instant.now());
         testReportRepository.save(tr);
