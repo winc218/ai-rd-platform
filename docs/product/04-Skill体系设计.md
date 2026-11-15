@@ -958,6 +958,8 @@ sequenceDiagram
 > **判定三态**：`NOT_VERIFIED`（未收到可绑定报告）/ `FAIL`（报告存在且 `failures > 0`）/ `PASS`（报告存在、`failures = 0` 且归属校验成立）。**报告缺失 ≠ 测试没通过**——流水线多为 fail-fast，测试失败时后续步骤不执行、报告压根不产生，缺失只能记「未验证」，**既不得记失败也不得记通过**，前端覆盖率显示「未采集」而非 `0.0` 或 `0%`。
 >
 > **仍待确认的三件事**（本章不当作已定）：① 报告如何送到平台（仓库回读 / 人工上传 / 接口推送）；② 报告格式是否固定为 JUnit XML + JaCoCo XML + `build-info.json`；③ 覆盖率门槛（行 ≥90% / 分支 100%）沿用 PRD 还是交 CICD 判定。
+>
+> **当前实现状态（2026-11-15 实测；事实陈述，非承诺）**：本章描述的**报告接收校验流程与 `NOT_VERIFIED` 编排分支尚未实现**。① `reportIngestor` / `TestReportIngestor` / `ReportIngestor` / `GateResult` / `StageOutcome` / `awaitingReport` 在 `backend/src/main` 与 `frontend/src` **均零命中**；② `CoverageGate.Verdict.NOT_VERIFIED` 已实现但**只到渲染层**——`CoverageGate.judge(...)` 的三个调用点（`MockAiService.java:444-446`、`codegen/TestReportComposer.java:60-62`、`ai/RealAiGateway.java:376-378` 的 `promptText`）都只用于拼报告文本；③ 编排层判放行读的是**文件级 `passed` 布尔键**（`AutoLoopOrchestrator.java:123` `if (!Boolean.TRUE.equals(fr.get("passed")))`），该键由 `SkillOutputAdapter.toReviewVerdict` 从模型输出 `overallPassed` / `passed` 归一化而来，**与覆盖率无连接**——`AutoLoopOrchestrator` 全类 `report` 零命中；④ 模型输出既无 `overallPassed` 也无 `passed` 时，`RealAiGateway.java:326-347` 留痕后抛 `AiOutputInvalidException`（502），用户看到的是「AI 调用失败」而非「等待报告」。**因此现状是：`NOT_VERIFIED` 在界面上可见（显示「未采集（未验证）」），在门禁判定与编排上不存在。** 本段与 §A3.4.1a 为设计口径，在实现落地前**不得当作平台已具备的能力**向客户陈述。
 
 ### A4.1 职责与接收校验流程
 
