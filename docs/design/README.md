@@ -131,7 +131,64 @@ $ grep -rn "isL5HumanConfirmEnabled()" backend/src/main/java
 | G1 / G6（消费者数） | 定义了有没有人用 | **全绿**（1 个消费者，正是"有人用"） |
 | **G7（方向）** | 用的人把它理解对了没有 | **红**（`false` = 更松，但名字读起来更谨慎） |
 
-**所以这两条必须同时存在。** 只写 G1 会让人以为「数完消费者就齐了」。
+**所以这两条必须同时存在。两个都过一遍才算查完，缺一条就会正好漏掉「只有一个消费者、且方向反着」的那种。** 只写 G1 会让人以为「数完消费者就齐了」。
+
+#### G7.1　写这条判据时，它第一跑就抓到了自己（2026-11-15 实测，来自 AC-27）
+
+产品经理给 AC-27 的第一版判法是按名字查开关：
+
+```
+grep -rn "is[A-Z][A-Za-z]*Enabled()" backend/src/main/java     → 6 处，全部合规
+```
+
+**而它唯一要抓的那个真凶不在里面。** 原因是 `isL5HumanConfirmEnabled()` 的名字里带数字 `5`，
+字符类 `[A-Za-z]*` 跳到 `5` 就断了。把字符类改成 `[A-Za-z0-9]*` 之后：
+
+```
+grep -rnE "\bis[A-Z][A-Za-z0-9]*Enabled\(\)" backend/src/main/java   → 8 处
+  多出来的两处正是  ResilientJsonParser.java:133  isL5HumanConfirmEnabled()   ← 真凶
+                    ResilientJsonParser.java:103  isL4Enabled()
+```
+
+**一个抓不到真凶的判据，比没有判据更糟**——下一个人跑完那 6 行会得出「全部合规」，
+然后签字放行。这正是 G1/G6 那条「每一环都对、链条断在最后」在**判据自己身上**的复现。
+
+由此定两条写法，可直接搬到别的判据上：
+
+1. **按 `@Value` 反查，不按命名习惯查。** `is*Enabled()` 只是开关的一种写法，
+   同族还有 `isL4Enabled()`（无 `Enabled` 后缀）、`getXxx()`、直读字段。
+   **穷举的入口是配置本身**：
+   ```
+   grep -rn '@Value("\${app\.' backend/src/main/java
+   ```
+   每个 `@Value` 字段 → 找 getter/读取点 → 逐个问松紧方向。
+2. **判据要自带一次反向验证：拿你已知的那个真凶喂给它。**
+   AC-27 的反向验证用例就是 `isL5HumanConfirmEnabled` —— **抓不到，就是判据写错了，不是树上没问题。**
+
+**两种口径的覆盖差有多大，我实测了（这决定了第 1 条不是理论洁癖）：**
+
+```
+is*Enabled() 口径（修正字符类后）      8 处
+@Value + boolean/Boolean 字段口径      24 处
+```
+
+**差的 16 处里就有开关**，而且不止一种漏法：
+
+```
+app.demo.seed-enabled:true            名字带 enabled，但读取点不在 is*Enabled() 形态里
+app.ai.parse.l4-enabled:true          ← 在，但它是 :103 那个
+app.ai.parse.record-quality:true      不带 Enabled、也不是开关语义（纯记录开关）
+app.repo.index.mock:true              叫 mock，不叫 enabled —— 按 enabled 查永远查不到
+app.claim.enforce-claim / cc-admin    叫 enforce / admin —— 同族
+app.github.enabled / app.gitlab.enabled  ← 这两个恰好能被 is*Enabled() 抓到，是运气
+```
+
+**所以「按名字查」这件事本身只能当抽样，不能当穷举。** 它能给你几个样本来验证判据活着，
+但穷举必须回到 `@Value` 那一层 —— **配置项的名字是人起的，而 `@Value` 是框架登记的。**
+
+> 这一条与「反例先于正则」（§1 第 4 条）是同一件事，只是查的对象从业务规则换成了**判据自身**。
+> 今天已经出现三次同族错误：`L4/L5` 渲染层三种数法得到 23/9/4/1、`is*Enabled()` 漏掉真凶、
+> 「有没有人用」在只有一个消费者时必然全绿。**判据是代码，代码就要被验。**
 
 #### G7 的判法（可直接拿去核对别处）
 
