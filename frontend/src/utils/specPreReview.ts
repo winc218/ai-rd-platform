@@ -381,6 +381,32 @@ const CONDITION_NEGATED = new RegExp(
   `(?:尚未|未完成|未曾|没有|未|不)(?:${IMPLICIT_CONDITION_VERBS.join('|')})`,
 );
 
+/**
+ * 「未 + 触碰类动词 + 任何/所有」：说的是**这次改动没碰那些东西**，不是待办没做完。
+ *
+ * <p>2026-11-15 Chief 抓到的真误报。`CONDITION_NEGATED` 把两类动词混在一张表里，
+ * 而它们否定之后的含义正好相反：</p>
+ * <pre>
+ * 未整改          —— 该做的没做        → conditional
+ * 未修改任何配置  —— 没动过，所以安全  → pass
+ * </pre>
+ * <p>我原来的理由是「发现 / 存在 / 有 不在动词表里，所以不会被误伤」——
+ * 那个理由只覆盖了一半：`修改`、`调整`、`补充`、`澄清`、`优化` 恰恰**在**表里。
+ * 这是「靠推论说安全」和「跑一条断言」的差别。</p>
+ *
+ * <p><b>「任何 / 所有」是这条判据的支点，不能省。</b> 没有量化词的 `未修改` 仍可能是
+ * 「还没改」（待办），有量化词的 `未修改任何配置` 才是「一处都没动」。所以这条**只**在
+ * 量化词出现时才把它排除在降级之外，不是给所有「未+动词」开绿灯——后者会把
+ * `未整改，之后可以放行` 一起放过，正是这个缺口最初的样子。</p>
+ *
+ * <p>「整改 / 修复 / 补齐」不在触碰类里：它们本身就是**待办事项**，没有「没碰所以安全」的读法。</p>
+ */
+const NEGATED_NO_IMPACT = new RegExp(
+  '(?:尚未|未完成|未曾|没有|未|不)'
+  + '(?:修改|调整|更新|补充|澄清|优化)'
+  + '[^，。；！？,;!?\\n]{0,6}?(?:任何|所有)',
+);
+
 
 /**
  * 句子是否表达了「这个肯定还不完整」。
@@ -650,7 +676,13 @@ function decideToneFromFreeText(raw: string): PreReviewDecisionTone {
     //   b. 条件小句 + 之后/然后 + 结论词，且条件小句没有完成标记 → 「改完才能放」
     // a 在 b 之前：`尚未整改，之后同意放行` 两条都命中，结论相同，但 a 不依赖
     // 「之后」这个连接词，短句 `尚未整改，同意放行` 也要能判出来。
-    if (CONDITION_NEGATED.test(raw) || hasDeferredCondition(raw)) return 'conditional';
+    //
+    // `NEGATED_NO_IMPACT` 例外先判：`未修改任何配置，可以放行` 说的是「没碰过」，
+    // 不是「该做的没做」。它排在 CONDITION_NEGATED 前面不是优先级问题——
+    // 两句话命中的是同一个正则前缀，区别只在后面有没有量化词。
+    if (!NEGATED_NO_IMPACT.test(raw) && (CONDITION_NEGATED.test(raw) || hasDeferredCondition(raw))) {
+      return 'conditional';
+    }
     return hasAnyConditionalHint(raw) ? 'conditional' : 'pass';
   }
 
