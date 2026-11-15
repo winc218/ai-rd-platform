@@ -131,7 +131,40 @@ else
       || fail "依赖安装失败：请检查 npm registry 是否可达（行内可配置 https://nexus.xxx/repository/npm-public/）。"
   fi
 
-  npm run build \
+  # Windows 兜底：esbuild 的**可执行文件所在路径**被拦截时，它会删不掉自己的临时文件，
+  # 报 `[vite:esbuild-transpile] remove ...: Access is denied`，构建必红。
+  #
+  # 已排除的因素（2026-11-15 实测）：版本差异（同一份 sha256 的 esbuild.exe 换个目录
+  # 就恢复正常）、二进制损坏（sha256 与全新安装一致）、临时目录不可写（换 AppData /
+  # 工作区 / 仓库内三处均红）、沙箱（关闭后同样红）。真正相关的只有一件事：
+  # 从仓库所在路径（实测是 `Documents/...`）启动的 esbuild 子进程无法删除 %TEMP% 下的文件。
+  #
+  # 兜底只改「从哪运行」：把同一份二进制复制到仓库外的 %LOCALAPPDATA%\aird-build，
+  # 再用 ESBUILD_BINARY_PATH 指过去。不改版本、不改代码、不动仓库位置。
+  # 正常机器上第一次 `npm run build` 就过，这里根本不会执行。
+  esbuild_retry_outside_repo() {
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) ;;
+      *) return 1 ;;
+    esac
+    # 用户已显式指定就不覆盖：那是他的选择，脚本不替人做主
+    [ -n "${ESBUILD_BINARY_PATH:-}" ] && return 1
+    local src="$FRONTEND_DIR/node_modules/@esbuild/win32-x64/esbuild.exe"
+    [ -f "$src" ] || return 1
+    local base="${LOCALAPPDATA:-}" dest_dir dest_win
+    [ -n "$base" ] || return 1
+    case "$base" in
+      *:*) base="$(cygpath -u "$base" 2>/dev/null || return 1)" ;;
+    esac
+    dest_dir="$base/aird-build"
+    mkdir -p "$dest_dir" || return 1
+    cp -f "$src" "$dest_dir/esbuild.exe" || return 1
+    dest_win="$(cygpath -w "$dest_dir/esbuild.exe" 2>/dev/null || printf '%s' "$dest_dir/esbuild.exe")"
+    warn "esbuild 临时文件被路径拦截（Windows 已知问题）。改用仓库外副本重试：$dest_win"
+    ESBUILD_BINARY_PATH="$dest_win" npm run build
+  }
+
+  npm run build || esbuild_retry_outside_repo \
     || fail "前端构建（npm run build）失败：请查看上方 vite 报错（常见为 TS 类型错误）。"
 
   [ -f "$FRONTEND_DIR/dist/index.html" ] || fail "前端构建产物缺失：$FRONTEND_DIR/dist/index.html 不存在。"

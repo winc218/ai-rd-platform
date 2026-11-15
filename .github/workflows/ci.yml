@@ -132,6 +132,64 @@ jobs:
           fi
           echo "全部通过"
 
+  # 发版产物从这里出，不在某台 Windows 上出。
+  #
+  # 起因（2026-11-15）：本机 `npm run build` / `build-all.sh` 必红，报
+  # `[vite:esbuild-transpile] remove ...: Access is denied`。定位结论是**可执行文件
+  # 所在路径**被拦截——同一份 sha256 的 esbuild.exe，从 `Documents/...` 启动就删不掉
+  # 自己的临时文件，换个目录就正常（版本、安装完整性、临时目录可写性、沙箱均已排除）。
+  # 本机已加兜底（build-all.sh 复制二进制到 %LOCALAPPDATA% 再重试），但**兜底是本地
+  # 权宜**：发版产物不该取决于「谁的机器上没这个坑」。
+  #
+  # 另有一条更实在的理由：typecheck 只证明类型对，不证明**打得出包**。这之前没有任何
+  # 一条 job 真跑过 vite build，产物能不能生成全靠人肉。
+  frontend-build:
+    name: 前端产物构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: npm run build
+        run: npm run build
+
+      # 产物自检：index.html 里引用的每个 assets 都必须真的存在。
+      # 只判断「dist 目录非空」是不够的——hash 对不上时页面全白，
+      # 而构建日志照样是绿的。build-all.sh 里同一条判据，这里再守一次。
+      - name: 产物自检（引用与文件必须对得上）
+        run: |
+          set -euo pipefail
+          test -f dist/index.html || { echo "::error::dist/index.html 不存在"; exit 1; }
+          refs=$(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' dist/index.html | sort -u)
+          if [ -z "$refs" ]; then
+            echo "::error::index.html 未引用任何 assets/*.js|css，产物形态异常"
+            exit 1
+          fi
+          for r in $refs; do
+            test -f "dist/$r" || { echo "::error::缺少产物 $r"; exit 1; }
+            echo "OK $r"
+          done
+
+      - name: 上传 dist（发版用）
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 14
+
   guard:
     name: 残留门禁
     runs-on: ubuntu-latest
