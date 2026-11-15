@@ -147,4 +147,59 @@ class CoverageAggregatorReportPriorityTest {
         assertEquals(0, cov.failedCases());
         assertFalse(cov.hasFailedCases());
     }
+
+    // ---------- 读数来源（ownership_basis → selfDeclared） ----------
+
+    /**
+     * 自证报告 → 汇总带 {@code selfDeclared=true}。
+     *
+     * <p>这是 R1 的核心：{@code ownership=VERIFIED} 有两种来路，可信度不同。
+     * 不把这个来源传到汇总里，⑧ 报告的门禁表就只会显示「三项均达标」，
+     * 看报告的人无法知道这些数字<b>没有外部锚点</b>。</p>
+     */
+    @Test
+    void 自证报告在汇总里标记来源() {
+        TestReportIngest r = report(TestReportIngest.Ownership.VERIFIED, 92.0, 100.0, 12, 0, 100.0);
+        r.setOwnershipBasis(TestReportIngest.Basis.SELF_DECLARED);
+        ingest(r);
+
+        assertTrue(aggregator.aggregate(REQ).selfDeclared());
+    }
+
+    /** 与平台记录比对通过 → 不是自证，汇总里不得打这个标（否则来源标签会失去信息量）。 */
+    @Test
+    void 平台比对通过的报告不标自证() {
+        TestReportIngest r = report(TestReportIngest.Ownership.VERIFIED, 92.0, 100.0, 12, 0, 100.0);
+        r.setOwnershipBasis(TestReportIngest.Basis.PLATFORM);
+        ingest(r);
+
+        assertFalse(aggregator.aggregate(REQ).selfDeclared());
+    }
+
+    /** 存量行（V33 之前）basis 为空 = 来源未知：按非自证处理，不冒称。 */
+    @Test
+    void 存量行无来源时不冒称自证() {
+        TestReportIngest r = report(TestReportIngest.Ownership.VERIFIED, 92.0, 100.0, 12, 0, 100.0);
+        r.setOwnershipBasis(null);
+        ingest(r);
+
+        assertFalse(aggregator.aggregate(REQ).selfDeclared());
+    }
+
+    /** ⑥⑦ 任一阶段用了自证报告，整批数字就没有外部锚点——汇总只能整体标一次。 */
+    @Test
+    void 只有七阶段是自证时也算自证() {
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        TestReportIngest apiRow = report(TestReportIngest.Ownership.VERIFIED, null, null, 5, 0, 100.0);
+        apiRow.setStage(MergedStageEnum.API_CASE_TEST);
+        apiRow.setOwnershipBasis(TestReportIngest.Basis.SELF_DECLARED);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY)))
+                .thenReturn(Optional.empty());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST)))
+                .thenReturn(Optional.of(apiRow));
+
+        assertTrue(aggregator.aggregate(REQ).selfDeclared());
+    }
 }

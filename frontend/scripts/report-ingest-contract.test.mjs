@@ -11,6 +11,9 @@
  *       「界面替后端撒谎」同型。</li>
  *   <li><b>必须显示后端给的 note</b>：只显示「未验证」标签，用户不知道该重传还是改文件；
  *       note 是唯一写清原因的地方（归属不符 / 缺 build-info / 解析失败）。</li>
+ *   <li><b>能力与提示不能绑反</b>：上传入口按 report:ingest 渲染，有权限看到按钮、
+ *       没权限看到「无上传权限」。分支对调是最典型的退化，且用户看到的是完全相反的结论，
+ *       所以这里用「判序」而不是「块内出现某字符串」来断言（见 E2/E3）。</li>
  * </ol>
  *
  * <p>断言方式与同目录其他脚本一致：读源码 + 切片，跑不过就退出码非 0。</p>
@@ -139,6 +142,72 @@ check(
     && /form\.append\('commitSha'/.test(api)
     && /form\.append\('files'/.test(api),
   '字段名不一致会导致后端收不到文件（@RequestParam("files")）',
+);
+
+// ---------- 5. 上传入口受 report:ingest 约束（权限点拆分后新增） ----------
+
+/**
+ * 按大括号配对切出 `attr={` 这个 JSX 属性的**值本体**。
+ *
+ * <p>不用 `{0,200}` 字符窗口：历史上这里出过假绿——窗口越界把隔壁的 `canIngest`
+ * 或下一段属性一起圈进来，按钮被改成无条件渲染也照样匹配。这里从 `{` 开始数括号，
+ * 配不平时返回空串，交给调用处判「切片失败」。</p>
+ */
+function jsxAttrBody(src, attr) {
+  const marker = `${attr}={`;
+  const i = src.indexOf(marker);
+  if (i < 0) return '';
+  const start = i + marker.length - 1;
+  let depth = 0;
+  for (let p = start; p < src.length; p += 1) {
+    if (src[p] === '{') depth += 1;
+    else if (src[p] === '}') {
+      depth -= 1;
+      if (depth === 0) return src.slice(start + 1, p);
+    }
+  }
+  return '';
+}
+
+check(
+  'E1 面板按 usePermission(\'report:ingest\') 判上传权限',
+  /usePermission\(\s*'report:ingest'\s*\)/.test(panel),
+  '没有独立权限点判定，上传入口就无法与 ⑧ 的 report:confirm 分开',
+);
+
+const extraBody = jsxAttrBody(panel, 'extra');
+
+/**
+ * 三个锚点在切片里的位置：`canIngest` → 上传按钮文案 → 拒绝文案。
+ *
+ * <p>为什么改成**判序**而不是「块内是否出现某字符串」：QA 做的第 5 个变异是把三元分支
+ * 对调（`canIngest ? <Tag>无上传权限</Tag> : <Button>`），原来的判据 15 条全绿——
+ * 「有权限的人看到无上传权限」这种极性写反的事故，靠 includes 一点都测不出来。
+ * 判序才分得清「谁在条件为真的那一支」。</p>
+ */
+const iCan = extraBody.indexOf('canIngest');
+const iBtn = extraBody.indexOf('上传 jacoco / junit');
+const iDeny = extraBody.indexOf('无上传权限');
+const iTip = extraBody.indexOf('<Tooltip');
+
+check(
+  'M2 extra 切片里三个锚点齐全（元断言）',
+  iCan >= 0 && iBtn >= 0 && iDeny >= 0 && iTip >= 0,
+  `切片没切对就别谈判序，判切片失败而非通过：iCan=${iCan} iBtn=${iBtn} iDeny=${iDeny} iTip=${iTip}`
+    + ` body=${JSON.stringify(extraBody.slice(0, 120))}`,
+);
+
+check(
+  'E2 有权限分支在前：canIngest → 上传按钮 → 拒绝文案（极性写反会被抓）',
+  iCan >= 0 && iCan < iBtn && iBtn < iDeny,
+  `顺序不对说明能力与提示绑到了相反的分支（有权限的人会看到「无上传权限」）：`
+    + `iCan=${iCan} iBtn=${iBtn} iDeny=${iDeny}`,
+);
+
+check(
+  'E3 拒绝文案挂在 Tooltip 里（不是裸 Tag 摆在卡片上）',
+  iTip >= 0 && iTip < iDeny,
+  `「无上传权限」必须是被 Tooltip 包住的 Tag，与阻断处置的「无处置权限」同款；iTip=${iTip} iDeny=${iDeny}`,
 );
 
 console.log(`\n${total - failed}/${total} 条通过`);

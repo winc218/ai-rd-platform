@@ -25,13 +25,30 @@ package com.bank.aird.service;
  * @param totalCases  测试用例总数
  * @param passRate    用例通过率（仅外部 junit 报告可产出；未收到报告时为未采集）
  * @param failedCases 失败用例数（failures + errors）；只有在 {@code passRate} 采集到时才有意义
+ * @param selfDeclared 这批数字是否来自「自证」——即平台<b>没有</b>该需求的提交记录，
+ *                    被验 commit 取自上传人声明（见 {@code TestReportIngest.Basis}）。
+ *                    它不改判定（自证仍是 VERIFIED），只让报告能在数字旁标出来源：
+ *                    没有外部锚点这件事，必须让看报告的人自己看见。
  */
 public record CoverageSummary(CoverageSample line, CoverageSample branch, CoverageSample api,
-                              int totalCases, CoverageSample passRate, int failedCases) {
+                              int totalCases, CoverageSample passRate, int failedCases,
+                              boolean selfDeclared) {
 
-    /** 兼容旧调用的四参形态：用例级结果未采集。 */
+    /** 兼容旧调用的四参形态：用例级结果未采集、来源非自证。 */
     public CoverageSummary(CoverageSample line, CoverageSample branch, CoverageSample api, int totalCases) {
-        this(line, branch, api, totalCases, CoverageSample.notCollected(), 0);
+        this(line, branch, api, totalCases, CoverageSample.notCollected(), 0, false);
+    }
+
+    /**
+     * 兼容六参形态（R1 之前的调用面）。
+     *
+     * <p>{@code selfDeclared = false} 是<b>保守</b>的取法：不知道来源时不声称「自证」，
+     * 免得把所有报告都打成没有锚点。真正的来源信息由 {@link CoverageAggregator} 从
+     * {@code ownership_basis} 读出来传进来。</p>
+     */
+    public CoverageSummary(CoverageSample line, CoverageSample branch, CoverageSample api,
+                           int totalCases, CoverageSample passRate, int failedCases) {
+        this(line, branch, api, totalCases, passRate, failedCases, false);
     }
 
     /** 一条数据都没有时的形态：三项皆未采集、用例数 0。 */

@@ -75,7 +75,10 @@ public class CoverageAggregator {
             }
         }
 
-        return new CoverageSummary(unit.line(), unit.branch(), api.api(), totalCases, passRate, failedCases);
+        return new CoverageSummary(unit.line(), unit.branch(), api.api(), totalCases, passRate, failedCases,
+                // ⑥⑦ 任一阶段用了「自证」报告，这批数字就整体没有外部锚点——
+                // 报告是一张表给一个人看的，不能一半标来源一半不标。
+                unit.selfDeclared() || api.selfDeclared());
     }
 
     /** 某阶段的取数：外部报告优先，否则回落到阶段产物指标。 */
@@ -138,7 +141,9 @@ public class CoverageAggregator {
                 lineCount == 0 ? CoverageSample.notCollected() : CoverageSample.of(lineSum / lineCount),
                 branchCount == 0 ? CoverageSample.notCollected() : CoverageSample.of(branchSum / branchCount),
                 apiCount == 0 ? CoverageSample.notCollected() : CoverageSample.of(apiSum / apiCount),
-                cases, 0, 0, false);
+                cases, 0, 0, false,
+                // 阶段产物指标是平台自己算出来的，不存在「自证」问题
+                false);
     }
 
     private static int nz(Integer v) {
@@ -148,17 +153,19 @@ public class CoverageAggregator {
     /**
      * 单阶段的取数结果。
      *
-     * @param fromReport 数据是否来自外部报告——决定「通过率」能不能被算（Mock 的通过率是编的）
-     * @param caseCount  用例数（可能未知）
-     * @param skipped    跳过数（只有外部报告知道）
-     * @param failed     失败数 failures+errors（只有外部报告知道）
+     * @param fromReport    数据是否来自外部报告——决定「通过率」能不能被算（Mock 的通过率是编的）
+     * @param caseCount     用例数（可能未知）
+     * @param skipped       跳过数（只有外部报告知道）
+     * @param failed        失败数 failures+errors（只有外部报告知道）
+     * @param selfDeclared  这份报告是否属「自证」（平台无提交记录，按上传人声明的 commit 记账）
      */
     private record StageNumbers(CoverageSample line, CoverageSample branch, CoverageSample api,
-                                Integer caseCount, Integer skipped, Integer failed, boolean fromReport) {
+                                Integer caseCount, Integer skipped, Integer failed, boolean fromReport,
+                                boolean selfDeclared) {
 
         static StageNumbers none() {
             return new StageNumbers(CoverageSample.notCollected(), CoverageSample.notCollected(),
-                    CoverageSample.notCollected(), null, null, null, true);
+                    CoverageSample.notCollected(), null, null, null, true, false);
         }
 
         static StageNumbers ofReport(TestReportIngest r) {
@@ -167,7 +174,10 @@ public class CoverageAggregator {
                     r.getFailureCount() == null && r.getErrorCount() == null
                             ? null
                             : nz(r.getFailureCount()) + nz(r.getErrorCount()),
-                    true);
+                    true,
+                    // 存量行 basis 为空 = 来源未知，按「非自证」处理：不能把不知道来源的
+                    // 历史数据一律说成自证，那会让来源标签失去信息量。
+                    r.getOwnershipBasis() == TestReportIngest.Basis.SELF_DECLARED);
         }
 
         private static int nz(Integer v) {

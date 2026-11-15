@@ -427,16 +427,24 @@ public class RequirementController extends BaseController {
      * 让上传人先把 jacoco 数字抄成 JSON，等于在平台外面多一道人工转换——那一层抄错不会有人发现，
      * 而原件就在手里。所以这里收原件，解析放在平台内。</p>
      *
-     * <p>权限复用 {@code report:confirm}：同属「测试报告」这一功能域。更细的
-     * {@code report:ingest} 需要新增权限点与角色绑定，属独立的一笔，不夹在这里改。</p>
+     * <p>权限 {@code report:ingest}：上传只是<b>提交证据</b>，与 ⑧ 的 {@code report:confirm}
+     * （QA 确认结论成立）责任不同，故拆成两个权限点。V18 已把开发人员从 {@code report:confirm}
+     * 上摘掉，若复用该点，产出报告的人将无法自己回传，只能找 QA 代传。授权见迁移 V32：
+     * 平台管理员 / 开发人员 / QA，需求管理员与业务不授。</p>
+     *
+     * <p><b>为什么 {@code files} 是 {@code required = false}</b>：这个端口收的是「人手动传的证据」，
+     * 漏附件是最常见的误操作。若交给框架判定必填，缺 part 会在方法进入之前抛
+     * {@code MissingServletRequestPartException}，落到兜底处理器变成 500「系统内部错误」——
+     * 用户看不懂，这次尝试也不会留下任何痕迹。改为可选后由 {@code TestReportIngestService.validateFiles}
+     * 统一拒收（业务 400「未上传任何文件」），并照常写审计。目标是：让人看清原因，也让这次失败可追溯。</p>
      */
     @PostMapping(value = "/{id}/reports/ingest", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('report:confirm')")
+    @PreAuthorize("hasAuthority('report:ingest')")
     public ApiResponse<com.bank.aird.dto.report.TestReportIngestVO> ingestReport(
             @PathVariable Long id,
             @RequestParam String stage,
             @RequestParam(required = false) String commitSha,
-            @RequestParam("files") MultipartFile[] files) throws IOException {
+            @RequestParam(value = "files", required = false) MultipartFile[] files) throws IOException {
         MergedStageEnum stageEnum;
         try {
             stageEnum = MergedStageEnum.valueOf(stage);

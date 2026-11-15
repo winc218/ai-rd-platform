@@ -34,6 +34,29 @@ public class TestReportIngest {
     }
 
     /**
+     * {@code ownership=VERIFIED} 的<b>凭据来源</b>。
+     *
+     * <p>同一个 VERIFIED 有两种来路，可信度不同：</p>
+     * <ul>
+     *   <li>{@link #PLATFORM}：平台有该需求的提交记录，{@code build-info.json} 的 commit 与平台记录
+     *       比对通过——有外部锚点。</li>
+     *   <li>{@link #SELF_DECLARED}：平台没有该需求的提交记录（客户 CICD / 未跑 codegen），
+     *       被验 commit 取自上传人声明，而 build-info 也出自上传人，比对两边同源、结果恒真。
+     *       它只证明「报告自称对应某个提交」。</li>
+     * </ul>
+     * <p>不区分这两者，⑧ 报告的门禁表就只能显示「三项均达标」，看报告的人无法知道这些数字
+     * 有没有外部锚点（{@code 26-证据分级与平台定位口径.md} §5.2）。</p>
+     *
+     * <p>MISMATCH / UNVERIFIABLE 不写 basis：报告不成立时，来源问题没有意义。</p>
+     */
+    public enum Basis {
+        /** 与平台记录的提交比对通过。 */
+        PLATFORM,
+        /** 平台无记录，按上传人自己声明的 commit 记账（自证）。 */
+        SELF_DECLARED
+    }
+
+    /**
      * 接收结论（<b>不是门禁结论</b>）。
      *
      * <p>覆盖率是否达标由 {@code CoverageGate} 判——两者分开存，避免「接收成功」
@@ -69,6 +92,15 @@ public class TestReportIngest {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private Ownership ownership;
+
+    /**
+     * VERIFIED 的凭据来源；MISMATCH / UNVERIFIABLE 与存量行为空（= 来源未知，不猜）。
+     *
+     * <p>列由迁移 V33 增加，可空且无默认值：存量行无法回溯当时平台有没有提交记录。</p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ownership_basis", length = 20)
+    private Basis ownershipBasis;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "receipt_state", nullable = false, length = 16)

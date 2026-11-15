@@ -25,6 +25,8 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
   const canForcePass = usePermission('block:force-pass');
   const canRetry = usePermission('block:retry');
   const canTerminate = usePermission('block:terminate');
+  /** 上传=jacoco/surefire 证据（⑥⑦），与 ⑧ 的 report:confirm 是两个权限点，故单独判。 */
+  const canIngest = usePermission('report:ingest');
   const [forcePassOpen, setForcePassOpen] = useState(false);
   const [forceReason, setForceReason] = useState('');
 
@@ -194,9 +196,13 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
           size="small"
           style={{ marginBottom: 12 }}
           title="外部测试报告（平台不执行测试，只接收并解析）"
-          extra={<Button size="small" icon={<UploadOutlined />} onClick={() => setIngestOpen(true)}>
-            上传 jacoco / junit
-          </Button>}
+          extra={canIngest ? (
+            <Button size="small" icon={<UploadOutlined />} onClick={() => setIngestOpen(true)}>
+              上传 jacoco / junit
+            </Button>
+          ) : (
+            <Tooltip title="当前角色无报告上传权限"><Tag>无上传权限</Tag></Tooltip>
+          )}
         >
           {latestIngest ? (
             <Space direction="vertical" size={4} style={{ width: '100%' }}>

@@ -136,10 +136,28 @@ class TestReportIngestServiceTest {
 
         assertEquals(TestReportIngest.Ownership.MISMATCH, row.getOwnership());
         assertEquals(TestReportIngest.ReceiptState.NOT_VERIFIED, row.getReceiptState());
+        // 报告不成立时来源问题没有意义，不写 basis——免得下游把「对不上提交的报告」也按来源分类
+        assertNull(row.getOwnershipBasis());
         // 数字仍然落库（报告本身是真的），但状态是「未验证」，门禁不会拿它放行
         assertEquals(90.0, row.getLineCoverage(), 0.001);
         assertTrue(row.getNote().contains("归属不符"), row.getNote());
         verify(ingestRepository).save(row);
+    }
+
+    /**
+     * 归属通过与平台记录一致 → basis = PLATFORM。
+     *
+     * <p>这条与下面「自证」那条是<b>同一枚举值的两种来路</b>：都不写的话，⑧ 报告的门禁表
+     * 只能显示「三项均达标」，看报告的人无法判断这些数字有没有外部锚点。</p>
+     */
+    @Test
+    void 与平台记录比对通过_来源记PLATFORM() {
+        TestReportIngest row = service.ingest(REQ, cmd(null), List.of(
+                new TestReportIngestService.UploadedFile("jacoco.xml", bytes(JACOCO)),
+                buildInfo(PLATFORM_COMMIT)));
+
+        assertEquals(TestReportIngest.Ownership.VERIFIED, row.getOwnership());
+        assertEquals(TestReportIngest.Basis.PLATFORM, row.getOwnershipBasis());
     }
 
     @Test
@@ -154,6 +172,32 @@ class TestReportIngestServiceTest {
         assertEquals(TestReportIngest.Ownership.UNVERIFIABLE, row.getOwnership());
         assertEquals(TestReportIngest.ReceiptState.NOT_VERIFIED, row.getReceiptState());
         assertTrue(row.getNote().contains("无法校验"), row.getNote());
+    }
+
+    /**
+     * 平台无提交记录、但上传人自己声明了 commit → 判定仍是 VERIFIED，话术必须只说「自证」。
+     *
+     * <p>降级成 UNVERIFIABLE 会让「客户 CICD、平台无 codegen 记录」的场景全卡死，那是产品口径
+     * 要拍板的事；但此时比对的两边同源（build-info 与 declared 都来自上传人），
+     * 说「归属校验通过」就成了拿上传人的话去证明上传人的话。这条用例锁住的是**话术**：
+     * 结论可以不变，界面上的说法不能替平台背书。</p>
+     */
+    @Test
+    void 平台无提交记录但声明了commit_只说自证不说校验通过() {
+        when(codeGenTaskRepository.findFirstByRequirementIdAndCommitShaIsNotNullOrderByIdDesc(REQ))
+                .thenReturn(Optional.empty());
+
+        TestReportIngest row = service.ingest(REQ, cmd(PLATFORM_COMMIT), List.of(
+                new TestReportIngestService.UploadedFile("jacoco.xml", bytes(JACOCO)),
+                buildInfo(PLATFORM_COMMIT)));
+
+        assertEquals(TestReportIngest.Ownership.VERIFIED, row.getOwnership());
+        assertTrue(row.getNote().contains("自证通过"), row.getNote());
+        assertTrue(row.getNote().contains("不证明"), row.getNote());
+        assertFalse(row.getNote().contains("归属校验通过"), row.getNote());
+        // note 是给人看的，basis 是给下游机器读的：两者必须同时落下，
+        // 否则会出现「note 说了自证、门禁表却当成有外部锚点」的半诚实状态。
+        assertEquals(TestReportIngest.Basis.SELF_DECLARED, row.getOwnershipBasis());
     }
 
     @Test

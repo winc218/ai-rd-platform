@@ -56,6 +56,22 @@ public final class TestReportRenderer {
     private static final String CODE_REVIEW_ROW =
             "| 代码评审 Blocker/Critical | 0 | — | " + NOT_INTEGRATED + " |";
 
+    /**
+     * 「自证」来源提示：<b>只在</b> {@code selfDeclared} 时输出。
+     *
+     * <p>此时 {@code ownership=VERIFIED} 的来路是「平台没有该需求的提交记录，被验 commit 取自上传人
+     * 声明」——比对的两边同源，结论恒真。数字是真的（报告确实这么写），但它<a>没有外部锚点</a>。
+     * 不标出来，看报告的人只会读到「三项均达标、已采集」（{@code 26-证据分级} §5.2：
+     * 每个数字旁必须有来源标签）。</p>
+     *
+     * <p>反向也要守住：{@code selfDeclared == false} 时一个字段都不输出。加一句「来源：平台比对通过」
+     * 会把「没有自证」说成「验证过」——这条通道只负责揭短，不负责背书。</p>
+     */
+    public static final String SELF_DECLARED_NOTICE =
+            "> **读数来源：外部报告（自证）。** 平台无该需求的提交记录，本次按上传人声明的 commit 记账。"
+                    + "这些数字证明「报告自称对应某次提交」，**不证明**该提交就是待验代码；"
+                    + "门禁据此放行时，放行者需自行确认提交来源。";
+
     private TestReportRenderer() {
     }
 
@@ -96,6 +112,12 @@ public final class TestReportRenderer {
                     .append("这些项既不判为达标也不判为未达标——没有数据不等于没通过。")
                     .append("要得到可判定的门禁结论，需先上传本阶段对应的报告")
                     .append("（⑥：jacoco.xml + TEST-*.xml；⑦：接口用例执行结果）。\n\n");
+        }
+
+        if (cov != null && cov.selfDeclared()) {
+            // 放在门禁表<b>之前</b>：读者先知道「这些数字的来源」，再看数字。
+            // 放在表后或结论里，等于让人先读完结论再知道结论没有外部锚点。
+            sb.append(SELF_DECLARED_NOTICE).append("\n\n");
         }
 
         sb.append("## 二、质量门禁结果\n")

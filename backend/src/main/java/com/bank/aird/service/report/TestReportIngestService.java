@@ -141,6 +141,9 @@ public class TestReportIngestService {
         String declared = trimToNull(cmd.commitSha());
 
         TestReportIngest.Ownership ownership;
+        // VERIFIED 的凭据来源：note（给人看）与 basis（给下游机器读）必须一起定，
+        // 否则就会出现「note 说了自证、门禁表却当成有外部锚点」这种半诚实状态。
+        TestReportIngest.Basis basis = null;
         String ownershipNote;
         String target;
         if (platformCommit != null && declared != null && !sameCommit(platformCommit, declared)) {
@@ -159,7 +162,20 @@ public class TestReportIngestService {
                         + ") 与被验 commit(" + shortSha(target) + ") 不一致";
             } else {
                 ownership = TestReportIngest.Ownership.VERIFIED;
-                ownershipNote = "归属校验通过：build-info 的 commit(" + shortSha(buildCommit) + ") 与被验 commit 一致";
+                // 「平台无提交记录」时 target 就是上传人自己声明的值，比对两边同源。
+                // 结论仍算 VERIFIED（降到 UNVERIFIABLE 会让无 codegen 记录的客户 CICD 场景全卡死，
+                // 那是产品口径问题），但 note 不能说成「与平台记录一致」——那就成了拿上传人的话
+                // 去证明上传人的话。这里把话说准：只证明报告自称对应哪个提交。
+                if (platformCommit != null) {
+                    basis = TestReportIngest.Basis.PLATFORM;
+                    ownershipNote = "归属校验通过：build-info 的 commit(" + shortSha(buildCommit)
+                            + ") 与被验 commit 一致";
+                } else {
+                    basis = TestReportIngest.Basis.SELF_DECLARED;
+                    ownershipNote = "自证通过：平台无该需求的提交记录，本次按上传人声明的 commit("
+                            + shortSha(target) + ") 记账——该结论只证明「报告自称对应 "
+                            + shortSha(target) + "」，不证明 " + shortSha(target) + " 就是待验代码";
+                }
             }
         }
 
@@ -171,6 +187,7 @@ public class TestReportIngestService {
         row.setCommitSha(declared);
         row.setBuildInfoCommit(buildCommit);
         row.setOwnership(ownership);
+        row.setOwnershipBasis(basis);
         row.setSource("UPLOAD");
         row.setIngestedBy(cmd.actorName());
         row.setIngestedAt(Instant.now());
