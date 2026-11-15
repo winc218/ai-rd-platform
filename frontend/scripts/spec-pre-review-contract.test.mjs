@@ -2009,12 +2009,20 @@ checkTrue('P4 兜底文案不得复用「连通正常」四个字（否则 P1/P3
 // 第一版我写的是 `SYSTEM_MANAGE_CODE`，而那是 `codeLines()` 剥掉注释后的结果，
 // 于是 `okCommentLines.length` 恒为 0、PING-C-0 直接红（实测「实际注释 0 字符」）。
 // 这条判据要查的对象**恰好是被剥掉的那部分**，取错变量等于永远看不到它。
-const okBranchRaw = okBranchStart < 0
+//
+// **起点和长度必须取自同一个坐标系。** 第二版改成从 SRC 切片后仍留着 bug：
+// 起点 `SRC.indexOf('if (res.ok)')` 取自 SRC，长度却用 `okCloseOffset`——那是 CODE 上的偏移。
+// CODE 比 SRC 短（注释被剥掉），于是切片提前 638 字符截断，ok 分支后半段的 6 条注释
+// 落在框外，而 PING-C-0 只查 `length > 80`，照样绿。
+// 实测：往被漏扫的注释里注入「后端现在输出四档说明」，PING-C 命中 0 个——假绿。
+// 现在起点和长度都在 SRC 上算，并用 PING-C-0c 证明它切到了真代码（`okText`）。
+const okRawStart = SYSTEM_MANAGE_SRC.indexOf('if (res.ok)');
+const okRawCloseOffset = okRawStart < 0
+  ? -1
+  : SYSTEM_MANAGE_SRC.slice(okRawStart).search(/\n\s{8}\}/);
+const okBranchRaw = okRawStart < 0 || okRawCloseOffset < 0
   ? ''
-  : SYSTEM_MANAGE_SRC.slice(
-    SYSTEM_MANAGE_SRC.indexOf('if (res.ok)'),
-    SYSTEM_MANAGE_SRC.indexOf('if (res.ok)') + okCloseOffset,
-  );
+  : SYSTEM_MANAGE_SRC.slice(okRawStart, okRawStart + okRawCloseOffset);
 const okCommentLines = (okBranchRaw.match(/^\s*\/\/.*$/gm) || []).join('\n');
 checkTrue('PING-C-0 ok 分支切片里确实有注释（判据自身活体检查）', okCommentLines.length > 80,
   `实际注释 ${okCommentLines.length} 字符`);
@@ -2026,6 +2034,16 @@ checkTrue('PING-C-0b 注释必须点名文案来源（`AiRuntimeStatusService`�
 checkTrue('PING-C 注释不许抄后端档位数量（该数随后端变化，抄一次假一次）',
   !/[两二三四五六七八九十0-9]\s*档/.test(okCommentLines),
   `注释里出现档位计数：${JSON.stringify((okCommentLines.match(/[两二三四五六七八九十0-9]\s*档/g) || []))}`);
+
+// PING-C-0c：切片必须和它要查的东西**同源**。这条是上面那个 bug 的活体检查。
+// 第一版 `okBranchRaw` 的**起点**取自 `SYSTEM_MANAGE_SRC`、**长度**取自 `SYSTEM_MANAGE_CODE`
+// 上的 `okCloseOffset`——两个坐标系混用。CODE 比 SRC 短（注释被剥掉了），
+// 于是长度不够，切出来的 9 条注释里有 6 条被截在框外，而 PING-C-0 只查 `length > 80`，照样绿。
+// 实测：往被漏扫的那几条注释里注入「后端现在输出四档说明」，PING-C 命中 0 个——假绿。
+// 判据：原文切片里必须出现 ok 分支的**真代码**，证明它切到头了。
+checkTrue('PING-C-0c ok 分支原文切片必须切到真代码（防「起点取 SRC、长度取 CODE」混坐标）',
+  /okText/.test(okBranchRaw),
+  `原文切片里没有 okText，末 100 字符：${JSON.stringify(okBranchRaw.slice(-100))}`);
 
 // ---------- O. ParseLevelTag 整条演示链已被移除 ----------
 //
