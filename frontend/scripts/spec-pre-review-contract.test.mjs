@@ -1097,20 +1097,38 @@ checkTrue('K3 预评审面板用 parseLevelText / humanConfirmBadge，不自己�
   '未见复用 utils 的级别文案字段');
 checkTrue('K4 面板里不再出现 `${...parseLevel ?? ...}` 形态的自算',
   !/parseLevel\s*\?\?\s*\d/.test(PANEL_SRC), '仍有面板侧自算兜底');
-checkTrue('K5 签名条未知时不许附带「字段级正则 / 人工校验」这类无依据括注',
-  /解析级别未记录/.test(BADGE_SRC), '未出现「解析级别未记录」的诚实说法');
-// K5b：K5 只要求「出现了诚实说法」，抓不住「诚实说法 + 无依据括注」并存那一版。
-// 实测：把未知分支改回 `'判定需人工核对，解析级别未记录（字段级正则 / 人工校验）'`
-// 时 K2/K5/M1 全绿、合约 0 失败 —— 用户仍然会读到「命中了字段级正则」这个假事实。
-// 所以要把「未知分支内不许出现括注」单独钉住。
-// 只扫「含 解析级别未记录 的那个字符串字面量」，不去全文件禁词——
-// 命中分支里写「字段级正则 / 人工校验」是**正确**的，那里它才是事实。
-{
-  const literals = [...BADGE_SRC.matchAll(/['"`]([^'"`\n]*解析级别未记录[^'"`\n]*)['"`]/g)].map((x) => x[1]);
-  checkTrue('K5b 签名条：含「解析级别未记录」的字符串字面量里不得出现「字段级正则」括注',
-    literals.length > 0 && literals.every((s) => !/字段级正则/.test(s)),
-    `未知分支里仍带无依据括注：${JSON.stringify(literals)}`);
-}
+// K5：签名条里必须出现那句诚实说法——**字面量或常量引用都算**。
+//
+// 第一版只认字面量 `/解析级别未记录/`，于是「按正确方式重构」会被判红：
+// 把 `'判定需人工核对，解析级别未记录'` 改成引用 `PARSE_LEVEL_UNKNOWN_TEXT`
+// （`frontend/src/utils/specPreReview.ts:60`，本来就是这条断言想要的结果）之后，
+// 签名条里再也没有那四个字的字面量，K5 + K5b 双双报错——**惩罚做对的人**。
+// 测试在 hash `9e04c383f0a82e7f` 上实测过这一版：正确重构 → 失败 2 条。
+checkTrue('K5 签名条未知时用「解析级别未记录」这句话（字面量或常量引用均可）',
+  /解析级别未记录|PARSE_LEVEL_UNKNOWN_TEXT/.test(BADGE_SRC),
+  '签名条既没有这句话的字面量，也没有引用 PARSE_LEVEL_UNKNOWN_TEXT');
+
+// K5b：判据比的是**常量的值**，不是源码里的字。
+//
+// 历史：第一版扫「含 解析级别未记录 的字符串字面量」，再用 `literals.length > 0`
+// 兜住。这有两个毛病，方向相反：
+//   ① 正确重构（改引用常量）→ 字面量消失 → `length > 0` 恒假 → 假红；
+//   ② 撒谎（往未知分支塞「（人工校验）」）→ 只查了「字段级正则」一个词 → 假绿。
+// 测试实测四种谎话全逃逸：单行字面量加假括注、抽成常量、两段拼接、
+// 换到第三个渲染点。根因是「按文本包含匹配」这条路，两头都不对。
+//
+// 所以改成两层：
+//   K5b（这里）——**读常量的真值**，它必须含诚实说法、且不含任何无依据的括注词。
+//     这条与写法无关：只要 `PARSE_LEVEL_UNKNOWN_TEXT` 的值是干净的，就绿。
+//   M3（M 段）——结构面：全 `src` 除了唯一出口，代码层不许出现那四个词。
+//     拼接、抽常量、换渲染点都拦得住，因为扫的是词本身而不是某一句的形状。
+const UNKNOWN_TEXT = m.PARSE_LEVEL_UNKNOWN_TEXT;
+const NO_BASIS_WORDS = ['L4/L5', '字段级正则', '人工校验', '≥L4', 'L4 或 L5'];
+checkTrue('K5b PARSE_LEVEL_UNKNOWN_TEXT 的值含诚实说法，且不含无依据括注词',
+  typeof UNKNOWN_TEXT === 'string'
+    && UNKNOWN_TEXT.includes('解析级别未记录')
+    && NO_BASIS_WORDS.every((w) => !UNKNOWN_TEXT.includes(w)),
+  `实际值 ${JSON.stringify(UNKNOWN_TEXT)}`);
 
 // K6 utils 只认 1~5：0 必须是「未知」，不是「第 0 档」
 check('K6 toParseLevel(0) → null（L0 在解析链里不存在）', m.toParseLevel(0), null);
@@ -1415,6 +1433,64 @@ for (const k of KNOWN_L45.filter((x) => x.prio === 'DEAD')) {
     countCallers(k.component, k.file), 0);
 }
 
+// M1d：销账是一次性事实，不许被后来的登记推翻。
+//
+// M1 是「已发现集合 == 已登记集合」的库存式双向锁，它把 `KNOWN_L45` 当唯一权威。
+// 于是存在一条**自证清白路线**：把假话写回代码，同时把它登记进 `KNOWN_L45`，
+// 两边一起变，M1 照样绿。实测四步（每次都 cp 还原并逐字节比对）：
+//   ①只登记不撒谎              → M1 红 1 条（双向锁这一半是好的）
+//   ②只撒谎不登记              → 红 2 条（T3 + M1）
+//   ③撒谎 + 登记               → 只红 1 条（只剩 T3 兜着，M1 被绕开）
+//   ④撒谎 + 登记 + 故意不带「字段级正则」绕开 T3 → **379 条 0 失败，三种防守全部失效**
+//
+// 破法是加一份**不跟随代码变化**的已销账清单：`SERVED_L45` 只增不减、手写维护，
+// 因为它故意不看当前代码。正是这种「不跟随」才抓得住自己改自己的变异——
+// 代码和 `KNOWN_L45` 可以一起变，但没人有理由回头去删 `SERVED_L45` 里那一行。
+// 一旦某个文件重新出现在 `KNOWN_L45` 里，说明它「修好又坏回去」，红。
+const SERVED_L45 = [
+  {
+    file: 'pages/detail/ConfirmBar.tsx',
+    prio: 'P0',
+    // 这里记的不是「已修」，是**当年为什么它排在其余几处之前**。产品经理的判断：
+    // 用户会在 ④ 门禁的放行勾选框旁做「这个阶段能不能过」的决定，而系统告诉他
+    // 「解析链命中 L4/L5」——系统并不知道他面对的是 L4、L5，还是根本没有解析链。
+    why: '用户会在 ④ 门禁的放行勾选框旁做「这个阶段能不能过」的决定，'
+      + '而那里曾写死「命中 L4/L5（字段级正则 / 人工校验）」——在放行决策点'
+      + '给了一个我们并不知道的事实，比在别处说错更严重，因为它影响用户敢不敢往下点。',
+    fixedIn: '770f763',
+    fix: '`parseLevel` 从同一条留痕记录接出（`toParseLevel` 归一），'
+      + '过程说明由 `parseLevelMethodText` 按级别算。留在这里永不删除。',
+  },
+];
+const SERVED_FILES = SERVED_L45.map((s) => s.file);
+const relisted = KNOWN_FILES.filter((f) => SERVED_FILES.includes(f));
+check('M1d 已销账的文件不许重新登记回欠账清单（销账是一次性事实）', relisted, []);
+
+// M1e：`prio` 不能只是一个字母，`why` 必须回答「用户能不能看到、在不在做决定」。
+//
+// 产品经理对这个清单提的要求不是「文案要统一」，而是：这两处**严重程度不一样，
+// 别一起排期**。理由是其中一处曾经在门禁的放行勾选框旁边——用户在那一刻决定
+// 「这个阶段能不能过」，而系统告诉他「解析链命中 L4/L5」，但系统并不知道他面对的是
+// L4、L5，还是根本没有解析链。**在放行决策点给了一个我们并不知道的事实，
+// 比在别处说错更严重**，因为它影响用户敢不敢往下点。另一处用户根本看不到。
+//
+// 所以判据必须落在「用户视角」上，不能靠文件名字母序：
+//   - 每项的 `why` 都必须出现「用户」——强制写的人先回答「他看不看得到」；
+//   - 非 DEAD 的项（用户真会看到）还必须说出用户在那个位置做什么决定。
+// 只写「文案不统一」「顺手一起改」过不了第二问。
+// 这条对现存唯一的 DEAD 项也有约束力（第一问），不是空真。
+// 已在 `SERVED_L45` 里结案的那处同样要过这两问：结案项更需要留得住理由，
+// 它是唯一一处 P0，也是唯一一处真的发生在决策点上的。
+const DECISION_WORDS = /决定|放行|确认|提交|通过/;
+for (const k of [...KNOWN_L45, ...SERVED_L45]) {
+  checkTrue(`M1e ${k.file} 的 why 必须从用户视角说明（含「用户」），不许只写「文案要统一」`,
+    String(k.why || '').includes('用户'), `why = ${JSON.stringify(k.why)}`);
+  if (k.prio !== 'DEAD') {
+    checkTrue(`M1e-2 ${k.file} 标 ${k.prio} 却没说明用户在那一刻做什么决定（不许按文件名字母序排期）`,
+      DECISION_WORDS.test(String(k.why || '')), `why = ${JSON.stringify(k.why)}`);
+  }
+}
+
 // M2：`?? 5` 这类「未知说成最低合法档」的兜底，全仓代码里必须一处不剩。
 // 与 M1 不同，这一条没有豁免清单——它不是待修项，是零容忍项。
 const q5 = [];
@@ -1424,6 +1500,68 @@ for (const file of walkSource(SRC_ROOT)) {
   }
 }
 check('M2 全仓无 `?? 5` 兜底（未知不许冒充 L5）', q5, []);
+
+// M3：把「级别→过程」的写死面从一个词扩到一组词，并且扫**全 `src`**。
+//
+// 触发原因：测试在契约 hash `9e04c383f0a82e7f` 上实测，K5b 只查「字段级正则」一个词，
+// 于是「人工校验」可以随便写，四种谎话全部逃逸：
+//   ③ 单行字面量里加「（人工校验）」      ④ 抽成常量 AVOID 掉字面量匹配
+//   ⑤ `'…未记录' + '（人工校验）'` 两段拼接  ⑥ 换到第三个渲染点
+// 它们的共同点是**只覆盖了一种写法**——这正是今天反复出现的那个坑
+// （`STATUS_META` 六档零断言、`--aird-success` 零消费者、`ParseQualityBar` 靠 tree-shaking 活着）。
+//
+// 判据的形状因此要改：不是「某一句长得对不对」，而是**这些词在 `src` 里只准出现在一个地方**——
+// 唯一出口 `utils/specPreReview.ts`（那里它们才是事实：L4 就是字段级正则）。
+// 拼接、抽常量、换文件都拦得住，因为扫的是词本身。
+//
+// 豁免只有登记在 `KNOWN_L45` 里的那条 DEAD 欠账（`components/LinkSourceTag.tsx`，
+// `ParseQualityBar` 全仓零调用方）。**不是给文件名开白名单**：任何新文件写这些词都会红，
+// 而「把自己登记进去」这条路已被 M1d 堵住一半——已销账的文件不许再登记回来。
+// NO_BASIS_WORDS 在 K5b 处已声明（同一作用域，M 段在它之后，直接用）。
+const basisHits = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  if (rel === 'utils/specPreReview.ts') continue;   // 唯一出口，这里的词是事实
+  for (const { line, text } of codeLines(readFileSync(file, 'utf8'))) {
+    const w = NO_BASIS_WORDS.filter((x) => text.includes(x));
+    if (w.length) basisHits.push(`${rel}:${line} [${w.join(' , ')}]`);
+  }
+}
+check('M3 级别说明词只准出现在唯一出口（其余文件一律红，DEAD 欠账除外）',
+  // 只需要「命中文件的集合」与「已登记欠账的文件集合」一致；
+  // 行号变、词变多都不该让这条红，否则它会变成一条天天要改的断言。
+  [...new Set(basisHits.map((h) => h.split(':')[0]))].sort(), KNOWN_FILES);
+
+// M4：措辞不许跟着配置走。
+//
+// 产品经理给的理由比「保守一点更安全」硬：**写得越具体，越像真的**。`L4/L5` 恰恰
+// 因为它像一份精确的工程结论才危险——用户没有理由怀疑它。而它的真假取决于
+// `ResilientJsonParser` 的 `level >= config.getHumanConfirmMinLevel()`，这两个值
+// （`human-confirm-min-level` 默认 4、`l5-human-confirm-enabled` 默认 true）
+// 在 `AiParseConfig` 里**没有任何范围校验**：
+//   调到 3 → `needsHumanConfirm=true` 可能只是 L3 → 写 L4/L5 把升级告警说丢了
+//   调到 6 → 一个级别都不剩               → 写 L4/L5 就是编造
+// 所以今天写「未记录」的理由不是它更保守，而是**它的真假不取决于任何配置**。
+//
+// 这条断言守的是这个理由**不被时间偷走**：前端一旦开始读这两个配置键，就说明
+// 措辞开始跟配置走，那时「阈值调回默认 4 就可以写回 L4/L5」的想法就会有人提。
+// 现状是前端一处都没读（实测 grep 为空），所以这是零容忍项，不留豁免。
+// 键名必须逐字取自 `AiParseConfig` / `application.yml`，不要凭印象拼：
+// 本轮首版把第二个键写成 `humanConfirm-min-level`（驼峰 + 连字符混拼），
+// 而真实键是 `human-confirm-min-level`，于是这条断言在「代码里明明读了配置」时仍然全绿。
+// 一条永远绿的判据比没有判据更糟——它会被当成已经有保护。
+const CONFIG_KEYS = ['humanConfirmMinLevel', 'human-confirm-min-level',
+  'l5HumanConfirmEnabled', 'l5-human-confirm-enabled'];
+const configHits = [];
+for (const file of walkSource(SRC_ROOT)) {
+  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+  for (const { line, text } of codeLines(readFileSync(file, 'utf8'))) {
+    const w = CONFIG_KEYS.filter((x) => text.includes(x));
+    if (w.length) configHits.push(`${rel}:${line} [${w.join(' , ')}]`);
+  }
+}
+check('M4 解析级别的措辞不许依赖配置（前端不得读取 human-confirm 相关配置键）',
+  configHits, []);
 
 // ---------- N. 假动作：没有后端落库，就不许有成功提示 ----------
 //

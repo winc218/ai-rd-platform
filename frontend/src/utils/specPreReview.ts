@@ -83,6 +83,21 @@ export function parseLevelLabel(raw: unknown): string {
  *
  * <p>D10 修的是未知那一支（不许编 L0/L5/区间），这一段修的是已知那一支
  * （不许把过程说反）。两支都用同一个出口，下一级消费点只显示、不自己判断。</p>
+ *
+ * <p><b>为什么「未记录」不写成「L4/L5」——因为它像真的才危险。</b>写「未记录」
+ * 是在说实话：我们不知道。写「命中 L4/L5（字段级正则 / 人工校验）」读起来像
+ * 一份精确的工程结论，用户没有理由怀疑它——这正是它比一个明显的错字更危险的地方。
+ * 而且这个结论的**真假取决于一个没人校验的配置**：`ResilientJsonParser` 走的是
+ * `level >= config.getHumanConfirmMinLevel()`，而 `AiParseConfig` 对这两个值
+ * （`human-confirm-min-level` 默认 4、`l5-human-confirm-enabled` 默认 true）
+ * 没有任何范围校验。往低调到 3，`needsHumanConfirm=true` 可能只是 L3，写 L4/L5
+ * 就把升级告警说丢了；往高调到 6，一个级别都不剩，写 L4/L5 就是编造。
+ * 「解析级别未记录」的真假不取决于任何配置——<b>这是它被选中的唯一理由，
+ * 不是它更保守</b>。</p>
+ *
+ * <p>由此，这个出口的措辞**不许依赖上述任一配置项的取值**，也不许有人因为
+ * 「阈值调回 4 了」就想着把「L4/L5」写回来。契约脚本里有断言钉住这一点：
+ * 前端代码不得读取这两个配置键（读了就说明措辞开始跟配置走）。</p>
  */
 export function parseLevelMethodText(level: number | null): string {
   switch (level) {
