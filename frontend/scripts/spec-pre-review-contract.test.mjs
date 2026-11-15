@@ -15,7 +15,7 @@
  */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -1956,11 +1956,28 @@ function collectMutants(root, label) {
   return hits;
 }
 console.log('\n---------- Q. 变异残留门禁（grep MUTANT 必须为 0） ----------');
+// Q1 报的路径必须**能照着找到文件**。
+// 原来前端那一路传的是 `SRC_ROOT`（= frontend/src），而 `rel` 是 `file.slice(root.length+1)`，
+// 于是报出来是 `frontend/java/com/...`——少了 `src/` 这一层。扫描没漏文件，
+// 但收到报警的人会先去确认「这文件是不是不存在」。2026-11-15 已经挡下过一次真变异，
+// 当时的报警路径就是错的（测试 与 Chief 各自独立踩到）。
 const mutantHits = [
-  ...collectMutants(SRC_ROOT, 'frontend'),
-  ...collectMutants(join(FRONTEND, '..', 'backend', 'src', 'main'), 'backend'),
+  ...collectMutants(SRC_ROOT, 'frontend/src'),
+  ...collectMutants(join(FRONTEND, '..', 'backend', 'src', 'main'), 'backend/src/main'),
 ];
 check('Q1 backend/src/main 与 frontend/src 里不得出现 MUTANT 残留', mutantHits, []);
+// Q2：报出来的每一条路径都必须真的存在。这条守的是 Q1 报警的**可用性**，
+// 不是重复扫一遍——路径错了的警报和不报一样，甚至更糟（会让人先怀疑文件本身）。
+// `label` 本身就带目录前缀（`frontend/src/...`、`backend/src/main/...`），
+// 所以直接从仓库根拼即可；**不能按第一个 `/` 去切**，那会把 `backend/` 切掉。
+const REPO_ROOT = join(FRONTEND, '..');
+const mutantPathProblems = mutantHits
+  .map((h) => {
+    const rel = h.slice(0, h.lastIndexOf(':'));
+    return existsSync(join(REPO_ROOT, rel)) ? null : `${h} → ${join(REPO_ROOT, rel)} 不存在`;
+  })
+  .filter(Boolean);
+check('Q2 Q1 报出的路径必须都能照着找到（路径错 = 警报无效）', mutantPathProblems, []);
 
 // ---------- S. 三态落地：`Boolean()` 不许把「不知道」压成「不需要」 ----------
 //
@@ -2872,7 +2889,8 @@ checkTrue('R16 方向一致性：B/C/过程词不得与陷阱组同色（否则�
   R16_B.concat(R16_C, R16_PROC).every((s) => toneOf(s) !== 'pass'),
   `实际 ${JSON.stringify(R16_B.concat(R16_C, R16_PROC).map((s) => [s, toneOf(s)]))}`);
 
-// R16-C-2：否定词后面接**改动类**动词时，意思是「没动过」= 影响面小 → pass。
+// R16-C-2：否定词后面接**碰触类**动词（修改/调整/更新/刷新/优化/澄清/补充）
+// 并且带了**触及对象**，意思是「没动过那些东西」= 影响面小 → pass。
 //
 // 这条是 Chief 抓到的一个真误报。我的 `CONDITION_NEGATED` 把两类动词混在一张表里：
 //   `未整改`      ——「该做的没做」→ conditional
@@ -2880,27 +2898,83 @@ checkTrue('R16 方向一致性：B/C/过程词不得与陷阱组同色（否则�
 // 我原来的理由是「发现 / 存在 / 有 不在动词表里，所以不会被误伤」——
 // 那个理由只覆盖了 half of the cases：`修改` / `调整` 恰恰**在**表里。
 // 这就是「靠推论说安全」和「跑一条断言」的差别：前者漏了整整一类。
+//
+// **支点从「量化词」换成「动词类别 + 有对象」**（Chief 2026-11-15 裁决）：
+// 我上一版把支点放在「任何/所有」上，但 `未调整现有逻辑` 与 `未调整任何代码`
+// 在中文里是一个意思——量词只是语气，不是语义分界。实测三句：
+//   未调整现有逻辑 → conditional（错，该 pass）
+//   未修改配置     → conditional（错，该 pass）
+//   未补充材料     → conditional（错，该 pass）
 const R16_C2 = [
   '未修改任何配置，可以放行',
   '未调整任何代码，同意通过',
   '未补充任何材料，同意放行',
+  '未修改配置，可以放行',
+  '未调整现有逻辑，同意通过',
+  '未补充材料，同意放行',
+  '未更新文档，可以放行',
+  '未优化指标，可以放行',
+  '未澄清语义，同意放行',
 ];
 for (const s of R16_C2) {
-  check(`R16-C2 ${JSON.stringify(s)} 否定的是「改动」而非「待办」→ pass`, toneOf(s), 'pass');
+  check(`R16-C2 ${JSON.stringify(s)} 否定的是「碰触」且带对象 → pass`, toneOf(s), 'pass');
 }
 
-// R16-C-2b 已知边界：**不带量化词的「未+触碰类动词」仍是 conditional。**
-// `未调整现有逻辑` 语义上也是「没动过」，但去掉「任何/所有」之后，
-// 它和 `未修改，请补充` 这种「还没改」在字面上无法区分。
-// 判据的支点就是量化词，不猜；猜错的代价是把真的待办放过（fail-open）。
-// 这条写在这里是为了让下一个人知道这是**定过的边界**，不是漏掉的用例。
-check('R16-C-2b 无量化词时保守判 conditional（不靠猜，宁紧不松）',
-  toneOf('未调整现有逻辑，同意通过'), 'conditional');
+// R16-C-2b：**光秃秃一个动词、没对象** → conditional。
+// `未修改，请补充` 说的是「还没改」，不是「没碰过」。分界不是量词，是**有没有对象**：
+// 有对象 = 说这次改动的范围；无对象 = 说这件事还没做。
+//
+// 样本必须带**肯定结论词**：不带结论词的 `未修改，请补充` 走的是 D9b
+// （有否定标记、没有结论词 → reject，见 I2 组），那是既有口径，不归 R16 管。
+// 第一版就用了没结论词的句子，红了才发现红在别处——**样本选错，判据本身没错**。
+for (const s of ['未修改，同意放行', '未调整，可以放行', '未澄清，同意通过']) {
+  check(`R16-C-2b ${JSON.stringify(s)} 光秃秃动词没对象 → conditional`, toneOf(s), 'conditional');
+}
+// 反向锁：同一批动词**带对象**就翻成 pass。两边都在，才证明支点是对象而不是动词本身。
+for (const s of ['未修改配置，同意放行', '未调整代码，可以放行']) {
+  check(`R16-C-2b-2 ${JSON.stringify(s)} 同动词带对象 → pass（支点是对象）`, toneOf(s), 'pass');
+}
 
-// R16-C-3：反向控制——改动类动词换回「待办类」必须立刻判 conditional。
-// 没有这条，把整个条件否定维度删掉也能让 C2 全绿（C2 期望 pass，恒 pass 实现也能满足）。
-for (const s of ['未整改，之后可以放行', '尚未修复，同意放行', '未补齐，同意放行', '未澄清，可以放行']) {
-  check(`R16-C-3 ${JSON.stringify(s)} 同前缀但动词属「待办」→ conditional`, toneOf(s), 'conditional');
+// R16-C-3：「整改 / 修复 / 补齐」类**永远不开口子**，带不带对象都一样。
+// 理由：`没有整改` 也可能是「没有需要整改的」，歧义太大；这类词本身就是待办事项，
+// 不存在「没碰所以安全」的读法。反向控制的价值在于——没有它，
+// 把整个条件否定维度删掉也能让 C2 全绿（C2 期望 pass，恒 pass 实现也能满足）。
+for (const s of [
+  '未整改，之后可以放行',
+  '尚未修复，同意放行',
+  '未补齐，同意放行',
+  '未整改任何问题，同意放行',
+  '未整改问题，同意放行',
+]) {
+  check(`R16-C-3 ${JSON.stringify(s)} 待办类动词永不开口子 → conditional`, toneOf(s), 'conditional');
+}
+
+// R16-D：**意图声明**类（拒绝 / 无计划）不是时间状态，必须拦到 conditional。
+//
+// Chief 定的三档（写在这里，免得下一个人把 reject 和 conditional 再混一次）：
+//   reject 只给「结论词本身是否定」的句子（`不能通过` / `不通过` / `打回`）。
+//   凡句中出现了**肯定结论词**，最多只能到 conditional——
+//   判 reject 等于页面替模型改口（模型说「同意」，我们把它涂成红）。
+// 于是：
+//   `拒绝修复，同意放行`    → conditional（模型说行，但它自己把前提否了）
+//   `无修复计划，同意放行`  → conditional（意图未定，交人工）
+//   `尚未修复，不能通过`    → reject（结论词本身是否定，不归本条管）
+//
+// 与「尚未」的区别：「尚未」是**时间状态**（可能马上做），收到 conditional 够；
+// 「拒绝 / 无计划」是**意图声明**（不打算做），不能当时间状态处理。
+const R16_D = [
+  '拒绝修复，同意放行',
+  '无修复计划，同意放行',
+  '拒绝整改，可以放行',
+  '没有整改计划，同意放行',
+];
+for (const s of R16_D) {
+  check(`R16-D ${JSON.stringify(s)} 意图声明（拒绝/无计划）→ conditional`, toneOf(s), 'conditional');
+}
+// R16-D 的反向锁：同样的「拒绝 / 无计划」出现在**否定结论词**的句子里，
+// 仍然必须是 reject —— 本条不许把 reject 那一档吃掉。
+for (const s of ['拒绝修复，不能通过', '无修复计划，不予通过']) {
+  check(`R16-D-2 ${JSON.stringify(s)} 结论词本身是否定 → 仍 reject`, toneOf(s), 'reject');
 }
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
