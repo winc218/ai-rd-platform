@@ -1985,6 +1985,48 @@ checkTrue('P4 兜底文案不得复用「连通正常」四个字（否则 P1/P3
   okFallback !== null && !/连通正常/.test(okFallback[1]),
   `实际兜底：${JSON.stringify(okFallback && okFallback[1])}`);
 
+// PING-C：ok 分支的注释**不许描述后端有几个档**。
+//
+// 命名用 PING-C 而不是 P5：`P1..P7` 在 R15/预评审段已经被占用了
+// （`P5 闸「否定结论词 + 缺陷名词」`、`P6 定语…`、`P7 对照…`），
+// 同前缀两套含义会在看输出时混淆。**编号重复本身就是一种「两份东西共用一个名字」**。
+//
+// 为什么单独钉这一条：同一处注释我写了三版，三版都是假话，而且方向相反——
+//   第 1 版「后端已经把各档说明算好了」——写的时候后端还没分档；
+//   第 2 版「后端实际只有两档」——写的时候后端已经分成四档（`073b1e3`）；
+//   第 3 版我又想写「后端现在输出四档说明」，写完自己核了一遍，同一秒它也可能是旧快照。
+//
+// 三版共同的错法不是「写错」，是**在注释里抄一个会变的数**。
+// 后端加一档，注释就变假话；而人读注释正是为了跳过检查，于是假话比没有注释更贵。
+//
+// 所以这条判据问的不是「写对了吗」，是「**它凭什么能一直是真话**」：
+// 一个会随别的文件变化的数字，放在这里没有任何机制能保持同步 —— 那就干脆不许放。
+// 正确写法只写责任归属（文案来自后端 pingMessage），档位数量去读那个方法。
+//
+// 这条是**长期断言**，不是本批收口判据：后端将来无论是三档、五档还是改成一个枚举，
+// 这条都不该重新变红，因为它禁的是「抄数字」这个动作本身，不是某个具体的数。
+// **切片必须取自 `SYSTEM_MANAGE_SRC`（未剥注释的原文），不能取自 `SYSTEM_MANAGE_CODE`。**
+// 第一版我写的是 `SYSTEM_MANAGE_CODE`，而那是 `codeLines()` 剥掉注释后的结果，
+// 于是 `okCommentLines.length` 恒为 0、PING-C-0 直接红（实测「实际注释 0 字符」）。
+// 这条判据要查的对象**恰好是被剥掉的那部分**，取错变量等于永远看不到它。
+const okBranchRaw = okBranchStart < 0
+  ? ''
+  : SYSTEM_MANAGE_SRC.slice(
+    SYSTEM_MANAGE_SRC.indexOf('if (res.ok)'),
+    SYSTEM_MANAGE_SRC.indexOf('if (res.ok)') + okCloseOffset,
+  );
+const okCommentLines = (okBranchRaw.match(/^\s*\/\/.*$/gm) || []).join('\n');
+checkTrue('PING-C-0 ok 分支切片里确实有注释（判据自身活体检查）', okCommentLines.length > 80,
+  `实际注释 ${okCommentLines.length} 字符`);
+// 正面控制：注释必须点名后端方法，否则「不写档数」可以靠整段删注释来满足，
+// 而删掉注释等于把「为什么不能在这里拼文案」的理由也一起删了。
+checkTrue('PING-C-0b 注释必须点名文案来源（`AiRuntimeStatusService`），不许靠删注释过关',
+  /AiRuntimeStatusService/.test(okCommentLines), '注释里没点名后端方法');
+// 核心：注释里不许出现「两档 / 三档 / 四档 / N 档」这类会过期的计数。
+checkTrue('PING-C 注释不许抄后端档位数量（该数随后端变化，抄一次假一次）',
+  !/[两二三四五六七八九十0-9]\s*档/.test(okCommentLines),
+  `注释里出现档位计数：${JSON.stringify((okCommentLines.match(/[两二三四五六七八九十0-9]\s*档/g) || []))}`);
+
 // ---------- O. ParseLevelTag 整条演示链已被移除 ----------
 //
 // 为什么不是「改成 quality={undefined}」而是整段删：留一个永远 undefined 的 prop，
