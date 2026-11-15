@@ -182,6 +182,25 @@ export const requirementApi = {
       version == null ? undefined : SILENT,
     ),
   testReport: (id: number) => client.get(`/requirements/${id}/test-report`),
+  /**
+   * ⑥⑦ 外部测试报告上传（jacoco.xml / TEST-*.xml / build-info.json）。
+   *
+   * <p>`silent`：失败原因需要按后端返回的原文展示（不受理的类型 / 缺 build-info /
+   * 归属不符），由调用方决定提示文案，而不是让全局拦截器弹一句通用错误。</p>
+   */
+  ingestReport: (id: number, stage: string, commitSha: string, files: File[]) => {
+    const form = new FormData();
+    form.append('stage', stage);
+    if (commitSha) form.append('commitSha', commitSha);
+    files.forEach((f) => form.append('files', f));
+    return client.post<{ code: number; message: string; data: any }>(
+      `/requirements/${id}/reports/ingest`,
+      form,
+      SILENT,
+    );
+  },
+  /** 报告接收流水（新的在前）：收了哪几次、每次归属与结论。 */
+  reportIngests: (id: number) => client.get(`/requirements/${id}/reports`),
   artifactResults: (id: number, stage: string) =>
     client.get(`/requirements/${id}/artifact-results`, { params: { stage } }),
   artifactDetail: (artifactId: number) => client.get(`/artifact-results/${artifactId}/detail`),

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert, Button, Card, Collapse, Empty, Input, Modal, Space, Statistic, Tag, Tooltip, message,
+  Alert, Button, Card, Collapse, Empty, Input, Modal, Space, Statistic, Tag, Tooltip, Upload, message,
 } from 'antd';
 import {
   CheckCircleFilled, CloseCircleFilled, FileTextOutlined,
-  PlayCircleOutlined, StopOutlined, ThunderboltOutlined,
+  PlayCircleOutlined, StopOutlined, ThunderboltOutlined, UploadOutlined,
 } from '@ant-design/icons';
 import { requirementApi } from '../../api';
 import { usePermission } from '../../stores/auth';
@@ -28,12 +28,30 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
   const [forcePassOpen, setForcePassOpen] = useState(false);
   const [forceReason, setForceReason] = useState('');
 
+  /** ⑥⑦ 才收外部报告：⑤ 代码生成没有「测试报告」这回事。 */
+  const isReportStage = stage === 'UNIT_TEST_VERIFY' || stage === 'API_CASE_TEST';
+  const [ingestOpen, setIngestOpen] = useState(false);
+  const [commitInput, setCommitInput] = useState('');
+  const [fileList, setFileList] = useState<any[]>([]);
+  const [ingesting, setIngesting] = useState(false);
+  /** 本阶段最近一次接收流水（含未验证/失败），用于把「收到过什么」摆在明面上。 */
+  const [latestIngest, setLatestIngest] = useState<any>(null);
+
   const load = async () => {
     try {
       const resp = await requirementApi.artifactResults(requirement.id, stage);
       setData(resp.data.data);
     } catch {
       setData(null);
+    }
+    if (isReportStage) {
+      try {
+        const resp = await requirementApi.reportIngests(requirement.id);
+        const mine = (resp.data.data || []).filter((x: any) => x.stage === stage);
+        setLatestIngest(mine[0] || null);
+      } catch {
+        setLatestIngest(null);
+      }
     }
   };
 
@@ -53,6 +71,42 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
   };
 
   const blocked = currentStage?.status === 'BLOCKED';
+
+  const receiptText = (state: string) => {
+    if (state === 'PASS') return { text: '接收成立', color: 'green' };
+    if (state === 'FAIL') return { text: '报告成立 · 有用例失败', color: 'red' };
+    return { text: '未验证（不判通过也不判失败）', color: 'orange' };
+  };
+  const ownershipText = (o: string) =>
+    o === 'VERIFIED' ? '归属一致' : o === 'MISMATCH' ? '归属不符' : '无法校验归属';
+
+  const submitIngest = async () => {
+    if (fileList.length === 0) {
+      message.warning('请选择报告文件（jacoco.xml / TEST-*.xml / build-info.json）');
+      return;
+    }
+    setIngesting(true);
+    try {
+      const files = fileList.map((f) => f.originFileObj as File).filter(Boolean);
+      const resp = await requirementApi.ingestReport(requirement.id, stage, commitInput.trim(), files);
+      const d = resp.data.data || {};
+      if (d.receiptState === 'NOT_VERIFIED') {
+        message.warning(`报告已接收，但未验证：${d.note || ''}`);
+      } else if (d.receiptState === 'FAIL') {
+        message.warning(`报告已接收：有 ${d.failureCount ?? 0} 条用例失败`);
+      } else {
+        message.success('报告已接收，归属校验通过');
+      }
+      setIngestOpen(false);
+      setFileList([]);
+      setCommitInput('');
+      await load();
+    } catch (e: any) {
+      message.error(e?.response?.data?.message || '上传失败');
+    } finally {
+      setIngesting(false);
+    }
+  };
 
   const metricsOf = (file: any) => {
     const m = file.metrics || {};
@@ -135,6 +189,44 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
           }
         />
       )}
+      {isReportStage && (
+        <Card
+          size="small"
+          style={{ marginBottom: 12 }}
+          title="外部测试报告（平台不执行测试，只接收并解析）"
+          extra={<Button size="small" icon={<UploadOutlined />} onClick={() => setIngestOpen(true)}>
+            上传 jacoco / junit
+          </Button>}
+        >
+          {latestIngest ? (
+            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Space wrap>
+                <Tag color={receiptText(latestIngest.receiptState).color}>
+                  {receiptText(latestIngest.receiptState).text}
+                </Tag>
+                <Tag color={latestIngest.ownership === 'VERIFIED' ? 'green' : 'orange'}>
+                  {ownershipText(latestIngest.ownership)}
+                </Tag>
+                <span>commit：{latestIngest.buildInfoCommit ? latestIngest.buildInfoCommit.slice(0, 7) : '—'}</span>
+                <span>接收时间：{latestIngest.ingestedAt
+                  ? new Date(latestIngest.ingestedAt).toLocaleString('zh-CN', { hour12: false }) : '—'}</span>
+              </Space>
+              <Space wrap>
+                <span>行覆盖：{latestIngest.lineCoverage ?? '未采集'}{latestIngest.lineCoverage != null ? '%' : ''}</span>
+                <span>分支覆盖：{latestIngest.branchCoverage ?? '未采集'}{latestIngest.branchCoverage != null ? '%' : ''}</span>
+                <span>用例：{latestIngest.caseCount ?? '未采集'}</span>
+                <span>通过率：{latestIngest.passRate ?? '未采集'}{latestIngest.passRate != null ? '%' : ''}</span>
+              </Space>
+              {/* note 是后端写给人看的一句话：为什么是这个结论。不显示它，用户只能看到状态标签猜原因。 */}
+              <span style={{ color: '#8c8c8c' }}>{latestIngest.note}</span>
+            </Space>
+          ) : (
+            <span style={{ color: '#8c8c8c' }}>
+              尚未收到本阶段报告。没有报告时覆盖率显示「未采集」，门禁<b>不会</b>判为通过（报告缺失 ≠ 测试没通过）。
+            </span>
+          )}
+        </Card>
+      )}
       {!data || data.groups?.length === 0 ? (
         <Empty description={`${STAGE_LABELS[stage]}尚未执行（特性与用户故事确认后自动执行自闭环）`} />
       ) : (
@@ -187,6 +279,40 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
           />
         </>
       )}
+      <Modal
+        title="上传测试报告（jacoco / surefire 原始文件）"
+        open={ingestOpen}
+        onCancel={() => setIngestOpen(false)}
+        okText="上传并解析"
+        confirmLoading={ingesting}
+        onOk={submitIngest}
+        width={620}
+      >
+        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message="需要哪些文件"
+            description={<>jacoco.xml（覆盖率）、TEST-*.xml 或 junit.xml（用例结果）、<b>build-info.json（必传，含 commitSha）</b>。
+              平台按 build-info 的 commit 校验归属：对不上就记「未验证」，不会拿它放行。</>}
+          />
+          <Input
+            placeholder="被验 commit（可选；留空则取平台记录的最近一次提交）"
+            value={commitInput}
+            onChange={(e) => setCommitInput(e.target.value)}
+          />
+          <Upload.Dragger
+            multiple
+            beforeUpload={() => false}
+            fileList={fileList as any}
+            onChange={({ fileList: fl }) => setFileList(fl as any)}
+          >
+            <p className="ant-upload-drag-icon"><UploadOutlined /></p>
+            <p className="ant-upload-text">点击或拖拽文件到此处</p>
+            <p className="ant-upload-hint">单文件 ≤ 20MB，总 ≤ 50MB；只受理 XML 与 build-info.json</p>
+          </Upload.Dragger>
+        </Space>
+      </Modal>
       <Modal
         title="阻断放行（必填放行原因）"
         open={forcePassOpen}
