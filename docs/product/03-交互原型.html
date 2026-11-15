@@ -2435,7 +2435,7 @@ ul{list-style:none}
 
 /* ============ 1. Mock 数据 ============ */
 
-/* --- 1.1 8 阶段定义（AI 职责 / 人工职责 / 门禁 / 执行器） ---
+/* --- 1.1 8 阶段定义（AI 职责 / 人工职责 / 门禁 / 报告来源） ---
  * V1.0 依 PRD v4.0 重大流程调整：三组阶段合并（代码生成+评审 / 单测生成+验证 / 接口案例生成+测试），
  * 取消三个合并阶段的人工评审，改为「生成 → AI 自动评审/执行 → 判定」AI 自闭环，需求级流程由 11 阶段精简为 8 阶段：
  * ① 需求评审 → ② 需规生成 → ③ 需规评审 → ④ 特性与用户故事生成 →
@@ -2448,8 +2448,8 @@ const STAGE_DEF = [
   {no:3,  key:'spec_review',        name:'需规评审',              short:'需规评审',  duty:'human',  skill:'—（人工评审）',      ai:'—', person:'人工确认「确认需规」放行 / 打回重生成（确认角色：开发人员）', gate:'开发人员确认需规后推进；不通过打回重生成'},
   {no:4,  key:'feature_story_generation', name:'特性与用户故事生成', short:'特性·故事生成', duty:'both', skill:'feature_story_generation', ai:'生成「特性清单」与「用户故事清单」两张独立清单', person:'人工确认「确认特性与故事」/ 打回重生成（确认角色：需求管理员）', gate:'AI 生成两张清单成功，需求管理员确认后放行（不通过打回重生成）'},
   {no:5,  key:'code_generate_review', name:'代码生成+评审',       short:'代码生成+评审', duty:'closed', selfLoop:true, skill:'code_dev + code_review_ai', ai:'生成代码 → 立即 AI 评审（问题分级）→ 不通过自动修复重试', person:'仅阻断后介入（放行 / 重试 / 终止）', gate:'AI 评审无 Blocker/Critical 问题；通过自动进入下一阶段，仍不通过则阻断'},
-  {no:6,  key:'unit_test_gen_verify', name:'单测生成+验证',       short:'单测生成+验证', duty:'closed', selfLoop:true, skill:'unit_test_gen + unit_test_review', ai:'生成单元测试 → 立即执行验证（覆盖率/通过率）→ 不通过自动补充重试', person:'仅阻断后介入（放行 / 重试 / 终止）', gate:'行覆盖率 ≥90% 且分支覆盖率 100%；通过自动进入下一阶段，仍不通过则阻断'},
-  {no:7,  key:'api_case_gen_test',  name:'接口案例生成+测试',     short:'接口案例生成+测试', duty:'closed', selfLoop:true, skill:'api_test_gen + api_test_run', ai:'生成接口测试案例 → 立即执行测试（接口覆盖率）→ 不通过自动补充重试', person:'仅阻断后介入（放行 / 重试 / 终止）', gate:'接口覆盖率 100% 且无阻断失败；通过自动进入下一阶段，仍不通过则阻断'},
+  {no:6,  key:'unit_test_gen_verify', name:'单测生成+验证',       short:'单测生成+验证', duty:'closed', selfLoop:true, skill:'unit_test_gen + unit_test_review', ai:'生成单元测试 → 执行由开发人员本机或客户 CICD 完成并回传报告（覆盖率/通过率）→ 不通过自动补充重试', person:'仅阻断后介入（放行 / 重试 / 终止）', gate:'行覆盖率 ≥90% 且分支覆盖率 100%；通过自动进入下一阶段，仍不通过则阻断'},
+  {no:7,  key:'api_case_gen_test',  name:'接口案例生成+测试',     short:'接口案例生成+测试', duty:'closed', selfLoop:true, skill:'api_test_gen + api_test_run', ai:'生成接口测试案例 → 执行由开发人员本机或客户 CICD 完成并回传报告（接口覆盖率）→ 不通过自动补充重试', person:'仅阻断后介入（放行 / 重试 / 终止）', gate:'接口覆盖率 100% 且无阻断失败；通过自动进入下一阶段，仍不通过则阻断'},
   {no:8,  key:'test_report',        name:'测试报告生成',          short:'测试报告',  duty:'both',   skill:'test_report',        ai:'汇总全链路结果生成测试报告', person:'人工确认「确认完成全流程」（确认角色：开发人员）', gate:'开发人员确认完成后，需求状态变为「已完成」，全流程结束'},
 ];
 const TOTAL_STAGES = STAGE_DEF.length; // 8
@@ -3141,7 +3141,7 @@ const SKILLS = [
   {code:'unit_test_gen',      name:'单元测试生成',   version:'1.1.2', stage:'单测生成（7）',       enabled:true,  def:true,  updated:'2026-07-07 16:02', color:'#12a150', desc:'JUnit 5 + Mockito 生成单元测试代码'},
   {code:'unit_test_review',   name:'单元测试评审',   version:'1.2.0', stage:'单测评审（8）',       enabled:true,  def:true,  updated:'2026-07-08 10:30', color:'#e8831a', desc:'评审行/分支覆盖率与通过率是否达标（行≥90%、分支100%）'},
   {code:'api_test_gen',       name:'接口测试案例生成', version:'1.0.3', stage:'接口案例生成（9）', enabled:true, def:true, updated:'2026-07-08 15:12', color:'#1b4a8b', desc:'生成 Postman Collection v2.1 接口测试案例（含请求与断言）'},
-  {code:'api_test_run',       name:'接口测试执行',   version:'1.0.2', stage:'接口测试（10）',      enabled:true,  def:true,  updated:'2026-07-09 09:40', color:'#7a4fd3', desc:'平台内置执行器运行接口用例，统计接口覆盖率与通过数'},
+  {code:'api_test_run',       name:'接口测试执行',   version:'1.0.2', stage:'接口测试（10）',      enabled:true,  def:true,  updated:'2026-07-09 09:40', color:'#7a4fd3', desc:'执行交客户 CICD 或开发人员本机，平台接收并校验执行结果，统计接口覆盖率与通过数'},
   {code:'test_report',        name:'测试报告生成',   version:'1.1.0', stage:'测试报告生成（11）',  enabled:false, def:false, updated:'2026-07-09 17:20', color:'#0d7f8a', desc:'汇总全链路质量数据生成测试报告并归档'},
   // —— 演示：同阶段可并存多个 Skill，但同组唯一默认（客户第 1/2 项约束） ——
   {code:'feasibility_review_v2', name:'需求可行性评审（严格版）', version:'2.0.0', stage:'需求评审（1）', enabled:true, def:false, updated:'2026-07-15 11:00', color:'#3f6fb5', desc:'同阶段备用 Skill：对合规风险维度更严格的可行性评审（非默认，需显式切换默认后生效）'},
@@ -4595,7 +4595,7 @@ function renderUnitSelfLoopPanel(req){
     '</div>';
   }).join('') || '<div class="empty">暂无用户故事，无法展示单测生成+验证结果</div>';
 
-  return '<div class="alert purple"><b>单测生成+验证（阶段 6 · AI 自闭环）</b>：AI 生成单测后<b>立即执行验证</b>；行覆盖率 ≥90% 且分支覆盖率 100% 且通过率达标 → 自动进入下一阶段（<b>无人工评审环节</b>），不通过则 AI 自行补充重试；仍不通过则<b>阻断</b>。</div>'+
+  return '<div class="alert purple"><b>单测生成+验证（阶段 6 · AI 自闭环）</b>：AI 生成单测后，<b>执行由开发人员本机或客户 CICD 完成并回传报告</b>，平台校验报告归属后判定；行覆盖率 ≥90% 且分支覆盖率 100% 且通过率达标 → 自动进入下一阶段（<b>无人工评审环节</b>），不通过则 AI 自行补充重试；仍不通过则<b>阻断</b>。</div>'+
     renderLoopSummary(req, 6, fileTotal, passedTotal, blocked)+
     (blocked ? renderBlockOps(req, 6) : '')+
     '<div class="alert blue" style="margin-bottom:12px">按<b>用户故事分组</b>展示单测文件；每个文件一行：文件名 + <b>用例数、行覆盖率 / 分支覆盖率 / 接口覆盖率、通过率</b>（<b>同行左右对齐</b>）。该故事下所有文件都达标 → 故事显示「<b>达标</b>」。</div>'+
@@ -4625,7 +4625,7 @@ function renderApiSelfLoopPanel(req){
     '</div>';
   }).join('') || '<div class="empty">暂无用户故事，无法展示接口案例生成+测试结果</div>';
 
-  return parseQualityBar('api_case') + '<div class="alert purple"><b>接口案例生成+测试（阶段 7 · AI 自闭环）</b>：AI 生成接口测试案例后<b>立即执行测试</b>；接口覆盖率 100% 且无阻断失败 → 自动进入下一阶段（<b>无人工评审环节</b>），不通过则 AI 自行补充重试；仍不通过则<b>阻断</b>。</div>'+
+  return parseQualityBar('api_case') + '<div class="alert purple"><b>接口案例生成+测试（阶段 7 · AI 自闭环）</b>：AI 生成接口测试案例后，<b>执行由开发人员本机或客户 CICD 完成并回传报告</b>，平台校验报告归属后判定；接口覆盖率 100% 且无阻断失败 → 自动进入下一阶段（<b>无人工评审环节</b>），不通过则 AI 自行补充重试；仍不通过则<b>阻断</b>。</div>'+
     renderLoopSummary(req, 7, fileTotal, passedTotal, blocked)+
     (blocked ? renderBlockOps(req, 7) : '')+
     '<div class="alert blue" style="margin-bottom:12px">按<b>用户故事分组</b>展示接口案例文件；每个文件一行：文件名 + <b>用例数、各项覆盖率、通过率</b>（<b>同行左右对齐</b>）。该故事下所有文件都达标 → 故事显示「<b>达标</b>」。</div>'+
@@ -5238,7 +5238,7 @@ function renderApiTestPanel(req){
   const apiCase = 42, apiPass = done ? 42 : 41;
   const pass = apiCov === 100;
   return `
-    <div class="alert ${pass?'green':'orange'}"><b>接口测试（AI 自动 · 执行器）</b>：接口覆盖率 ${apiCov}%${pass?'，用例全执行无阻断失败，门禁通过。':'，存在未覆盖接口，请确认。'}</div>
+    <div class="alert ${pass?'green':'orange'}"><b>接口测试（AI 自动 · 外部执行）</b>：接口覆盖率 ${apiCov}%${pass?'，用例全执行无阻断失败，门禁通过。':'，存在未覆盖接口，请确认。'}</div>
     <div class="metric-grid" style="margin:14px 0">
       <div class="metric ${pass?'pass':'fail'}"><div class="k">接口覆盖率</div><div class="v">${apiCov}<small>%</small></div><div class="std">${pass?'达标 =100%':'不达标 =100%'}</div></div>
       <div class="metric pass"><div class="k">案例数</div><div class="v">${apiCase}</div><div class="std">AI 生成用例</div></div>
