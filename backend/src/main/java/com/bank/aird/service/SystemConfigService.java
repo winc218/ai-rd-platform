@@ -95,7 +95,10 @@ public class SystemConfigService {
      * 在 {@code SelfDeclaredPolicy}，与本服务不各写一套）。</p>
      */
     private SystemRuntimeConfigVO.ReportPolicyVO reportPolicy() {
-        String raw = environment.getProperty(com.bank.aird.service.report.SelfDeclaredPolicy.KEY);
+        // 默认值复用 SelfDeclaredPolicy.DEFAULT，不在第二个地方再写一次字面量：
+        // 两处默认值一旦漂开，就会出现「页面显示 ACCEPT、实际按 BLOCK 跑」这种最难查的错。
+        String raw = environment.getProperty(com.bank.aird.service.report.SelfDeclaredPolicy.KEY,
+                com.bank.aird.service.report.SelfDeclaredPolicy.DEFAULT);
         return new SystemRuntimeConfigVO.ReportPolicyVO(raw,
                 com.bank.aird.service.report.SelfDeclaredPolicy.effective(raw),
                 com.bank.aird.service.report.SelfDeclaredPolicy.blocked(raw));

@@ -213,14 +213,22 @@ class FeaturePhaseRejectTest {
         addManualRepoLink(requirementId);
 
         submitTestService.submitTest(feature.getId(), user("reqm"), null);
-        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+        // 调用前后各数一次 stage=⑦ 的阻断记录：断言「0 → 1」，才能证明这条记录是**这次调用**产生的。
+        // 只断言「存在一条」不够——轮末（AutoLoopOrchestrator）也会写 stage=⑦ 的阻断记录，
+        // 且 reason 拼的是同一段 detail，那样根本分不清是拒绝路径挡的还是轮末挡的。
+        int blocksBefore = apiCaseBlockCount(requirementId);
+        assertEquals(0, blocksBefore, "前置：这条需求此刻不应已有 ⑦ 阻断记录");
+
+        assertThrows(IllegalStateException.class, () ->
                 submitTestService.rejectSubmitTest(feature.getId(), user("qa"),
                         "提测结论与 AC 不符，需回到代码生成重跑", "BACK_TO_SPEC_GEN", null));
-        assertTrue(ex.getMessage().contains("阻断"), "重跑未通过应当阻断：" + ex.getMessage());
+        // 不再断言异常文案含「阻断」：那是文案断言，且与下面的 BLOCKED 状态重复。
+        // 真正钉住「因为 ⑦」的是阻断记录的 stage 与 reason。
 
         // 需求确实离开终态并进入阻断
         Requirement after = requirementRepository.findById(requirementId).orElseThrow();
         assertEquals(RequirementStatus.BLOCKED, after.getStatus(), "⑦ 未判定 → 需求被阻断");
+        assertEquals(1, apiCaseBlockCount(requirementId), "阻断记录应恰好新增 1 条");
 
         // 阻断必须是因为 ⑦：阶段 + 原因两样都要对得上
         StageBlockRecord block = apiCaseBlockOf(requirementId);
@@ -228,6 +236,14 @@ class FeaturePhaseRejectTest {
         assertEquals(MergedStageEnum.API_CASE_TEST, block.getStage());
         assertTrue(block.getReason().contains("未收到 ⑦"), "阻断原因要说明缺的是 ⑦ 报告：" + block.getReason());
         assertTrue(block.getReason().contains("补交"), "还要给出可操作的下一步：" + block.getReason());
+    }
+
+    /** 该需求当前 stage=⑦ 的阻断记录条数（用于「调用前后 0 → 1」的计数断言）。 */
+    private int apiCaseBlockCount(Long requirementId) {
+        return (int) stageBlockRecordRepository.findAll().stream()
+                .filter(b -> requirementId.equals(b.getRequirementId()))
+                .filter(b -> b.getStage() == MergedStageEnum.API_CASE_TEST)
+                .count();
     }
 
     /** 取该需求最近一条 ⑦ 阶段的阻断记录。 */

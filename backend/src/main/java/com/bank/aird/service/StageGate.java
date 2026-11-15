@@ -107,10 +107,22 @@ public class StageGate {
             return GateResult.pass();
         }
         CoverageSummary summary = coverageAggregator.aggregate(requirementId);
-        // 用例失败优先于覆盖率：覆盖率再高，有失败用例也不能放行。
-        // 这条来自外部报告（surefire/junit），是平台在报告接收链路落地之前根本看不到的事实。
-        // ⑥⑦ 都看这一条——它是 ⑦ 降级后仅存的门禁项。
-        if (summary.hasFailedCases()) {
+        if (stage == MergedStageEnum.API_CASE_TEST) {
+            // ⑦ 的失败判定<b>直接看计数</b>，不挂在 {@code hasFailedCases()} 上：后者要求
+            // {@code passRate.collected()}，而通过率只在 {@code caseCount - skipped > 0} 时才采集。
+            // 于是一份「12 个用例、12 个 skipped、3 个 failure」的报告（junit 允许多属性并存，
+            // 解析器不校验自洽）会得到 executed=0 → 通过率未采集 → 不判失败 → ⑦ 放行。
+            // 这是 fail-open：有失败计数却被放过。计数是直接读数，不需要「能算通过率」才生效。
+            if (summary.failedCases() > 0) {
+                return GateResult.fail(GateResult.Cause.TESTS_FAILED,
+                        "外部报告显示 " + summary.failedCases() + " 条用例失败"
+                                + (summary.passRate().collected()
+                                ? "（通过率 " + CoverageGate.measuredText(summary.passRate()) + "）"
+                                : "（有效执行用例为 0，通过率不可算，但失败计数是实测值）")
+                                + "，需先修复失败用例");
+            }
+        } else if (summary.hasFailedCases()) {
+            // ⑥ 沿用既有语义（通过率采到且失败数 > 0）：这一支不在本笔改动范围内。
             return GateResult.fail(GateResult.Cause.TESTS_FAILED,
                     "外部报告显示 " + summary.failedCases() + " 条用例失败（通过率 "
                             + CoverageGate.measuredText(summary.passRate()) + "），需先修复失败用例");

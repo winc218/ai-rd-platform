@@ -109,15 +109,23 @@ public class CoverageAggregator {
      * 按 ownership 判的话，「传了一份截断的 TEST-*.xml」会得到「⑥ 阻断、⑦ 通过」，
      * 而面板那一行写着「未验证」——正是「面板说未验证、门禁说通过」这种自相矛盾。</p>
      *
-     * <p>三条同时成立才算可用：行存在、{@code receiptState} 不是 NOT_VERIFIED、用例数 > 0。
-     * 空集（caseCount=0）也算没有证据：跑了 0 个用例不能证明「没有失败」。</p>
+     * <p>三条同时成立才算可用：行存在、{@code receiptState} 不是 NOT_VERIFIED、<b>实际执行过的用例数 > 0</b>。</p>
+     *
+     * <p><b>执行过 = {@code caseCount - skipped}</b>，不是 {@code caseCount}</b>：全 skipped
+     * （10 个用例 10 个跳过）与「跑了 0 个用例」是同一件事的两种写法——都没有任何断言被执行过。
+     * 只看 {@code caseCount} 会让这种报告通过 {@code evidenceUsable}，而 {@code executed=0} 时
+     * 通过率又不采集，于是 {@code hasFailedCases()} 也为假 → ⑦ 直接放行。这与
+     * 「空集不能证明没有失败」是同一条道理，只是换了层皮。</p>
      */
     private static boolean evidenceUsable(TestReportIngest row) {
-        return row != null
-                && row.getReceiptState() != null
-                && row.getReceiptState() != TestReportIngest.ReceiptState.NOT_VERIFIED
-                && row.getCaseCount() != null
-                && row.getCaseCount() > 0;
+        if (row == null
+                || row.getReceiptState() == null
+                || row.getReceiptState() == TestReportIngest.ReceiptState.NOT_VERIFIED
+                || row.getCaseCount() == null) {
+            return false;
+        }
+        // 与 StageNumbers.executed() 同源：口径只能有一处
+        return row.getCaseCount() - (row.getSkippedCount() == null ? 0 : row.getSkippedCount()) > 0;
     }
 
     /**

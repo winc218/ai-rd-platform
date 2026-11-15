@@ -69,7 +69,7 @@ public class TestReportIngestService {
      *
      * <p>解析与默认值的理由都在 {@link SelfDeclaredPolicy}（包括「非法值回落 ACCEPT 但必须告警」）。</p>
      */
-    @org.springframework.beans.factory.annotation.Value("${" + SelfDeclaredPolicy.KEY + ":" + SelfDeclaredPolicy.ACCEPT + "}")
+    @org.springframework.beans.factory.annotation.Value("${" + SelfDeclaredPolicy.KEY + ":" + SelfDeclaredPolicy.DEFAULT + "}")
     private String selfDeclaredPolicy = SelfDeclaredPolicy.ACCEPT;
 
     private final RequirementRepository requirementRepository;

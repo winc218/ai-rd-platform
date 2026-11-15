@@ -258,11 +258,15 @@ class StageRejectServiceTest {
         // ⑦ 降级后它只剩一个门禁项：有没有可判定的接口用例执行结果。演示库没有任何
         // test_report_ingest 行 → 重跑在 ⑦ 判 NOT_VERIFIED / API_REPORT_MISSING → 阻断。
         // 改动前这里断言「重跑后回到 ⑧ 待确认」，那要求平台在没有 ⑦ 证据时也放行。
-        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+        // 调用前后各数一次 stage=⑦ 的阻断记录，断言「0 → 1」：只断言「存在一条」分不清是
+        // 拒绝路径挡的还是轮末（AutoLoopOrchestrator）挡的，两者 reason 拼的是同一段 detail。
+        assertEquals(0, apiCaseBlockCount(req.getId()), "前置：此刻不应已有 ⑦ 阻断记录");
+        assertThrows(IllegalStateException.class, () ->
                 stageRejectService.rejectDetailed(req.getId(), "TEST_REPORT",
                         user("qa"), "报告不可信，全链重跑", RejectTarget.RETEST_ALL, null, null));
-        assertTrue(ex.getMessage().contains("阻断"), ex.getMessage());
+        // 不断言异常文案含「阻断」：文案断言既脆又与下面的 BLOCKED 状态重复。
 
+        assertEquals(1, apiCaseBlockCount(req.getId()), "阻断记录应恰好新增 1 条");
         assertEquals(RequirementStatus.BLOCKED,
                 requirementRepository.findById(req.getId()).orElseThrow().getStatus(),
                 "⑦ 未判定 → 需求被阻断，不再自动回到 ⑧");
@@ -273,6 +277,14 @@ class StageRejectServiceTest {
         assertEquals(MergedStageEnum.API_CASE_TEST, block.getStage());
         assertTrue(block.getReason().contains("未收到 ⑦"), "阻断原因要说明缺的是 ⑦ 报告：" + block.getReason());
         assertTrue(block.getReason().contains("补交"), "还要给出可操作的下一步：" + block.getReason());
+    }
+
+    /** 该需求当前 stage=⑦ 的阻断记录条数（用于「调用前后 0 → 1」的计数断言）。 */
+    private int apiCaseBlockCount(Long requirementId) {
+        return (int) stageBlockRecordRepository.findAll().stream()
+                .filter(b -> requirementId.equals(b.getRequirementId()))
+                .filter(b -> b.getStage() == MergedStageEnum.API_CASE_TEST)
+                .count();
     }
 
     /** 取该需求最近一条 ⑦ 阶段的阻断记录。 */

@@ -178,6 +178,28 @@ class StageGateTest {
     }
 
     /**
+     * ⑦ 有失败计数但「有效执行用例为 0」→ 仍必须 FAIL（fail-open 修复）。
+     *
+     * <p>一份 {@code cases=12 / skipped=12 / failures=3} 的报告（junit 允许多属性并存，解析器
+     * 不校验自洽）会得到 {@code executed=0} → 通过率不采集。若失败判定挂在
+     * {@code hasFailedCases()}（它要求 {@code passRate.collected()}）上，这份报告会被判「没有失败」
+     * 然后放行——有失败计数却被放过。失败计数是直接读数，不需要「能算通过率」才生效。</p>
+     */
+    @Test
+    void 接口测试阶段有失败计数时不因有效用例为零而漏判() {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.notCollected(), CoverageSample.notCollected(), CoverageSample.notCollected(),
+                12, CoverageSample.notCollected(), 3, false, false));
+
+        GateResult r = gate.judgeCoverage(MergedStageEnum.API_CASE_TEST, REQ);
+
+        assertEquals(GateResult.Verdict.FAIL, r.verdict(),
+                "有 3 条失败计数就判失败，与通过率能不能算无关：" + r);
+        assertEquals(GateResult.Cause.TESTS_FAILED, r.cause());
+        assertTrue(String.valueOf(r.detail()).contains("3 条用例失败"), r.detail());
+    }
+
+    /**
      * ⑦ 一份报告都没收到 → NOT_VERIFIED（PRD：未收到报告不判通过也不判失败）。
      *
      * <p>这条是降级最容易漏掉的边界：没有报告时 {@code hasFailedCases()} 也是 false

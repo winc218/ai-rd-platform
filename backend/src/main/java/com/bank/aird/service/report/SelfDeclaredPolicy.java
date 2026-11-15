@@ -27,6 +27,14 @@ public final class SelfDeclaredPolicy {
     /** 采信自证报告（默认，保持现网行为）。 */
     public static final String ACCEPT = "ACCEPT";
 
+    /**
+     * 默认生效值。
+     *
+     * <p>**所有读这个键的地方都必须用这个常量兜底**（`@Value` 的 {@code :ACCEPT}、
+     * {@code Environment.getProperty(key, DEFAULT)}）。各处各写一个字面量默认值，迟早会漂。</p>
+     */
+    public static final String DEFAULT = ACCEPT;
+
     /** 不采信：自证报告判为未验证，不参与放行。 */
     public static final String BLOCK = "BLOCK";
 
@@ -57,9 +65,14 @@ public final class SelfDeclaredPolicy {
     }
 
     /**
-     * 配置值不可识别时告警一次（由持有配置的调用方在判定处调用）。
+     * 配置值不可识别时告警一次（由持有配置的调用方在启动时调用）。
      *
      * <p>只告警不抛错：见类注释「非法值回落」的理由。</p>
+     *
+     * <p><b>前提</b>：{@code raw == null} 也算「不可识别」，这依赖部署侧一定给这个键配了默认值
+     * （{@code application.yml} 里的 {@code ${REPORT_SELF_DECLARED_POLICY:ACCEPT}}，以及
+     * {@link #DEFAULT} 作为代码侧兜底）。若哪天把 yml 的默认值去掉，未配置的实例会在启动时
+     * 打出一条假告警——那时应改成「null 不告警」，而不是把告警删掉。</p>
      */
     public static void warnIfUnrecognized(Logger log, String raw) {
         if (!recognized(raw)) {

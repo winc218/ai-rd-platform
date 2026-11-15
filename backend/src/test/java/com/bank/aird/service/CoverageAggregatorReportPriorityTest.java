@@ -252,6 +252,30 @@ class CoverageAggregatorReportPriorityTest {
                 "ownership=VERIFIED 不等于有可判定的用例结果：解析失败没有 caseCount");
     }
 
+    /**
+     * 全 skipped（cases=10 / skipped=10）→ 证据不可用。
+     *
+     * <p>与「0 个用例」是同一件事的两种写法：没有任何断言被执行过。只看 {@code caseCount}
+     * 会放过它——因为 {@code executed = cases - skipped = 0} 时通过率不采集，
+     * {@code hasFailedCases()} 也为假，⑦ 就放行了。</p>
+     */
+    @Test
+    void 七阶段全跳过时证据不可用() {
+        artifacts(MergedStageEnum.UNIT_TEST_VERIFY, unitMetrics());
+        artifacts(MergedStageEnum.API_CASE_TEST, unitMetrics());
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.UNIT_TEST_VERIFY))).thenReturn(Optional.empty());
+        TestReportIngest allSkipped = report(TestReportIngest.Ownership.VERIFIED, null, null, 10, 0, null);
+        allSkipped.setStage(MergedStageEnum.API_CASE_TEST);
+        allSkipped.setSkippedCount(10);
+        allSkipped.setReceiptState(TestReportIngest.ReceiptState.PASS);
+        when(ingestRepository.findFirstByRequirementIdAndStageOrderByIngestedAtDescIdDesc(
+                eq(REQ), eq(MergedStageEnum.API_CASE_TEST))).thenReturn(Optional.of(allSkipped));
+
+        assertFalse(aggregator.aggregate(REQ).apiEvidenceUsable(),
+                "全跳过等同于没跑：executed = cases - skipped = 0");
+    }
+
     /** 有用例结果但跑的是空集（caseCount=0）→ 仍算没有证据：0 个用例证明不了「没有失败」。 */
     @Test
     void 七阶段零用例时证据不可用() {

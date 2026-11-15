@@ -114,6 +114,25 @@ class ReportSelfDeclaredPolicyBlockTest {
         assertTrue(policy.selfDeclaredBlocked());
     }
 
+    /**
+     * 「页面显示的生效值」与「实际判定」必须一致。
+     *
+     * <p>同一个 key 有两条读路径：{@code @Value} 注入 service（判定用）、
+     * {@code Environment.getProperty} 供运行配置透视（人看）。默认值/解析若各写一套，
+     * 就会出现「页面显示 ACCEPT、实际按 BLOCK 跑」——最难查的那类错。这条把它钉住。</p>
+     */
+    @Test
+    @DisplayName("运行配置的生效值与实际判定一致")
+    void configuredPolicyMatchesActualVerdict() {
+        SystemRuntimeConfigVO.ReportPolicyVO policy = systemConfigService.current().report();
+        TestReportIngest row = ingestSelfDeclared();
+
+        boolean actuallyBlocked = row.getOwnership() == TestReportIngest.Ownership.UNVERIFIABLE;
+        assertEquals(policy.selfDeclaredBlocked(), actuallyBlocked,
+                "透视里说 " + (policy.selfDeclaredBlocked() ? "BLOCK" : "ACCEPT")
+                        + "，实际判定却是 " + (actuallyBlocked ? "BLOCK" : "ACCEPT"));
+    }
+
     /** 数字仍然解析落库：报告本身是真的，只是不能用于放行（与「解析失败」区分开）。 */
     @Test
     @DisplayName("policy=BLOCK：数字仍解析落库，只是不参与放行")
