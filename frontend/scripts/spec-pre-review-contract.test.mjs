@@ -3050,11 +3050,18 @@ check('S18g 状态字段整格缺失时保持既有行为（不因未升级后�
 // 所以这条判据保的是**编译期拦不住的那两类写法**，不是「比类型系统更严」。
 // 类型系统管「漏传」，这条管「传错」，两者不重叠。
 //
-// 干净态为什么红 0：全站三处调用全都带 `.parseLevelState`。
-// 唯一的裸标识符转手在 `specPreReview.ts:70` 的 `toParseLevel(raw, state)`——
-// 那是 utils 内部把自己的形参原样往下传，它上面根本没有对象可点。
-// 豁免写死在这一个文件，不给别处开口子。
-const PARSE_LABEL_EXEMPT_FILE = 'utils/specPreReview.ts';
+// **扫两个函数，不只是 parseLevelLabel。** 第一版只扫 `parseLevelLabel`，
+// 于是豁免分支是死代码：`parseLevelLabel` 的调用点里根本没有裸 `state`，
+// 而真正接受状态的那个函数 `toParseLevel` 一个点都没被看见。
+// 实测变异 `toParseLevel(raw, state)` → `toParseLevel(raw, state as any)`，判据照样绿。
+// 判据扫不到的地方，就是它保护不到的地方——豁免写在哪儿，就得扫到哪儿。
+//
+// 干净态为什么红 0：`parseLevelLabel` 三处调用全带 `.parseLevelState`；
+// `toParseLevel` 五处，四处带 `.parseLevelState`，唯一的裸标识符转手在
+// `specPreReview.ts:70` 的 `toParseLevel(raw, state)`——utils 内部把形参原样往下传，
+// 那里没有对象可点。豁免只给这一个文件 + 这一个裸标识符，别处不开口子。
+const PARSE_STATE_EXEMPT_FILE = 'utils/specPreReview.ts';
+const PARSE_STATE_FNS = ['parseLevelLabel', 'toParseLevel'];
 
 // 从 `(` 起配平取实参串（认引号与转义，免得字符串里的括号把配平带歪）。
 function argsTextAt(src, lparen) {
@@ -3101,66 +3108,93 @@ function splitTopArgs(text) {
   return out;
 }
 
-// 扫 src，返回每个 parseLevelLabel **调用点**（跳过函数定义行）。
-function findParseLabelCalls(src) {
+// 扫 src，返回每个调用点（跳过函数定义行）。两个函数一起扫。
+function findParseStateCalls(src) {
   const calls = [];
-  for (const mm of src.matchAll(/parseLevelLabel\s*\(/g)) {
-    const before = src.slice(Math.max(0, mm.index - 30), mm.index);
-    if (/function\s+$/.test(before)) continue; // 定义，不是调用
-    const lparen = src.indexOf('(', mm.index);
-    const text = argsTextAt(src, lparen);
-    if (text === null) continue;
-    calls.push({ line: src.slice(0, mm.index).split('\n').length, args: splitTopArgs(text) });
+  for (const fn of PARSE_STATE_FNS) {
+    const re = new RegExp(`${fn}\\s*\\(`, 'g');
+    for (const mm of src.matchAll(re)) {
+      const before = src.slice(Math.max(0, mm.index - 40), mm.index);
+      if (/function\s+$/.test(before)) continue; // 定义，不是调用
+      const lparen = src.indexOf('(', mm.index);
+      const text = argsTextAt(src, lparen);
+      if (text === null) continue;
+      calls.push({
+        fn,
+        line: src.slice(0, mm.index).split('\n').length,
+        args: splitTopArgs(text),
+      });
+    }
   }
   return calls;
 }
 
 // 判一个调用点是否合规：第二实参必须存在，且以 `.parseLevelState` 收尾；
 // 豁免文件里的裸 `state`（唯一出口原样转手）。
-function parseLabelCallProblem(rel, call) {
-  if (rel === PARSE_LABEL_EXEMPT_FILE && call.args[1] === 'state') return null;
-  if (call.args.length < 2) return `${rel}:${call.line} 只传了 1 个实参（第二实参省略 = 状态永远丢失）`;
+function parseStateCallProblem(rel, call) {
+  if (rel === PARSE_STATE_EXEMPT_FILE && call.args[1] === 'state') return null;
+  const at = `${rel}:${call.line} ${call.fn}(...)`;
+  if (call.args.length < 2) return `${at} 只传了 1 个实参（第二实参省略 = 状态永远丢失）`;
   const arg = call.args[1];
-  if (arg === 'undefined') return `${rel}:${call.line} 第二实参写死 undefined（与省略等价，tsc 拦不住）`;
-  if (/^['"`]/.test(arg)) return `${rel}:${call.line} 第二实参是字面量 ${arg}（必是假的，tsc 拦不住）`;
-  if (!/\.parseLevelState$/.test(arg)) return `${rel}:${call.line} 第二实参 ${arg} 不以 .parseLevelState 收尾`;
+  if (arg === 'undefined') return `${at} 第二实参写死 undefined（与省略等价，tsc 拦不住）`;
+  if (/^['"`]/.test(arg)) return `${at} 第二实参是字面量 ${arg}（必是假的，tsc 拦不住）`;
+  if (!/\.parseLevelState$/.test(arg)) return `${at} 第二实参 ${arg} 不以 .parseLevelState 收尾`;
   return null;
 }
 
-const parseLabelProblems = [];
-let parseLabelCallCount = 0;
+const parseStateProblems = [];
+let parseStateCallCount = 0;
 for (const file of walkSource(SRC_ROOT)) {
   const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
-  for (const call of findParseLabelCalls(stripComments(readFileSync(file, 'utf8')))) {
-    parseLabelCallCount += 1;
-    const problem = parseLabelCallProblem(rel, call);
-    if (problem) parseLabelProblems.push(problem);
+  for (const call of findParseStateCalls(stripComments(readFileSync(file, 'utf8')))) {
+    parseStateCallCount += 1;
+    const problem = parseStateCallProblem(rel, call);
+    if (problem) parseStateProblems.push(problem);
   }
 }
-check('S18h parseLevelLabel 的每个调用点都必须把状态传下去（模式 D：第二实参以 .parseLevelState 收尾）',
-  parseLabelProblems, []);
+check('S18h parseLevelLabel / toParseLevel 的每个调用点都必须把状态传下去（模式 D：第二实参以 .parseLevelState 收尾）',
+  parseStateProblems, []);
 // 扫描器自身不能恒绿：一个调用点都没找到时，上面的空数组毫无意义。
 checkTrue('S18i 扫描器确实找到了调用点（找不到就说明正则或 walkSource 坏了，S18h 成了空判）',
-  parseLabelCallCount >= 3, `只找到 ${parseLabelCallCount} 个调用点`);
+  parseStateCallCount >= 8, `只找到 ${parseStateCallCount} 个调用点`);
+// 两个函数都得被扫到——只扫到一个时 S18i 仍可能满足，但豁免分支会重新变成死代码。
+const scannedFns = [...new Set(
+  walkSource(SRC_ROOT).flatMap((file) => findParseStateCalls(
+    stripComments(readFileSync(file, 'utf8')),
+  ).map((c) => c.fn)),
+)].sort();
+check('S18i2 两个函数都有调用点被扫到（只扫到一个时豁免分支会变回死代码）',
+  scannedFns, [...PARSE_STATE_FNS].sort());
 
 // S18h 的活体检查：拿合成源码喂给同一个判据，三种坏写法必须各自被判出。
 // 没有这一条，S18h 可能只是「今天恰好没违规」，而不是「违规时真会红」。
-const PARSE_LABEL_FAKE = [
+const PARSE_STATE_FAKE = [
   'const a = parseLevelLabel(r.parseLevel, r.parseLevelState);', // 1 合规
   'const b = parseLevelLabel(r.parseLevel);',                    // 2 省略
   'const c = parseLevelLabel(r.parseLevel, undefined);',         // 3 写死 undefined
   'const d = parseLevelLabel(r.parseLevel, "APPLIED");',         // 4 字面量
   'const e = parseLevelLabel(x, humanFlag.execution?.parseLevelState);', // 5 合规
+  'const f = toParseLevel(v, r.parseLevelState);',               // 6 合规
+  'const g = toParseLevel(v, state as any);',                    // 7 非豁免文件的裸标识符
 ].join('\n');
-const fakeProblems = findParseLabelCalls(PARSE_LABEL_FAKE)
-  .map((call) => parseLabelCallProblem('pages/T.tsx', call))
+const fakeProblems = findParseStateCalls(PARSE_STATE_FAKE)
+  .map((call) => parseStateCallProblem('pages/T.tsx', call))
   .filter((p) => p !== null);
-check('S18j 活体检查：合成源码里三种坏写法必须全被判出（判据不是恒绿）',
-  fakeProblems.length, 3);
-checkTrue('S18k 活体检查：合规的两处必须放过（判据不是恒红）',
-  findParseLabelCalls(PARSE_LABEL_FAKE)
-    .filter((call) => parseLabelCallProblem('pages/T.tsx', call) === null).length === 2,
+check('S18j 活体检查：合成源码里四种坏写法必须全被判出（判据不是恒绿）',
+  fakeProblems.length, 4);
+checkTrue('S18k 活体检查：合规的三处必须放过（判据不是恒红）',
+  findParseStateCalls(PARSE_STATE_FAKE)
+    .filter((call) => parseStateCallProblem('pages/T.tsx', call) === null).length === 3,
   '合规样本被误判');
+// 豁免必须**只**认那个文件里的裸 `state`：同一个裸 `state` 换个文件就得判红。
+// 这一条是第一版的教训——当时豁免分支从没被执行过，等于死代码。
+check('S18k2 活体检查：裸 state 只在豁免文件里放过，换文件必红',
+  parseStateCallProblem(PARSE_STATE_EXEMPT_FILE,
+    findParseStateCalls('const x = toParseLevel(raw, state);')[0]), null);
+checkTrue('S18k3 活体检查：同一个裸 state 在别处必须判红（豁免不能外溢）',
+  parseStateCallProblem('pages/T.tsx',
+    findParseStateCalls('const x = toParseLevel(raw, state);')[0]) !== null,
+  '豁免外溢了：别的文件写裸 state 也能过');
 
 // ---------- R16. 条件小句必须进入判定（R15 + C 组 + 过程词，同一个缺口） ----------
 //
