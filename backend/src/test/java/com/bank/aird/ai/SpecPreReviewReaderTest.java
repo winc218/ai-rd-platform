@@ -37,22 +37,46 @@ class SpecPreReviewReaderTest {
 
     private static final Long REQ = 1L;
 
+    /**
+     * 造一行留痕，**按生产的真实形状**分两列：
+     *
+     * <ul>
+     *   <li>{@code exec_result_json} 只放元数据（`specVersion` / `needsHumanConfirm` / `message`）
+     *       —— 这是 {@code AiRunRecorder.recordSuccess(..., extra)} 写进去的；</li>
+     *   <li>{@code structured_output_json} 放模型/演示产出的正文（`score` / `decision` /
+     *       `issues` / `suggestions` / `summary`）—— 这是 {@code rawOutput} 那一列。</li>
+     * </ul>
+     *
+     * <p>第一版夹具把 score/decision 也塞进元数据里，读侧在自己的假设上全绿，
+     * 真机一跑才发现生产从不这么写。**夹具长得不像生产，测试就是在自证。</**</p>
+     */
     private static SkillExecutionLog row(long id, String status, Integer specVersion,
                                          Integer score, String decision, Map<String, Object> extra) {
-        Map<String, Object> result = new LinkedHashMap<>();
+        Map<String, Object> meta = new LinkedHashMap<>();
         if (specVersion != null) {
-            result.put("specVersion", specVersion);
+            meta.put("specVersion", specVersion);
         }
+        meta.put("needsHumanConfirm", Boolean.FALSE);
+
+        Map<String, Object> structured = new LinkedHashMap<>();
         if (score != null) {
-            result.put("score", score);
+            structured.put("score", score);
         }
         if (decision != null) {
-            result.put("decision", decision);
+            structured.put("decision", decision);
         }
-        result.put("needsHumanConfirm", Boolean.FALSE);
         if (extra != null) {
-            result.putAll(extra);
+            for (String displayKey : new String[]{"summary", "issues", "suggestions"}) {
+                if (extra.containsKey(displayKey)) {
+                    structured.put(displayKey, extra.get(displayKey));
+                }
+            }
+            // 失败原因在元数据那一列（失败路径 writeFailureRow 写 message）
+            if (extra.containsKey("message")) {
+                meta.put("message", extra.get("message"));
+            }
         }
+
         SkillExecutionLog r = new SkillExecutionLog();
         r.setId(id);
         r.setRequirementId(REQ);
@@ -61,7 +85,8 @@ class SpecPreReviewReaderTest {
         r.setAiMode("REAL");
         r.setParseLevel(1);
         r.setParseLevelState(AiThreeState.APPLIED);
-        r.setExecResultJson(JsonUtil.toJson(result));
+        r.setExecResultJson(JsonUtil.toJson(meta));
+        r.setStructuredOutputJson(structured.isEmpty() ? null : JsonUtil.toJson(structured));
         r.setFinishedAt(Instant.parse("2026-11-15T07:00:00Z"));
         return r;
     }
@@ -172,5 +197,51 @@ class SpecPreReviewReaderTest {
         assertEquals(AiThreeState.UNKNOWN, out.get("parseLevelState"));
         assertTrue(out.containsKey("needsHumanConfirm"), "键必须在，值可以为 null");
         assertEquals(AiThreeState.DECIDED, out.get("needsHumanConfirmState"));
+    }
+
+    /**
+     * 两列都要读：元数据在 {@code exec_result_json}，展示内容在 {@code structured_output_json}。
+     *
+     * <p>只读第一列的话，页面上会出现「刷新前有评分和问题清单、刷新后只剩一个空壳意见」
+     * ——同一份意见，刷新前后内容不一样，这本身就是新的不一致。</p>
+     */
+    @Test
+    void displayFieldsComeFromStructuredOutputAndMetadataFromResultJson() {
+        SkillExecutionLog r = row(100L, AiRunRecorder.STATUS_SUCCESS, 3, 82, "PASS",
+                Map.of("summary", "覆盖完整", "issues", List.of("无")));
+
+        Map<String, Object> out = SpecPreReviewReader.pickLatest(List.of(r), 3);
+
+        assertNotNull(out);
+        assertEquals(3, out.get("specVersion"), "版本来自元数据列");
+        assertEquals(82, out.get("score"), "评分来自结构化输出列");
+        assertEquals("PASS", out.get("decision"));
+        assertEquals("覆盖完整", out.get("summary"));
+        assertEquals(List.of("无"), out.get("issues"));
+    }
+
+    /** 结构化输出缺失（老行/被裁剪）时：照常返回意见，但**不许补 0 分**。 */
+    @Test
+    void missingStructuredOutputYieldsOpinionWithoutInventedScore() {
+        SkillExecutionLog r = row(100L, AiRunRecorder.STATUS_SUCCESS, 3, null, null, null);
+
+        Map<String, Object> out = SpecPreReviewReader.pickLatest(List.of(r), 3);
+
+        assertNotNull(out);
+        assertFalse(out.containsKey("score"), "拿不到评分就不写这个键——写 0 会被渲染成差评");
+        assertFalse(out.containsKey("decision"));
+    }
+
+    /** 失败行即使有结构化输出，也不许把里面的评分当成结论显示。 */
+    @Test
+    void failedRowIgnoresStructuredOutputScores() {
+        SkillExecutionLog failed = row(150L, AiRunRecorder.STATUS_FAILED, 2, 90, "PASS",
+                Map.of("message", "解析失败"));
+        Map<String, Object> out = SpecPreReviewReader.pickLatest(List.of(failed), 2);
+
+        assertNotNull(out);
+        assertFalse(out.containsKey("score"), "失败时模型输出不可信，不能拿它的评分当结果");
+        assertFalse(out.containsKey("decision"));
+        assertEquals("解析失败", out.get("errorMessage"));
     }
 }

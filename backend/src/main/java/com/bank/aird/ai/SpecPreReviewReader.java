@@ -125,11 +125,20 @@ public class SpecPreReviewReader {
             return out;
         }
 
-        putIfPresent(out, "score", result.get("score"));
-        putIfPresent(out, "decision", result.get("decision"));
-        putIfPresent(out, "summary", result.get("summary"));
-        putIfPresent(out, "issues", result.get("issues"));
-        putIfPresent(out, "suggestions", result.get("suggestions"));
+        // 展示内容在**另一列**：`structured_output_json` 才是模型/演示产出的正文
+        // （`AiRunRecorder.recordSuccess` 的 rawOutput 落在那里），
+        // `exec_result_json` 只有元数据（版本 / 三态 / 失败原因）。
+        //
+        // 只读元数据列的话，页面会出现「刷新前有评分和问题清单、刷新后只剩一个空壳意见」
+        // ——同一份意见，刷新前后内容不一样，这本身就是新的不一致。
+        Map<String, Object> structured = JsonUtil.fromJson(row.getStructuredOutputJson(), Map.class);
+        if (structured != null) {
+            putIfPresent(out, "score", structured.get("score"));
+            putIfPresent(out, "decision", structured.get("decision"));
+            putIfPresent(out, "summary", structured.get("summary"));
+            putIfPresent(out, "issues", structured.get("issues"));
+            putIfPresent(out, "suggestions", structured.get("suggestions"));
+        }
         return out;
     }
 
