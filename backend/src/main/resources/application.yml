@@ -7,8 +7,23 @@ spring:
   application:
     name: ai-rd-platform
   datasource:
-    # 开发/演示默认使用 H2（MySQL 兼容模式），零依赖开箱即跑
-    url: jdbc:h2:mem:aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    # 开发/演示默认使用 H2（MySQL 兼容模式），零依赖开箱即跑。
+    #
+    # 【文件库，不是内存库】原值是 jdbc:h2:mem:aird + DB_CLOSE_DELAY=-1。
+    # 改成 file 的唯一理由是：内存库随 JVM 一起消失，于是「模型配置（含 API key）」这类
+    # 通过界面录进去的数据每次重启都要重录一遍——实测一天内重录三次，且没有任何提示，
+    # 重启后看起来只是「配置空了」。文件库是唯一不需要改代码就能让它留下来的办法。
+    #
+    # 启动目录用相对路径 ./data/aird：backend/ 下起就是 backend/data/aird.mv.db；
+    # run-hidden.vbs → start-8080.bat 里已 cd 到 backend，所以落在 backend/data/。
+    # .gitignore:10-11 的 data/ 与 **/data/ 已覆盖，不会污染 git status。
+    #
+    # 【测试不连这里】src/test/resources/application-test.yml 显式覆盖回内存库，
+    # 由 DatasourceProfileIsolationTest 两条断言各钉一半——只钉一边的话，
+    # 要么 8080 重启照旧丢配置，要么 74 个 @SpringBootTest 一起连上真实文件库。
+    #
+    # 若 DB_CLOSE_DELAY 出现在 file URL 上，它只对内存库有意义、此处无需也不应保留。
+    url: jdbc:h2:file:./data/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
