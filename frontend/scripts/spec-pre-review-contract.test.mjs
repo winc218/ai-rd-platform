@@ -1532,6 +1532,64 @@ check('M3 级别说明词只准出现在唯一出口（其余文件一律红，D
   // 行号变、词变多都不该让这条红，否则它会变成一条天天要改的断言。
   [...new Set(basisHits.map((h) => h.split(':')[0]))].sort(), KNOWN_FILES);
 
+// M3b：M3 有一整个文件的豁免，而五句级别说明的正文**恰好就在那个文件里**。
+//
+// 实测（Chief 2026-11-15 拿真实代码做变异，跑 384 条）：
+//   L1 加「（人工校验）」→ 失败 0     L2 加「（人工校验）」→ 失败 0
+//   L1 加「≥L4」        → 失败 0     L1 加「L4/L5」      → 失败 2（K2 + M1，不是 M3）
+//   L3 加「字段级正则」  → 失败 1（T2d 抓的）
+// 也就是说 `人工校验` 与 `≥L4` 这两个词在唯一出口**内部零断言覆盖**，
+// `字段级正则` 只有 T2d 管、且只查 L1–L3。
+//
+// 「唯一出口」这个豁免本身是对的：L4 说明里出现「字段级正则」是**事实**，
+// 不能禁。缺点是它把「按文件豁免」当成了「按词有依据」——一个文件里
+// 同时住着有依据的用法和没有依据的用法，文件级豁免分不开。
+//
+// 所以判据要下沉到**值**：不看它写在哪、由谁拼出来的，只看每个级别
+// 实际返回的那句话里有没有不属于它的词。这样拼接、抽常量、换分支都拦得住。
+//   L4 可以带「字段级正则」——因为 L4 就是字段级正则
+//   L5 可以带「人工校验」  ——因为 L5 就是全部失败、转人工
+//   其余级别出现 NO_BASIS_WORDS 里任何词都红（含 L4/L5 / ≥L4 / L4 或 L5，一步没级别配得上）
+const LEVEL_WORD_ALLOWED = new Map([[4, ['字段级正则']], [5, ['人工校验']]]);
+
+/** 值级扫描：抽成函数是为了让 M3b-c 能拿夹具证明它自己是活的。 */
+function scanLevelWords(getText, levels = [1, 2, 3, 4, 5, null]) {
+  const hits = [];
+  for (const lv of levels) {
+    const text = getText(lv);
+    // 「函数不存在 / 返回非字符串」必须算失败，不能因为「没东西可查」就绿——
+    // 这正是上午 `CONFIG_KEYS` 拼错那次一整条断言静默失效的形态。
+    if (typeof text !== 'string' || text === '<缺失>') {
+      hits.push(`L${lv} [<缺失>：出口不存在或未返回字符串]`);
+      continue;
+    }
+    const allowed = LEVEL_WORD_ALLOWED.get(lv) || [];
+    const bad = NO_BASIS_WORDS.filter((w) => text.includes(w) && !allowed.includes(w));
+    if (bad.length) hits.push(`L${lv} [${bad.join(' , ')}]`);
+  }
+  return hits;
+}
+
+check('M3b 每句级别说明只许带本级别有依据的词（字段级正则只属 L4、人工校验只属 L5）',
+  scanLevelWords(methodText), []);
+
+// M3b-c 正向控制：判据本身必须先被证明是活的。
+// 不拿真实代码当活性证据（那正是「改坏了也不红」的老路），用两副夹具：
+// 一副干净的必须全绿，一副逐档塞假词的必须逐档点出来。
+const M3B_CLEAN = {
+  1: '直接解析', 2: '代码块提取', 3: '括号截取',
+  4: '逐字段正则（字段级正则）', 5: '全部失败，需人工校验',
+  null: '解析级别未记录',
+};
+const M3B_DIRTY = {
+  1: '直接解析（人工校验）', 2: '代码块提取，≥L4 才需确认', 3: '括号截取（字段级正则）',
+  4: '逐字段正则（字段级正则）', 5: '全部失败（人工校验）', null: '未记录 L4/L5',
+};
+check('M3b-c 干净夹具必须零命中', scanLevelWords((lv) => M3B_CLEAN[lv]), []);
+check('M3b-c 脏夹具必须逐档点出来（1/2/3 与未知档，L4/L5 只带自己的词不红）',
+  scanLevelWords((lv) => M3B_DIRTY[lv]).map((h) => h.split(' ')[0]).sort(),
+  ['L1', 'L2', 'L3', 'Lnull']);
+
 // M4：措辞不许跟着配置走。
 //
 // 产品经理给的理由比「保守一点更安全」硬：**写得越具体，越像真的**。`L4/L5` 恰恰
@@ -1791,6 +1849,85 @@ const mutantHits = [
   ...collectMutants(join(FRONTEND, '..', 'backend', 'src', 'main'), 'backend'),
 ];
 check('Q1 backend/src/main 与 frontend/src 里不得出现 MUTANT 残留', mutantHits, []);
+
+// ---------- S. 三态落地：`Boolean()` 不许把「不知道」压成「不需要」 ----------
+//
+// 产品经理与 Chief 各自独立指出同一件事：`Boolean(x)` 把 `null` 和 `false` 压成同一个值。
+// 只要 VO 还是 `boolean`，「留痕缺失」到前端就必然变成 `false`，于是
+// `ConfirmBar.tsx:282` 的 `{needsHuman === true && (` 不渲染勾选框——
+// **而门禁在上游是 fail-closed 会拦，用户于是被锁在门外，且屏幕上没有任何可勾的地方。**
+//
+// 这不是「文案不好看」，是「界面表达了我们并不知道的事，并且让用户无路可走」。
+// 三态要真的到得了界面，三处必须同时改，缺一处就退化：
+//   ① 后端 `AiExecutionVO.needsHumanConfirm` 从 `boolean` 变 `Boolean`（含 `parseLevelState`）
+//   ② `frontend/src/api/ai.ts` 的类型跟着改（`boolean | null`）
+//   ③ 两处 `Boolean(...)` 摊平点改成不压平
+// 断言按「三处都在」写，因为改一处的中间态是**比现在更糟**的：
+// VO 变三态但前端还压平 → 看起来修了、实际更隐蔽。
+const AI_API_TS = readFileSync(join(FRONTEND, 'src', 'api', 'ai.ts'), 'utf8');
+const HOOK_SRC = readFileSync(
+  join(FRONTEND, 'src', 'hooks', 'useHumanConfirmFlag.ts'), 'utf8');
+const HOOK_CODE = stripComments(HOOK_SRC);
+const VO_JAVA = readFileSync(join(FRONTEND, '..', 'backend', 'src', 'main', 'java',
+  'com', 'bank', 'aird', 'dto', 'ai', 'AiExecutionVO.java'), 'utf8');
+
+// S1：三态必须能穿过接口层。VO 仍是原始类型则「不知道」在序列化前就没了。
+checkTrue('S1 AiExecutionVO.needsHumanConfirm 必须是 Boolean（不是 boolean），否则「不知道」出不了后端',
+  /\bBoolean\s+needsHumanConfirm\b/.test(VO_JAVA),
+  '仍是 boolean → null 在 VO 构造期就被压成 false，前端拿不到三态');
+
+// S2：接口契约要说出「这条路径没有解析链」，不能只给 Integer parseLevel。
+// 产品经理定死：`parseLevelState: APPLIED | NOT_APPLICABLE | UNKNOWN` 与 `Integer parseLevel`
+// **并列不合并**——合并就等于让「不适用」和「未知」共用 null，那正是要治的病。
+checkTrue('S2 AiExecutionVO 必须有 parseLevelState（与 parseLevel 并列，不许合并成一个字段）',
+  /\bString\s+parseLevelState\b/.test(VO_JAVA),
+  '没有该字段 → 前端只能靠 stage 白名单反推，等于把「哪些阶段有解析链」写成第二份契约');
+
+// S3：前端类型不许比后端窄。后端给了三态、前端声明成 boolean，TS 会把 null 当非法，
+// 下一个人就会顺手 `?? false` 补一个默认值——谎话从类型定义处进来。
+checkTrue('S3 前端 AiExecutionVO.needsHumanConfirm 必须允许 null（与后端三态对齐）',
+  /needsHumanConfirm\??\s*:\s*boolean\s*\|\s*null/.test(AI_API_TS),
+  '前端类型仍是 boolean → 三态在类型层就被抹平');
+
+// S4：两处摊平点。判据不看 `Boolean(` 出现过几次（那样会把正当用法也算上），
+// 只要求这两处的赋值语句里不出现把 `needsHumanConfirm` 包进 `Boolean(` 的写法。
+const FLATTEN_SITES = [
+  { file: 'pages/detail/ConfirmBar.tsx', code: CONFIRM_SRC, label: '④ 门禁确认条' },
+  // 传**原始源码**，不要再套一层 stripComments：`codeLines` 自己会逐行吞注释并保留
+  // 原行号，先剥一遍会让行号整体前移（第一次就报成 :50，实际是 :70）。
+  { file: 'hooks/useHumanConfirmFlag.ts', code: HOOK_SRC, label: '通用 hook' },
+];
+const flattened = [];
+for (const site of FLATTEN_SITES) {
+  // 只看代码层：注释里解释「为什么不能 Boolean()」是正常的，不该被算成违规。
+  // `codeLines` 本身就是逐行吞注释、保留原行号的版本（M 段定义的），直接用。
+  for (const { line, text } of codeLines(site.code)) {
+    if (/Boolean\s*\(\s*[^)]*needsHumanConfirm/.test(text)) {
+      flattened.push(`${site.file}:${line} [${site.label}]`);
+    }
+  }
+}
+check('S4 两处 Boolean(needsHumanConfirm) 摊平点必须去掉（否则「不知道」到界面变成「不需要」）',
+  flattened, []);
+
+// S5：**正向控制**——先证明这三条判据是活的。
+//
+// 起因是 M4 的真实事故：它全文报 OK，而键表里有一个键拼成了 `humanConfirm-min-level`
+// （驼峰前缀 + 连字符后缀），真键是 `human-confirm-min-level`。键拼错 → 永远匹配不到 →
+// 385 条断言一条不红，看起来「守住了」实际什么都没守。修好键以后（c79fc56）仍然
+// **没有任何一条断言能证明还活着**，于是才补了 27ff4ae。
+//
+// 同样的体检对 S1–S3 做一遍：把「改好以后长什么样」的样本串喂给同一条正则，
+// 必须命中。正则写错了（拼错、转义错、少了个 `\b`）这里会当场红，而不是等
+// 后端真改好了才发现判据其实一直是瞎的。
+const S_PROBES = [
+  { id: 'S1', re: /\bBoolean\s+needsHumanConfirm\b/, ok: '        Boolean needsHumanConfirm,' },
+  { id: 'S2', re: /\bString\s+parseLevelState\b/, ok: '        String parseLevelState,' },
+  { id: 'S3', re: /needsHumanConfirm\??\s*:\s*boolean\s*\|\s*null/, ok: '  needsHumanConfirm?: boolean | null;' },
+];
+const deadProbes = S_PROBES.filter((p) => !p.re.test(p.ok)).map((p) => p.id);
+check('S5 正向控制：S1–S3 的正则对「改好后的样本」必须命中（判据本身得是活的）',
+  deadProbes, []);
 
 // 结论行把版本一起带上：`HEAD <sha> → 合计 N 条，失败 M`。
 // 只打 N/M 的话，这屏贴进群里仍要靠人记得"跑的是哪版"——今天已经因为
