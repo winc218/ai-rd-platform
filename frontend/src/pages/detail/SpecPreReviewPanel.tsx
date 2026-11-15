@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Empty, List, Space, Spin, Tag, Tooltip, Typography, theme } from 'antd';
-import { ExperimentOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ExperimentOutlined, HistoryOutlined, ReloadOutlined } from '@ant-design/icons';
 import { requirementApi } from '../../api';
 import AiModeBadge from '../../components/AiModeBadge';
 import {
@@ -9,6 +9,7 @@ import {
   PRE_REVIEW_TRIGGER_LABEL,
   humanConfirmTriText,
   normalizePreReview,
+  persistedPreReviewOf,
 } from '../../utils/specPreReview';
 import type { PreReviewResult, PreReviewDecisionTone } from '../../utils/specPreReview';
 
@@ -136,6 +137,13 @@ export interface SpecPreReviewPanelProps {
   specVersion?: number | null;
   /** 是否已有需规正文（无正文时后端会 404，故先置灰按钮）。 */
   hasSpec: boolean;
+  /**
+   * 读侧带回的上次预评审（`GET /spec` 的 `preReview`）。
+   *
+   * <p>没有它，刷新页面后这一块就回到空态——用户看到的是「没评过」，
+   * 而库里明明有一条。契约见 `utils/specPreReview.ts#persistedPreReviewOf`。</p>
+   */
+  preReview?: unknown;
 }
 
 /** 按 HTTP 状态码给出**可操作**的失败提示（silent 请求，全局不弹窗）。 */
@@ -184,6 +192,7 @@ export default function SpecPreReviewPanel({
   requirementId,
   specVersion,
   hasSpec,
+  preReview,
 }: SpecPreReviewPanelProps) {
   /** 配色统一走 token：不新增全局 token，`tokens-B.json` 零变化。 */
   const { token } = theme.useToken();
@@ -193,8 +202,47 @@ export default function SpecPreReviewPanel({
   const [failure, setFailure] = useState<{ title: string; hint: string } | null>(null);
   /** 这份意见评的是哪一版（回包里的 specVersion 优先）。 */
   const [evaluatedVersion, setEvaluatedVersion] = useState<number | null>(null);
+  /** 展示的是「上一次预评审的留痕」还是「本次刚跑的」——这两件事在界面上必须能分开。 */
+  const [seeded, setSeeded] = useState(false);
+  /**
+   * 用户一旦自己发起过，就不再拿历史留痕覆盖他的结果。
+   *
+   * <p>为什么需要这个 ref：`preReview` 是父组件异步取回的，可能在用户已经点了
+   * 「发起预评审」之后才到。那时若再用它播种，会把用户刚看到的结果换回旧的那条，
+   * 而且没有任何提示——比空态更糟。</p>
+   */
+  const hasRunRef = useRef(false);
+
+  /**
+   * 读侧留痕播种：刷新页面后仍能看到上次意见。
+   *
+   * <p>这是「刷新即空态」那个洞的正面——洞的反面不是"多发一次请求"，
+   * 而是"把库里已有的东西读出来"。三类结果各自的处置见
+   * {@link persistedPreReviewOf}：opinion 渲染、noOpinion 说明原因、none 保持空态。</p>
+   */
+  useEffect(() => {
+    if (hasRunRef.current) {
+      return;
+    }
+    const persisted = persistedPreReviewOf(preReview);
+    if (persisted.kind === 'opinion') {
+      setResult(persisted.result);
+      setEvaluatedVersion(persisted.result.specVersion);
+      setFailure(null);
+      setSeeded(true);
+    } else if (persisted.kind === 'noOpinion') {
+      // 失败/未完成：说清原因，而不是显示成"没评过"。
+      // 空态会让人以为系统没给结论；实际上给过，只是这次挂了。
+      setResult(null);
+      setFailure({ title: persisted.title, hint: persisted.hint });
+      setSeeded(true);
+    }
+    // kind === 'none'：保持空态。没有留痕就是没有，不编一条出来。
+  }, [preReview]);
 
   const run = async () => {
+    hasRunRef.current = true;
+    setSeeded(false);
     setLoading(true);
     setFailure(null);
     try {
@@ -223,6 +271,12 @@ export default function SpecPreReviewPanel({
       <ExperimentOutlined />
       <span>{result ? result.title : 'AI 预评审意见'}</span>
       {result && <AiModeBadge mode={result.badgeMode} modelName={result.modelName} />}
+      {/* 「来自上次」必须显式说出来：否则用户分不清这是刚跑出来的，还是刷新前就有的。 */}
+      {result && seeded && (
+        <Tooltip title="这条意见来自上一次预评审的留痕，不是本次点击产生的；刷新前后内容一致">
+          <Tag icon={<HistoryOutlined />} data-testid="pre-review-seeded">来自上次预评审</Tag>
+        </Tooltip>
+      )}
       {result && evaluatedVersion != null && <Tag>评的是 v{evaluatedVersion}</Tag>}
       {result && result.needsHumanConfirm === true && (
         <Tooltip title={`解析链判定本次输出需人工核对（${result.parseLevelText}）`}>

@@ -1054,6 +1054,74 @@ export function buildPreReviewRequest(): Record<string, never> {
   return {};
 }
 
+/** 读侧（`GET /spec` 的 `preReview`）该被渲染成什么。 */
+export type PersistedPreReview =
+  /** 没有任何留痕：空态，用户还没评过。 */
+  | { kind: 'none' }
+  /** 有留痕但没有可用的意见（失败 / 未跑完 / 被跳过）：必须说清为什么。 */
+  | {
+    kind: 'noOpinion';
+    title: string;
+    hint: string;
+    executionId: number | null;
+  }
+  /** 有可用意见：走与 POST 回包同一套归一化。 */
+  | { kind: 'opinion'; result: PreReviewResult };
+
+/**
+ * `GET /spec` 带回的 `preReview` → 该渲染成什么。
+ *
+ * <p><b>为什么需要这一层</b>：面板以前只认「本次 POST 的回包」。刷新之后回包没了，
+ * 面板就回到空态——用户看到的是"没评过"，而库里明明有一条。现在读侧把留痕带回来了，
+ * 但它和回包**权威性不同**：可能是一次失败、一次没跑完。</p>
+ *
+ * <p><b>最容易写错的一处</b>：失败行没有 `score` / `decision`。任何 `?? 0` 之类的兜底
+ * 都会把「这次没评出来」渲染成「评了 0 分」——一个明确的差评。所以失败分支<b>不产出
+ * `result`</b>，只产出说明。</p>
+ */
+export function persistedPreReviewOf(raw: unknown): PersistedPreReview {
+  if (raw == null || typeof raw !== 'object') {
+    return { kind: 'none' };
+  }
+  const r = raw as Record<string, any>;
+  const status = typeof r.execStatus === 'string' ? r.execStatus : '';
+  const executionId = Number.isFinite(Number(r.executionId)) ? Number(r.executionId) : null;
+  const hasResult = r.score != null || r.decision != null || r.summary != null;
+
+  // 既没有状态也没有结果 → 这不是一条留痕，当空态处理。
+  // （`GET /spec` 在没有留痕时给的是 null，但契约要能扛住空对象。）
+  if (!status && !hasResult) {
+    return { kind: 'none' };
+  }
+
+  if (status === 'FAILED') {
+    const reason = r.errorMessage ? String(r.errorMessage) : '后端未返回失败原因';
+    return {
+      kind: 'noOpinion',
+      title: '上次预评审失败',
+      hint: `${reason}。这一次没有产出意见，不要按"评过"对待；可重新发起一次，`
+        + '或到「操作记录 · AI 执行」按 executionId 查这次留痕。',
+      executionId,
+    };
+  }
+
+  if (status === 'PENDING' || status === 'SKIPPED') {
+    return {
+      kind: 'noOpinion',
+      title: status === 'PENDING' ? '上次预评审还没跑完' : '上次预评审被跳过',
+      hint: status === 'PENDING'
+        ? '留痕显示这次调用尚未结束（进程可能中断）。没有结论可看，请重新发起一次。'
+        : '这一步被跳过，所以没有意见。如需意见请重新发起。',
+      executionId,
+    };
+  }
+
+  // 其余状态（SUCCESS / DEGRADED / VALIDATION_FAILED / UNKNOWN）都可能有结果，
+  // 交给同一个归一化出口——`UNKNOWN` 尤其不能自己另写一套：它的含义是
+  // 「跑成功了但没人判断要不要人看」，三态由 normalizePreReview 统一处理。
+  return { kind: 'opinion', result: normalizePreReview(r) };
+}
+
 /**
  * `needsHumanConfirm` 三态的唯一出口（文案 + 判定）。
  *

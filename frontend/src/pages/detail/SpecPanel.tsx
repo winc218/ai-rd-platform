@@ -186,6 +186,7 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
           requirementId={requirement.id}
           specVersion={typeof spec?.version === 'number' ? spec.version : null}
           hasSpec={Boolean(spec)}
+          preReview={spec?.preReview}
         />
       )}
       <RichEditor
