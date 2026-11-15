@@ -64,10 +64,44 @@ public record CodeGenTaskVO(
         Boolean stageGateBypassed,
         /** 强制跳过时进入前的需求状态（{@code RequirementStatus.name()}）；未跳过时为 null。 */
         String stageGateBypassFrom,
+        /**
+         * 这条任务的「重试」是否还可能成功：{@code "RETRYABLE"} / {@code "TERMINAL"} / {@code "UNKNOWN"}。
+         *
+         * <p><b>取值来自发布失败分类</b>（{@code codegen_publish_outbox.state}），不是从任务状态猜的：
+         * 401/403 这类凭据问题是 {@code TERMINAL}，重试一百次也还是同一堵墙；5xx/429 是
+         * {@code RETRYABLE}；<b>查过但没有任何 outbox 行</b>才是 {@code UNKNOWN}。</p>
+         *
+         * <p><b>本字段为 {@code null} 的含义是「这一层没提供这个事实」</b>，即调用方没有查
+         * outbox（见两参工厂 {@link #of(CodeGenTask, String)}）。它与 {@code "UNKNOWN"}
+         * （查过、确实没有记录）<b>必须区分</b>：一旦把 null 当成 UNKNOWN 兜底，
+         * 「调用方忘了查」和「查了没有」在界面上一模一样，这个字段就变成一个假的默认值。</p>
+         *
+         * <p>前端据此决定「重试提交」按钮是否可用（{@code CodegenCommitStatusCard.tsx:51}
+         * 读的 {@code task.retryable} 此前恒 {@code undefined}，按钮永远画得出来）。</p>
+         */
+        String retryableState,
         Instant createdAt,
         Instant updatedAt) {
 
+    /**
+     * 不查发布分类的工厂：{@link #retryableState()} 留 {@code null}。
+     *
+     * <p><b>为什么保留这个不查的重载</b>：{@code CodeGenTaskVO.of} 是纯装配函数，本类不该在
+     * 里面做 I/O（一次列表查询会触发 N 次 outbox 查询）。宁可让调用方显式选择「我知道，我查过」
+     * 还是「这一层不提供这个事实」，也不要让工厂替你决定一个默认值——那正是「值算出来了
+     * 但没接上线」的成因：一个看起来合理的默认值会让缺失永远不被发现。</p>
+     */
     public static CodeGenTaskVO of(CodeGenTask t, String repoName) {
+        return of(t, repoName, null);
+    }
+
+    /**
+     * 带发布分类的工厂。
+     *
+     * @param retryableState {@link com.bank.aird.service.codegen.CodeGenRetryability} 的三个取值；
+     *                       {@code null} = 调用方没查，<b>不会</b>被兜底成 {@code "UNKNOWN"}
+     */
+    public static CodeGenTaskVO of(CodeGenTask t, String repoName, String retryableState) {
         return new CodeGenTaskVO(
                 t.getId(), t.getRequirementId(), t.getPlanId(),
                 t.getMode() == null ? null : t.getMode().name(),
@@ -85,6 +119,7 @@ public record CodeGenTaskVO(
                 t.getApproveWaitingSince(), t.getIdentitySnapshotId(),
                 t.getErrorMessage(), t.getSkillRunId(),
                 t.getStageGateBypassed(), t.getStageGateBypassFrom(),
+                retryableState,
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }

@@ -5,11 +5,13 @@ import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.CodeGenVerifyRecord;
+import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
+import com.bank.aird.enums.OutboxState;
 import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.CodeGenVerifyRecordRepository;
@@ -58,6 +60,8 @@ public class LocalAgentGenCoordinator {
     private final RepoLeaderService repoLeaderService;
     private final AuditLogService auditLogService;
     private final IdGenerator idGenerator;
+    /** 重试门禁要查发布失败分类：{@code FAILED_TERMINAL} 不许从人工入口绕过去重跑一遍。 */
+    private final PublishOutboxService publishOutboxService;
 
     @Value("${app.codegen.reject-rollback-node:AUTO_BY_DEFECT}")
     private String rejectRollbackNode;
@@ -73,7 +77,8 @@ public class LocalAgentGenCoordinator {
                                     CodeGenClaimService codeGenClaimService,
                                     RepoLeaderService repoLeaderService,
                                     AuditLogService auditLogService,
-                                    IdGenerator idGenerator) {
+                                    IdGenerator idGenerator,
+                                    PublishOutboxService publishOutboxService) {
         this.requirementRepository = requirementRepository;
         this.reqRepoLinkRepository = reqRepoLinkRepository;
         this.codeGenTaskRepository = codeGenTaskRepository;
@@ -86,6 +91,7 @@ public class LocalAgentGenCoordinator {
         this.repoLeaderService = repoLeaderService;
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
+        this.publishOutboxService = publishOutboxService;
     }
 
     // ---------- 启动（阻断） ----------
@@ -359,10 +365,31 @@ public class LocalAgentGenCoordinator {
 
     // ---------- 重试 / 终止 ----------
 
-    /** 重试：模式B 重回登记（WAIT_REGISTER）；模式A 重置轮次。 */
+    /**
+     * 重试：模式B 重回登记（WAIT_REGISTER）；模式A 重置轮次。
+     *
+     * <p><b>门禁</b>：发布失败分类为 {@code FAILED_TERMINAL}（401/403/400/404/409）的任务
+     * <b>拒绝重试</b>。理由不是保守，是诚实：{@code PlatformGenCoordinator#classifyPublishFailure}
+     * 已经判定「重试一百次也还是同一个结果」，自动侧据此永不重排（{@code markFailed} 只给
+     * {@code FAILED_RETRYABLE} 算 {@code next_retry_at}）。人工入口此前不带这个判断，
+     * 于是用户点「重试提交」，平台重新生成一整轮、再撞同一堵 401 墙——按钮文案与实际效果不符，
+     * 而且每次都要付一次模型调用。</p>
+     *
+     * <p>没有 outbox 行（任务从未走到发布环节）不属于任何一种失败分类，今天仍放行；
+     * 「判断不了」该算哪一档是产品口径，未定之前不在这里静默收紧。</p>
+     */
     @Transactional
     public CodeGenTask retry(Long taskId, Long operatorId, String operatorName) {
         CodeGenTask task = getOrThrow(taskId);
+        OutboxState outboxState = publishOutboxService.findByTaskId(taskId)
+                .map(CodegenPublishOutbox::getState)
+                .orElse(null);
+        if (outboxState == OutboxState.FAILED_TERMINAL) {
+            // 先判后改：断言写在「状态有没有变」上，实现必须先拒绝、再谈别的。
+            throw BusinessException.conflict(
+                    "该任务的发布失败属于终态（凭据或内容冲突，重试同一个操作不会改变结果），"
+                            + "不能重试。请先修正原因（例如更新仓库凭据或解决冲突）后再重新发起代码生成。");
+        }
         if (task.getMode() == CodeGenMode.LOCAL) {
             task.setStatus(CodeGenStatus.WAIT_REGISTER);
             task.setGitlabVerified(false);

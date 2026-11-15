@@ -12,6 +12,7 @@ import com.bank.aird.dto.codegen.TerminateRequest;
 import com.bank.aird.dto.codegen.VerifyRecordVO;
 import com.bank.aird.dto.gitlab.BranchVerifyVO;
 import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.CodeGenMode;
@@ -20,8 +21,10 @@ import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
+import com.bank.aird.service.codegen.CodeGenRetryability;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
 import com.bank.aird.service.codegen.PlatformGenCoordinator;
+import com.bank.aird.service.codegen.PublishOutboxService;
 import com.bank.aird.service.codegen.PublishRecoveryJob;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +50,8 @@ public class CodeGenController extends BaseController {
     private final RepoRepository repoRepository;
     private final PublishRecoveryJob publishRecoveryJob;
     private final ArtifactRejectionService artifactRejectionService;
+    /** 详情/重试/列表共用的一处「重试可不可行」判据来源（{@code codegen_publish_outbox.state}）。 */
+    private final PublishOutboxService publishOutboxService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -54,7 +59,8 @@ public class CodeGenController extends BaseController {
                              CodeGenTaskRepository codeGenTaskRepository,
                              RepoRepository repoRepository,
                              PublishRecoveryJob publishRecoveryJob,
-                             ArtifactRejectionService artifactRejectionService) {
+                             ArtifactRejectionService artifactRejectionService,
+                             PublishOutboxService publishOutboxService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -62,6 +68,7 @@ public class CodeGenController extends BaseController {
         this.repoRepository = repoRepository;
         this.publishRecoveryJob = publishRecoveryJob;
         this.artifactRejectionService = artifactRejectionService;
+        this.publishOutboxService = publishOutboxService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -212,6 +219,11 @@ public class CodeGenController extends BaseController {
     private CodeGenTaskVO toVO(CodeGenTask task) {
         String repoName = task.getRepoId() == null ? null
                 : repoRepository.findById(task.getRepoId()).map(Repo::getName).orElse(null);
-        return CodeGenTaskVO.of(task, repoName);
+        // 这里必须真的去查 outbox，否则 retryableState 恒 null，前端 CodegenCommitStatusCard.tsx:51
+        // 读的 task.retryable 依旧 undefined——字段加在 VO 上却没人填，就是「值算得出来但没接上线」
+        // 的第四种形态。查过但没有记录 → UNKNOWN；这与「没查」的 null 是两件事，见 CodeGenTaskVO。
+        String retryableState = CodeGenRetryability.stateOf(publishOutboxService.findByTaskId(task.getId())
+                .map(CodegenPublishOutbox::getState).orElse(null));
+        return CodeGenTaskVO.of(task, repoName, retryableState);
     }
 }
