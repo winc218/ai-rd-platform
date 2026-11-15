@@ -30,6 +30,21 @@ public class ParseQualityRecorder {
     public static final String STATUS_DEGRADED = "DEGRADED";
     /** 执行状态：需人工确认（L4/L5）。 */
     public static final String STATUS_HUMAN_CONFIRM = "VALIDATION_FAILED";
+    /**
+     * 执行状态：<b>不知道</b>——写的人没给「要不要人工确认」这个结论。
+     *
+     * <p><b>为什么必须有这一档</b>：{@code needsHumanConfirm} 是三态，{@code null} = 没人写。
+     * 这一档原来是自动拆箱（null 直接 NPE），顺手改成 {@code Boolean.TRUE.equals} 又会静默落成
+     * {@link #STATUS_SUCCESS}——把「没人判断过」写进「成功」里，而这一列正是列表给用户看的那一格。
+     * NPE 至少留一条栈；SUCCESS 会被人当结论用，且事后再也分不出来。所以宁可多一档。</p>
+     *
+     * <p><b>为什么不是 {@code DEGRADED}</b>：降级说的是「解析质量差」，与「要不要人看」是两个
+     * 独立事实。用 DEGRADED 顶替未知，等于把「没人判断」藏在「质量差」后面。</p>
+     *
+     * <p><b>为什么不是 {@code FAILED}</b>：FAILED 会被读侧（{@code AiRunQueryService}）当成
+     * 「这条留痕不算数」直接跳过，于是这条记录整个消失——比答错更糟。</p>
+     */
+    public static final String STATUS_UNKNOWN = "UNKNOWN";
 
     private final SkillExecutionLogRepository logRepository;
     private final AiParseConfig config;
@@ -96,8 +111,16 @@ public class ParseQualityRecorder {
     }
 
     private String statusOf(AiJsonParser.ParsedJson parsed) {
-        if (parsed.needsHumanConfirm()) {
+        // 三态必须显式判：Boolean 进 if 是合法自动拆箱，编译器不会拦，null 会抛 NPE。
+        // 而「要不要人工确认」是这一列最要紧的那个判断，不能靠「今天恰好非空」活着。
+        Boolean confirm = parsed.needsHumanConfirm();
+        if (Boolean.TRUE.equals(confirm)) {
             return STATUS_HUMAN_CONFIRM;
+        }
+        if (confirm == null) {
+            // 写的人没说 → 就是不知道。不许落到 SUCCESS（把「没人判断」写成「查过、很好」），
+            // 也不许借 DEGRADED（降级与否是另一件事）或 FAILED（读侧会跳过整条留痕）遮过去。
+            return STATUS_UNKNOWN;
         }
         return parsed.degraded() ? STATUS_DEGRADED : STATUS_SUCCESS;
     }

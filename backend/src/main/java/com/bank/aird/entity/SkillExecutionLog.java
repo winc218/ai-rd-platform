@@ -33,7 +33,14 @@ public class SkillExecutionLog {
     @Column(columnDefinition = "LONGTEXT")
     private String structuredOutputJson;
 
-    /** PENDING / RUNNING / SUCCESS / FAILED / DEGRADED / VALIDATION_FAILED。 */
+    /**
+     * PENDING / RUNNING / SUCCESS / FAILED / DEGRADED / VALIDATION_FAILED / UNKNOWN。
+     *
+     * <p>{@code UNKNOWN} = 写入方没给「要不要人工确认」的结论（{@code needsHumanConfirm} 为 null），
+     * 不是失败、也不是降级。读侧（{@code AiRunQueryService}）只跳过 {@code FAILED}，
+     * 所以这一档的留痕仍在统计与展示里；把它并进 {@code FAILED} 会让这条记录整个消失。
+     * 取值定义见 {@code AiRunRecorder} 与 {@code ParseQualityRecorder} 两处同名常量。</p>
+     */
     @Column(length = 24)
     private String execStatus;
 

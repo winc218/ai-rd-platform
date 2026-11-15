@@ -35,6 +35,20 @@ public class AiRunRecorder {
     public static final String STATUS_DEGRADED = "DEGRADED";
     public static final String STATUS_HUMAN_CONFIRM = "VALIDATION_FAILED";
     public static final String STATUS_FAILED = "FAILED";
+    /**
+     * 执行状态：<b>不知道</b>——写入方没给「要不要人工确认」这个结论（今天由
+     * {@code ParseQualityRecorder#statusOf} 在 {@code needsHumanConfirm} 为 null 时写）。
+     *
+     * <p>这一档原先只存在于 {@code ParseQualityRecorder}，本表与 {@code SkillExecutionLog.execStatus}
+     * 的取值文档都不知道它。漏登记不是文档洁癖：读侧 {@code AiRunQueryService} 用<b>黑名单</b>跳过
+     * 「不算数的留痕」（只跳 {@link #STATUS_FAILED}），所以今天 {@code UNKNOWN} 侥幸没被吞。一旦有人
+     * 为了别的原因把它改成白名单（只认 SUCCESS/DEGRADED/VALIDATION_FAILED），{@code UNKNOWN} 会
+     * 静默消失——静默消失比答错更糟，它连一行日志都不留。所以两边必须登记同一个值。</p>
+     *
+     * <p><b>不是</b> {@link #STATUS_DEGRADED}：降级说的是解析质量差，与要不要人看是两个独立事实。</p>
+     * <p><b>不是</b> {@link #STATUS_FAILED}：FAILED 会被读侧整条跳过，于是这条留痕彻底消失。</p>
+     */
+    public static final String STATUS_UNKNOWN = "UNKNOWN";
 
     /** 留痕里「解析命中级别」的键名：{@code extra} 里用它传，{@code exec_result_json} 里也用它存。 */
     private static final String PARSE_LEVEL_KEY = "parseLevel";

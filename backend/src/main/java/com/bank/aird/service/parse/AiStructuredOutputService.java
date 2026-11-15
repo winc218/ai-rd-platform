@@ -177,7 +177,10 @@ public class AiStructuredOutputService {
     }
 
     private void logIfNeeded(String stage, ChainOutcome outcome) {
-        if (outcome.parsed().needsHumanConfirm()) {
+        // Boolean.TRUE.equals 而不是直接进 if：needsHumanConfirm 是三态，null = 写的人没说。
+        // 直接进 if 会在 null 上抛 NPE，把「没人判断」变成一次崩；而这个方法的语义只是
+        // 「要不要多打一行通知」，不知道就不打，不该拦、也不该炸。
+        if (Boolean.TRUE.equals(outcome.parsed().needsHumanConfirm())) {
             log.info("阶段 {} 输出需人工确认：命中 L{}（retried={}）",
                     stage, outcome.parsed().level(), outcome.retried());
         }
@@ -243,7 +246,12 @@ public class AiStructuredOutputService {
      * @param json              解析得到的 JSON（L5 时为 AI 原文）
      * @param level             命中降级级别 L1~L5
      * @param degraded          是否降级（L3+）
-     * @param needsHumanConfirm 是否需人工确认（L4/L5）
+     * @param needsHumanConfirm 是否需人工确认（L4/L5）；<b>{@code Boolean} 不是 {@code boolean}</b>：
+     *                          {@code null} = 写的人没说（解析链没给结论），与 {@code false}
+     *                          （算了，不需要确认）是两件事。这一层原来是 {@code boolean}，
+     *                          于是上游 {@code ParsedJson} 刚改成三态，到这里又被压回两态，
+     *                          而且压回去的方式是<b>自动拆箱</b>——null 直接 NPE，不报错的地方
+     *                          则静默取 false。三态要贯通到出口才有意义。
      * @param retried           是否发生修复重试
      * @param costMs            解析耗时（毫秒）
      */
@@ -252,7 +260,7 @@ public class AiStructuredOutputService {
             String json,
             int level,
             boolean degraded,
-            boolean needsHumanConfirm,
+            Boolean needsHumanConfirm,
             boolean retried,
             long costMs) {
 
