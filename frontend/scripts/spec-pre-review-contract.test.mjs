@@ -1550,18 +1550,99 @@ check('M3 级别说明词只准出现在唯一出口（其余文件一律红，D
 // 本轮首版把第二个键写成 `humanConfirm-min-level`（驼峰 + 连字符混拼），
 // 而真实键是 `human-confirm-min-level`，于是这条断言在「代码里明明读了配置」时仍然全绿。
 // 一条永远绿的判据比没有判据更糟——它会被当成已经有保护。
-const CONFIG_KEYS = ['humanConfirmMinLevel', 'human-confirm-min-level',
-  'l5HumanConfirmEnabled', 'l5-human-confirm-enabled'];
-const configHits = [];
-for (const file of walkSource(SRC_ROOT)) {
-  const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
-  for (const { line, text } of codeLines(readFileSync(file, 'utf8'))) {
-    const w = CONFIG_KEYS.filter((x) => text.includes(x));
-    if (w.length) configHits.push(`${rel}:${line} [${w.join(' , ')}]`);
+// 键名的**唯一真相**：逐字取自后端权威面，不凭印象拼，也不在别处再维护第二份清单。
+//   AiParseConfig.java:39  private int     humanConfirmMinLevel  = 4;
+//   AiParseConfig.java:38  @Value("${app.ai.parse.human-confirm-min-level:4}")
+//   AiParseConfig.java:35  private boolean l5HumanConfirmEnabled = true;
+//   AiParseConfig.java:34  @Value("${app.ai.parse.l5-human-confirm-enabled:true}")
+//   application.yml:120    l5-human-confirm-enabled: ${AI_PARSE_L5_HUMAN_CONFIRM_ENABLED:true}
+//   application.yml:122    human-confirm-min-level: ${AI_PARSE_HUMAN_CONFIRM_MIN_LEVEL:4}
+const CONFIG_KEYS = [
+  'humanConfirmMinLevel',
+  'human-confirm-min-level',
+  'l5HumanConfirmEnabled',
+  'l5-human-confirm-enabled',
+];
+
+/** 扫代码行（注释已剥）里的配置键；抽成函数是为了让 M4c 能拿夹具喂它。 */
+function scanConfigKeys(sources) {
+  const hits = [];
+  for (const { rel, src } of sources) {
+    for (const { line, text } of codeLines(src)) {
+      const w = CONFIG_KEYS.filter((x) => text.includes(x));
+      if (w.length) hits.push(`${rel}:${line} [${w.join(' , ')}]`);
+    }
   }
+  return hits;
 }
+
+const SRC_SOURCES = walkSource(SRC_ROOT).map((file) => ({
+  rel: file.slice(SRC_ROOT.length + 1).replace(/\\/g, '/'),
+  src: readFileSync(file, 'utf8'),
+}));
+
 check('M4 解析级别的措辞不许依赖配置（前端不得读取 human-confirm 相关配置键）',
-  configHits, []);
+  scanConfigKeys(SRC_SOURCES), []);
+
+// ---------- M4 的正向控制：判据本身必须先被证明是活的 ----------
+//
+// 为什么 M4 需要这几条：2026-11-15 这一轮，M4 的键表把真键写成了
+// `humanConfirm-min-level`（驼峰前缀 + 连字符后缀的杂种），而真键是
+// `human-confirm-min-level`。于是「代码里明明读着被禁的配置键」时 M4 仍报 OK，
+// 385 条断言一条不红。**一条永远绿的判据比没有判据更糟**——它会被当成已经有保护。
+//
+// 修好那一个字符只是修好「这一次」。下面三条守的是**这一类**：
+//   M4b 键名必须在后端权威面里逐字存在（拼错/不存在的键当场指名）
+//   M4c 扫描函数对含键的夹具必须逐个点出来（扫描逻辑或词表静默失效即红）
+//   M4d 键名不得驼峰与连字符混拼（混拼键永远匹配不到任何东西）
+//
+// 关于「若某键命中数为 0 就 FAIL」这条要求的一个刻意偏离：**不能拿
+// `frontend/src` 的命中数当活性证据**。M4 守的恰恰是「前端一个键都不许读」，
+// 前端全 0 命中正是它要的结果；拿 0 命中来判死词，会让 M4 自己变成永远红。
+// 所以键的活性改由两处证明：后端权威面（M4b，真值从哪来）+ 夹具（M4c，扫描是否还活着），
+// 而死词判据照旧「命中数 0 → FAIL → 指名是哪个键」。
+
+// M4b：键名的活性来自后端权威面，不是来自「我印象里它叫这个」。
+// 只 checkout 了前端快照（没有 backend/）时不许崩、也不许伪造成「核过了」，打 SKIP。
+const CONFIG_AUTHORITY_FILES = [
+  join(FRONTEND, '..', 'backend', 'src', 'main', 'java', 'com', 'bank', 'aird', 'config', 'AiParseConfig.java'),
+  join(FRONTEND, '..', 'backend', 'src', 'main', 'resources', 'application.yml'),
+];
+let authorityText = '';
+let authorityRead = 0;
+for (const f of CONFIG_AUTHORITY_FILES) {
+  try { authorityText += readFileSync(f, 'utf8'); authorityRead += 1; } catch { /* 快照里可能没有后端 */ }
+}
+if (authorityRead === 0) {
+  console.log('SKIP M4b 后端权威面不在此工作树（只 checkout 了前端快照），无法证明键名活性');
+} else {
+  const deadKeys = CONFIG_KEYS.filter((k) => !authorityText.includes(k));
+  check('M4b 每个配置键都能在 AiParseConfig.java / application.yml 里逐字命中',
+    deadKeys, []);
+}
+
+// M4c：夹具控制——扫描函数对「含键的文本」必须一个不落地点出来。
+// 这条与真实源码无关，它只回答一个问题：词表和扫描逻辑今天还活着吗？
+const CONFIG_FIXTURE = [
+  { rel: 'fixture/camel.ts', src: 'const a = cfg.humanConfirmMinLevel;' },
+  { rel: 'fixture/kebab.yml.ts', src: "const b = Number('human-confirm-min-level');" },
+  { rel: 'fixture/camelFlag.ts', src: 'const c = flags.l5HumanConfirmEnabled;' },
+  { rel: 'fixture/kebabFlag.ts', src: "const d = env['l5-human-confirm-enabled'];" },
+];
+const fixtureFound = new Set();
+for (const h of scanConfigKeys(CONFIG_FIXTURE)) {
+  const m = h.match(/\[(.*)\]$/);
+  if (m) m[1].split(' , ').forEach((k) => fixtureFound.add(k));
+}
+const fixtureMissed = CONFIG_KEYS.filter((k) => !fixtureFound.has(k));
+check('M4c 夹具喂给扫描函数时每个键都必须被点出来（扫描逻辑或词表静默失效即红）',
+  fixtureMissed, []);
+
+// M4d：形状守卫。键名要么全驼峰（aaaBbb），要么全连字符小写（aaa-bbb），不许混拼。
+// 本轮那个 `humanConfirm-min-level` 正是混拼——它在词表里「看起来像真键」，
+// 却永远匹配不到任何东西。M4b 也能抓它（后端查不到），这条抓得更早、更指名。
+const hybridKeys = CONFIG_KEYS.filter((k) => /[a-z][A-Z]/.test(k) && k.includes('-'));
+check('M4d 键名不得驼峰与连字符混拼（混拼键永远匹配不到任何东西）', hybridKeys, []);
 
 // ---------- N. 假动作：没有后端落库，就不许有成功提示 ----------
 //
