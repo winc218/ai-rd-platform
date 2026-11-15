@@ -1820,12 +1820,19 @@ check('M4d 键名不得驼峰与连字符混拼（混拼键永远匹配不到任
 // 就不许出现 success 提示。」这是今天唯一一件「假动作」——其余缺陷都是显示错误，
 // 只有它会让用户以为自己完成了一次真实操作。
 //
-// 判据可机械核对：`onConfirm` 是 ParseLevelTag 里补录动作的唯一出口，
-// 三个调用点传进去的都只有一句 toast。后端没有补录接口（grep 补录 → 只命中注释），
-// 所以任何在这里出现的 success 都是编的。
+// 判据可机械核对：**所有** `onConfirm` 属性都是假动作的候选出口，
+// 传进去的只有一句 toast 的，就是编的。后端没有补录接口（grep 补录 → 只命中注释）。
 //
-// N1 扫的是**所有** `onConfirm` 属性，不只这三个调用点：以后谁再挂一个
-// 「只弹成功、不落库」的回调，都会撞在这条上。
+// 历史注记（2026-11-15）：这条最初只盯 `ParseLevelTag` 那三个补录调用点，注释写的是
+// 「`onConfirm` 是 ParseLevelTag 里补录动作的唯一出口」。`1f00f05` 把整条演示链删掉之后
+// 那三个调用点没有了——**判据的适用范围必须同时从「那三个」改成「所有 onConfirm」**，
+// 否则它会随被测对象一起失效而没人发现（删掉的那个组件正是它当初唯一覆盖的对象）。
+// 今天的实现扫全部 `onConfirm`，所以删了组件之后 N1 仍然有效。
+// 判断它还有没有牙：`grep -rn "onConfirm\s*=" src` 今天 8 处、5 个文件；
+// 其中 4 处后面确实跟着 `message.success`，但都是 `await xxxApi.remove(...)` 之后的
+// 真动作，**本来就该被放过**。这说明 N1 守的是「单行 onConfirm 里直接弹成功」，
+// 不是「假动作门禁」全部——多行回调它抓不到，`DeliverySetting` 那种
+// 「localStorage + success」也不在它的范围内（那是另一类：决策没传出去）。
 console.log('\n---------- N. 假动作：补录回调不许假报成功 ----------');
 const fakeSuccess = [];
 for (const file of walkSource(SRC_ROOT)) {
@@ -1855,6 +1862,102 @@ for (const file of walkSource(SRC_ROOT)) {
   });
 }
 check('N2 代码里不再出现「已留痕 N 项」（N 由前端数，后端从未收到这些字段）', fabricatedCount, []);
+
+// N3：**决策类动作必须真的发出去**——函数体里只写 localStorage、没有 API 调用，
+// 后面还跟一句 `message.success`，就是「决策没生效却报成功」。
+//
+// 与 N1 的区别（别混）：
+//   N1 守的是「单行 onConfirm 里直接弹成功」——toast 与动作在同一行的写法；
+//   N3 守的是「整个动作根本没有后端调用」——**这才是更深的那个洞**。
+//
+// 为什么不能按「localStorage.setItem 后跟 3 行有没有 message.success」判：
+// 实测 HEAD `ca4eecd` 上 `grep -rn "localStorage.setItem" -A3 src | grep -c message.success`
+// = **0**，而真实的漏报就在那儿——
+//   写  utils/delivery.ts:81        localStorage.setItem(STRATEGY_KEY, …)
+//   调  pages/DeliverySetting.tsx:200 setXrepoStrategy(reqId, v)
+//   报  pages/DeliverySetting.tsx:202 message.success(…)
+// 三者隔着一次函数调用和两个文件，`-A3` 永远数不到。**那 0 不是「干净」，是「漏报」。**
+//
+// 所以判据换成追「这个动作有没有碰后端」：抓 `const xxx = (…) => {` 到匹配的 `};`
+// 这一段函数体，若体内既没有任何 `*Api.` 调用、也没有 `await` 网络动作，
+// 却有 `message.success`，就报出来。
+const DELIVERY_SRC = readFileSync(join(SRC_ROOT, 'pages', 'DeliverySetting.tsx'), 'utf8');
+const strategyFnStart = DELIVERY_SRC.indexOf('const changeStrategy = (v:');
+const strategyFn = strategyFnStart < 0
+  ? ''
+  : DELIVERY_SRC.slice(strategyFnStart, DELIVERY_SRC.indexOf('\n  };', strategyFnStart) + 4);
+checkTrue('N3-1 找得到 changeStrategy 的函数体（判据自身活体检查）', strategyFn.length > 100,
+  `实际切到 ${strategyFn.length} 字符`);
+// **必须剥注释再判。** 函数体里那段说明本身带着 `message.success` 这几个字
+// （它写的是「原先是 message.success(...)」），不剥的话判据会把自己的解释算成违规——
+// 我自己第一版就这么红了，红得毫无意义。`codeLines` 已经在本文件里用于 N1。
+const strategyCode = codeLines(strategyFn).map((c) => c.text).join('\n');
+checkTrue('N3-2 changeStrategy 不许用 message.success（决策没到后端，报成功就是编的）',
+  !/message\.success/.test(strategyCode), '仍在用 message.success');
+checkTrue('N3-3 changeStrategy 必须明确写出「不会提交到后端 / 会丢」（诚实提示）',
+  /不会随需求提交到后端|仅保存在本地/.test(strategyCode),
+  `实际文案：${JSON.stringify(strategyCode.slice(0, 200))}`);
+// 反向锁：把它改回 message.success 立刻红（上面 N3-2 已覆盖），
+// 但如果有人把提示整个删掉、函数体只剩 setXrepoStrategy + setStrategy，
+// N3-2 会绿而用户连「这个值会丢」都不知道了 —— 所以 N3-3 一起守。
+//
+// 判据的边界（写清楚，免得下一个人以为 N3 能抓全部假动作）：
+// 它只检查这一个已知函数。**通用版（扫全部函数体）需要按括号配对切函数**，
+// 属下一批；今天先用「已知样本被钉死」这一半，比一个扫不全的通用正则更可靠。
+
+// ---------- P. PING 的四档文案必须真的到得了界面 ----------
+//
+// 后端 `AiRuntimeStatusService.java:80-87` 把四档说明算好了（连通正常 / 达到 token 上限 /
+// 正文为空 / 正常），DTO `ModelConfigTestVO` 也有 `message` 字段，
+// **但前端 `SystemManage.tsx` 的 `ok=true` 分支把它丢了**，硬编码成「连通正常 · {n} ms」。
+// 于是用户点多少次「测试连接」，看到的都是同一句，与后端是哪一档毫无关系。
+//
+// 这就是「算好了没人看见」那一类：值是对的，但没有任何路径能让用户看到它。
+//
+// 判据必须**剥注释再判**：我把改法连理由一起写进了源码注释，注释里必然出现
+// 「连通正常」四个字（那是原文引用）。不剥的话这条判据会把自己的解释算成违规，
+// 和 N3-2 第一版踩的是同一个坑。
+const SYSTEM_MANAGE_SRC = readFileSync(join(SRC_ROOT, 'pages', 'SystemManage.tsx'), 'utf8');
+const SYSTEM_MANAGE_CODE = codeLines(SYSTEM_MANAGE_SRC).map((c) => c.text).join('\n');
+check('P1 SystemManage 真代码里不再硬编码「连通正常」（该句必须来自后端 res.message）',
+  /连通正常/.test(SYSTEM_MANAGE_CODE) ? ['SystemManage.tsx 仍有硬编码'] : [], []);
+// P2 是 P1 的**反向锁**：只删掉那句话、不接 res.message，也会让 P1 变绿。
+// 没有 P2，删掉整段渲染同样能过——那比硬编码更糟（用户什么都看不到）。
+checkTrue('P2 ok 分支必须读 res.message（只删不用 = 用户什么都看不到）',
+  /res\.message/.test(SYSTEM_MANAGE_CODE), 'ok 分支没读 res.message');
+// P3：`res.message` 为空时必须有兜底，且**不许是空白**。
+// 空白会被读成「连通但没信息」，比一句明说「后端未返回说明」更糟。
+//
+// **必须切片到 ok 分支里判，不能全文正则。** 我第一版写成
+// `checkTrue(/res\.message\s*\|\|/.test(SYSTEM_MANAGE_CODE), ...)`，
+// 而**失败分支里也有 `res.message || '测试失败'`**，于是把 ok 分支的兜底删掉
+// （`const okText = res.message;`）判据照样绿——变异 M3 红 0，实测抓出来的。
+// 今天的第 5 次假绿，错法还是同一个：**全文扫描 + 目标词在别处也出现**。
+//
+// 切片边界：从 `if (res.ok)` 到它自己的 `}` 为止。**不能用 `indexOf('return (')` 往后
+// 数固定字符**——我第二版就是这么写的，+400 字符正好把失败分支的 `res.message ||` 圈进来，
+// M3 依旧红 0。切到 `\n        }`（8 空格缩进的右花括号）才是这条 if 的出口。
+const okBranchStart = SYSTEM_MANAGE_CODE.indexOf('if (res.ok)');
+const okCloseOffset = okBranchStart < 0
+  ? -1
+  : SYSTEM_MANAGE_CODE.slice(okBranchStart).search(/\n\s{8}\}/);
+const okBranch = okBranchStart < 0 || okCloseOffset < 0
+  ? ''
+  : SYSTEM_MANAGE_CODE.slice(okBranchStart, okBranchStart + okCloseOffset);
+checkTrue('P3-0 切到了 ok 分支（判据自身活体检查）', okBranch.length > 100,
+  `实际切到 ${okBranch.length} 字符`);
+// 反向锁：切片里**不许**出现失败分支那句，否则这条判据又会退化成全文扫描。
+checkTrue('P3-0b 切片必须只含 ok 分支（不得把失败分支圈进来）',
+  !/测试失败/.test(okBranch), `切片里出现了失败分支的文案：${JSON.stringify(okBranch.slice(-120))}`);
+checkTrue('P3 res.message 为空时必须回落到非空兜底（不许渲染成空白）',
+  /res\.message\s*\|\|/.test(okBranch), 'ok 分支里没有兜底');
+// P4：兜底文案不许再出现「连通正常」——否则 P1 与 P3 互相拆台：
+// 为了让 P3 有兜底而写回那四个字，P1 就红；为了 P1 而不写兜底，P3 就红。
+// 这条把两者钉在不冲突的写法上：说「已连通」，不说「连通正常」。
+const okFallback = /res\.message\s*\|\|\s*'([^']*)'/.exec(okBranch);
+checkTrue('P4 兜底文案不得复用「连通正常」四个字（否则 P1/P3 互相拆台）',
+  okFallback !== null && !/连通正常/.test(okFallback[1]),
+  `实际兜底：${JSON.stringify(okFallback && okFallback[1])}`);
 
 // ---------- O. ParseLevelTag 整条演示链已被移除 ----------
 //
@@ -1956,25 +2059,86 @@ function collectMutants(root, label) {
   return hits;
 }
 console.log('\n---------- Q. 变异残留门禁（grep MUTANT 必须为 0） ----------');
-// Q1 报的路径必须**能照着找到文件**。
-// 原来前端那一路传的是 `SRC_ROOT`（= frontend/src），而 `rel` 是 `file.slice(root.length+1)`，
-// 于是报出来是 `frontend/java/com/...`——少了 `src/` 这一层。扫描没漏文件，
-// 但收到报警的人会先去确认「这文件是不是不存在」。2026-11-15 已经挡下过一次真变异，
-// 当时的报警路径就是错的（测试 与 Chief 各自独立踩到）。
-const mutantHits = [
-  ...collectMutants(SRC_ROOT, 'frontend/src'),
-  ...collectMutants(join(FRONTEND, '..', 'backend', 'src', 'main'), 'backend/src/main'),
-];
-check('Q1 backend/src/main 与 frontend/src 里不得出现 MUTANT 残留', mutantHits, []);
-// Q2：报出来的每一条路径都必须真的存在。这条守的是 Q1 报警的**可用性**，
+// 仓库根。Q1 走 `git grep HEAD`、Q1b 走 `git status` + 按路径读文件，两处都要拼绝对路径。
+const REPO_ROOT_FOR_Q = join(FRONTEND, '..');
+// **Q1 读 HEAD，不读工作区。** 2026-11-15 Chief 批准了这个改法，理由是判据的观测对象选错了：
+// 它想测的是「有没有变异残留进了仓库」，而工作区在别人跑变异时**天然是脏的**。
+// 这一处判据今天误报了四次，四次都是别人的实验窗口（12:47 后端那 45 秒、13:38:30、
+// 13:46:38、13:47:26），每次都要花时间自证「不是我改的」。
+// **判据扫一个随时被改的目录，报出来的就不是证据。**
+//
+// Q1 报的路径还必须**能照着找到文件**。原来前端那一路传的是 `SRC_ROOT`（= frontend/src），
+// 而 `rel` 是 `file.slice(root.length+1)`，于是报出来是 `frontend/java/...`——少了 `src/`。
+// 扫描没漏文件，但收到报警的人会先去确认「这文件是不是不存在」。
+const collectMutantsFromHead = (rev, paths) => {
+  // `git grep -n MUTANT <rev> -- <paths>`：退出码 1 表示零命中（正常），不要当失败。
+  let out = '';
+  try {
+    out = execFileSync('git', ['grep', '-n', 'MUTANT', rev, '--', ...paths], {
+      cwd: join(FRONTEND, '..'), encoding: 'utf8',
+    });
+  } catch (e) {
+    out = e && typeof e.stdout === 'string' ? e.stdout : '';
+  }
+  const hits = [];
+  for (const line of out.split('\n')) {
+    if (!line) continue;
+    // 形如 `HEAD:frontend/src/x.ts:12:...` 或 `HEAD:backend/src/main/.../y.java:8:...`
+    const m = /^[^:]+:([^:]+):(\d+):/.exec(line);
+    if (!m) continue;
+    // 扫描器自己的代码（本文件）里的 MUTANT 字样是字符串字面量，不是残留。
+    if (m[1].endsWith('spec-pre-review-contract.test.mjs')) continue;
+    hits.push(`${m[1]}:${m[2]}`);
+  }
+  return hits;
+};
+const mutantHits = collectMutantsFromHead('HEAD', ['frontend/src', 'backend/src/main']);
+check('Q1 HEAD（不是工作区）里不得出现 MUTANT 残留', mutantHits, []);
+
+// Q1b：**还原门禁**。Q1 读 HEAD 之后，「变异跑完忘了还原」就没人管了
+// （HEAD 干净、工作区脏）。所以这条专门盯工作区，但它**不能**写成「工作区不许有 MUTANT」
+// ——那又会把别人正在跑的实验当问题，正是 Q1 刚刚摆脱的那个错误。
+//
+// 判据：工作区有 MUTANT，且**这些文件在最近 N 分钟内没被改动过**。
+// 正在跑变异的人一定在持续写文件；跑完忘了还原的人会留下一个静止的脏文件。
+// 静止 = mtime 早于 10 分钟前。这是「能不能红」的关键：
+//   - 别人的实验窗口  → mtime 是新的 → 绿（不误报）
+//   - 忘了还原        → mtime 是旧的 → 红（真报）
+// 用 `git diff --name-only` 拿工作区改动（含未跟踪用 --others），不自己 walk，
+// 这样它和 Q1 的观测对象正好互补：Q1 看库里，Q1b 看工作区。
+const WORKTREE_STALE_MS = 10 * 60 * 1000;
+const worktreeMutants = [];
+{
+  let changed = '';
+  try {
+    changed = execFileSync('git', ['status', '--porcelain', '--', 'frontend/src', 'backend/src/main'],
+      { cwd: join(FRONTEND, '..'), encoding: 'utf8' });
+  } catch { changed = ''; }
+  const now = Date.now();
+  for (const line of changed.split('\n')) {
+    if (!line.trim()) continue;
+    const rel = line.slice(3).trim().replace(/^"|"$/g, '');
+    if (!rel || rel.endsWith('spec-pre-review-contract.test.mjs')) continue;
+    const abs = join(REPO_ROOT_FOR_Q, rel);
+    let src = '';
+    try { src = readFileSync(abs, 'utf8'); } catch { continue; }
+    if (!/MUTANT/.test(src)) continue;
+    let ageMs = 0;
+    try { ageMs = now - statSync(abs).mtimeMs; } catch { ageMs = 0; }
+    if (ageMs > WORKTREE_STALE_MS) {
+      worktreeMutants.push(`${rel}（已静止 ${Math.round(ageMs / 60000)} 分钟，疑似跑完忘还原）`);
+    }
+  }
+}
+check(`Q1b 工作区里的 MUTANT 不许静止超过 ${WORKTREE_STALE_MS / 60000} 分钟（正在跑的变异放行）`,
+  worktreeMutants, []);
+
+// Q2：Q1 报出来的每一条路径都必须真的存在。这条守的是 Q1 报警的**可用性**，
 // 不是重复扫一遍——路径错了的警报和不报一样，甚至更糟（会让人先怀疑文件本身）。
-// `label` 本身就带目录前缀（`frontend/src/...`、`backend/src/main/...`），
-// 所以直接从仓库根拼即可；**不能按第一个 `/` 去切**，那会把 `backend/` 切掉。
-const REPO_ROOT = join(FRONTEND, '..');
 const mutantPathProblems = mutantHits
   .map((h) => {
     const rel = h.slice(0, h.lastIndexOf(':'));
-    return existsSync(join(REPO_ROOT, rel)) ? null : `${h} → ${join(REPO_ROOT, rel)} 不存在`;
+    return existsSync(join(REPO_ROOT_FOR_Q, rel)) ? null : `${h} → ${join(REPO_ROOT_FOR_Q, rel)} 不存在`;
   })
   .filter(Boolean);
 check('Q2 Q1 报出的路径必须都能照着找到（路径错 = 警报无效）', mutantPathProblems, []);

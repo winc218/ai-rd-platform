@@ -199,10 +199,23 @@ export default function DeliverySetting() {
   const changeStrategy = (v: 'STRICT' | 'INDEPENDENT') => {
     setXrepoStrategy(reqId, v);
     setStrategy(v);
-    message.success(
-      v === 'STRICT'
-        ? '统一提交策略 = 严格（统一提交组齐步提交，任一未就绪则整体阻断）'
-        : '统一提交策略 = 独立（各仓库独立提交，仅登记依赖关系）',
+    // 原先是 `message.success('统一提交策略 = 严格（…任一未就绪则整体阻断）')`——
+    // 那句话在描述一个**没有发生过**的事实：这个值只写进了 localStorage
+    // （`frontend/src/utils/delivery.ts:73-82` 的 `setItem`），后端一次都没收到。
+    //
+    // 证据链：`grep -rn "cross-repo-submit|crossRepoSubmit" frontend/src` = 0，
+    // 即前端从未调用过 `POST /requirements/{id}/code-gen/cross-repo-submit`；
+    // 而门禁预览走的是 `CrossRepoCoordinator.java:197` 那个单参重载（传 null），
+    // 所以就算将来接上提交，**预览用的仍是默认 STRICT，不是用户选的这个值**。
+    //
+    // 用户在这里做的选择会决定「自己会不会被阻断」，toast 还逐字念了后果——
+    // 这是今天唯一一处「决策没生效却报成功」的地方，其余缺陷都只是显示不对。
+    // 所以先把它降级成诚实提示：**说清这个值到不了后端、会丢**。
+    // 真接上 `cross-repo-submit`（并让预览吃到同一个值）是另一笔，需要落库，
+    // 不能用 localStorage —— 预览与提交在时间上分开，只有落库才能让两者同源。
+    message.warning(
+      `${v === 'STRICT' ? '严格' : '独立'}：本次选择仅保存在本地，`
+      + '不会随需求提交到后端；刷新或换设备后需重选',
     );
   };
 

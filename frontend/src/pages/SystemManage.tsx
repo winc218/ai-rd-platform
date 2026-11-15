@@ -705,10 +705,25 @@ function ModelConfig() {
           return <span style={{ fontSize: 12, color: 'var(--aird-text-tertiary)' }}>未测试</span>;
         }
         if (res.ok) {
+          // 原来这里是硬编码的「连通正常 · {latencyMs} ms」，`res.message` 一次没读。
+          // 后端（`AiRuntimeStatusService.java:80-87`）已经把四档说明算好了：
+          //   正文正常 → 「连通正常」
+          //   finish_reason=length 或正文为空 → 「连通正常；本次探测达到 token 上限，仅验证了鉴权与连通性」
+          // 但前端在 ok=true 这一支把它丢掉了 → 用户点多少次「测试连接」，看到的都是同一句。
+          // **那就是「后端会说真话、用户一个字听不到」**，属于今天第 N 次「算好了没人看见」。
+          //
+          // 兜底必须出现、且不许撒谎：`message` 为空时回落到一句只陈述已知事实的话，
+          // **不能变空白**（空白会被读成「连通但没信息」，比硬编码更糟）。
+          //
+          // 注意兜底文案里**不能出现「连通正常」四个字**，否则判据
+          // `grep -c '连通正常' frontend/src = 0` 永远归不了零——
+          // 判据的目的是「这句话必须来自后端」，不是「这四个字消失」。
+          // 用「已连通（后端未返回说明）」既说明事实（ok=true 就是通了），又不冒充后端结论。
+          const okText = res.message || '已连通（后端未返回说明）';
           return (
             <Tooltip title={`模型 ${res.model || r.model}　实测耗时 ${res.latencyMs} ms`}>
-              <Tag color="green" style={{ marginInlineEnd: 0 }}>
-                连通正常 · {res.latencyMs} ms
+              <Tag color="green" style={{ marginInlineEnd: 0, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {okText} · {res.latencyMs} ms
               </Tag>
             </Tooltip>
           );
