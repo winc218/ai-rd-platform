@@ -1932,5 +1932,292 @@ check('S5 正向控制：S1–S3 的正则对「改好后的样本」必须命�
 // 结论行把版本一起带上：`HEAD <sha> → 合计 N 条，失败 M`。
 // 只打 N/M 的话，这屏贴进群里仍要靠人记得"跑的是哪版"——今天已经因为
 // 这一点白白讨论了七次。哈希跟在结论后面，转发一次就跟着走一次。
+// ---------- S6–S9. 三态必须一路到界面，不许在中途被压平 ----------
+//
+// S1–S4 守的是「三态出得了后端、进得了类型、不在这两处被 Boolean() 压平」。
+// 但压平点不止两处：`ArtifactSignatureBar` 的三个调用点都写着
+// `needsHumanConfirm={humanFlag.needsHumanConfirm === true}`，
+// 这行 `=== true` 干的事和 `Boolean(...)` 一模一样——null 变 false。
+// `&&` / `||` / `!x` / 三元条件位同样是压平点，只是长得不像。
+//
+// 所以这一段不看「有没有 Boolean(」这个字面量，而是钉行为：
+// 拿 null / false / true 三种取值，问渲染层给出的是不是三种不同的话。
+// 只读源码、不渲染（项目没有 DOM 测试栈），所以判据落在一个纯函数上，
+// 由它统一产出文案，再要求所有渲染点都必须走这个函数。
+console.log('\n---------- S6. 三态渲染文案：null 不许显示成「不需要」 ----------');
+const TRI = m.HUMAN_CONFIRM_TRI_STATE;
+checkTrue('S6 HUMAN_CONFIRM_TRI_STATE 存在（三态文案的唯一出口）',
+  TRI && typeof TRI === 'object',
+  'utils 未导出 HUMAN_CONFIRM_TRI_STATE，说明三个渲染点仍各写各的');
+
+if (TRI && typeof TRI === 'object') {
+  // 三种取值必须给三句不同的话——只要求「不相等」，不指定具体措辞，
+  // 因为措辞属于产品口径、会变；「三者必须可区分」才是这轮要钉死的东西。
+  const triTexts = [TRI.null, TRI.false, TRI.true].map((v) => String((v && v.tag) || ''));
+  checkTrue('S6b 三态文案互不相同（相同 = 至少两态在界面上不可分辨）',
+    new Set(triTexts).size === 3, `实际 ${JSON.stringify(triTexts)}`);
+
+  // 方向性：null 那句里不许出现「无需 / 不需要 / 不必」这类把「不知道」说成「不用」的词。
+  // 这是产品口径 §1.1 的原话：把「未知」显示成「不适用」= 故障被隐藏，永远查不出来。
+  for (const w of ['无需', '不需要', '不必', '不用']) {
+    checkTrue(`S6c null 态文案不含「${w}」（未知不许说成不需要）`,
+      !String((TRI.null && TRI.null.tag) || '').includes(w),
+      `实际 ${JSON.stringify(TRI.null && TRI.null.tag)}`);
+  }
+  // 反向：false 必须真的说出「不需要」，否则用户看不出这是查过之后的结论。
+  checkTrue('S6d false 态文案必须说明「无需/不需要」（这是查过之后的结论，不是沉默）',
+    /无需|不需要/.test(String((TRI.false && TRI.false.tag) || '')),
+    `实际 ${JSON.stringify(TRI.false && TRI.false.tag)}`);
+  // true 必须说「需人工」。
+  checkTrue('S6e true 态文案必须说明「需人工」（三个都被吞掉就没人知道要勾选）',
+    /需人工/.test(String((TRI.true && TRI.true.tag) || '')),
+    `实际 ${JSON.stringify(TRI.true && TRI.true.tag)}`);
+  // null 态必须有解释「为什么不知道」，不能只一个问号——用户不知道该怎么办。
+  checkTrue('S6f null 态必须给出可读解释（未留痕 / 未记录 / 查不到 之类）',
+    /未留痕|未记录|查不到|没有留痕/.test(String((TRI.null && TRI.null.hint) || ''))
+      || /未留痕|未记录|查不到|没有留痕/.test(String((TRI.null && TRI.null.tag) || '')),
+    `hint=${JSON.stringify(TRI.null && TRI.null.hint)}`);
+}
+
+// ---------- S7. 判定函数：把 VO 上的原始三态归一，不许补默认值 ----------
+console.log('\n---------- S7. resolveHumanConfirm 不许补默认值 ----------');
+checkTrue('S7 utils 导出 resolveHumanConfirm（VO → 三态的唯一出口）',
+  typeof m.resolveHumanConfirm === 'function', '未导出 resolveHumanConfirm');
+
+if (typeof m.resolveHumanConfirm === 'function') {
+  // 直接给 true / false / null：必须原样透出，不许任何一个被改写成别的值。
+  // `Number(null)` 是 0、`Boolean(null)` 是 false——这类「恰好合法」的默认值
+  // 正是产品口径 §1.2 说的最难清的一类，所以这里逐个钉。
+  const triCases = [
+    ['true', true, true],
+    ['false', false, false],
+    ['null', null, null],
+    ['undefined', undefined, null],
+  ];
+  for (const [tag, raw, want] of triCases) {
+    check(`S7b resolveHumanConfirm(needsHumanConfirm=${tag}) → ${JSON.stringify(want)}`,
+      m.resolveHumanConfirm({ needsHumanConfirm: raw }), want);
+  }
+  // 状态位优先：VO 上同时有 needsHumanConfirmState 时，它比取值更能说明「不知道」。
+  // NOT_APPLICABLE（结构上没有解析链）必须归成 false——那是从事实推出来的「不需要」，
+  // 产品口径 §1.3 表格里明写这一格「绝对不动」。
+  check('S7c state=NOT_APPLICABLE → false（结构上不需要，是从事实推出来的）',
+    m.resolveHumanConfirm({ needsHumanConfirm: null, needsHumanConfirmState: 'NOT_APPLICABLE' }), false);
+  // UNKNOWN（该产生却没采到）必须归 null——不许归 false，那等于默认放行。
+  check('S7d state=UNKNOWN → null（该有却没有，不许默认成不需要）',
+    m.resolveHumanConfirm({ needsHumanConfirm: null, needsHumanConfirmState: 'UNKNOWN' }), null);
+  // DECIDED 时以取值为准。
+  check('S7e state=DECIDED + 取值 true → true',
+    m.resolveHumanConfirm({ needsHumanConfirm: true, needsHumanConfirmState: 'DECIDED' }), true);
+  check('S7f state=DECIDED + 取值 false → false',
+    m.resolveHumanConfirm({ needsHumanConfirm: false, needsHumanConfirmState: 'DECIDED' }), false);
+  // 没有记录（null）必须是 null，不能因为「查不到记录」就落 false。
+  check('S7g 没有留痕记录（传 null）→ null，不是 false', m.resolveHumanConfirm(null), null);
+  // 反向守卫：NOT_APPLICABLE 与 UNKNOWN 处理必须相反，否则等于没分开。
+  // 这两条如果都返回同一个值，中间那个「结构如此 vs 这次没采到」的区分就没了。
+  checkTrue('S7h NOT_APPLICABLE 与 UNKNOWN 的结果必须不同（否则三态仍是二态）',
+    m.resolveHumanConfirm({ needsHumanConfirmState: 'NOT_APPLICABLE' })
+      !== m.resolveHumanConfirm({ needsHumanConfirmState: 'UNKNOWN' }),
+    '两者返回了同一个值，等于「不适用」与「未知」不可分辨');
+}
+
+// ---------- S8. 渲染点必须走统一出口，不许自己压平 ----------
+console.log('\n---------- S8. 五个渲染点都必须走 resolveHumanConfirm ----------');
+const TRI_SITES = [
+  { file: 'components/ArtifactSignatureBar.tsx', label: '签名条组件' },
+  { file: 'pages/detail/SpecPanel.tsx', label: '②/③ 需规面板' },
+  { file: 'pages/detail/ReviewPanel.tsx', label: '① 评审面板' },
+  { file: 'pages/detail/ReportPanel.tsx', label: '⑪ 测试报告面板' },
+  { file: 'pages/detail/AiExecutionsCard.tsx', label: '留痕表状态列' },
+];
+const triSiteSrc = new Map(TRI_SITES.map(
+  (s) => [s.file, readFileSync(join(FRONTEND, 'src', s.file), 'utf8')],
+));
+
+// 类型层：签名条的 prop 必须允许 null。写死 boolean 的话，调用点传 null 会被 TS 拦下，
+// 下一个人就顺手 `?? false` 补一个默认值——谎话从类型定义处进来（与 S3 同一个理由）。
+const BADGE_CODE_S8 = stripComments(triSiteSrc.get('components/ArtifactSignatureBar.tsx'));
+checkTrue('S8 签名条 prop 允许 null（否则调用点只能传 boolean，三态在类型层丢掉）',
+  /needsHumanConfirm\??\s*:\s*boolean\s*\|\s*null/.test(BADGE_CODE_S8),
+  'ArtifactSignatureBar 的 needsHumanConfirm 仍是 boolean');
+
+// 行为层：每个调用点都不许出现「把三态压成两态」的写法。
+// 用形如 `xxx.needsHumanConfirm === true` / `Boolean(x.needsHumanConfirm)` 的模式判，
+// 因为它们都把 null 和 false 变成同一个值。
+const FLATTEN_PATTERNS = [
+  /\.needsHumanConfirm\s*===\s*true/,
+  /Boolean\s*\(\s*[^)]*needsHumanConfirm/,
+  /\.needsHumanConfirm\s*\?\?/,
+  /\.needsHumanConfirm\s*\|\|/,
+];
+const triFlattenHits = [];
+for (const [file, src] of triSiteSrc) {
+  const code = stripComments(src);
+  for (const re of FLATTEN_PATTERNS) {
+    if (re.test(code)) triFlattenHits.push(`${file} [${re.source}]`);
+  }
+}
+check('S8b 渲染点不得把三态压成两态（===true / Boolean() / ?? / ||）', triFlattenHits, []);
+
+// 走统一出口：每个渲染点都必须 import 并使用 resolveHumanConfirm，
+// 不许各自写 `x === true ? '需人工' : '无需'`。只查 import 不够（import 了不用也命中），
+// 所以要求它出现在 import 行之外。
+const triNoExit = [];
+for (const [file, src] of triSiteSrc) {
+  const code = stripComments(src);
+  const nonImport = code.split('\n').filter((l) => !/^\s*import\b/.test(l)).join('\n');
+  if (!/resolveHumanConfirm/.test(nonImport)) triNoExit.push(file);
+}
+check('S8c 五个渲染点都调用了 resolveHumanConfirm（不在各自 JSX 里自判）', triNoExit, []);
+
+// ---------- S9. 正向控制：这一段的判据自己得是活的 ----------
+//
+// 同 M4/S5 的教训：一条断言如果连「该红的样子」都认不出来，它就是永远绿的摆设。
+// 这里拿两串字面样本喂**同一条正则**，一串该命中、一串该放过。
+const S8_PROBES = FLATTEN_PATTERNS.map((re, i) => ({
+  re,
+  dirty: ['x.needsHumanConfirm === true', 'Boolean(a.needsHumanConfirm)',
+    'v.needsHumanConfirm ?? false', 'r.needsHumanConfirm || false'][i],
+  clean: 'needsHumanConfirm={resolveHumanConfirm(r)}',
+}));
+const triS8Dead = S8_PROBES
+  .filter((p) => !p.re.test(p.dirty) || p.re.test(p.clean))
+  .map((p) => p.dirty);
+check('S9 压平检测正则对「该红的样本」必须命中、对「干净写法」必须放过', triS8Dead, []);
+
+// 文案判据的自证：把三句本该不同的话故意写成同一句，S6b 那类判据必须能发现。
+const TRI_FAKE_SAME = new Set(['需人工确认', '需人工确认', '需人工确认']);
+checkTrue('S9b 「三态必须互不相同」这条判据对三个同值样本会红（它是活的）',
+  TRI_FAKE_SAME.size !== 3, `实际 size=${TRI_FAKE_SAME.size}`);
+
+// ---------- S10. 三态在「确认动作」与「留痕表」上也必须分得开 ----------
+//
+// 前两段守的是签名条与三个面板，但用户真正**动手**的地方是 ConfirmBar
+// （④ 门禁确认条的勾选框），真正**查证**的地方是 AiExecutionsCard（留痕表状态列）。
+// 这两处原来也是两态写法：
+//   - ConfirmBar：`needsHuman === true && (...)` —— null 与 false 都不显示任何东西
+//   - AiExecutionsCard：`r.needsHumanConfirm ? A : B` —— null 走进 B，和「查实不需要」一样
+// 两处都会让「未留痕」在界面里消失，而消失之后用户没有任何线索去核对。
+console.log('\n---------- S10. ConfirmBar / 留痕表也要能分辨「未留痕」 ----------');
+
+const CONFIRM_CODE_S10 = stripComments(CONFIRM_SRC);
+const EXEC_CARD_SRC = readFileSync(
+  join(FRONTEND, 'src', 'pages', 'detail', 'AiExecutionsCard.tsx'), 'utf8');
+const EXEC_CARD_CODE = stripComments(EXEC_CARD_SRC);
+
+// ConfirmBar：必须有 `needsHuman === null` 的独立分支，且该分支渲染出可辨认的东西。
+// 判据必须锁在「null 分支内部」。第一版只查整个文件，三个变异全部 0 红：
+// 把分支内容换成 `<span/>` 空占位、只在文件别处留一个 `humanConfirmTriText(null)`，
+// S10b 照样通过——它实际守的是「文件里有这几个字」，不是「null 分支里渲染了这几个字」，
+// 而后者才是标题要拦的东西（空占位分支）。这里按分支起点切片，只在切片内找。
+// 片长 600 够用：两个分支的真实体量分别约 240 / 420 字符；截短不会漏，因为要查的东西
+// 就在分支开头几行，而截长会把下一个分支（`needsHuman === true` / `tri === true`）卷进来。
+const CONFIRM_NULL_BRANCH = (CONFIRM_CODE_S10.split(/needsHuman\s*===\s*null/)[1] || '').slice(0, 600);
+const EXEC_NULL_BRANCH = (EXEC_CARD_CODE.split(/tri\s*===\s*null/)[1] || '').slice(0, 600);
+
+// 只算**用户真能扫读到的**文字：`title=` 里的内容是要点开/悬停才有的，不算「渲染出来」。
+// 第二版没做这一步，M8 把标签里的「· 未留痕」摘掉后断言仍绿——因为同一分支的
+// Tooltip 正文里有「未留痕」四个字，它守的其实是一句悬停提示。这跟第一条假绿是同一个错：
+// 判据量的地方和标题说的地方不是同一处。
+const stripTitleAttrs = (s) => s
+  .replace(/title\s*=\s*"[^"]*"/g, 'title=')
+  .replace(/title\s*=\s*\{[^}]*\}/g, 'title=');
+
+// 「分支存在」不等于「分支会执行」：`{false && needsHuman === null && (` 让下面那条
+// 正则照样命中，而用户一个像素都看不到。这不是理论情形——变体验证里这就是 M4，
+// 第一版 0 红。判据不能只问「代码里有没有这个条件」，还得问「这个条件有没有被短路」。
+const DEAD_NULL_BRANCH = /false\s*&&\s*needsHuman\s*===\s*null|needsHuman\s*===\s*null\s*&&\s*false/.test(CONFIRM_CODE_S10);
+
+checkTrue('S10 ConfirmBar 有独立的 `needsHuman === null` 分支（否则「未留痕」在确认动作处消失）',
+  /needsHuman\s*===\s*null/.test(CONFIRM_CODE_S10),
+  'ConfirmBar 没有 null 分支 → 用户看不出系统是「查过说不用」还是「没查着」');
+checkTrue('S10 null 分支的条件没有被 `false &&` 之类短路（存在不等于会执行）',
+  !DEAD_NULL_BRANCH,
+  'ConfirmBar 的 null 分支被布尔常量短路掉了 → 条件在代码里、界面里没有');
+
+// 「可辨认」有两条合法路径：① 直接写「未留痕」字样；② 走 utils 的三态文案出口
+// （`humanConfirmTriText`）——后者才是本轮要推的写法（S10e 禁止硬编码）。两者任一即可，
+// 因为本条守的是「null 分支不是空的」，不是「字面量长什么样」。
+const CONFIRM_NULL_VISIBLE = stripTitleAttrs(CONFIRM_NULL_BRANCH);
+checkTrue('S10b ConfirmBar 的 null 分支内要真的渲染出可辨认内容（不是空分支占位）',
+  /未留痕/.test(CONFIRM_NULL_VISIBLE) || /humanConfirmTriText\s*\(\s*null\s*\)/.test(CONFIRM_NULL_VISIBLE),
+  'ConfirmBar 的 null 分支内没有渲染任何可辨认文案（文件别处有、或只在 Tooltip 里都不算）');
+
+// AiExecutionsCard：不许再用 `r.needsHumanConfirm ?` 这种两态三元。
+// 它与 ConfirmBar 的 `Boolean()` 是同一类压平，只是写法更短、更容易被漏掉。
+checkTrue('S10c 留痕表状态列不得用 `needsHumanConfirm ?` 两态三元（null 会落进 else 支）',
+  !/\.needsHumanConfirm\s*\?/.test(EXEC_CARD_CODE),
+  'AiExecutionsCard 仍在用两态三元判 needsHumanConfirm');
+const EXEC_NULL_VISIBLE = stripTitleAttrs(EXEC_NULL_BRANCH);
+checkTrue('S10d 留痕表 null 分支内要显示「未留痕」（不能和「不需要」共用一个干净标签）',
+  /未留痕/.test(EXEC_NULL_VISIBLE),
+  'AiExecutionsCard 的 null 分支内没有把「未留痕」写进界面（文件别处有、或只在 Tooltip 里都不算）');
+
+// 六个渲染点合起来：三态文案必须只有一个来源（utils），不许各写一份。
+// 判据只认**带引号的字面量**，不认句子里顺带出现的词：SpecPanel 那句
+// 「该阶段无需人工确认；需规内容请在…」是 ② 生成阶段的 readOnlyHint，与三态无关，
+// 按「含有该词」判会把它也算成违规（第一版就是这么误报的）。
+const TRI_LITERALS = ['未留痕 · 需人工判断', '无需人工确认'];
+const TRI_QUOTED = (src, lit) => src.includes(`'${lit}'`) || src.includes(`"${lit}"`)
+  || src.includes(`\`${lit}\``);
+const triHardcoded = [];
+for (const [file, src] of [...triSiteSrc, ['pages/detail/ConfirmBar.tsx', CONFIRM_SRC],
+  ['pages/detail/AiExecutionsCard.tsx', EXEC_CARD_SRC]]) {
+  for (const lit of TRI_LITERALS) {
+    if (TRI_QUOTED(src, lit)) triHardcoded.push(`${file} [${lit}]`);
+  }
+}
+check('S10e 三态文案不得在渲染点硬编码成字面量（只能来自 utils 的 HUMAN_CONFIRM_TRI_STATE）',
+  triHardcoded, []);
+
+// ---------- S11. 正向控制：S10 的判据自己得是活的 ----------
+//
+// 拿同一批正则喂一段「该红」的假源码和一段「干净」的假源码。
+// 判据如果连这两段都分不开，它就是在自说自话。
+const S10_DIRTY = 'const v = r.needsHumanConfirm ? A : B;';
+const S10_CLEAN = 'const tri = resolveHumanConfirm(r); if (tri === null) { x }';
+const S10_DEAD = [];
+if (S10_CLEAN.match(/\.needsHumanConfirm\s*\?/)) S10_DEAD.push('S10c 正则对干净写法误报');
+if (!S10_DIRTY.match(/\.needsHumanConfirm\s*\?/)) S10_DEAD.push('S10c 正则认不出两态三元');
+if (!'if (needsHuman === null) {'.match(/needsHuman\s*===\s*null/)) S10_DEAD.push('S10 正则认不出 null 分支');
+if ('if (needsHuman === true) {'.match(/needsHuman\s*===\s*null/)) S10_DEAD.push('S10 正则把 true 分支误判成 null 分支');
+check('S11 正向控制：S10 的判据对「该红的样本」必须命中、对「干净写法」必须放过', S10_DEAD, []);
+
+// ---------- S12. 判定函数的三态必须真能区分（不是把 null 折成 false） ----------
+//
+// S7 只验了函数返回值，这里补一条端到端：三态各自取到文案之后，
+// 三句话必须互不相同——否则界面上再怎么写分支也还是看不出来。
+const triRendered = [null, false, true].map((v) => {
+  const text = m.humanConfirmTriText(m.resolveHumanConfirm({ needsHumanConfirm: v }));
+  return `${text.tag}|${text.hint}`;
+});
+checkTrue('S12 三态经 resolveHumanConfirm → humanConfirmTriText 后，三句文案互不相同',
+  new Set(triRendered).size === 3, `实际 ${JSON.stringify(triRendered)}`);
+// S12b 只查 `tag`：那是用户扫读时**唯一会被看见**的那一句，长度也就十几个字，
+// 出现「不需要」就等于直接说了 false 的话。
+//
+// 第一版拿整句 `tag|hint` 去查，把下面这句判成了违规：
+//   「本次执行没有留下…这条判定（未留痕），既不能当作需要，也不能当作不需要…」
+// 这句是诚实的，而且「两头都不许当」正是 null 态要说的话。**判据把正确的话判成错，
+// 比漏判更糟**——下一个人会为了让它变绿去删掉那句解释。所以拆开：tag 严查，hint 另立三条。
+const nullTag = String((m.humanConfirmTriText(null) || {}).tag || '');
+const nullHint = String((m.humanConfirmTriText(null) || {}).hint || '');
+checkTrue('S12b null 态的 tag 里不许出现「无需/不需要」（tag 是扫读时唯一被看见的那句）',
+  !/无需|不需要/.test(nullTag), `实际 ${JSON.stringify(nullTag)}`);
+// hint 必须自己说出「没留痕」这个事实。只说「不知道」不够：用户要知道不知道的是哪一件事。
+checkTrue('S12b-2 null 态的 hint 必须写出「未留痕」这类事实（说清不知道的是什么）',
+  /未留痕|未记录|查不到|没有留下/.test(nullHint), `实际 ${JSON.stringify(nullHint)}`);
+// 不许断言「判定发生过」。null 的定义就是这条判定不存在，任何过去时的判定说法都是编的。
+// 刻意不查「查过」：hint 里合法的写法是「不等于查过判定」——那是解释，不是断言。
+checkTrue('S12b-3 null 态的 hint 不许断言判定发生过（判定为/已核对/已确认/已判定）',
+  !/判定为|已核对|已确认|已判定/.test(nullHint), `实际 ${JSON.stringify(nullHint)}`);
+// 反向兜底：直接给出 false 态结论的词一个都不许有。
+checkTrue('S12b-4 null 态的 hint 里不许出现「无需/不必/不用」这类否定结论',
+  !/无需|不必|不用/.test(nullHint), `实际 ${JSON.stringify(nullHint)}`);
+checkTrue('S12c false 态文案必须说「无需」（查实不需要是有证据的沉默，不是空白）',
+  /无需|不需要/.test(triRendered[1]), `实际 ${JSON.stringify(triRendered[1])}`);
+checkTrue('S12d true 态文案必须说「需人工」',
+  /需人工/.test(triRendered[2]), `实际 ${JSON.stringify(triRendered[2])}`);
+
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

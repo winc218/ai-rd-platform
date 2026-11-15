@@ -11,7 +11,7 @@ import {
 } from '../../api/reject';
 import type { RejectRequest, RejectTarget } from '../../api/reject';
 import { usePermission } from '../../stores/auth';
-import { parseLevelMethodText, toParseLevel } from '../../utils/specPreReview';
+import { humanConfirmTriText, parseLevelMethodText, resolveHumanConfirm, toParseLevel } from '../../utils/specPreReview';
 import type { DetailContext } from '../RequirementDetail';
 
 /**
@@ -86,7 +86,9 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
         const latest = results
           .filter((r): r is AiExecutionVO => !!r)
           .sort((a, b) => Number(b.id) - Number(a.id))[0];
-        setNeedsHuman(latest ? Boolean(latest.needsHumanConfirm) : false);
+        // 三态原样透出：`Boolean(...)` 会把 null 变成 false，等于把「不知道」
+        // 说成「不需要」，用户就不勾「已人工复核」了。未知时给 null，由渲染层说明。
+        setNeedsHuman(latest ? resolveHumanConfirm(latest) : null);
         // 同一个对象上顺手取，不另外查一次，也不猜
         setParseLevel(toParseLevel(latest?.parseLevel));
       } catch {
@@ -277,6 +279,16 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
     <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
       <Space>
         <Tag color="gold">待人工确认（卡点）</Tag>
+        {/* 三态里「未留痕」必须能看见。原来这里只有 `needsHuman === true` 一档，
+            null（没留痕）和 false（查实不需要）都是什么都不显示——用户看不出
+            系统是「查过了说不用」还是「根本没查着」，于是不会去核对。 */}
+        {needsHuman === null && (
+          <Tooltip title={humanConfirmTriText(null).hint}>
+            <Tag color="default" style={{ borderStyle: 'dashed' }} data-testid="human-unknown-tag">
+              {humanConfirmTriText(null).tag}
+            </Tag>
+          </Tooltip>
+        )}
         {/* v1.2：解析链判定「需人工确认」（L4/L5）时，必须勾选后才能确认。
             后端在 stateMachine.transition 之前校验，未勾选 409 且状态不变。 */}
         {needsHuman === true && (

@@ -7,6 +7,7 @@ import type { DetailContext } from '../RequirementDetail';
 import RichEditor from '../../components/RichEditor';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
+import { resolveHumanConfirm } from '../../utils/specPreReview';
 import { usePermission } from '../../stores/auth';
 import SpecPreReviewPanel from './SpecPreReviewPanel';
 
@@ -160,7 +161,7 @@ export default function SpecPanel({ ctx, readOnlyHint }: { ctx: DetailContext; r
       <ArtifactSignatureBar
         signature={spec?.signature}
         aiMode={spec?.aiMode}
-        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        needsHumanConfirm={resolveHumanConfirm(humanFlag.needsHumanConfirm)}
         parseLevel={humanFlag.parseLevel}
       />
       {running && (

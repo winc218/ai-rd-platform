@@ -1,7 +1,7 @@
 import React from 'react';
 import { Space, Tag, theme, Tooltip } from 'antd';
 import { formatTime } from '../api/reject';
-import { parseLevelMethodText } from '../utils/specPreReview';
+import { humanConfirmTriText, parseLevelMethodText, resolveHumanConfirm } from '../utils/specPreReview';
 
 /**
  * 「需人工确认」标记的底色 `#fff7e6`（与 AI 模式徽标混合态同一常量，避免二次定义）。
@@ -62,13 +62,16 @@ export interface ArtifactSignatureBarProps {
   /** 兼容：部分产物把 `aiMode` 放在顶层而非 signature 内。 */
   aiMode?: string | null;
   /**
-   * 解析链判定「需人工确认」（L4/L5）。
+   * 解析链判定「需人工确认」（L4/L5）。**三态**：`true` 需要 / `false` 查实不需要 /
+   * `null` 未留痕（不知道）。
    *
    * <p>数据源是 `GET /ai/executions` 的 `needsHumanConfirm`（产物 VO 本身不含该字段）。
-   * 为 `true` 时签名条后追加橙色标记——产品口径要求解析降到 L4/L5 必须显式提示，
-   * 不能让不可信输出「默默当成功」。</p>
+   * 三档都要能在界面上分辨——尤其是 `null`：它原来是和 `false` 撞在一起的，
+   * 于是「没查到这条判定」被显示成「判定不需要」，用户直接跳过核对，故障被静默吞掉。
+   * 统一由 `utils/specPreReview.ts` 的 `resolveHumanConfirm` / `HUMAN_CONFIRM_TRI_STATE`
+   * 出口，调用点不许再写 `=== true` 或 `Boolean(...)`。</p>
    */
-  needsHumanConfirm?: boolean;
+  needsHumanConfirm?: boolean | null;
   /** 解析级别（1~5），用于标记文案；仅在 `needsHumanConfirm` 为真时有意义。 */
   parseLevel?: number | null;
 }
@@ -107,7 +110,9 @@ export default function ArtifactSignatureBar({
    * 改用与 AI 模式徽标混合态同一套色（底 `#fff7e6` + 字 `colorWarning` `#b45309` = <b>4.71:1</b>），
    * 既够对比度，又让「警示性弱标注」在全站只有一种配色语言。</p>
    */
-  const humanFlag = needsHumanConfirm ? (
+  const tri = resolveHumanConfirm(needsHumanConfirm);
+  const triText = humanConfirmTriText(tri);
+  const humanFlag = tri === true ? (
     <Tooltip
       // 级别未知时不许出现任何 L 数字，也不许写成「L4/L5」这种区间猜测——
       // 那是把不确定渲染成看起来像事实的东西。
@@ -136,6 +141,31 @@ export default function ArtifactSignatureBar({
         }}
       >
         需人工确认{parseLevel ? ` · L${parseLevel}` : ''}
+      </span>
+    </Tooltip>
+  ) : tri === null ? (
+    // 「未留痕」必须显示出来。原来这里因为 `=== true` 的判断，null 直接走 null 分支
+    // ——于是「没查到这条判定」和「查实不需要」在界面上完全一样，都是什么都不显示。
+    // 「不需要」可以安静地不显示，因为那是查过之后的结论；「不知道」必须说出来。
+    <Tooltip title={triText.hint}>
+      <span
+        data-testid="needs-human-unknown-tag"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          height: 20,
+          lineHeight: '18px',
+          padding: '0 8px',
+          marginInlineStart: 8,
+          borderRadius: 999,
+          border: `1px solid ${token.colorBorder}`,
+          background: token.colorFillQuaternary,
+          color: token.colorTextTertiary,
+          fontSize: 12,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {triText.tag}
       </span>
     </Tooltip>
   ) : null;

@@ -7,6 +7,7 @@ import { requirementApi } from '../../api';
 import { DecisionTag } from '../../components/Common';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
+import { resolveHumanConfirm } from '../../utils/specPreReview';
 import RichEditor from '../../components/RichEditor';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
@@ -46,7 +47,7 @@ export default function ReviewPanel({ ctx }: { ctx: DetailContext }) {
       <ArtifactSignatureBar
         signature={review.signature}
         aiMode={review.aiMode}
-        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        needsHumanConfirm={resolveHumanConfirm(humanFlag.needsHumanConfirm)}
         parseLevel={humanFlag.parseLevel}
       />
       <Row gutter={16}>

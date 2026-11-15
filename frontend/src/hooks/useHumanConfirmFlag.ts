@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { aiApi } from '../api/ai';
 import type { AiExecutionVO } from '../api/ai';
+import { resolveHumanConfirm } from '../utils/specPreReview';
 
 /**
  * 某需求某阶段最近一次 AI 留痕的「需人工确认」标记（解析链 L4/L5）。
@@ -67,7 +68,9 @@ export function useHumanConfirmFlag(
           .filter((r): r is AiExecutionVO => !!r)
           .sort((a, b) => Number(b.id) - Number(a.id))[0];
         setState({
-          needsHumanConfirm: latest ? Boolean(latest.needsHumanConfirm) : null,
+          // 不许写 `Boolean(latest.needsHumanConfirm)`：`Boolean(null)` 是 `false`，
+          // 「不知道」到界面就变成「不需要」了。`resolveHumanConfirm` 按状态位归一成三态。
+          needsHumanConfirm: resolveHumanConfirm(latest),
           parseLevel: latest?.parseLevel ?? null,
           execution: latest || null,
         });

@@ -5,7 +5,7 @@ import { aiApi } from '../../api/ai';
 import type { AiExecutionVO } from '../../api/ai';
 import { formatTime } from '../../api/reject';
 import { tablePagination } from '../../components/tablePagination';
-import { PARSE_LEVEL_UNKNOWN_TEXT, parseLevelLabel, toParseLevel } from '../../utils/specPreReview';
+import { PARSE_LEVEL_UNKNOWN_TEXT, parseLevelLabel, resolveHumanConfirm, toParseLevel } from '../../utils/specPreReview';
 
 /**
  * AI 执行留痕（v1.2 §0.2 第 3 条「执行留痕可查」）。
@@ -159,12 +159,39 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
       render: (v: string | null, r: AiExecutionVO) => {
         const meta = STATUS_META[String(v || '').toUpperCase()] || { label: v || '—', color: 'default' };
         const tag = <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
-        return r.needsHumanConfirm
-          ? (
+        // 三态：原来写的是 `r.needsHumanConfirm ? A : B`，null 和 false 走同一条路
+        // ——「没留痕」被显示成「查过、不需要」，用户不会去核对。现在三档分开。
+        const tri = resolveHumanConfirm(r);
+        if (tri === true) {
+          return (
             <Tooltip title={`解析链判定需人工核对（${parseLevelLabel(r.parseLevel)}）；该产物在真实模式下不得当作成功沿用`}>
               {tag}
             </Tooltip>
-          ) : tag;
+          );
+        }
+        if (tri === null) {
+          // 不能说成「不需要」：这里根本没有这条判定。给一个可点开的说明，
+          // 让它和「查实不需要」在表里长得不一样（后者就是干净的状态标签）。
+          //
+          // 也不能像第一版那样把 execStatus 的标签当前缀拼成「需人工核对 · 未留痕」：
+          // 那句话读起来是一条断言（需要人工核对，只是没留痕），而系统实际只知道
+          // 「这条判定没记下来」。两个事实各自说自己那一句，不合并成一句。
+          return (
+            <Tooltip title="本次执行没有留下「是否需人工确认」这条判定（未留痕）；既不能当作需要，也不能当作不需要。">
+              <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                {tag}
+                <Tag
+                  color="default"
+                  data-testid="needs-human-unknown"
+                  style={{ marginInlineEnd: 0, borderStyle: 'dashed', color: 'var(--aird-text-tertiary)' }}
+                >
+                  未留痕
+                </Tag>
+              </span>
+            </Tooltip>
+          );
+        }
+        return tag;
       },
     },
   ];

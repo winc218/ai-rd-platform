@@ -863,3 +863,116 @@ export function normalizePreReview(resp: any): PreReviewResult {
 export function buildPreReviewRequest(): Record<string, never> {
   return {};
 }
+
+/**
+ * `needsHumanConfirm` 三态的唯一出口（文案 + 判定）。
+ *
+ * <p><b>为什么必须是三态</b>：这个字段原来是 `boolean`，于是 `false` 一个值同时承担了
+ * 两件性质相反的事——「解析链查过，判定不需要人工核对」和「压根没有这条判定」。
+ * 前者是从事实推出的结论，后者是我们不知道。合并之后界面只能把「不知道」显示成
+ * 「不需要」，而「不需要」会让用户直接跳过核对——故障被静默吞掉，且事后查不出来
+ * （`docs/product/30-AI留痕字段诚实性口径.md` §1.1 / §1.3）。</p>
+ *
+ * <p><b>三档各自的含义，不许互相顶替</b>：
+ * <ul>
+ *   <li>`true` —— 判定需人工核对（L4/L5 降级），必须显示橙色标记，没有它用户不会去勾</li>
+ *   <li>`false` —— 查过、结论是不需要。沉默是可以的，因为沉默在这里有证据支撑</li>
+ *   <li>`null` —— 不知道（未留痕 / 该有却没有）。<b>不许沉默</b>：沉默就和 `false` 撞了，
+ *       必须显示一条灰色的「未留痕」说明，让用户知道这是系统没查着，不是系统说不用管</li>
+ * </ul></p>
+ *
+ * <p>键名用 `'null' | 'false' | 'true'` 而不是 `unknown/not-needed/needed`：
+ * 判定结果就是这三种原始取值，直接拿它索引，少一层翻译就少一次翻错的机会。</p>
+ */
+export const HUMAN_CONFIRM_TRI_STATE: Record<'null' | 'false' | 'true', {
+  /** 徽标/标签文案（`false` 态为空串：查实不需要时应该沉默，不是满屏「无需确认」）。 */
+  tag: string;
+  /** 展开说明，必须能独立看懂为什么是这个结论。 */
+  hint: string;
+}> = {
+  null: {
+    tag: '未留痕 · 需人工判断',
+    // 注意这一段里一个「无需/不需要」都不能有：它们的字面意思和「不知道」正好相反，
+    // 而用户是扫读的，只会看见那几个字。断言 S6c / S12b 守着这条。
+    // 「不等于查过判定」这句是为了留住原意——未知既不是「要」，也不是「查过了说不要」。
+    hint: '本次执行没有留下「是否需人工确认」这条判定（未留痕），不等于查过判定；'
+      + '请按需要人工核对对待。',
+  },
+  false: {
+    tag: '无需人工确认',
+    hint: '解析链查过这条产物，判定为结构完整，无需人工核对。',
+  },
+  true: {
+    tag: '需人工确认',
+    hint: '解析链判定这条产物存在字段缺失或错位风险，需人工核对后才能当作结果沿用。',
+  },
+};
+
+/** 三态取值（`true` 需人工 / `false` 查实不需要 / `null` 未留痕不知道）。 */
+export type HumanConfirmTri = boolean | null;
+
+/** 三态取值 → 查表用的字符串键（`'true'` / `'false'` / `'null'`）。 */
+function triKey(tri: HumanConfirmTri): 'null' | 'false' | 'true' {
+  if (tri === true) {
+    return 'true';
+  }
+  return tri === false ? 'false' : 'null';
+}
+
+/** 留痕行上与本判定相关的两个字段（`AiExecutionVO` 的子集，便于纯函数测试）。 */
+export interface HumanConfirmSource {
+  needsHumanConfirm?: boolean | null;
+  /** `APPLIED` / `NOT_APPLICABLE` / `UNKNOWN` / `DECIDED`（后端 `AiThreeState`）。 */
+  needsHumanConfirmState?: string | null;
+}
+
+/**
+ * 把留痕行上的原始两字段归一成三态，**不补默认值**。
+ *
+ * <p>规则按「状态位优先」：
+ * <ol>
+ *   <li>`NOT_APPLICABLE` → `false`。这条路径结构上就没有解析链（如 ① 需求评审），
+ *       「不需要」是从事实推出来的，产品口径 §1.3 明写这一格为正确结论，不能改成「未知」</li>
+ *   <li>`UNKNOWN` → `null`。该产生却没采到，正是要暴露的那一格；<b>绝不许归 false</b>，
+ *       那等于替系统默认放行</li>
+ *   <li>其余按取值：`true`/`false` 原样透出；缺失或非布尔 → `null`</li>
+ * </ol></p>
+ *
+ * <p>刻意不写成 `Boolean(x)` 或 `x ?? false`：`Boolean(null)` 恰好是 `false`，
+ * 这类「凑巧合法」的默认值是产品口径 §1.2 点名的头号陷阱。</p>
+ */
+export function resolveHumanConfirm(
+  source: HumanConfirmSource | boolean | null | undefined,
+): HumanConfirmTri {
+  // 已经归一过的三态（渲染层从 prop 接到的就是这个）原样返回，不再过一遍对象分支：
+  // 调用点写 resolveHumanConfirm(needsHumanConfirm) 时不该被当成「缺字段」而落成 null。
+  if (source === true || source === false || source === null || source === undefined) {
+    return source === false ? false : (source === true ? true : null);
+  }
+  if (!source) {
+    return null;
+  }
+  const state = typeof source.needsHumanConfirmState === 'string'
+    ? source.needsHumanConfirmState.toUpperCase()
+    : null;
+  if (state === 'NOT_APPLICABLE') {
+    return false;
+  }
+  if (state === 'UNKNOWN') {
+    return null;
+  }
+  const value = source.needsHumanConfirm;
+  if (value === true) {
+    return true;
+  }
+  if (value === false) {
+    return false;
+  }
+  // 字段缺失、null、或后端给了个非布尔值：一律「不知道」，不猜
+  return null;
+}
+
+/** 取三态对应文案（漏传按 `null`，即「不知道」——两边都不站）。 */
+export function humanConfirmTriText(tri: HumanConfirmTri): { tag: string; hint: string } {
+  return HUMAN_CONFIRM_TRI_STATE[triKey(tri)] || HUMAN_CONFIRM_TRI_STATE.null;
+}

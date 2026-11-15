@@ -6,6 +6,7 @@ import type { DetailContext } from '../RequirementDetail';
 import MarkdownView from '../../components/MarkdownView';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
+import { resolveHumanConfirm } from '../../utils/specPreReview';
 
 /**
  * ⑧ 测试报告：Markdown 在线查看 + 右上角「确认完成全流程」（确认后跳提测管理页）。
@@ -87,7 +88,7 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
       <ArtifactSignatureBar
         signature={report?.signature}
         aiMode={report?.aiMode}
-        needsHumanConfirm={humanFlag.needsHumanConfirm === true}
+        needsHumanConfirm={resolveHumanConfirm(humanFlag.needsHumanConfirm)}
         parseLevel={humanFlag.parseLevel}
       />
       {/* ⑧ 打回后：退回 ⑤ 重跑状态条（返工故事 / 轮次由后端 progressText 给出） */}

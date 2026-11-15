@@ -68,7 +68,23 @@ export interface AiExecutionVO {
   /** PENDING / RUNNING / SUCCESS / FAILED / DEGRADED / VALIDATION_FAILED。 */
   execStatus?: string | null;
   parseLevel?: number | null;
-  needsHumanConfirm?: boolean;
+  /**
+   * 解析级别状态：`APPLIED`（有解析链且有结果）/ `NOT_APPLICABLE`（这条路径结构上没有
+   * 解析链）/ `UNKNOWN`（该有却没有）。与 `parseLevel` **并列不合并**——合并就等于让
+   * 「不适用」和「未知」共用 `null`，那正是要治的病。
+   */
+  parseLevelState?: 'APPLIED' | 'NOT_APPLICABLE' | 'UNKNOWN' | null;
+  /**
+   * 是否需人工确认（L4/L5 降级）。**三态**，`null` 表示不知道。
+   *
+   * <p>原来声明成 `boolean`，于是 `false` 同时表达「判定不需要」和「没有这条判定」，
+   * 界面只能把「不知道」显示成「不需要」，用户会直接跳过核对。改成 `boolean | null`
+   * 后不许再在调用点写 `Boolean(...)` 或 `?? false` 补默认值——那等于把三态又压回两态，
+   * 谎话从类型定义处进来。统一走 `utils/specPreReview.ts` 的 `resolveHumanConfirm`。</p>
+   */
+  needsHumanConfirm?: boolean | null;
+  /** 需求确认状态位（`APPLIED` / `NOT_APPLICABLE` / `UNKNOWN` / `DECIDED`）。 */
+  needsHumanConfirmState?: 'APPLIED' | 'NOT_APPLICABLE' | 'UNKNOWN' | 'DECIDED' | null;
   latencyMs?: number | null;
   parseCostMs?: number | null;
   promptTokens?: number | null;
