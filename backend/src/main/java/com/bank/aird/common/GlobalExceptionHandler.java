@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -155,6 +156,26 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error(400, "请求参数不合法：" + ex.getMessage()));
+    }
+
+    /**
+     * 请求体类型不受支持（如给 multipart 接口发 {@code application/x-www-form-urlencoded}）→ <b>415</b>。
+     *
+     * <p>与上面几个 handler 同族：都是「调用方用法错误」被兜底成 500，让调用方以为服务端挂了。
+     * 典型现场是 {@code POST /requirements/{id}/reports/ingest}（{@code consumes} 只声明
+     * {@code multipart/form-data}）：用 curl/Postman 忘了选 form-data，报文里其实是 urlencoded，
+     * Spring 在进入控制器之前就抛 {@link HttpMediaTypeNotSupportedException}，旧代码回
+     * 「500 系统内部错误：Content-Type ... is not supported」——用户会去查服务端日志，
+     * 而真正要改的是他手里的请求。</p>
+     *
+     * <p>message 里点名本接口可受理的类型，让调用方照着改；不暴露 Spring 的原始异常文案。</p>
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        String got = ex.getContentType() == null ? "未声明" : ex.getContentType().toString();
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(ApiResponse.error(415, "请求 Content-Type 不受支持（收到 " + got
+                        + "）：本接口只受理 multipart/form-data"));
     }
 
     @ExceptionHandler(Exception.class)

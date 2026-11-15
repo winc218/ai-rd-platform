@@ -57,6 +57,19 @@ public final class TestReportRenderer {
             "| 代码评审 Blocker/Critical | 0 | — | " + NOT_INTEGRATED + " |";
 
     /**
+     * 接口覆盖率行（v3.2：本期未接入）。
+     *
+     * <p>为什么不写「未采集（尚未收到 surefire/junit 报告）」：那句话的意思是「再传一份报告就有了」，
+     * 而事实是<b>平台没有这条通道</b>——接口覆盖率需要「用例 ↔ 接口清单」映射，jacoco 给行/分支、
+     * surefire 给用例结果，两者都不含「哪些接口被测过」。客户 2026-11-15 拍板「本期不做」，
+     * ⑦ 门禁随之降级为「接口用例无阻断失败」（见 {@code StageGate}）。</p>
+     *
+     * <p>阈值列写 {@code —} 而不是 {@code = 100%}：一个不参与判定的项摆出阈值，读者会以为它被判过。</p>
+     */
+    public static final String API_COVERAGE_ROW =
+            "| 接口测试覆盖率 | — | — | " + NOT_INTEGRATED + " |";
+
+    /**
      * 「自证」来源提示：<b>只在</b> {@code selfDeclared} 时输出。
      *
      * <p>此时 {@code ownership=VERIFIED} 的来路是「平台没有该需求的提交记录，被验 commit 取自上传人
@@ -86,19 +99,19 @@ public final class TestReportRenderer {
     public static String render(String title, String code, int totalStories, CoverageSummary cov) {
         CoverageSample line = cov == null ? CoverageSample.notCollected() : cov.line();
         CoverageSample branch = cov == null ? CoverageSample.notCollected() : cov.branch();
-        CoverageSample api = cov == null ? CoverageSample.notCollected() : cov.api();
         CoverageSample passRate = cov == null ? CoverageSample.notCollected() : cov.passRate();
         int totalCases = cov == null ? 0 : cov.totalCases();
         int failedCases = cov == null ? 0 : cov.failedCases();
 
         CoverageGate.Verdict lineV = CoverageGate.judge(line, CoverageGate.LINE_THRESHOLD);
         CoverageGate.Verdict branchV = CoverageGate.judge(branch, CoverageGate.BRANCH_THRESHOLD);
-        CoverageGate.Verdict apiV = CoverageGate.judge(api, CoverageGate.API_THRESHOLD);
 
-        boolean anyCoverageNotCollected = CoverageGate.anyNotCollected(line, branch, api);
+        // v3.2：接口覆盖率不再是判定项，所以它**不进**这两个集合。
+        // 若把它算进「未采集」，⑧ 报告会永远带一句「有门禁项未采集 → 不能判定」，
+        // 而真实原因是平台没有这条通道——那是「未接入」，不是「这一次没拿到」。
+        boolean anyCoverageNotCollected = CoverageGate.anyNotCollected(line, branch);
         boolean anyCoverageFail = lineV == CoverageGate.Verdict.FAIL
-                || branchV == CoverageGate.Verdict.FAIL
-                || apiV == CoverageGate.Verdict.FAIL;
+                || branchV == CoverageGate.Verdict.FAIL;
         boolean testsFailed = passRate.collected() && failedCases > 0;
 
         StringBuilder sb = new StringBuilder();
@@ -111,7 +124,7 @@ public final class TestReportRenderer {
             sb.append("> 说明：本次有门禁项**未采集到执行结果**（表中标注「未采集」），")
                     .append("这些项既不判为达标也不判为未达标——没有数据不等于没通过。")
                     .append("要得到可判定的门禁结论，需先上传本阶段对应的报告")
-                    .append("（⑥：jacoco.xml + TEST-*.xml；⑦：接口用例执行结果）。\n\n");
+                    .append("（⑥：jacoco.xml + TEST-*.xml）。\n\n");
         }
 
         if (cov != null && cov.selfDeclared()) {
@@ -125,7 +138,7 @@ public final class TestReportRenderer {
                 .append(CoverageGate.tableHeader()).append("\n")
                 .append(CoverageGate.row("单元测试行覆盖率", "≥ 90%", line)).append("\n")
                 .append(CoverageGate.row("单元测试分支覆盖率", "= 100%", branch)).append("\n")
-                .append(CoverageGate.row("接口测试覆盖率", "= 100%", api)).append("\n")
+                .append(API_COVERAGE_ROW).append("\n")
                 .append(CODE_REVIEW_ROW).append("\n\n")
                 .append("## 三、执行统计\n")
                 .append("- 用户故事数：").append(totalStories).append("\n")
@@ -152,7 +165,10 @@ public final class TestReportRenderer {
      *
      * <p>每种组合各有各的话，不能合并：①有用例失败 → 先修用例；②覆盖率未达标 → 先补测试；
      * ③覆盖率没采到 → 缺数据，<b>不构成通过</b>；④都判过且达标 → <b>只说判过的那几项</b>，
-     * 并点名代码评审一项未接入。</p>
+     * 并点名两项「没有通道」的（接口覆盖率、代码评审）。</p>
+     *
+     * <p>v3.2：不再写「三项均达标」——接口覆盖率本期未接入，把它算进「均达标」等于替一个
+     * 从未判定过的项做保证；把它算进「未采集」又会让结论永远停在「不能判定」。</p>
      */
     static String conclusionOf(boolean anyCoverageFail, boolean testsFailed,
                                boolean anyCoverageNotCollected,
@@ -169,22 +185,25 @@ public final class TestReportRenderer {
             return "本报告存在未采集的门禁项，**不能判定为通过**。"
                     + "已知项未见不达标，但缺数据的项需补齐执行结果后重新生成报告。\n";
         }
-        // 不再写「全部质量门禁通过」：表里永远有代码评审一项未接入，
-        // 那句话会把从未判定过的项一起算进通过。
-        List<String> judged = new ArrayList<>(List.of("单元测试行覆盖率", "单元测试分支覆盖率", "接口测试覆盖率"));
+        // 不再写「全部质量门禁通过」：表里有两项从未判定（接口覆盖率、代码评审），
+        // 那句话会把它们一起算进通过。
+        List<String> judged = new ArrayList<>(List.of("单元测试行覆盖率", "单元测试分支覆盖率"));
         StringBuilder sb = new StringBuilder("已判定的");
         if (passRate.collected()) {
             judged.add("用例通过率");
-            sb.append("四项");
-        } else {
             sb.append("三项");
+        } else {
+            sb.append("两项");
         }
         sb.append("（").append(String.join("、", judged)).append("）均达标");
         if (passRate.collected()) {
             sb.append("，用例通过率 ").append(String.format(Locale.ROOT, "%.2f%%", passRate.percent()));
         }
-        sb.append("。代码评审 Blocker/Critical 为 ").append(NOT_INTEGRATED)
-                .append("，**本结论不覆盖这一项**，不构成全量通过；")
+        // 两个「没有通道」的项必须逐个点名：只说「不构成全量通过」而不说是哪两项，
+        // 读者仍然不知道缺口在哪。
+        sb.append("。接口测试覆盖率**本期未接入**（平台无采集通道，需「用例 ↔ 接口清单」映射），"
+                        + "不参与判定；代码评审 Blocker/Critical 为 ").append(NOT_INTEGRATED)
+                .append("。**本结论不覆盖这两项**，不构成全量通过；")
                 .append("是否进入提测环节由人工据此判断。\n");
         return sb.toString();
     }

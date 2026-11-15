@@ -130,7 +130,15 @@ class RealAiGatewayTestReportOwnershipTest {
         assertTrue(summary.contains("门禁表格由平台生成"), "prompt 里要明确告诉模型不要写表。实际：" + summary);
         // 采集到的带数值、没采集到的写「未采集」，且绝不被兜底成 0
         assertTrue(summary.contains("行覆盖率=95.0%"), "采集到要带真实数值。实际：" + summary);
-        assertTrue(summary.contains("接口覆盖率=未采集"), "未采集要如实写，不能写 0。实际：" + summary);
+        // v3.2：接口覆盖率本期未接入。原来这里断的是「接口覆盖率=未采集」——那会让模型在叙述里写
+        // 「未采集」，而同一份报告的表格写「未接入（平台无采集通道）」，读者会以为是两种采集失败。
+        // 现在钉两件事：口径必须是「未接入」，且**不许**再以「接口覆盖率=<状态>」的形态喂给模型。
+        assertTrue(summary.contains("本期未接入"),
+                "接口覆盖率要按「未接入」口径交给模型，不能再说「未采集」。实际：" + summary);
+        assertTrue(summary.contains("不得在叙述中声称接口覆盖率达标或未采集"),
+                "光改数字不够，还要明确禁止模型在叙述里给出相反口径。实际：" + summary);
+        assertFalse(summary.contains("接口覆盖率=未采集"),
+                "口径回退：表格说「未接入」、prompt 让模型写「未采集」，同一份报告会出现两种说法。实际：" + summary);
         assertFalse(summary.contains("接口覆盖率=0.0%"),
                 "未采集被写成 0.0% 就是把「没测」说成「测了是 0」。实际：" + summary);
     }

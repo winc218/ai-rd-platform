@@ -77,6 +77,16 @@ app:
     # 生产环境务必通过环境变量覆盖为强随机密钥
     secret: ${JWT_SECRET:ai-rd-platform-demo-secret-key-please-change-0123456789}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
+  # ---------- 测试报告接收（⑥⑦ 的外部证据） ----------
+  report:
+    # 「自证」报告的处理策略：ACCEPT（默认）| BLOCK
+    #   自证 = 平台没有该需求的提交记录（客户 CICD / 未跑 codegen），被验 commit 只能取自上传人声明，
+    #   build-info 与声明同源，归属比对恒真。这类报告只证明「报告自称对应某次提交」。
+    # 为什么默认 ACCEPT：这是客户的选择，不是我们的默认。BLOCK 会让上述场景在 ⑥⑦ 全卡死
+    #   （连证据都进不了门禁），要不要收紧由部署方显式决定；我们不该替客户默认做这个决定。
+    # 取 BLOCK 时报告照常落库留痕，只是 ownership 判为 UNVERIFIABLE、不参与放行（见
+    #   TestReportIngestService 与 ⑧ 报告的「读数来源：外部报告（自证）」提示）。
+    self-declared-policy: ${REPORT_SELF_DECLARED_POLICY:ACCEPT}
   # ---------- 生成任务派发（打回重生成 / ⑧ 重跑） ----------
   generation:
     # ASYNC（dev/prod 默认）：打回事务提交后（afterCommit）投递到 aiExecutor 异步执行，

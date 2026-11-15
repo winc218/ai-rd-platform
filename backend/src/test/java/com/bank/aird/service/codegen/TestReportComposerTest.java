@@ -2,6 +2,7 @@ package com.bank.aird.service.codegen;
 
 import com.bank.aird.service.CoverageSummary;
 import com.bank.aird.service.CoverageSample;
+import com.bank.aird.service.TestReportRenderer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,7 +65,11 @@ class TestReportComposerTest {
 
         assertTrue(md.contains("| 单元测试行覆盖率 | ≥ 90% | 93.5% | 达标 |"), "行覆盖率行不符：\n" + md);
         assertTrue(md.contains("| 单元测试分支覆盖率 | = 100% | 100.0% | 达标 |"), "分支覆盖率行不符：\n" + md);
-        assertTrue(md.contains("| 接口测试覆盖率 | = 100% | 88.0% | 未达标 |"), "接口覆盖率行不符：\n" + md);
+        // v3.2：接口覆盖率本期未接入，行内容改为「未接入（平台无采集通道）」。
+        // 原断言是「| 接口测试覆盖率 | = 100% | 88.0% | 未达标 |」——那要求平台判一个它根本采不到的指标；
+        // 客户 2026-11-15 拍板「本期不做」，⑦ 门禁随之降级（见 StageGate）。
+        assertTrue(md.contains(TestReportRenderer.API_COVERAGE_ROW), "接口覆盖率行应为「未接入」：\n" + md);
+        assertFalse(md.contains("| 接口测试覆盖率 | = 100% |"), "接口覆盖率不再是判定项，不该再摆阈值：\n" + md);
     }
 
     // ---------- 3. 未采集不显示 0 ----------
@@ -78,7 +83,9 @@ class TestReportComposerTest {
                 "没采集到时不得出现 0.0%——那会被读成「实测 0%」。实际：\n" + md);
         int rows = 0;
         for (String line : md.split("\\R")) {
-            if (line.startsWith("| 单元测试") || line.startsWith("| 接口测试")) {
+            // 只数「参与判定」的两行（行 / 分支）。接口覆盖率本期未接入（v3.2），
+            // 它的行固定是「未接入（平台无采集通道）」，下面单独断言，不混进「未采集」的判据里。
+            if (line.startsWith("| 单元测试")) {
                 rows++;
                 assertTrue(line.endsWith("未采集（未验证） |"),
                         "未采集的门禁行结论列必须是「未采集（未验证）」，实际：" + line);
@@ -86,7 +93,11 @@ class TestReportComposerTest {
                         "实测列要写「未采集」而不是数字，实际：" + line);
             }
         }
-        assertEquals(3, rows, "三行覆盖率门禁都要渲染出来，缺一行就是漏项");
+        assertEquals(2, rows, "参与判定的两行覆盖率门禁都要渲染出来，缺一行就是漏项");
+
+        // 接口覆盖率行仍在场，但口径是「未接入」：它不是「这次没采到」，是平台没有这条通道。
+        assertTrue(md.contains(TestReportRenderer.API_COVERAGE_ROW),
+                "接口覆盖率行要在场且写明「未接入」，实际：\n" + md);
     }
 
     // ---------- 4. 模型叙述里的 Markdown 表格必须降级 ----------
@@ -137,7 +148,10 @@ class TestReportComposerTest {
 
             assertTrue(md.contains("| 门禁项 | 阈值 | 实测 | 结论 |"), "表头缺失（叙述=" + narrative + "）");
             assertTrue(md.contains("| 单元测试行覆盖率 | ≥ 90% | 95.0% | 达标 |"), "行覆盖率行缺失");
-            assertTrue(md.contains("| 接口测试覆盖率 | = 100% | 100.0% | 达标 |"), "接口覆盖率行缺失");
+            // v3.2：接口覆盖率本期未接入。原断言是「| 接口测试覆盖率 | = 100% | 100.0% | 达标 |」，
+            // 即要求表格宣称「接口覆盖率被判过且达标」——那是替一个没有采集通道的项做保证。
+            assertTrue(md.contains(TestReportRenderer.API_COVERAGE_ROW),
+                    "接口覆盖率行缺失，或仍宣称被判过：" + md);
             // 这一行原来钉的是「0 | 0 | 达标」——而全仓没有任何地方采集 Blocker/Critical 计数，
             // 那三个字等于宣称「查过了，一个都没有」。AC-38 之后改为如实写「未接入（平台无采集通道）」，
             // 断言随之改成新形态：**仍然要求这一行在场**，只是不许再替没发生的检查做保证。

@@ -129,14 +129,39 @@ class StageGateTest {
         assertTrue(gate.requiresCoverage(MergedStageEnum.API_CASE_TEST));
     }
 
+    /**
+     * ⑦ 接口测试：<b>不再判接口覆盖率</b>（v3.2 降级）。
+     *
+     * <p>原用例是「接口测试阶段看接口覆盖率」（api=80% → FAIL）。改的原因是平台没有
+     * 「用例 ↔ 接口清单」映射，接口覆盖率恒为未采集，按它判等于让 ⑦ 永远 {@code NOT_VERIFIED}
+     * ——那不是保守，是把 ⑦ 判死。客户 2026-11-15 拍板「本期不做，⑦ 门禁降级」。</p>
+     *
+     * <p>现在 ⑦ 唯一看的门禁项是「接口用例无阻断失败」，由下面这条和失败用例那条共同钉住。</p>
+     */
     @Test
-    void 接口测试阶段看接口覆盖率() {
+    void 接口测试阶段不再按接口覆盖率判定() {
+        // api 采样哪怕写着 80%（模拟演示数据里的产物指标），也不得影响 ⑦ 的判定
         coverageOf(CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.of(80.0));
 
         GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
 
-        assertEquals(GateResult.Verdict.FAIL, r.verdict(), "接口覆盖率 80% < 100%：" + r);
-        assertTrue(String.valueOf(r.detail()).contains("接口测试覆盖率"), r.detail());
+        assertEquals(GateResult.Verdict.PASS, r.verdict(),
+                "接口覆盖率本期未接入，不该再拿它挡 ⑦：" + r);
+        assertFalse(String.valueOf(r.detail()).contains("接口测试覆盖率"),
+                "⑦ 的判定说明里不该再出现接口覆盖率：" + r.detail());
+    }
+
+    /** ⑦ 降级后仅存的门禁项：接口用例有阻断失败就不放行（与覆盖率无关）。 */
+    @Test
+    void 接口测试阶段有用例失败即不放行() {
+        when(aggregator.aggregate(REQ)).thenReturn(new CoverageSummary(
+                CoverageSample.of(95.0), CoverageSample.of(100.0), CoverageSample.notCollected(),
+                12, CoverageSample.of(83.33), 2));
+
+        GateResult r = gate.judge(MergedStageEnum.API_CASE_TEST, REQ, files(true));
+
+        assertEquals(GateResult.Verdict.FAIL, r.verdict(), "有用例失败必须挡住 ⑦：" + r);
+        assertEquals(GateResult.Cause.TESTS_FAILED, r.cause(), "原因必须是「用例失败」而不是「覆盖率未达标」");
     }
 
     @Test

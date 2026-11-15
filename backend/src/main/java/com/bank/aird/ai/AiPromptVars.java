@@ -57,7 +57,9 @@ public class AiPromptVars {
         // 平台没有执行器：测试/接口用例的执行结果与门禁结论先用占位，不谎称有真实结果。
         // （⑤ 的产物已改成模型真实输出，但它只负责「生成」，执行结论仍不归平台产生。）
         vars.put("execResult", "");
-        vars.put("coverageGate", "行覆盖率≥90%，分支覆盖率=100%，接口覆盖率=100%");
+        // 接口覆盖率本期未接入（客户 2026-11-15 拍板，⑦ 门禁降级）：提示词里不能再把它列为门禁项，
+        // 否则模型会在叙述里写「接口覆盖率达标」，与同一份报告的表格（未接入）自相矛盾。
+        vars.put("coverageGate", "行覆盖率≥90%，分支覆盖率=100%（接口覆盖率本期未接入，不作为门禁项）");
         boolean contentTruncated = requirement != null
                 && requirement.getContentText() != null
                 && requirement.getContentText().length() > maxInputChars;

@@ -86,7 +86,12 @@ public final class CoverageGate {
         return sample == null || !sample.collected() ? "未采集" : sample.percent() + "%";
     }
 
-    /** 是否「一项都没采到」这类需要额外说明的情况。 */
+    /**
+     * 是否「一项都没采到」这类需要额外说明的情况。
+     *
+     * <p>调用方只传<b>参与判定</b>的采样：v3.2 起接口覆盖率未接入，传它进来会让判断恒为真
+     * （「未采集」成了常真条件，那条说明就变成了无信息的噪音）。</p>
+     */
     public static boolean anyNotCollected(CoverageSample... samples) {
         for (CoverageSample s : samples) {
             if (s == null || !s.collected()) {

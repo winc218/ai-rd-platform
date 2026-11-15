@@ -369,10 +369,15 @@ public class RealAiGateway implements AiGateway {
         // 覆盖率数字来自真实执行结果（由调用方传入），不再有 93.5 这类字面量。
         // 未采集的项必须如实写「未采集」交给模型 —— 若这里传 0.0，模型会据此写出
         // 「实测 0%，未达标」这种把「没测」说成「测了没过」的结论。
+        //
+        // 接口覆盖率例外（v3.2）：它本期未接入，不是「这次没采到」。若照旧传「未采集」，
+        // 同一份报告里表格写「未接入（平台无采集通道）」、模型叙述写「接口覆盖率未采集」，
+        // 读者会以为是两种不同的采集失败——这正是「两份真值来源」的老病。所以这里直接把口径
+        // 写死给模型，与 `TestReportRenderer.API_COVERAGE_ROW`、`AiPromptVars.coverageGate` 三处对齐。
         String execSummary = "用户故事数=" + totalStories + "，用例总数=" + coverage.totalCases()
                 + "，行覆盖率=" + CoverageGate.promptText(coverage.line())
                 + "，分支覆盖率=" + CoverageGate.promptText(coverage.branch())
-                + "，接口覆盖率=" + CoverageGate.promptText(coverage.api())
+                + "，接口测试覆盖率：本期未接入（平台无采集通道），不得在叙述中声称接口覆盖率达标或未采集"
                 + "，用例通过率=" + CoverageGate.promptText(coverage.passRate())
                 + "，失败用例数=" + (coverage.passRate().collected() ? coverage.failedCases() : "未采集")
                 + "。门禁表格由平台生成，请不要在叙述里另写表格；"

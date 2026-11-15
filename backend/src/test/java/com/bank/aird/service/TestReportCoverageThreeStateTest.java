@@ -88,6 +88,13 @@ class TestReportCoverageThreeStateTest {
             assertTrue(row.endsWith("未采集（未验证） |"),
                     "没测的门禁项结论列必须是「未采集（未验证）」，实际：" + row);
         }
+        // 接口覆盖率本期未接入：它不是「没测」，所以结论列必须是「未接入」，不能被写成「未采集」——
+        // 后者等于告诉用户「再传一份报告就有了」，而平台根本没有这条通道。
+        String apiRow = apiCoverageRow(md);
+        assertTrue(apiRow.contains(TestReportRenderer.NOT_INTEGRATED),
+                "接口覆盖率行必须是「未接入（平台无采集通道）」，实际：" + apiRow);
+        assertFalse(apiRow.contains("未采集"),
+                "未接入 ≠ 未采集：前者等不到，后者等得到。实际：" + apiRow);
         String conclusion = sectionOf(md, "## 四、结论");
         assertFalse(conclusion.contains("全部质量门禁通过"),
                 "「没测」不能判成「达标」——那是把不知道当成通过");
@@ -97,15 +104,30 @@ class TestReportCoverageThreeStateTest {
                 "结论要明确：缺数据的报告不构成通过");
     }
 
-    /** 取出质量门禁表里的三行覆盖率（不含代码评审那行常量）。 */
+    /**
+     * 取出质量门禁表里<b>参与判定</b>的两行覆盖率（行 / 分支）。
+     *
+     * <p>v3.2 起不含接口覆盖率：它本期未接入，行内容固定是「未接入（平台无采集通道）」，
+     * 拿它来做「未采集」判断只会得到恒假。要断言它请用 {@link #apiCoverageRow(String)}。</p>
+     */
     private java.util.List<String> gateRows(String markdown) {
         java.util.List<String> rows = new java.util.ArrayList<>();
         for (String line : markdown.split("\\R")) {
-            if (line.startsWith("| 单元测试") || line.startsWith("| 接口测试")) {
+            if (line.startsWith("| 单元测试")) {
                 rows.add(line);
             }
         }
         return rows;
+    }
+
+    /** 接口覆盖率那行（本期未接入，不参与判定）。 */
+    private String apiCoverageRow(String markdown) {
+        for (String line : markdown.split("\\R")) {
+            if (line.startsWith("| 接口测试覆盖率")) {
+                return line;
+            }
+        }
+        return "";
     }
 
     /** 取 markdown 中某个二级标题到下一个二级标题之间的内容。 */

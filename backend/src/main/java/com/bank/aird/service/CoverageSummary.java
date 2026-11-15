@@ -57,9 +57,14 @@ public record CoverageSummary(CoverageSample line, CoverageSample branch, Covera
                 CoverageSample.notCollected(), 0);
     }
 
-    /** 三项覆盖率中是否有任何一项没采到。 */
+    /**
+     * 是否有<b>参与判定</b>的覆盖率项没采到。
+     *
+     * <p>只算行 / 分支：接口覆盖率本期未接入（平台无这条通道），把它算进来会让「未采集」
+     * 永远为真——读者会以为再传一份报告就能补上，而事实是等不到。</p>
+     */
     public boolean anyNotCollected() {
-        return CoverageGate.anyNotCollected(line, branch, api);
+        return CoverageGate.anyNotCollected(line, branch);
     }
 
     /** 是否有已确认的失败用例（采到了通过率且失败数 > 0）。 */

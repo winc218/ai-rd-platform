@@ -27,9 +27,14 @@ import java.util.Map;
  * </ol>
  * <p>FAIL 排在最前，是因为它信息量最强（已经知道不合格）；不该被「还有项没采到」盖住。</p>
  *
- * <h3>哪些阶段看覆盖率</h3>
- * <p>只有 ⑥ 单元测试（行/分支）与 ⑦ 接口测试（接口覆盖率）有覆盖率语义。⑤ 代码生成没有——
- * 给它加覆盖率要求是凭空造门禁。</p>
+ * <h3>各阶段门禁项（v3.2：⑦ 已降级）</h3>
+ * <p>⑥ 单元测试：<b>覆盖率（行 ≥90%、分支 100%）+ 用例无失败</b>——两种数据都有外部来源
+ * （jacoco 给行/分支，surefire 给用例结果）。</p>
+ * <p>⑦ 接口测试：<b>只判「接口用例无阻断失败」</b>。接口覆盖率<b>本期未接入</b>——它需要
+ * 「用例 ↔ 接口清单」映射，而 jacoco/surefire 都不含这个信息，平台没有任何通道能产出它。
+ * 继续按覆盖率判 ⑦ 的后果不是「误放行」，而是<b>永远判不了</b>（读数恒为未采集 → 恒
+ * {@code NOT_VERIFIED}），同样使 ⑦ 不可用。客户 2026-11-15 拍板「本期不做，⑦ 门禁降级」。</p>
+ * <p>⑤ 代码生成：没有覆盖率语义，也就没有门禁——给它加要求是凭空造规则。</p>
  */
 @Component
 public class StageGate {
@@ -40,7 +45,12 @@ public class StageGate {
         this.coverageAggregator = coverageAggregator;
     }
 
-    /** 该阶段是否受覆盖率门禁约束。 */
+    /**
+     * 该阶段是否受门禁约束（需要读聚合结果）。
+     *
+     * <p>⑦ 仍返回 {@code true}：它虽然不看覆盖率，但要看<b>用例失败</b>——那也是从外部报告聚合来的，
+     * 同样要走 {@link CoverageAggregator}。真正区分「判什么」的是 {@link #judgeCoverage}。</p>
+     */
     public boolean requiresCoverage(MergedStageEnum stage) {
         return stage == MergedStageEnum.UNIT_TEST_VERIFY || stage == MergedStageEnum.API_CASE_TEST;
     }
@@ -71,10 +81,14 @@ public class StageGate {
     }
 
     /**
-     * 覆盖率判定：与报告「实测/结论」两列<b>同源</b>。
+     * 阶段门禁判定：与报告「实测/结论」两列<b>同源</b>。
      *
      * <p>本方法内部就是报告渲染时走的那条路（{@link CoverageAggregator} →
      * {@link CoverageGate#judge}），所以「报告说未采集」与「门禁说通过」不可能同时成立。</p>
+     *
+     * <p><b>⑦ 不再判接口覆盖率</b>（v3.2）：平台没有「用例 ↔ 接口清单」映射，接口覆盖率恒为
+     * 未采集，按它判就是让 ⑦ 永远停在 {@code NOT_VERIFIED}——那不是保守，是坏。⑧ 报告表里
+     * 这一项也已改成「未接入（平台无采集通道）」，两处口径一致。</p>
      *
      * @param stage         阶段
      * @param requirementId 需求 id
@@ -86,16 +100,19 @@ public class StageGate {
         CoverageSummary summary = coverageAggregator.aggregate(requirementId);
         // 用例失败优先于覆盖率：覆盖率再高，有失败用例也不能放行。
         // 这条来自外部报告（surefire/junit），是平台在报告接收链路落地之前根本看不到的事实。
+        // ⑥⑦ 都看这一条——它是 ⑦ 降级后仅存的门禁项。
         if (summary.hasFailedCases()) {
             return GateResult.fail(GateResult.Cause.TESTS_FAILED,
                     "外部报告显示 " + summary.failedCases() + " 条用例失败（通过率 "
                             + CoverageGate.measuredText(summary.passRate()) + "），需先修复失败用例");
         }
-        if (stage == MergedStageEnum.UNIT_TEST_VERIFY) {
-            return judgeSamples("单元测试行覆盖率", summary.line(), CoverageGate.LINE_THRESHOLD,
-                    "单元测试分支覆盖率", summary.branch(), CoverageGate.BRANCH_THRESHOLD);
+        if (stage == MergedStageEnum.API_CASE_TEST) {
+            // 接口覆盖率本期未接入：不判它，也不把它算成「缺数据」。没有通道 ≠ 这次没拿到，
+            // 拿「等一份报告」去描述一个不存在的通道，会让人一直等一个不会发生的事。
+            return GateResult.pass();
         }
-        return judgeSamples("接口测试覆盖率", summary.api(), CoverageGate.API_THRESHOLD, null, null, 0);
+        return judgeSamples("单元测试行覆盖率", summary.line(), CoverageGate.LINE_THRESHOLD,
+                "单元测试分支覆盖率", summary.branch(), CoverageGate.BRANCH_THRESHOLD);
     }
 
     /** 一个或两个采样：先看有没有 FAIL，再看有没有 NOT_VERIFIED。 */

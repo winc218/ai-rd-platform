@@ -242,8 +242,33 @@ class ReportIngestPermissionTest {
                 "提示必须说清缺什么，否则用户只会反复点上传；实际响应=" + text(resp));
     }
 
-    // ---------- 五、另一半：⑧ 的确认权仍只在 QA ----------
+    /**
+     * 用 urlencoded 发上传请求 → <b>415</b>，不是 500。
+     *
+     * <p>典型现场：用 curl / Postman 忘了选 form-data，报文其实是 {@code application/x-www-form-urlencoded}。
+     * 控制器 {@code consumes} 只声明 multipart，Spring 在进入方法前就抛
+     * {@code HttpMediaTypeNotSupportedException}。旧代码没有这个 handler，落到兜底分支变成
+     * 「500 系统内部错误：Content-Type ... is not supported」——用户会去查服务端日志，
+     * 而真正要改的是他手里的请求。</p>
+     */
+    @Test
+    @DisplayName("Content-Type 不是 multipart → 415（不是 500），且提示受理类型")
+    void wrongContentTypeReturns415() {
+        HttpHeaders headers = bearer(login("qa"));
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("stage", "UNIT_TEST_VERIFY");
 
+        ResponseEntity<byte[]> resp = restTemplate.exchange(ingestUrl(), HttpMethod.POST,
+                new HttpEntity<>(body, headers), byte[].class);
+
+        assertEquals(415, resp.getStatusCode().value(),
+                "媒体类型不对属调用方用法错误，绝不能报 500；实际响应=" + text(resp));
+        assertTrue(text(resp).contains("multipart/form-data"),
+                "提示必须说清本接口受理什么，用户才知道怎么改；实际响应=" + text(resp));
+    }
+
+    // ---------- 五、另一半：⑧ 的确认权仍只在 QA ----------
     @Test
     @DisplayName("开发人员 dev 确认测试报告 → 403（守住 V18：开发不具备 report:confirm）")
     void developerCannotConfirmTestReport() {

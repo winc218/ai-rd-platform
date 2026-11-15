@@ -60,6 +60,23 @@ public class TestReportIngestService {
     public static final String ACTION_INGEST = "REPORT_INGEST";
     public static final String ACTION_REJECT = "REPORT_INGEST_REJECTED";
 
+    /** 自证策略取值：采信（默认，保持 v3.1 行为）/ 不采信（判为未验证，不参与放行）。 */
+    static final String POLICY_ACCEPT = "ACCEPT";
+    static final String POLICY_BLOCK = "BLOCK";
+
+    /**
+     * 「自证」报告的处理策略：{@code ACCEPT}（默认）或 {@code BLOCK}。
+     *
+     * <p>用<b>字段注入</b>而不是构造参数：本类构造器被单元测试直接 new（传 5 个 mock），
+     * 加一个构造参数会逼所有调用点改签名，而这里只是一个策略开关。</p>
+     *
+     * <p>默认 ACCEPT 的理由：这是客户的选择，不是我们的。{@code BLOCK} 会让「客户 CICD、
+     * 平台没有该需求提交记录」的场景在 ⑥⑦ 全卡死（连证据都进不了门禁）。我们不该替客户
+     * 默认做这个决定——默认保持现网行为，要收紧由部署方显式配。</p>
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.report.self-declared-policy:ACCEPT}")
+    private String selfDeclaredPolicy = POLICY_ACCEPT;
+
     private final RequirementRepository requirementRepository;
     private final TestReportIngestRepository ingestRepository;
     private final CodeGenTaskRepository codeGenTaskRepository;
@@ -170,6 +187,14 @@ public class TestReportIngestService {
                     basis = TestReportIngest.Basis.PLATFORM;
                     ownershipNote = "归属校验通过：build-info 的 commit(" + shortSha(buildCommit)
                             + ") 与被验 commit 一致";
+                } else if (blockSelfDeclared()) {
+                    // 来源是事实，采信是策略，两者分开记：basis 仍写 SELF_DECLARED（这份报告确实是自证），
+                    // ownership 判为 UNVERIFIABLE（按本部署的策略，它不能用于放行）。
+                    // 不抛异常、不拒收：行照常落库留痕——「传过一份只能自证的报告」这件事本身要可查。
+                    basis = TestReportIngest.Basis.SELF_DECLARED;
+                    ownership = TestReportIngest.Ownership.UNVERIFIABLE;
+                    ownershipNote = "按配置 self-declared-policy=BLOCK，自证报告判为未验证：平台无该需求的提交记录，"
+                            + "声明的 commit(" + shortSha(target) + ") 仅由上传人自述，无法与平台记录比对";
                 } else {
                     basis = TestReportIngest.Basis.SELF_DECLARED;
                     ownershipNote = "自证通过：平台无该需求的提交记录，本次按上传人声明的 commit("
@@ -246,6 +271,16 @@ public class TestReportIngestService {
     /** 最近一次接收流水（新的在前），用于界面展示「收过几次、哪次没对上」。 */
     public List<TestReportIngest> history(Long requirementId) {
         return ingestRepository.findByRequirementIdOrderByIngestedAtDescIdDesc(requirementId);
+    }
+
+    /**
+     * 当前部署是否拒绝采信「自证」报告。
+     *
+     * <p>只认 {@code BLOCK}（忽略大小写与空白）；其余任何值（含拼错）都按 {@code ACCEPT} 处理——
+     * 策略配置写错时应当退回「保持现网行为」，而不是悄悄把证据链掐死。</p>
+     */
+    private boolean blockSelfDeclared() {
+        return selfDeclaredPolicy != null && POLICY_BLOCK.equalsIgnoreCase(selfDeclaredPolicy.trim());
     }
 
     // ---------- 校验 ----------
