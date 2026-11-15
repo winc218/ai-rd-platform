@@ -1,0 +1,165 @@
+# CI：把「全绿」从人肉结论变成可复查的事实
+#
+# 为什么要有这个文件：此前全量测试只在本机跑（tools/run-tests-merge.sh），
+# 而且要绕三个 Windows 特有的坑（JAVA_HOME 要用 Windows 形式、Mockito 要挂
+# byte-buddy agent、TEMP 不可写）。结论写在本机日志里，换一台机器或换一个人
+# 接手，这条链就断了——而 AGENTS.md 的铁律 3 明确要求「测试计数必须用
+# mvn clean test」。CI 是唯一能让这条铁律不依赖某台机器的方式。
+#
+# 判据：任一 job 红即整体红，不允许 continue-on-error。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支连推多次时，取消上一次——排队跑三遍旧代码没有意义
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-test:
+    name: 后端全量测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # 必须 clean：backend/target 里的残留 surefire 报告会让总数虚高
+      # （曾出现「266 全绿」实为 264）。这条不是洁癖，AGENTS.md 铁律 3。
+      - name: mvn clean test
+        run: mvn -B -ntp clean test
+
+      - name: 上传 surefire 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: backend/target/surefire-reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+  frontend-typecheck:
+    name: 前端类型检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: tsc --noEmit
+        run: npm run typecheck
+
+  frontend-contract:
+    name: 前端契约断言
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      # 逐个跑、任一失败即中断。不许写成 `node "$f" || true`——
+      # 那样的绿是「跑过了」还是「全挂了」在日志上看不出来。
+      # 找不到脚本也判红：脚本被误删时 CI 必须说话，而不是默默通过。
+      #
+      # 通配符是 `*-contract.test.mjs`（连字符），不是 `*.contract.test.mjs`（点号）。
+      # 第一版写成点号，bash 展开失败、循环体拿到字面量，`node` 报 MODULE_NOT_FOUND——
+      # 也就是说这条 job 当时**必然红**，而且红得莫名其妙。本地实跑才发现。
+      - name: 运行 scripts/*-contract.test.mjs
+        run: |
+          set -uo pipefail
+          shopt -s nullglob
+          files=(scripts/*-contract.test.mjs)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::没有找到任何契约脚本，判为失败"
+            exit 1
+          fi
+          echo "共 ${#files[@]} 个契约脚本"
+          failed=0
+          for f in "${files[@]}"; do
+            echo "::group::$f"
+            if node "$f"; then
+              echo "::endgroup::"
+            else
+              echo "::error file=frontend/$f::契约断言失败"
+              echo "::endgroup::"
+              failed=$((failed + 1))
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::$failed 个契约脚本失败"
+            exit 1
+          fi
+          echo "全部通过"
+
+  guard:
+    name: 残留门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # 变异测试留下的 MUTANT 标记一旦入库，等于把「故意改坏的代码」带进历史。
+      # 全仓曾靠人工 grep 守这条，机器守更可靠。
+      - name: 禁止 MUTANT 标记入库
+        run: |
+          set +e
+          hits=$(grep -rn "MUTANT" backend/src frontend/src 2>/dev/null)
+          code=$?
+          if [ "$code" -eq 0 ]; then
+            echo "::error::发现变异测试残留："
+            echo "$hits"
+            exit 1
+          fi
+          echo "MUTANT 零命中"
+
+      - name: 禁止把构建产物提交进仓库
+        run: |
+          set +e
+          hits=$(git ls-files | grep -E '(^|/)(node_modules|target)/|\.jar$|^data/' )
+          if [ -n "$hits" ]; then
+            echo "::error::仓库里出现了本应被 .gitignore 排除的产物："
+            echo "$hits"
+            exit 1
+          fi
+          echo "无构建产物入库"
