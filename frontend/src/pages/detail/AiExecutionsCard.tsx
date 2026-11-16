@@ -150,11 +150,18 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
       //
       // 下面这行注释原来说「`0` 是哨兵，`AiResult.of()` 硬写 0」，已过期：
       // `AiResult.of()` 现在返回 null，0 只是那批历史行的遗留。别再据此判断。
+      //
+      // **级别不上色**（`docs/design/v1.2-解析级别呈现规格.md` §9.2 裁定）：
+      // 五档级别只有四色，必然两档同色；且 L4 用的 AntD `orange` 实渲 3.34:1，
+      // 同一列 default 档却是 16.61:1——「最该被看见的」对比度最低，颜色选反了。
+      // 所以这里只写文字 `L{n}`，与同表其余列一样用 `fontSize: 12` 的纯 `<span>`。
+      // 不用 Tag：Tag 在这张表里的语义是「这一格要特别注意」，去掉颜色仍留着那句话，
+      // 却说不出为什么——比橙色更糟。「要不要核对」由状态列与签名条各自表达。
       render: (v: unknown, r: AiExecutionVO) => {
         const level = toParseLevel(v, r.parseLevelState);
         return level === null
           ? <span style={{ color: 'var(--aird-text-tertiary)' }} title={PARSE_LEVEL_UNKNOWN_TEXT}>—</span>
-          : <Tag color={level >= 4 ? 'orange' : 'default'} style={{ marginInlineEnd: 0 }}>L{level}</Tag>;
+          : <span style={{ fontSize: 12 }}>L{level}</span>;
       },
     },
     {

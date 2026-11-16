@@ -3703,5 +3703,61 @@ for (const s of ['补充说明，之后可以重新提交', '补充材料，之�
     toneOf(s) !== 'reject', `实际 ${toneOf(s)}`);
 }
 
+
+console.log('\n---------- U. 解析级别列不许用颜色（v1.2 呈现规格 §9 裁定） ----------');
+//
+// 依据：docs/design/v1.2-解析级别呈现规格.md §9.2 ——
+//   「解析级别（parseLevel）不参与任何颜色编码。屏上只写文字 L{n}（中性字色）。」
+// 理由是算术：级别有五档，色板只有四色，且两档共用同一个 CSS 选择器、两档底色 1.01:1
+// 不可分——要让颜色表达五档，必须先发明第五种颜色。
+//
+// 为什么这条必须钉死而不是「评审过就行」：这一处是全站唯一读真级别的地方，
+// 改一次就对一次，但下一批人加新列时会照抄这里。**判据钉的是形状，不是这一行。**
+const AEC_REL = 'pages/detail/AiExecutionsCard.tsx';
+const AEC_SRC = readFileSync(join(SRC_ROOT, AEC_REL), 'utf8');
+const AEC_CODE = stripComments(AEC_SRC);
+/** 从 columns 数组里按列标题切出一列的实现体（切到下一列的 title 或数组结尾）。 */
+function columnBody(code, title) {
+  const head = code.indexOf("title: '" + title + "'");
+  if (head === -1) return null;
+  const tail = code.indexOf("\n      title: '", head + 1);
+  const end = tail === -1 ? code.indexOf('\n  ];', head) : tail;
+  return code.slice(head, end === -1 ? undefined : end);
+}
+const LEVEL_COL = columnBody(AEC_CODE, '解析级别');
+checkTrue('U0 解析级别列必须切得到（切不到时下面每条都是空判）', LEVEL_COL !== null,
+  'columns 里找不到 title 为「解析级别」的那一列');
+// U1：颜色分支。规格 §9.5 给的就是这条 grep，值必须是 0。
+const levelColorHits = [];
+walkSource(SRC_ROOT).forEach((f) => {
+  stripComments(readFileSync(f, 'utf8')).split(/\r?\n/).forEach((line, i) => {
+    if (/level\s*>=\s*4/.test(line)) {
+      levelColorHits.push(f.slice(SRC_ROOT.length + 1).replace(/\\/g, '/') + ':' + (i + 1));
+    }
+  });
+});
+check('U1 全 src 不得出现「级别 >= 4」的颜色分支（级别不参与颜色编码）', levelColorHits, []);
+// U2：级别列不许用 Tag。Tag 在这张表里的语义是「这一格要特别注意」——
+// 去掉颜色却留下 Tag，仍然在说「这格特殊」但说不出为什么，比橙色更糟。
+checkTrue('U2 解析级别列不得出现 <Tag（连无色 Tag 也不行：它仍在说这格特殊）',
+  LEVEL_COL !== null && !/<Tag/.test(LEVEL_COL),
+  LEVEL_COL === null ? '列切不到' : (LEVEL_COL.match(/<Tag[^>]*>/g) || []).join(' '));
+// U3：反方向——为了变绿把级别显示删空也是错的。命中真值时必须渲染 L{n} 文字。
+checkTrue('U3 解析级别列仍必须渲染 L{n} 文字（删显示不是修颜色）',
+  LEVEL_COL !== null && /L\{level\}/.test(LEVEL_COL), LEVEL_COL);
+// U4：未知档仍必须是破折号 + 说明，不许因为改颜色把「不知道」吞成空白。
+checkTrue('U4 未知档仍是破折号且带 PARSE_LEVEL_UNKNOWN_TEXT（改颜色不许顺手改未知档）',
+  LEVEL_COL !== null && /PARSE_LEVEL_UNKNOWN_TEXT/.test(LEVEL_COL), LEVEL_COL);
+// U5：归一化出口不许因为「反正不上色了」就放松。规格 §9.3 末段明写这一条。
+checkTrue('U5 级别列仍必须走 toParseLevel(v, r.parseLevelState) 唯一出口',
+  LEVEL_COL !== null && /toParseLevel\(\s*v\s*,\s*r\.parseLevelState\s*\)/.test(LEVEL_COL),
+  LEVEL_COL === null ? '列切不到' : '未找到 toParseLevel(v, r.parseLevelState)');
+// U6：正向控制——U2 的切片器本身得有牙齿。拿同一份源码切「模式」列，
+// 那一列确有 Tag，若也切出「无 Tag」，说明 columnBody 永远返回空串，U2 是恒绿。
+const MODE_COL = columnBody(AEC_CODE, '模式');
+checkTrue('U6 正向控制：同一套切片器切「模式」列必须切得出 Tag（否则 U2 是恒绿）',
+  MODE_COL !== null && /<Tag/.test(MODE_COL),
+  MODE_COL === null ? '模式列切不到' : '模式列里没有 Tag——切片器可疑');
+
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
