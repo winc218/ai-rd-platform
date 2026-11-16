@@ -31,6 +31,11 @@ const STATUS_META: Record<string, { label: string; color: string }> = {
   FAILED: { label: '失败', color: 'red' },
   RUNNING: { label: '执行中', color: 'blue' },
   PENDING: { label: '排队中', color: 'default' },
+  // 后端 `ParseQualityRecorder.statusOf()` 在 `needsHumanConfirm == null` 时写这个值
+  // （`ParseQualityRecorder.java:123`）。含义是「本次没留下判定」——**不是**「查实不需要」，
+  // 所以标签不能叫「成功」，也不能与「需人工核对」混：前者把「没人判断」说成「查过、很好」，
+  // 后者把「不知道」说成「需要」。灰色 + 白底，与六档里任何一档都不同色。
+  UNKNOWN: { label: '判定未留痕', color: 'default' },
 };
 
 const PAGE_SIZE = 10;
@@ -167,8 +172,17 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
     {
       title: '状态', dataIndex: 'execStatus', width: 118,
       render: (v: string | null, r: AiExecutionVO) => {
-        const meta = STATUS_META[String(v || '').toUpperCase()] || { label: v || '—', color: 'default' };
-        const tag = <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
+        // 兜底**不许**把入参直接当标签：那等于「后端加一档、前端裸值上屏」，
+        // 而这正是这条兜底存在的理由被反过来用了。认不出的值要说「认不出」，
+        // 原始值放进 Tooltip 供排查，不上屏。
+        const raw = String(v || '').toUpperCase();
+        const meta = STATUS_META[raw] || { label: '未识别状态', color: 'default' };
+        const unknownStatusTitle = STATUS_META[raw] ? undefined
+          : `后端返回了前端未识别的执行状态「${v === null || v === undefined ? '（空）' : String(v)}」；`
+            + '这属于前后端枚举没对齐，请把原始值报给开发核查。';
+        const tag = unknownStatusTitle
+          ? <Tooltip title={unknownStatusTitle}><Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag></Tooltip>
+          : <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
         // 三态：原来写的是 `r.needsHumanConfirm ? A : B`，null 和 false 走同一条路
         // ——「没留痕」被显示成「查过、不需要」，用户不会去核对。现在三档分开。
         const tri = resolveHumanConfirm(r);

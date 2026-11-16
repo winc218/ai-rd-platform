@@ -3759,5 +3759,88 @@ checkTrue('U6 正向控制：同一套切片器切「模式」列必须切得出
   MODE_COL !== null && /<Tag/.test(MODE_COL),
   MODE_COL === null ? '模式列切不到' : '模式列里没有 Tag——切片器可疑');
 
+
+console.log('\n---------- V. 状态档必须覆盖后端全部枚举（UNKNOWN 不许裸值上屏） ----------');
+//
+// 触发：后端 `ParseQualityRecorder.statusOf()` 在 `needsHumanConfirm == null` 时返回
+// `STATUS_UNKNOWN`（`ParseQualityRecorder.java:123`），注释里写着「写的人没说 → 就是不知道」。
+// 这个值会进 `exec_status` 列。前端 `STATUS_META` 只有六档，没有 UNKNOWN，
+// 于是 `:163` 的兜底 `STATUS_META[...] || { label: v || '—' }` 把英文裸值直接印到屏上，
+// 违反同文件 `:26` 自己写的「枚举裸值不上屏，v1.1 D1 纪律」。
+//
+// 为什么这条不是「补一行就完」：前端多两档（RUNNING/PENDING）后端根本不写，
+// 后端多一档（UNKNOWN）前端不认——两张表从来没被对齐过，靠人眼对。
+// 所以判据从后端常量读真值，而不是在前端写一份新的手抄表。
+/** 读一份 recorder 里的全部 STATUS_ 常量值（后端是唯一真值来源）。 */
+function backendStatusValues(rel) {
+  const s = readFileSync(join(FRONTEND, '..', rel), 'utf8');
+  return [...s.matchAll(/STATUS_[A-Z_]+\s*=\s*"([A-Z_]+)"/g)].map((x) => x[1]);
+}
+/** 读前端 STATUS_META 的键与标签，返回 [key, {label, color}]。 */
+function frontendStatusMeta() {
+  const m2 = AEC_CODE.match(/const STATUS_META[^{]*\{([\s\S]*?)\n\};/);
+  if (!m2) return null;
+  const out = {};
+  for (const x of m2[1].matchAll(/([A-Z_]+)\s*:\s*\{\s*label:\s*'([^']*)'\s*,\s*color:\s*'([^']*)'/g)) {
+    out[x[1]] = { label: x[2], color: x[3] };
+  }
+  return out;
+}
+const WRITER_FILES = [
+  'backend/src/main/java/com/bank/aird/ai/AiRunRecorder.java',
+  'backend/src/main/java/com/bank/aird/service/parse/ParseQualityRecorder.java',
+];
+const BACKEND_STATUS = [...new Set(WRITER_FILES.flatMap(backendStatusValues))].sort();
+const FE_STATUS = frontendStatusMeta();
+checkTrue('V0 STATUS_META 必须解析得到（解析不到时下面每条都是空判）',
+  FE_STATUS !== null && Object.keys(FE_STATUS).length > 0, 'AiExecutionsCard 里没找到 STATUS_META');
+// V1 是这条判据的主体：后端每写一个值，前端就必须有一档中文标签。
+check('V1 后端写进 exec_status 的每个值都要有前端中文标签（缺一档 = 裸值上屏）',
+  BACKEND_STATUS.filter((k) => !(FE_STATUS && FE_STATUS[k])), []);
+// V2：标签不许是英文枚举本身（「补了」不等于「翻译了」）。
+check('V2 STATUS_META 的标签不许是英文枚举原文（补键不等于翻译）',
+  Object.entries(FE_STATUS || {})
+    .filter(([k, v]) => v.label === k || /^[A-Z_]+$/.test(v.label))
+    .map(([k]) => k), []);
+// V3：兜底分支本身也得改。就算今天补全了，明天后端再加一档，兜底仍会把裸值印上屏。
+// 所以要求兜底**不含** `label: v` 这种把入参直接当标签的写法。
+const STATUS_RENDER = columnBody(AEC_CODE, '状态') || '';
+// V3：兜底**表达式**里不许出现「入参本身」。
+//
+// 第一版只匹配 `label: v ||` 这一种形状，变异实测漏掉两种：
+//   M4 `label: String(v)`            → 英文裸值照样上屏，判据绿
+//   M5 `label: '—'`                  → 未知被吞成破折号，人家还更容易说「合规」
+// 所以判据不能数「长得像不像 v」，要看兜底那一段里**到底有没有用到入参**。
+// 取 `STATUS_META[...] || { ... }` 之后的那一段字面量，要求它不含 `v` 这个标识符。
+const fallbackExpr = (() => {
+  const i = STATUS_RENDER.indexOf('STATUS_META[');
+  if (i === -1) return null;
+  const tail = STATUS_RENDER.slice(i);
+  const m3 = tail.match(/\|\|\s*\{([\s\S]*?)\}\s*;/);
+  return m3 ? m3[1] : null;
+})();
+checkTrue('V3-0 状态列的兜底字面量必须切得到（切不到时 V3 是空判）',
+  fallbackExpr !== null, STATUS_RENDER.slice(0, 200));
+checkTrue('V3 兜底字面量不许用到入参（label: v / String(v) 都会让裸值上屏）',
+  fallbackExpr !== null && !/(?<![\w$.])v(?![\w$])|String\(\s*v\s*\)/.test(fallbackExpr),
+  fallbackExpr === null ? '兜底切不到' : fallbackExpr.trim());
+// V4：兜底标签必须是**一句话**，不能是一个破折号或空白。
+// 「吞成破折号」看起来最无害，实际是把「前端不认识这个值」这条信息删掉了——
+// 用户看到「—」会以为「本来就没有」，而真实情况是「有个值我们没认出来」。
+checkTrue('V4 兜底标签必须是一句话，不能是破折号或空白（吞掉「有值但认不出」这条信息）',
+  fallbackExpr !== null && /label:\s*'[^'—\-]{2,}'/.test(fallbackExpr),
+  fallbackExpr === null ? '兜底切不到' : fallbackExpr.trim());
+// V4b：原始值必须仍然可查（Tooltip），否则排查时无从下手——这是「不上屏」不是「丢掉」。
+checkTrue('V4b 未识别的原始值必须留在 Tooltip 里（不上屏 ≠ 丢掉）',
+  /unknownStatusTitle/.test(STATUS_RENDER) && /String\(\s*v\s*\)/.test(STATUS_RENDER),
+  STATUS_RENDER.slice(0, 300));
+// V5：正向控制——V1 的读法得有牙齿。合成一份「后端多了一档 WEIRD_STATUS」的输入，
+// 若 V1 的过滤逻辑认不出来，说明它恒绿。
+// 注意这里**只喂合成键**，不掺真实键——掺进去的话，真实缺口（今天就是 UNKNOWN）
+// 会混在期望值里，让这条「正向控制」变成第二份 V1，反而看不出过滤器是否有效。
+const SYNTH_BACKEND = ['WEIRD_STATUS', 'ANOTHER_SYNTHETIC_ONE'];
+check('V5 正向控制：V1 用的过滤逻辑必须认得出全部合成键',
+  SYNTH_BACKEND.filter((k) => !(FE_STATUS && FE_STATUS[k])), SYNTH_BACKEND);
+
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);
