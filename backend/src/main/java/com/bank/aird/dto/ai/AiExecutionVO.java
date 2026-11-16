@@ -19,6 +19,8 @@ import java.time.Instant;
  * @param errorCode        失败分类码（枚举名，机器判据）
  * @param errorMessage     失败原因（中文人话，已脱敏）；与 errorCode 互补：
  *                         errorCode 给程序分流，errorMessage 给人看「到底为什么失败」
+ * @param specVersion      该 AI 产物针对的需规版本；{@code null} = 本次调用与文档版本无关或写的人拿不到
+ * @param retried          是否靠重试才拿到产物；{@code null} = 写的人没记（<b>不是</b>{@code false}）
  */
 public record AiExecutionVO(
         Long id,
@@ -40,6 +42,8 @@ public record AiExecutionVO(
         String finishReason,
         String errorCode,
         String errorMessage,
+        Integer specVersion,
+        Boolean retried,
         Integer round,
         Instant startedAt,
         Instant finishedAt,

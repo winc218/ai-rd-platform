@@ -178,6 +178,17 @@ public class AiRunQueryService {
         if (result != null && result.get("message") != null) {
             errorMessage = String.valueOf(result.get("message"));
         }
+        // 写侧 @see RealAiGateway.java:494/:497 —— specVersion 与 retried 只在「知道」时才写键，
+        // 所以读侧也只能「有就转述、没有就 null」。补 0 / 补 false 都是替写的人编事实：
+        // specVersion=0 会显示成「评的是 v0」，retried=false 会显示成「确认没重试过」。
+        Integer specVersion = null;
+        if (result != null && result.get("specVersion") instanceof Number n) {
+            specVersion = n.intValue();
+        }
+        Boolean retried = null;
+        if (result != null && result.get("retried") instanceof Boolean b) {
+            retried = b;
+        }
 
         String prompt = null;
         boolean promptTruncated = false;
@@ -199,7 +210,7 @@ public class AiRunQueryService {
                 r.getModelName(), r.getAiMode(), r.getExecStatus(), r.getParseLevel(), parseLevelState,
                 needsHumanConfirm, needsHumanConfirmState, r.getLatencyMs(), r.getParseCostMs(),
                 r.getPromptTokens(), r.getCompletionTokens(), r.getFinishReason(), r.getErrorCode(),
-                errorMessage, r.getRound(), r.getStartedAt(), r.getFinishedAt(),
+                errorMessage, specVersion, retried, r.getRound(), r.getStartedAt(), r.getFinishedAt(),
                 prompt, promptTruncated, output, outputTruncated);
     }
 
