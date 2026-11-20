@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Button, Space, Tag, message } from 'antd';
 import { codeGenApi } from '../api/codeGen';
 import { codegenStatusCopy, commitVerifyFeedback } from '../utils/codegenStatusCopy';
+import { performRetry } from '../utils/codegenRetryability';
 
 /**
  * ⑤ 提交结果状态卡：把「仓库里现在有什么」如实说清楚。
@@ -48,7 +49,10 @@ export default function CodegenCommitStatusCard({
     pathMissingCount: task?.pathMissingCount,
     totalFileCount: task?.totalFileCount,
     skillRunId: task?.skillRunId,
-    retryable: task?.retryable,
+    // 三态原样透传：'RETRYABLE' / 'TERMINAL' / 'UNKNOWN' / null（后端没查）。
+    // 不许在这里写 `task?.retryableState === 'RETRYABLE'` 这类真值判断把三档压回两档——
+    // 判定在 utils/codegenRetryability.ts 的 retryDecision 里做，由契约 R0–R8 守着。
+    retryableState: task?.retryableState,
     branchExistsEmpty: Boolean(task?.branchExistsEmpty),
   });
 
@@ -79,7 +83,17 @@ export default function CodegenCommitStatusCard({
   const doRetry = async () => {
     setBusy(true);
     try {
-      await codeGenApi.retry(task.id);
+      // 判定放进执行路径，而不是只靠按钮的 disabled：disabled 只挡得住指针，
+      // 回车键 / 自动化 / 将来补的 onClick 都绕得过去。
+      const attempt = await performRetry({
+        state: task?.retryableState,
+        taskId: task?.id,
+        retry: (id) => codeGenApi.retry(id),
+      });
+      if (!attempt.attempted) {
+        if (attempt.reason) message.warning(attempt.reason);
+        return;
+      }
       message.success('已重新发起提交；重试不会产生重复 commit。');
       onChanged?.();
     } catch {
@@ -104,7 +118,19 @@ export default function CodegenCommitStatusCard({
       description={
         <div style={{ fontSize: 12.5, lineHeight: 1.8 }}>
           {copy.detail && <div>{copy.detail}</div>}
-          {(copy.canVerifyCommit || copy.canRetry) && (
+          {/* 三态说明先于按钮渲染，且与按钮是否存在无关：
+              'TERMINAL' 要说清为什么不能点，null 要说清缺的是判定而不是权限。
+              把它挂在按钮里面，会在「没有按钮」的那两档同时把原因也吞掉。 */}
+          {copy.retryNote && (
+            <div
+              data-testid="retry-note"
+              data-retry-entry={copy.retryEntry}
+              style={{ marginTop: 6, color: '#5a6b7f' }}
+            >
+              {copy.retryNote}
+            </div>
+          )}
+          {(copy.canVerifyCommit || copy.retryEntry !== 'hidden') && (
             <div style={{ marginTop: 10 }}>
               <Space wrap>
                 {copy.canVerifyCommit && (
@@ -118,8 +144,18 @@ export default function CodegenCommitStatusCard({
                     核对提交
                   </Button>
                 )}
-                {copy.canRetry && task?.id != null && (
-                  <Button size="small" loading={busy} onClick={doRetry} data-testid="retry-commit-button">
+                {/* 四档形态：enabled / enabled-warn 可点，disabled 画出来但点不动，hidden 不画。
+                    TERMINAL 那一档刻意保留按钮并置灰——用户需要看到「这里本来有个入口」，
+                    否则会以为是自己权限不够。 */}
+                {copy.retryEntry !== 'hidden' && task?.id != null && (
+                  <Button
+                    size="small"
+                    loading={busy}
+                    disabled={copy.retryEntry === 'disabled'}
+                    onClick={doRetry}
+                    data-testid="retry-commit-button"
+                    data-retry-entry={copy.retryEntry}
+                  >
                     重试提交
                   </Button>
                 )}

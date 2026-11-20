@@ -15,7 +15,7 @@
  * 文案必须说「不知道」，不能用「部分成功」「基本完成」这类含糊词蒙混过去。
  */
 import { build } from 'esbuild';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -75,6 +75,19 @@ try {
 }
 const m = await import(pathToFileURL(outfile).href);
 
+// 三态判定模块（components/CodegenCommitStatusCard.tsx 的消费侧）
+const triFile = join(dir, 'codegenRetryability.mjs');
+try {
+  await build({
+    entryPoints: [join(FRONTEND, 'src', 'utils', 'codegenRetryability.ts')],
+    outfile: triFile, bundle: true, format: 'esm', logLevel: 'silent',
+  });
+} catch (e) {
+  console.error('esbuild 转译 retryability 失败：', e.message);
+  process.exit(1);
+}
+const tri = await import(pathToFileURL(triFile).href);
+
 // ============================================================
 // 断言 1：COMMIT_UNCONFIRMED + sha=null
 //   文案含「不代表失败，也不代表成功」，颜色非绿，无对勾
@@ -102,6 +115,10 @@ const retryable = m.codegenStatusCopy({
   status: 'GENERATED',
   commitSha: null,
   errorMessage: 'connect timed out after 30000ms',
+  // 夹具必须显式给三态：不给状态 = 后端没查 = 不给重试入口（见 R5）。
+  // 这条断言问的是「可重试的那一档有没有入口」，所以这里给 'RETRYABLE'，
+  // 不能靠「字段缺失」凑出 true —— 那正是被修掉的那个 bug。
+  retryableState: 'RETRYABLE',
 });
 checkContains('2. 文案说「仓库内容未改变」', retryable.title, '仓库内容未改变');
 checkTrue('2. 含重试入口', retryable.canRetry === true, `实际 ${retryable.canRetry}`);
@@ -143,7 +160,7 @@ const terminal = m.codegenStatusCopy({
   status: 'FAILED',
   commitSha: null,
   errorMessage: '401 Unauthorized',
-  retryable: false,
+  retryableState: 'TERMINAL',
 });
 checkContains('3b. 不可重试也要说清原因', terminal.title, '401 Unauthorized');
 checkTrue('3b. 不可重试不给重试入口', terminal.canRetry === false, `实际 ${terminal.canRetry}`);
@@ -210,7 +227,7 @@ const termDup = m.codegenStatusCopy({
   status: 'FAILED',
   commitSha: null,
   errorMessage: '403 Forbidden。',
-  retryable: false,
+  retryableState: 'TERMINAL',
 });
 checkTrue(
   '3c4. 不可重试分支同样不出现「。。」',
@@ -310,6 +327,168 @@ checkTrue('核对 MISMATCH：不给成功视觉', o3.tone !== 'success', `实际
 
 const o4 = m.commitVerifyFeedback({ outcome: 'NOT_APPLICABLE', outcomeLabel: '无可核对记录' });
 checkTrue('核对 NOT_APPLICABLE：不给成功视觉', o4.tone !== 'success', `实际 ${o4.tone}`);
+
+
+// ============================================================
+// R. 三态可重试性（retryableState）—— 第六缺陷的界面一半
+//
+// 后端（CodeGenRetryability）给的是四值：'RETRYABLE' / 'TERMINAL' / 'UNKNOWN' / null。
+//   'RETRYABLE' 5xx/429/网络类，或分类判断不了时按可重试（对齐自动侧）
+//   'TERMINAL'  401/403/400/404/409，重试一百次还是同一个结果
+//   'UNKNOWN'   查过 outbox，确实没有这一行（任务从未走到发布环节）
+//   null        调用方根本没查（CodeGenTaskVO.of(task, repoName) 两参工厂）
+//
+// 界面这半边的病：组件读的是 task.retryable（后端早已不发这个布尔），
+// 于是 canRetry 恒 true ——「重试提交」按钮永远画得出来，点下去撞
+// LocalAgentGenCoordinator.retry 的 409（FAILED_TERMINAL 分支）。
+//
+// 这里刻意**渲染真实组件**再断言 DOM，而不是只断言文案字符串：
+// 文案对了但按钮还画得出来，正是这轮反复出现的「改对了字、没改对行为」。
+// ============================================================
+{
+  const ssrEntry = join(dir, 'ssr-entry.tsx');
+  writeFileSync(ssrEntry, [
+    "import React from 'react';",
+    "import { renderToStaticMarkup } from 'react-dom/server';",
+    "import Card from '../../src/components/CodegenCommitStatusCard';",
+    'export function renderCard(task) {',
+    '  return renderToStaticMarkup(React.createElement(Card, { task }));',
+    '}',
+  ].join('\n'), 'utf8');
+  const ssrOut = join(dir, 'ssr-card.cjs');
+  try {
+    await build({
+      entryPoints: [ssrEntry], outfile: ssrOut, bundle: true, format: 'cjs',
+      platform: 'node', jsx: 'automatic', logLevel: 'silent',
+    });
+  } catch (e) {
+    console.error('SSR 打包失败：', e.message);
+    process.exit(1);
+  }
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { renderCard } = req(ssrOut);
+
+  /** 取出带某 data-testid 的 <button> 开标签。属性顺序不稳，不能整段硬匹配。 */
+  const buttonTag = (markup, tid) => {
+    const i = String(markup).indexOf(`data-testid="${tid}"`);
+    if (i < 0) return null;
+    const start = String(markup).lastIndexOf('<button', i);
+    const end = String(markup).indexOf('>', i);
+    return start >= 0 && end > start ? String(markup).slice(start, end + 1) : null;
+  };
+  const isDisabled = (tag) => tag != null && /\sdisabled(=|\s|>)/.test(tag);
+  const base = {
+    id: 99, status: 'FAILED', commitSha: null,
+    errorMessage: '401 Unauthorized', branchName: 'feature/REQ-1',
+  };
+
+  // R0：先证明 SSR 真的画出了这张卡，否则下面全是空转
+  const mkTerminal = renderCard({ ...base, retryableState: 'TERMINAL' });
+  checkTrue('R0 SSR 渲染出提交结果卡（下面断言的前提）',
+    String(mkTerminal).includes('data-testid="codegen-commit-status"'),
+    `实际 ${JSON.stringify(String(mkTerminal).slice(0, 120))}`);
+
+  // R1/R2：TERMINAL —— 入口要看得见（否则用户不知道为什么没有按钮），但点不动，并给出原因
+  const tagTerminal = buttonTag(mkTerminal, 'retry-commit-button');
+  checkTrue('R1 TERMINAL 时重试按钮仍显示（让用户看到入口，以及它为什么不能用）',
+    tagTerminal != null, `实际 ${tagTerminal}`);
+  checkTrue('R1b TERMINAL 时重试按钮 disabled（点了只会撞一次注定 409 的请求）',
+    isDisabled(tagTerminal), `按钮开标签实际 ${tagTerminal}`);
+  checkContains('R2 TERMINAL 的原因指到凭据/内容冲突这一层（不是「不能重试」四个字）', mkTerminal, '凭据');
+  checkContains('R2b TERMINAL 说明重试结果不会改变', mkTerminal, '结果不会改变');
+
+  // R3：UNKNOWN —— 放行，但必须说清「没有发布记录」，不许静默放行
+  const mkUnknown = renderCard({ ...base, retryableState: 'UNKNOWN' });
+  checkContains('R3 UNKNOWN 必须出现「没有发布记录」（静默放行等于让用户闭眼烧一次调用）',
+    mkUnknown, '没有发布记录');
+  const tagUnknown = buttonTag(mkUnknown, 'retry-commit-button');
+  checkTrue('R3b UNKNOWN 时按钮可点（这一档不是「不能重试」）',
+    tagUnknown != null && !isDisabled(tagUnknown), `按钮开标签实际 ${tagUnknown}`);
+  // 文案必须属实：retry() 只把任务复位（模式A→MODE_SELECTED，模式B→WAIT_REGISTER），
+  // 不会自己再跑一轮生成（全仓没有监听 MODE_SELECTED 的定时任务）。
+  checkNotContains('R3c UNKNOWN 不得承诺「重试会重新生成」（后端 retry 只复位状态）',
+    mkUnknown, '重试会重新生成');
+  checkContains('R3d UNKNOWN 必须说明重试只复位、不会自动再跑（否则用户以为点一下就花钱）',
+    mkUnknown, '不会自动再跑一轮');
+
+  // R4：RETRYABLE —— 正常可点，且不该出现「没有发布记录」
+  const mkRetryable = renderCard({ ...base, retryableState: 'RETRYABLE' });
+  const tagRetryable = buttonTag(mkRetryable, 'retry-commit-button');
+  checkTrue('R4 RETRYABLE 时按钮可点',
+    tagRetryable != null && !isDisabled(tagRetryable), `按钮开标签实际 ${tagRetryable}`);
+  checkNotContains('R4b RETRYABLE 不得出现「没有发布记录」', mkRetryable, '没有发布记录');
+
+  // R5：null / 字段缺失 —— 后端没查，不许拿它当 RETRYABLE
+  const mkNull = renderCard({ ...base, retryableState: null });
+  checkTrue('R5 后端没查（null）时不渲染重试按钮，不许当成可重试',
+    buttonTag(mkNull, 'retry-commit-button') == null, `实际 ${buttonTag(mkNull, 'retry-commit-button')}`);
+  checkContains('R5b null 时说明缺的是「发布分类判定」而不是权限', mkNull, '没有提供发布分类');
+  const mkMissing = renderCard(base);
+  checkTrue('R5c 字段整个缺失（老后端）时同样不渲染重试按钮',
+    buttonTag(mkMissing, 'retry-commit-button') == null, `实际 ${buttonTag(mkMissing, 'retry-commit-button')}`);
+
+  // R6：点击路径自己也要守 —— disabled 只挡指针，键盘/自动化/将来加个 onClick 都绕得过去
+  const { retryDecision, performRetry } = tri;
+  const spy = [];
+  const fakeRetry = async (id) => { spy.push(id); return {}; };
+  const run = async (state) => (typeof performRetry === 'function'
+    ? performRetry({ state, taskId: 7, retry: fakeRetry })
+    : { attempted: null, reason: null });
+
+  const aTerminal = await run('TERMINAL');
+  checkTrue('R6 TERMINAL 时点击不触发生成（api 一次都没被调用）',
+    aTerminal.attempted === false && spy.length === 0,
+    `attempted=${aTerminal.attempted}，调用次数=${spy.length}`);
+  checkTrue('R6b 拦下时必须带原因', typeof aTerminal.reason === 'string' && aTerminal.reason.length > 0,
+    `实际 ${JSON.stringify(aTerminal.reason)}`);
+
+  const aNull = await run(null);
+  checkTrue('R6c state=null 时点击不触发生成', aNull.attempted === false && spy.length === 0,
+    `attempted=${aNull.attempted}，调用次数=${spy.length}`);
+
+  const aUnknown = await run('UNKNOWN');
+  checkTrue('R6d UNKNOWN 时点击真的会调一次（放行是这一档的语义）',
+    aUnknown.attempted === true && spy.length === 1,
+    `attempted=${aUnknown.attempted}，调用次数=${spy.length}`);
+  spy.length = 0;
+  const aRetryable = await run('RETRYABLE');
+  checkTrue('R6e RETRYABLE 时点击真的会调一次',
+    aRetryable.attempted === true && spy.length === 1,
+    `attempted=${aRetryable.attempted}，调用次数=${spy.length}`);
+
+  // R7：三档 + 没查 的判定必须两两可分辨（三态压平在这里就露馅）
+  const dec = (s) => (typeof retryDecision === 'function'
+    ? retryDecision(s)
+    : { state: s, canRetry: null, entry: null, reason: null, note: null });
+  const dRetryable = dec('RETRYABLE');
+  const dTerminal = dec('TERMINAL');
+  const dUnknown = dec('UNKNOWN');
+  const dNull = dec(null);
+  const shape = (d) => `${d.canRetry}|${d.entry}`;
+  checkTrue('R7 三档 + 没查 的 (canRetry, 入口形态) 组合两两不同',
+    new Set([shape(dRetryable), shape(dTerminal), shape(dUnknown), shape(dNull)]).size === 4,
+    `实际 ${JSON.stringify([dRetryable, dTerminal, dUnknown, dNull].map(shape))}`);
+  checkTrue('R7b 不认识的取值不放假（当「不能重试」，不许落进可重试）',
+    dec('SOMETHING_ELSE').canRetry === false && dec('SOMETHING_ELSE').entry === 'hidden',
+    `实际 ${JSON.stringify(dec('SOMETHING_ELSE'))}`);
+
+  // R8：源码里不许再用真值语义消费 retryableState（今天的全组禁令）
+  //   真值消费 = 字段后面直接跟 ?/&&/||/===/!==。查表、switch、三元里比字符串不算。
+  //   这里剥注释再扫：注释里写着「不许写 x ? a : b」并不是违规。
+  const stripCommentsKeepLines = (src) => src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, (m, p1) => p1 + ' '.repeat(m.length - p1.length));
+  const TRUTHY_CONSUME = /(?<![\w$])retryableState\s*(===|!==|&&|\|\||\?(?![:.?]))/;
+  const offenders = [];
+  for (const f of ['components/CodegenCommitStatusCard.tsx', 'utils/codegenStatusCopy.ts']) {
+    const lines = stripCommentsKeepLines(readFileSync(join(FRONTEND, 'src', f), 'utf8')).split('\n');
+    lines.forEach((text, i) => {
+      if (TRUTHY_CONSUME.test(text)) offenders.push(`${f}:${i + 1}`);
+    });
+  }
+  check('R8 组件与文案层不得用真值语义消费 retryableState（压平三态）', offenders, []);
+}
 
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

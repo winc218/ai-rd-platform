@@ -15,8 +15,13 @@
  * <p>文案来源：{@code docs/design/管线产物落仓打通方案.md} §4.1（客户可直接使用的原文）。</p>
  */
 
+import { retryDecision, type RetryEntryShape } from './codegenRetryability';
+
 /** 视觉语义档位。`success` 只允许出现在 sha 非空的场景。 */
 export type CodegenCopyTone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+/** 这个状态下不该有重试入口时的常量（写出来是为了让每个分支都显式做选择）。 */
+const NO_RETRY = { retryEntry: 'hidden' as RetryEntryShape, retryNote: '' };
 
 /** 状态文案的输入。除 status 外全部可选——字段缺失时不得凭空补成好话。 */
 export interface CodegenCopyInput {
@@ -35,8 +40,14 @@ export interface CodegenCopyInput {
   totalFileCount?: number;
   /** 执行留痕 id，用户可据此自己去核 */
   skillRunId?: number | string | null;
-  /** 失败是否可重试（显式 false = 401/403/400 这类重试无意义的） */
-  retryable?: boolean | null;
+  /**
+   * 后端给的可重试性三态（`CodeGenTaskVO.retryableState`），并**原样**透传 null。
+   *
+   * <p>这里刻意不再收一个 `retryable?: boolean`：那个布尔字段后端早已不发，组件读它恒 undefined，
+   * 于是「重试提交」按钮永远画得出来。三态判定统一在 `utils/codegenRetryability.ts`，
+   * 本文件只负责把「这一档该说什么」写成人话。</p>
+   */
+  retryableState?: string | null;
   /** 分支已建但里面没有提交内容 */
   branchExistsEmpty?: boolean;
 }
@@ -54,8 +65,23 @@ export interface CodegenCopy {
   showSuccessVisual: boolean;
   /** 是否显示「核对提交」按钮（仅 COMMIT_UNCONFIRMED）。 */
   canVerifyCommit: boolean;
-  /** 是否显示重试入口。 */
+  /** 是否显示重试入口（由 `utils/codegenRetryability.ts` 的三态判定得出，本文件不复算）。 */
   canRetry: boolean;
+  /**
+   * 重试入口的形态（`enabled` / `enabled-warn` / `disabled` / `hidden`）。
+   *
+   * <p>四档来自 `retryDecision` 对后端三态的分类；`hidden` 也包含「这个状态本身就不该有重试」
+   * （例如 sha 已存在、或 COMMIT_UNCONFIRMED）。组件直接按它渲染，不再自己算一遍。</p>
+   */
+  retryEntry: RetryEntryShape;
+  /**
+   * 重试入口旁边的说明 / 原因，空串 = 不显示。
+   *
+   * <p>'TERMINAL' 放「为什么不能点」；'UNKNOWN' 放「没有发布记录、点下去会发生什么」；
+   * 后端没查（null）放「缺的是判定，不是权限」。后两种即使不渲染按钮也要显示——
+   * 静默无按钮会让用户以为是自己权限不够。</p>
+   */
+  retryNote: string;
 }
 
 /** 状态 → 默认徽标文案（不含「已推送」这类成功措辞）。 */
@@ -118,6 +144,12 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
   const err = (input.errorMessage || '').trim();
   // 拼进句子里时才剥句读：`提交到仓库失败：${errInline}。` 否则会出现「。。」
   const errInline = stripTrailingStop(err);
+  // 三态判定只做一次：各分支只决定「这个状态下该不该有重试入口」，
+  // 「能不能点」永远由 retryDecision 说，不在分支里各自重算。
+  const rd = retryDecision(input.retryableState);
+  // 有重试入口的地方用它；不可重试时把 reason 也并进 retryNote ——
+  // 「不能重试」这四个字没有信息量，用户要知道卡在哪一步（凭据 / 内容冲突 / 没有记录）。
+  const withRetry = { retryEntry: rd.entry, retryNote: rd.note || rd.reason };
 
   // ---------- 1. 路径闸门阻断（最优先：这时连提交都没发生） ----------
   if (input.gateBlocked) {
@@ -136,7 +168,8 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       tone: 'error',
       showSuccessVisual: false,
       canVerifyCommit: false,
-      canRetry: input.retryable !== false,
+      canRetry: rd.canRetry,
+      ...withRetry,
     };
   }
 
@@ -153,12 +186,12 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       showSuccessVisual: false,
       canVerifyCommit: true,
       canRetry: false, // 重试会造出第二个 commit，这里绝不能给重试入口
+      ...NO_RETRY,
     };
   }
 
   // ---------- 3. 失败 ----------
   if (status === 'FAILED' || status === 'TERMINATED') {
-    const retryable = input.retryable !== false;
     if (input.branchExistsEmpty) {
       return {
         title: `分支 ${branchText} 已创建但里面没有提交内容。重试会复用该分支；如果不再需要，请人工删除。`,
@@ -167,10 +200,14 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
         tone: 'error',
         showSuccessVisual: false,
         canVerifyCommit: false,
-        canRetry: retryable,
+        canRetry: rd.canRetry,
+        ...withRetry,
       };
     }
-    if (!retryable) {
+    // 标题按「后端明确说这是终态」分岔，不按「能不能重试」分岔。
+    // 两者差一个档：retryableState=null 是「后端没查」，这时写「这类错误重试结果相同」
+    // 是在替一个没查过的后端下结论。没查过就只说事实：提交失败、仓库内容未改变。
+    if (rd.state === 'TERMINAL') {
       return {
         title: `提交被仓库拒绝：${errInline || '原因未记录'}。这类错误重试结果相同，请按提示处理后重新发起。`,
         detail: '',
@@ -179,16 +216,21 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
         showSuccessVisual: false,
         canVerifyCommit: false,
         canRetry: false,
+        ...withRetry,
       };
     }
     return {
       title: `提交到仓库失败：${errInline || '原因未记录'}。仓库内容未改变。`,
-      detail: '可重试；重试不会产生重复提交。',
+      // 这一支能走到，说明 rd 不是 TERMINAL —— 但也不是「可重试」：还可能是
+      // UNKNOWN（放行并预警）或 null（后端没查，不给入口）。所以这里必须
+      // 用 rd.canRetry，不能写死 true。
+      detail: rd.canRetry ? '可重试；重试不会产生重复提交。' : '',
       badge,
       tone: 'warning',
       showSuccessVisual: false,
       canVerifyCommit: false,
-      canRetry: true,
+      canRetry: rd.canRetry,
+      ...withRetry,
     };
   }
 
@@ -202,7 +244,8 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
         tone: 'warning',
         showSuccessVisual: false,
         canVerifyCommit: false,
-        canRetry: true,
+        canRetry: rd.canRetry,
+        ...withRetry,
       };
     }
     if (err) {
@@ -213,7 +256,8 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
         tone: 'warning',
         showSuccessVisual: false,
         canVerifyCommit: false,
-        canRetry: true,
+        canRetry: rd.canRetry,
+        ...withRetry,
       };
     }
     return {
@@ -223,7 +267,8 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       tone: 'neutral',
       showSuccessVisual: false,
       canVerifyCommit: false,
-      canRetry: true,
+      canRetry: rd.canRetry,
+      ...withRetry,
     };
   }
 
@@ -242,7 +287,8 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       tone: 'warning',
       showSuccessVisual: false,
       canVerifyCommit: false,
-      canRetry: true,
+      canRetry: rd.canRetry,
+      ...withRetry,
     };
   }
 
@@ -255,6 +301,7 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
     showSuccessVisual: true,
     canVerifyCommit: false,
     canRetry: false,
+    ...NO_RETRY,
   };
 }
 
