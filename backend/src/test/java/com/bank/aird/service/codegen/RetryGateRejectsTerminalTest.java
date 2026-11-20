@@ -193,7 +193,7 @@ class RetryGateRejectsTerminalTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> coordinator.retry(f.task().getId(), dev.getId(), dev.getName()),
                 "FAILED_TERMINAL 是「重试一百次也还是同一个结果」的分类，人工入口不能绕过它——"
-                        + "否则用户点一次「重试提交」，平台就重新生成一轮，再撞同一堵 401 墙");
+                        + "否则用户点一次「重试提交」，就把一条注定失败的发布复位成「还能继续走」的样子");
 
         // 错误必须是可读的拒绝，不是 500。前端要把这句话显示给用户。
         assertTrue(ex.getCode() >= 400 && ex.getCode() < 500,
@@ -203,12 +203,13 @@ class RetryGateRejectsTerminalTest {
 
         CodeGenTask after = reload(f.task());
         // 三条分开断言：只看「抛了异常」不够——先改状态再抛异常的实现在那上面也能过，
-        // 而那种实现已经把任务推回生成链，token 已经烧掉了。
+        // 而那种实现已经把任务复位成「还能继续走」的样子了。
         assertEquals(CodeGenStatus.FAILED, after.getStatus(),
-                "状态必须原封不动。变成 MODE_SELECTED 就是「重试提交」被实现成了「重新生成」，"
-                        + "那正是这道门禁要拦的事");
+                "状态必须原封不动。变成 MODE_SELECTED 说明实现是「先复位再判断」，"
+                        + "那正是这道门禁要拦的事（注：MODE_SELECTED 本身不会触发重新生成，"
+                        + "但它会让一条注定失败的发布看起来还能继续走）");
         assertEquals(0, after.getRetryRound(),
-                "轮次不能涨：涨了说明已经重新排队，下一轮还会再烧一次");
+                "轮次不能涨：涨了说明实现先进入了放行分支才判断门禁");
     }
 
     @Test
@@ -234,7 +235,8 @@ class RetryGateRejectsTerminalTest {
 
         assertThrows(BusinessException.class,
                 () -> coordinator.retry(f.task().getId(), dev.getId(), dev.getName()),
-                "门禁写在 mode 分支之外：模式B 走的是 WAIT_REGISTER，同样会重跑一遍整条链");
+                "门禁写在 mode 分支之外：模式B 置 WAIT_REGISTER 会真的把任务推回一条可继续的链路"
+                        + "（registry → WAIT_MANUAL_CONFIRM → VERIFYING），终态不能用 mode 分支绕过去");
 
         CodeGenTask after = reload(f.task());
         assertEquals(CodeGenStatus.FAILED, after.getStatus());
@@ -256,22 +258,29 @@ class RetryGateRejectsTerminalTest {
         // 于是 patch 里会出现一行解释，而不是一次静默的行为改变。
         //
         // 【放行这条的真实代价，改口径的人必须先读这一段】
-        // 上面这个 assertEquals 背后不是「一个无关紧要的默认行为」，是两件要花钱的事：
-        //   1. 任务被设成 MODE_SELECTED，之后就重新走一遍生成链——模型再跑一次；
-        //   2. 这次生成的产物大概率再撞同一个失败原因（否则当初就不会失败到这里），
-        //      于是白烧一次模型调用，然后回到同一条路上。
-        // 它和 FAILED_TERMINAL 花的是同一笔钱，只是机理不同：那边是「重试不会变」，
-        // 这边是「重试会变成重新生成」。所以「判断不了」不是「安全」的同义词——
-        // 它只是今天没有口径可依，于是退回了「什么都不判」这个最省事也最花钱的默认。
+        // 【更正 2026-11-21：下面这段原稿说「放行 = 重新生成 + 一次模型调用」，那句话是错的，
+        //   已在同批修正。本方法不产生任何模型调用，实测见 LocalAgentGenCoordinator#retry 的 javadoc。】
+        // 放行这条的真实代价是「一次没有正文的复位」，分两边看：
+        //   1. 模式A：状态被设成 MODE_SELECTED、retryRound+1，而这两者今天都无人读取
+        //      （后端全仓没有任何一处读 MODE_SELECTED；GENERATING 没有任何赋值点；
+        //       retryRound 的唯一读点在 generateArtifacts，而那条路只从 runOne 进、
+        //       每笔新任务 retryRound 都从 0 开始）。结果是用户点完看到「模式已选择」，
+        //       然后就停在那里——不花钱，但也没有下一步。
+        //   2. 模式B：置 WAIT_REGISTER 是有效的，registry() 会从它出发继续走，
+        //       所以模式B 这条放行是真的把任务推回了一条可继续的链路。
+        // 所以「判断不了」不是「安全」的同义词——它只是今天没有口径可依；
+        // 但对模式A 来说，它也不再是「每点一次花一次钱」，那样的说法不成立。
         //
         // 产品给了口径之后要改的就是这条断言；改它的人必须清楚自己在放开（或收紧）什么：
         //   - 若改成「判断不了就拦」：用户点重试会被拒，得先自己去看 outbox 为什么没有行；
-        //   - 若维持放行：每次点重试都是「重新生成 + 一次模型调用」，界面文案不能叫「重试提交」。
+        //   - 若维持放行：模式A 的用户会得到一个不会自己继续的「模式已选择」，
+        //     界面文案不该暗示「平台会接着跑」。
         assertEquals(CodeGenStatus.MODE_SELECTED, after.getStatus(),
                 "没有 outbox 行（例如从未走到发布环节就失败了）不属于任何一种失败分类，"
-                        + "今天仍放行；这条放行的后果是「重新生成 + 一次模型调用」，"
-                        + "不是无关紧要的默认值。若产品决定改为「判断不了就拦」，"
-                        + "改这条断言并在提交信息里写明放开了什么、收紧了什么");
+                        + "今天仍放行；这条放行的后果是「任务被复位成 MODE_SELECTED，"
+                        + "而模式A 没有任何东西会读这个状态」，不是无关紧要的默认值，"
+                        + "也不是「重新生成 + 一次模型调用」（该说法已于 2026-11-21 实测更正）。"
+                        + "若产品决定改为「判断不了就拦」，改这条断言并在提交信息里写明放开了什么、收紧了什么");
     }
 
     // ---------- 三、VO 侧：三态必须能到达界面 ----------

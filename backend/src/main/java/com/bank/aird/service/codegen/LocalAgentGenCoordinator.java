@@ -372,8 +372,25 @@ public class LocalAgentGenCoordinator {
      * <b>拒绝重试</b>。理由不是保守，是诚实：{@code PlatformGenCoordinator#classifyPublishFailure}
      * 已经判定「重试一百次也还是同一个结果」，自动侧据此永不重排（{@code markFailed} 只给
      * {@code FAILED_RETRYABLE} 算 {@code next_retry_at}）。人工入口此前不带这个判断，
-     * 于是用户点「重试提交」，平台重新生成一整轮、再撞同一堵 401 墙——按钮文案与实际效果不符，
-     * 而且每次都要付一次模型调用。</p>
+     * 于是同一个注定失败的发布，用户点一次「重试提交」就能把它复位成一条看起来还能继续走的状态，
+     * 再走回同一堵 401 墙。</p>
+     *
+     * <p><b>更正（2026-11-21 实测）：本方法不产生任何模型调用。</b>此前这里写着「每次都要付一次
+     * 模型调用」，那句话是错的。本方法只改任务行的 {@code status} 与 {@code retryRound}，没有任何
+     * 一行调用生成入口：{@code generateArtifacts} 的调用点与定义都在 {@code PlatformGenCoordinator}，
+     * 而它的唯一入口是 {@code POST /code-gen/tasks} 的 {@code run}（每次新建任务，
+     * 且 {@code runOne} 会把 {@code retryRound} 重置为 0）。两种模式各自落点如下：</p>
+     * <ul>
+     *   <li><b>模式B</b> 置 {@code WAIT_REGISTER}：这是一个用户可继续操作的真实状态
+     *       （{@code registry} 从它出发，走到 {@code WAIT_MANUAL_CONFIRM} → {@code VERIFYING}），
+     *       所以模式B 的「重试」是有效的。</li>
+     *   <li><b>模式A</b> 置 {@code MODE_SELECTED} 并把 {@code retryRound}+1：两者都无人读取——
+     *       后端全仓没有任何一处读 {@code MODE_SELECTED}，{@code CodeGenStatus.GENERATING}
+     *       在全后端没有任何赋值点，三个 {@code @Scheduled} 只按 {@code claimStatus} 或 outbox
+     *       状态扫描；{@code retryRound} 的唯一读点在 {@code generateArtifacts}，而那条路只从
+     *       {@code runOne} 进、每笔新任务都从 0 开始。<b>也就是说模式A 的「重试」今天停在这一步，
+     *       不会自己往下走，也不花钱。</b>这是另一笔账（重试对模式A 实际无效），未在本笔修。</li>
+     * </ul>
      *
      * <p>没有 outbox 行（任务从未走到发布环节）不属于任何一种失败分类，今天仍放行；
      * 「判断不了」该算哪一档是产品口径，未定之前不在这里静默收紧。</p>
