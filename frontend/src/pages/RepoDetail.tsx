@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Button, Card, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message,
+  Alert, Button, Card, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, DeleteOutlined, EditOutlined, ImportOutlined, PlusOutlined, UserAddOutlined,
@@ -10,6 +10,7 @@ import { repoApi, repoLeaderApi } from '../api/repo';
 import { userApi } from '../api';
 import { RepoProviderTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
 import { providerLabelOf } from '../utils/repoProvider';
+import { leaderGitIdentityOf, leaderGitTagColor } from '../utils/leaderGitIdentity';
 import { LeaderSourceTag } from '../components/LinkSourceTag';
 import { usePermission } from '../stores/auth';
 import RepoMemoryPanel from './RepoMemoryPanel';
@@ -108,18 +109,30 @@ export default function RepoDetail() {
     {
       title: '牵头人', dataIndex: 'leaderName', width: 180,
       ellipsis: { showTitle: true },
-      render: (n: string, r: any) => (
+      render: (n: string) => (
         <Space size={6}>
           <b>{n || '—'}</b>
-          {/* 此处曾以 ok={true} 硬编码显示「✓ Git 身份已维护」（绿色），触发条件只是
-              「这一行有 leaderId」。但 RepoLeaderVO 没有 gitName/gitEmail/gitEmailVerified
-              任何字段，那个 ✓ 是凭空结论，属 A1 口径要根治的毛病，故删除。
-              现状：本界面暂时看不到「牵头人没维护 Git 身份」——静默优于撒谎（不显示自己
-              没掌握的事实，不编一个）。
-              跟进：应由后端在 RepoLeaderVO 里返回 git 维护状态后再显示，且红/绿都必须
-              来自后端事实，不许再用「字段非空所以应该是好的」这类推断。 */}
+          {/* 此格只放姓名。Git 身份的结论在下一列，由后端 RepoLeaderVO.git 驱动，
+              **不许在这里硬编码 ok={true}**：这里曾以 ok={true} 凭空给出绿色
+              「✓ Git 身份已维护」，触发条件只是「这一行有 leaderId」，而 VO 当时
+              根本没有 gitName/gitEmail 字段——那是凭空结论（A1 口径要根治的毛病）。
+              现状：已由后端状态驱动（LeaderGitIdentityResolver 判定 → VO.git.state），
+              渲染统一走 utils/leaderGitIdentity.ts；前端只配色、不推断。 */}
         </Space>
       ),
+    },
+    {
+      // 状态由后端判定（stateLabel/hint 也来自后端），本列只把 state 翻成颜色。
+      // 未知状态显示「未知状态」并保底中性色——空白会被读成「没问题」。
+      title: 'Git 身份', width: 130,
+      render: (_: any, r: any) => {
+        const view = leaderGitIdentityOf(r.git);
+        return (
+          <Tooltip title={view.tooltip}>
+            <Tag color={leaderGitTagColor(view.tone)} style={{ fontSize: 11 }}>{view.label}</Tag>
+          </Tooltip>
+        );
+      },
     },
     {
       title: '解析来源', width: 200,

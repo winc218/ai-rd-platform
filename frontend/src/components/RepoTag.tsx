@@ -95,10 +95,16 @@ export function ProfileStatusTag({ status }: { status: string }) {
  * <p>注意本标签说的是「gitName/gitEmail 填了没有」（平台自己的数据），
  * 不是「这个人是谁」（那件事平台证明不了，见 {@code utils/identityClaim.ts}）。</p>
  *
- * <p><b>当前无调用点，不要当死代码删掉</b>：{@code RepoLeaderVO} 未提供 git 维护字段
- * （只有 leaderId/leaderName/source/matchScore…），所以现在没有哪个界面能诚实地渲染它。
- * 等后端补上字段再接上。删了这个组件，下次缺数据的人就会就地写回 {@code <GitVerifiedTag ok={true} />} ——
- * 必填 {@code ok} 的签名本身就是纪律，留着比删掉有用。</p>
+ * <p><b>已被 {@code utils/leaderGitIdentity.ts} 取代（保留，不删）</b>：后端现在会返回
+ * {@code RepoLeaderVO.git}（含 state/stateLabel/hint），{@code RepoDetail} 的「Git 身份」列
+ * 统一走 {@code leaderGitIdentityOf()}，并按结论分四档（未维护/域不合法/未验证/已配置，
+ * **已配置用中性灰而非绿色**——平台只校验配置，不验证提交人）。</p>
+ *
+ * <p><b>保留原因</b>：① 本组件只有两档（ok / 不 ok），表达不了「域不在白名单」「邮箱未验证」
+ * 这两种需要不同下一步动作的状态，硬接回页面等于把四档压成两档，会把「域写错了」显示成
+ * 「没维护」；② 它的必填签名本身就是纪律——删掉之后，下次缺数据的人会就地写回
+ * {@code <GitVerifiedTag ok={true} />}。真要删，请先确认 {@code leaderGitIdentity} 已经覆盖
+ * 所有调用场景（当前：无调用点）。</p>
  */
 export function GitVerifiedTag({ ok }: { ok: boolean }) {
   return ok ? <Tag color="green">✓ Git 身份已维护</Tag> : <Tag color="red">✗ 未维护 Git 身份（阻断代码生成）</Tag>;
