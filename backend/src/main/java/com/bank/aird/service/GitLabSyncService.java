@@ -1,7 +1,6 @@
 package com.bank.aird.service;
 
 import com.bank.aird.common.BusinessException;
-import com.bank.aird.config.GitHubConfig;
 import com.bank.aird.config.GitLabConfig;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoMemoryChangeLog;
@@ -13,6 +12,7 @@ import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.service.identity.CommitIdentity;
 import com.bank.aird.service.identity.PushCredential;
+import com.bank.aird.service.identity.RepoReadTokenResolver;
 import com.bank.aird.service.repo.RepoIndexService;
 import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
@@ -58,7 +58,7 @@ public class GitLabSyncService {
     private final UserRepository userRepository;
     private final com.bank.aird.repository.RepoRepository repoRepository;
     private final GitLabConfig gitLabConfig;
-    private final GitHubConfig gitHubConfig;
+    private final RepoReadTokenResolver readTokenResolver;
 
     public GitLabSyncService(GitLabApiClient gitLabApiClient,
                              GitHubApiClient gitHubApiClient,
@@ -68,7 +68,7 @@ public class GitLabSyncService {
                              UserRepository userRepository,
                              com.bank.aird.repository.RepoRepository repoRepository,
                              GitLabConfig gitLabConfig,
-                             GitHubConfig gitHubConfig) {
+                             RepoReadTokenResolver readTokenResolver) {
         this.gitLabApiClient = gitLabApiClient;
         this.gitHubApiClient = gitHubApiClient;
         this.commitPublisher = commitPublisher;
@@ -77,7 +77,7 @@ public class GitLabSyncService {
         this.userRepository = userRepository;
         this.repoRepository = repoRepository;
         this.gitLabConfig = gitLabConfig;
-        this.gitHubConfig = gitHubConfig;
+        this.readTokenResolver = readTokenResolver;
     }
 
     // ---------- 能力：建分支 / 提交 / 建 MR ----------
@@ -477,22 +477,17 @@ public class GitLabSyncService {
     /**
      * 解析访问凭据（库中只存引用，明文由 K8s Secret / 环境变量注入）。
      *
-     * <p>credentialRef 约定：{@code env:VAR_NAME} 或直接给出环境变量名；未配置则回退该托管平台的默认 Token。
-     * 回退按 {@code provider} 取值——GitHub 仓库不能拿 GitLab 的 token 去调用，那会把凭据发错地方。</p>
+     * <p>实现委托给 {@link RepoReadTokenResolver}（读/写共用的「仓库绑定 → 全局 Token」两层），
+     * 不再在本类里重复一份 {@code env:} 前缀解析 + 按 provider 回退的逻辑——
+     * 两处各写一套，改了一处另一处还在说旧话，这个仓已经栽过。
+     * 这里传 {@code userId=null}：<b>写路径不取个人凭据</b>，push/MR 用的是牵头人本人凭据
+     * （路径A，见 {@code CommitIdentity}），语义不同，不要合并。</p>
+     *
+     * @param repo 目标仓库
+     * @return token（无可用时为空串，与历史行为一致）
      */
     private String resolveToken(Repo repo) {
-        String ref = repo.getCredentialRef();
-        if (ref != null && !ref.isBlank()) {
-            String envVar = ref.startsWith("env:") ? ref.substring(4) : ref;
-            String v = System.getenv(envVar);
-            if (v != null && !v.isBlank()) {
-                return v;
-            }
-        }
-        if (isGitHub(repo)) {
-            return gitHubConfig.getToken() == null ? "" : gitHubConfig.getToken();
-        }
-        return gitLabConfig.getToken() == null ? "" : gitLabConfig.getToken();
+        return readTokenResolver.resolve(repo, null).token();
     }
 
     /** 回查结果（模式B 放行依据 + author 校验留痕）。 */

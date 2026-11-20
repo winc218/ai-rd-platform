@@ -1,5 +1,6 @@
 package com.bank.aird.service.repo;
 
+import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.config.GitHubConfig;
@@ -20,6 +21,7 @@ import com.bank.aird.repository.RepoMemoryChangeLogRepository;
 import com.bank.aird.repository.RepoMemoryChunkRepository;
 import com.bank.aird.repository.RepoMemoryIndexRepository;
 import com.bank.aird.service.AuditLogService;
+import com.bank.aird.service.identity.RepoReadTokenResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,8 +55,33 @@ import java.util.zip.ZipInputStream;
  * <p>第3层增量更新 {@link #incrementalIndex} ：只处理变化文件（added/modified/deleted）局部重嵌，
  * 写 {@code RepoMemoryChangeLog}，{@code RepoMemoryIndex.status=INCREMENTAL}。</p>
  *
- * <p><b>源码获取</b>：无 JGit → 真实模式用 GitLab Archive API（zip）+ 本地解包（临时目录
- * {@code app.repo.index.tmp-dir}）；Mock 模式返回内置样例源码树。</p>
+ * <p><b>源码获取</b>：无 JGit → 真实模式用 GitLab/GitHub Archive API（zip）+ 本地解包；演示模式
+ * （{@code app.repo.index.mock=true} <b>且</b>对应托管平台的 API 客户端本身也是 mock）返回内置样例源码树。</p>
+ *
+ * <p><b>两条不许再退回去的红线</b>（都是「界面说成功、实际是假的」）：</p>
+ * <ol>
+ *   <li><b>真实模式不许返回样例树</b>：只要接了真实 GitLab/GitHub，就必须走 HTTP。
+ *       {@code index.mock} 的用途是「没有 GitLab 时也能演示」，它不能覆盖「已经接了真实 GitLab」
+ *       这个更强的意图——曾经写成 {@code indexMock || gitLabConfig.isMock()}，于是默认配置下
+ *       任何仓库（包括指向不存在项目的）都能「索引成功 6 个文件」，那是内置样例工程。</li>
+ *   <li><b>不许把 {@code HEAD} 当提交号</b>：{@link #resolveCommit} 解析不到就抛错，
+ *       不再回退占位符。写一条 {@code commitSha="HEAD"} 的索引行等于给后续所有「以索引为依据」
+ *       的证据绑定提供一个不存在的锚点。</li>
+ * </ol>
+ *
+ * <p><b>历史脏数据</b>（本轮修复前可能已写入，<b>不自动清理</b>，先人工确认再处理）：</p>
+ * <pre>{@code
+ * -- 索引行：commit_sha 或对象键里带 HEAD
+ * SELECT id, repo_id, branch, commit_sha, status, index_object_key, updated_at
+ *   FROM repo_memory_index
+ *  WHERE UPPER(commit_sha) = 'HEAD' OR UPPER(index_object_key) LIKE '%/HEAD/%';
+ * -- 增量变更记录：from/to 里带 HEAD
+ * SELECT id, repo_id, from_commit, to_commit, status, created_at
+ *   FROM repo_memory_change_log
+ *  WHERE UPPER(from_commit) = 'HEAD' OR UPPER(to_commit) = 'HEAD';
+ * }</pre>
+ * <p>这些行的共同特征：{@code status} 是 {@code INDEXED}/{@code INCREMENTAL} 但锚点不存在。
+ * 处置方式：对相应仓库重跑一次全量索引（会覆盖索引行并重建片段），再按需删除脏变更记录。</p>
  */
 @Service
 public class RepoIndexService {
@@ -81,6 +108,7 @@ public class RepoIndexService {
     private final RepoContextRetriever contextRetriever;
     private final AuditLogService auditLogService;
     private final IdGenerator idGenerator;
+    private final RepoReadTokenResolver tokenResolver;
 
     @Value("${app.repo.index.mock:true}")
     private boolean indexMock;
@@ -101,7 +129,8 @@ public class RepoIndexService {
                             RepoRetrievalConfig retrievalConfig,
                             RepoContextRetriever contextRetriever,
                             AuditLogService auditLogService,
-                            IdGenerator idGenerator) {
+                            IdGenerator idGenerator,
+                            RepoReadTokenResolver tokenResolver) {
         this.repoService = repoService;
         this.indexRepository = indexRepository;
         this.chunkRepository = chunkRepository;
@@ -115,17 +144,40 @@ public class RepoIndexService {
         this.contextRetriever = contextRetriever;
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
+        this.tokenResolver = tokenResolver;
     }
 
     // ---------- 第1层：全量索引 ----------
 
-    /** 全量索引（首次接入一次性/低频）。 */
+    /**
+     * 全量索引（无操作人上下文：后台任务 / 兼容旧调用）。
+     *
+     * <p>只是 {@link #fullIndex(Long, Long)} 的 {@code userId=null} 版本：拿不到个人凭据，
+     * 但仓库绑定凭据与全局 Token 仍然有效。</p>
+     */
     @Transactional
     public RepoMemoryIndex fullIndex(Long repoId) {
+        return fullIndex(repoId, null);
+    }
+
+    /**
+     * 全量索引（首次接入一次性/低频）。
+     *
+     * <p><b>顺序刻意如此</b>：先解析读凭据 → 再解析 commit → 最后才取源码树。
+     * 三步都必须在<b>写库之前</b>失败，这样「没凭据」「分支不存在」不会留下一条
+     * {@code INDEXED} 的假记录。真实模式下无凭据 → 直接抛错（不匿名请求）。</p>
+     *
+     * @param repoId 仓库
+     * @param userId 当前操作人（用于取个人 Git 凭据；可空）
+     * @return 落库后的索引行
+     */
+    @Transactional
+    public RepoMemoryIndex fullIndex(Long repoId, Long userId) {
         Repo repo = repoService.getOrThrow(repoId);
-        String branch = repo.getDefaultBranch();
-        String commit = resolveCommit(repo, branch);
-        List<SourceFile> tree = sourceTree(repo, branch);
+        String branch = requireBranch(repo);
+        String token = readToken(repo, userId, "代码索引");
+        String commit = resolveCommit(repo, branch, token);
+        List<SourceFile> tree = sourceTree(repo, branch, token);
         EmbeddingMode mode = contextRetriever.effectiveMode();
 
         List<RepoMemoryChunk> chunks = new ArrayList<>();
@@ -191,15 +243,40 @@ public class RepoIndexService {
     @Transactional
     public RepoMemoryChangeLog incrementalIndex(Long repoId, String fromCommit, String toCommit,
                                                 List<ChangedFile> changedFiles, ChangeSource source) {
+        return incrementalIndex(repoId, fromCommit, toCommit, changedFiles, source, null);
+    }
+
+    /**
+     * 增量更新（带操作人：可用个人 Git 凭据读仓库）。
+     *
+     * <p>{@code toCommit} 若为空或是字面量 {@code HEAD}，一律改为向平台解析真实 sha——
+     * 调用方传 {@code HEAD} 与「解析失败退回 HEAD」是同一个毛病：把不存在的锚点写进库里。</p>
+     *
+     * @param repoId       仓库
+     * @param fromCommit   起点 commit（可空）
+     * @param toCommit     目标 commit（可空 / {@code HEAD} → 解析真实 sha）
+     * @param changedFiles 变化文件清单（可空）
+     * @param source       变更来源
+     * @param userId       当前操作人（可空）
+     */
+    @Transactional
+    public RepoMemoryChangeLog incrementalIndex(Long repoId, String fromCommit, String toCommit,
+                                                List<ChangedFile> changedFiles, ChangeSource source,
+                                                Long userId) {
         Repo repo = repoService.getOrThrow(repoId);
+        String branch = requireBranch(repo);
+        String token = readToken(repo, userId, "增量索引");
         RepoMemoryIndex index = currentOrNew(repoId);
         if (index.getId() == null) {
-            // 尚无全量基线 → 先建基线
-            index = fullIndex(repoId);
+            // 尚无全量基线 → 先建基线（fullIndex 内部会再解析一次凭据，解密开销可忽略，
+            // 也不缓存明文 token —— 明文在内存里待得越久越不该）
+            index = fullIndex(repoId, userId);
         }
-        String branch = repo.getDefaultBranch();
-        String commit = (toCommit != null && !toCommit.isBlank()) ? toCommit : resolveCommit(repo, branch);
-        List<SourceFile> tree = sourceTree(repo, branch);
+        String commit = normalizeCommitParam(toCommit);
+        if (commit == null) {
+            commit = resolveCommit(repo, branch, token);
+        }
+        List<SourceFile> tree = sourceTree(repo, branch, token);
         Map<String, String> contentByPath = new HashMap<>();
         for (SourceFile f : tree) {
             contentByPath.put(f.path(), f.content());
@@ -342,19 +419,40 @@ public class RepoIndexService {
      *
      * <p>GitHub 与 GitLab 取源码包的方式不同（GitHub 走 {@code /zipball}），按 {@code repo.provider}
      * 选客户端；mock 判定也按平台各自的开关，避免「GitHub 仓库被 GitLab 的 mock 开关误判成演示数据」。</p>
+     *
+     * <p><b>样例树的条件是「演示 + 该平台客户端本身也是 mock」，两者缺一不可</b>：
+     * 只看 {@code indexMock} 会让真实环境（默认 {@code index.mock=true}）把任何仓库都「索引」
+     * 成内置样例工程——包括指向不存在项目的仓库。{@code indexMock} 的意图是「没有 GitLab 时
+     * 也能演示」，<b>不能</b>覆盖「已经接了真实 GitLab」这个更强的意图。</p>
+     *
+     * @param repo  仓库
+     * @param ref   分支/ref
+     * @param token 读凭据（演示模式可空）
+     * @return 源码文件清单
      */
-    private List<SourceFile> sourceTree(Repo repo, String ref) {
-        if (isGitHub(repo)) {
-            if (indexMock || gitHubConfig.isMock()) {
-                return sampleSourceTree();
-            }
-            return unzip(gitHubApiClient.getProjectArchive(projectRef(repo), ref, "zip", null));
-        }
-        if (indexMock || gitLabConfig.isMock()) {
+    private List<SourceFile> sourceTree(Repo repo, String ref, String token) {
+        if (demoTreeAllowed(repo)) {
             return sampleSourceTree();
         }
-        byte[] archive = gitLabApiClient.getProjectArchive(projectRef(repo), ref, "zip", null);
+        byte[] archive = isGitHub(repo)
+                ? gitHubApiClient.getProjectArchive(projectRef(repo), ref, "zip", token)
+                : gitLabApiClient.getProjectArchive(projectRef(repo), ref, "zip", token);
         return unzip(archive);
+    }
+
+    /**
+     * 是否允许返回内置样例源码树（仅演示链路）。
+     *
+     * @param repo 仓库
+     * @return {@code index.mock=true} 且该平台的 API 客户端也在 mock
+     */
+    private boolean demoTreeAllowed(Repo repo) {
+        return indexMock && providerMock(repo);
+    }
+
+    /** 该仓库对应托管平台的 API 客户端是否处于 mock 模式。 */
+    private boolean providerMock(Repo repo) {
+        return isGitHub(repo) ? gitHubConfig.isMock() : gitLabConfig.isMock();
     }
 
     private List<SourceFile> unzip(byte[] archive) {
@@ -373,7 +471,7 @@ public class RepoIndexService {
                 files.add(new SourceFile(path, new String(buf, StandardCharsets.UTF_8)));
             }
         } catch (Exception e) {
-            throw new com.bank.aird.common.BusinessException(500, "仓库归档解包失败：" + e.getMessage());
+            throw new BusinessException(500, "仓库归档解包失败：" + e.getMessage());
         }
         return files;
     }
@@ -418,29 +516,80 @@ public class RepoIndexService {
                 repo.getProvider() == null ? "" : repo.getProvider().trim());
     }
 
-    private String resolveCommit(Repo repo, String branch) {
-        if (isGitHub(repo)) {
-            if (gitHubConfig.isMock()) {
-                return "mock" + Integer.toHexString((repo.getRepoKey() + "@" + branch).hashCode());
-            }
-            try {
-                GitLabApiClient.BranchInfo bi = gitHubApiClient.getBranch(projectRef(repo), branch, null);
-                return bi.exists() && bi.commitSha() != null ? bi.commitSha() : "HEAD";
-            } catch (Exception e) {
-                log.warn("解析索引 commit 失败，使用 HEAD：{}", e.getMessage());
-                return "HEAD";
-            }
-        }
-        if (gitLabConfig.isMock()) {
+    /**
+     * 解析索引锚点 commit sha。
+     *
+     * <p><b>解析不到就失败，不返回占位符</b>：原来失败时 {@code return "HEAD"}，于是库里出现
+     * {@code commitSha="HEAD"}、{@code indexObjectKey="…/HEAD/index.bin"}、{@code status=INDEXED}。
+     * 这个 sha 不存在，任何以索引为依据的证据绑定都锚在一个不存在的提交上——而且界面显示
+     * 「已索引」，看不出任何异常。宁可这一次索引失败，也不要留一条看起来成功的假记录。</p>
+     *
+     * @param repo   仓库
+     * @param branch 分支
+     * @param token  读凭据（演示模式可空）
+     * @return 真实 commit sha（演示模式为稳定的 mock sha）
+     * @throws BusinessException 分支不存在或上游查询异常
+     */
+    private String resolveCommit(Repo repo, String branch, String token) {
+        if (providerMock(repo)) {
+            // 演示模式：不联网，但也要给一个「稳定且显然非真实」的值，避免与真 sha 混淆
             return "mock" + Integer.toHexString((repo.getRepoKey() + "@" + branch).hashCode());
         }
+        GitLabApiClient.BranchInfo bi;
         try {
-            GitLabApiClient.BranchInfo bi = gitLabApiClient.getBranch(projectRef(repo), branch, null);
-            return bi.exists() && bi.commitSha() != null ? bi.commitSha() : "HEAD";
+            bi = isGitHub(repo)
+                    ? gitHubApiClient.getBranch(projectRef(repo), branch, token)
+                    : gitLabApiClient.getBranch(projectRef(repo), branch, token);
         } catch (Exception e) {
-            log.warn("解析索引 commit 失败，使用 HEAD：{}", e.getMessage());
-            return "HEAD";
+            log.warn("解析索引 commit 失败：repo={} branch={} cause={}", repo.getId(), branch, e.getMessage());
+            throw new BusinessException(500, "解析索引 commit 失败：仓库「" + repo.getName()
+                    + "」的分支「" + branch + "」查询异常（" + e.getMessage() + "）；未写入索引");
         }
+        if (bi == null || !bi.exists() || bi.commitSha() == null || bi.commitSha().isBlank()) {
+            throw new BusinessException(400, "解析索引 commit 失败：分支「" + branch + "」在 "
+                    + projectRef(repo) + " 上不存在（未取到 commit sha）；请检查仓库默认分支配置。未写入索引");
+        }
+        return bi.commitSha();
+    }
+
+    /**
+     * 取读凭据；真实模式下取不到直接失败（<b>不匿名请求</b>）。
+     *
+     * <p>演示模式（该平台客户端本身是 mock）不校验凭据：那种情况下压根没有出站请求，
+     * 要求 token 只会让「本地演示」寸步难行，也报不出任何真实问题。</p>
+     *
+     * @param repo   仓库
+     * @param userId 当前操作人（可空）
+     * @param purpose 用途（进错误信息）
+     * @return token（演示模式为 null）
+     */
+    private String readToken(Repo repo, Long userId, String purpose) {
+        if (providerMock(repo)) {
+            return null;
+        }
+        return tokenResolver.requireToken(repo, userId, purpose);
+    }
+
+    /** 默认分支必须存在且非空白，否则无法取源码。 */
+    private String requireBranch(Repo repo) {
+        String branch = repo.getDefaultBranch();
+        if (branch == null || branch.isBlank()) {
+            throw new BusinessException(400, "仓库「" + repo.getName() + "」未设置默认分支，无法建立索引");
+        }
+        return branch;
+    }
+
+    /**
+     * 规范化调用方传入的 commit 参数。
+     *
+     * @param commit 调用方传入值
+     * @return 可用 sha；空/空白/字面量 {@code HEAD} 一律返回 null（表示「请去解析真实 sha」）
+     */
+    private String normalizeCommitParam(String commit) {
+        if (commit == null || commit.isBlank() || "HEAD".equalsIgnoreCase(commit.trim())) {
+            return null;
+        }
+        return commit.trim();
     }
 
     // ---------- 内部：解析与片段 ----------

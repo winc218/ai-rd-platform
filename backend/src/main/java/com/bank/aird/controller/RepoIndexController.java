@@ -39,7 +39,8 @@ public class RepoIndexController extends BaseController {
     @PreAuthorize("hasAuthority('repo:manage')")
     public ApiResponse<IndexStatusVO> fullIndex(@PathVariable Long id,
                                                 @RequestBody(required = false) FullIndexRequest request) {
-        return ApiResponse.ok(IndexStatusVO.of(repoIndexService.fullIndex(id)));
+        // 传当前用户：读私有仓库时用他在「我的 Git 凭据」里绑的 PAT（service 不读 SecurityContext）
+        return ApiResponse.ok(IndexStatusVO.of(repoIndexService.fullIndex(id, currentUserId())));
     }
 
     /** 18. 索引状态。 */
@@ -62,7 +63,7 @@ public class RepoIndexController extends BaseController {
         return ApiResponse.ok(ChangeLogVO.of(repoIndexService.incrementalIndex(id,
                 request == null ? null : request.fromCommit(),
                 request == null ? null : request.toCommit(),
-                changed, ChangeSource.MANUAL)));
+                changed, ChangeSource.MANUAL, currentUserId())));
     }
 
     /** 20. 增量变更记录（分页）。 */
