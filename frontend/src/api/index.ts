@@ -555,7 +555,9 @@ export type {
   GitlabUpdateParams,
 } from './codeGen';
 
-export { identityApi as identityDomainApi, IDENTITY_CHECK_LABEL, IDENTITY_PATH_OPTIONS } from './identity';
+// 身份档位文案（原 IDENTITY_CHECK_LABEL）已从 api 层移除，唯一来源是 utils/identityClaim.ts
+// —— 它承载的是「OK 只等于作者自述，不是平台已验证」这条口径，不能有两份。
+export { identityApi as identityDomainApi, IDENTITY_PATH_OPTIONS } from './identity';
 export type { GitIdentityUpdateParams, GitIdentityConfigParams } from './identity';
 
 export { credentialApi, CREDENTIAL_STATUS_LABEL } from './credential';

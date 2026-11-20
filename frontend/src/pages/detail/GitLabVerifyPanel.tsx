@@ -106,9 +106,11 @@ export default function GitLabVerifyPanel({ task, onChanged }: { task: any; onCh
           <Space wrap size={12}>
             <span style={{ fontSize: 12 }}>author：<code>{latest.authorName || '—'} &lt;{latest.authorEmail || '—'}&gt;</code></span>
             <span style={{ fontSize: 12 }}>committer：<code>{latest.committerName || '—'} &lt;{latest.committerEmail || '—'}&gt;</code></span>
-            {/* 三态：true→OK / false→MISMATCH / null→null（无法校验，走「未校验」）。
+            {/* 前缀写「提交作者：」而不是「身份一致性：」——后者在暗示这里发生过一次身份核验。
+                三态：true→OK / false→MISMATCH / null→null（无法校验，走「未校验」）。
                 绝不能用 `identityMatched ? 'OK' : 'MISMATCH'`——null 是 falsy，
                 会把「无法校验」压成红色的「作者不一致」。 */}
+            <span style={{ fontSize: 12 }}>提交作者：</span>
             <IdentityClaimLine result={identityResultOf(latest.identityMatched)} />
           </Space>
         </div>
@@ -139,7 +141,9 @@ export default function GitLabVerifyPanel({ task, onChanged }: { task: any; onCh
             { title: 'HEAD commit', dataIndex: 'headCommit', width: 140, render: (v: string) => <span style={{ fontFamily: 'Consolas, monospace', fontSize: 11.5 }}>{v || '—'}</span> },
             { title: 'commit 存在', dataIndex: 'commitExists', width: 100, render: (v: boolean) => (v ? <Tag color="green">是</Tag> : <Tag color="red">否</Tag>) },
             { title: 'diff 摘要', dataIndex: 'diffSummary', width: 260, ellipsis: { showTitle: true }, render: (v: string) => <span style={{ fontSize: 11.5 }}>{v || '—'}</span> },
-            { title: '身份', width: 110, render: (_: any, r: any) => <IdentityMatchTag result={identityResultOf(r.identityMatched)} /> },
+            /* 列名写「作者（自述）」：写「身份」时读者会以为这一列是平台认定的身份，
+               而它实际只是 commit 里 author 字段的字符串比对结果。 */
+            { title: '作者（自述）', width: 110, render: (_: any, r: any) => <IdentityMatchTag result={identityResultOf(r.identityMatched)} /> },
             { title: '结论', dataIndex: 'passed', width: 90, render: (v: boolean) => (v ? <Tag color="green">通过</Tag> : <Tag color="red">不通过</Tag>) },
             { title: '触发人/时间', width: 190, render: (_: any, r: any) => <span style={{ fontSize: 11.5, color: '#8a9bb0' }}>{r.operator} · {formatTimeSeconds(r.verifyTime)}</span> },
           ]}

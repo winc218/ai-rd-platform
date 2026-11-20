@@ -8,7 +8,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { repoApi, repoLeaderApi } from '../api/repo';
 import { userApi } from '../api';
-import { GitVerifiedTag, RepoProviderTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
+import { RepoProviderTag, RepoStatusTag, RepoTypeTag } from '../components/RepoTag';
 import { providerLabelOf } from '../utils/repoProvider';
 import { LeaderSourceTag } from '../components/LinkSourceTag';
 import { usePermission } from '../stores/auth';
@@ -111,7 +111,13 @@ export default function RepoDetail() {
       render: (n: string, r: any) => (
         <Space size={6}>
           <b>{n || '—'}</b>
-          {r.leaderId != null && <GitVerifiedTag ok={true} />}
+          {/* 此处曾以 ok={true} 硬编码显示「✓ Git 身份已维护」（绿色），触发条件只是
+              「这一行有 leaderId」。但 RepoLeaderVO 没有 gitName/gitEmail/gitEmailVerified
+              任何字段，那个 ✓ 是凭空结论，属 A1 口径要根治的毛病，故删除。
+              现状：本界面暂时看不到「牵头人没维护 Git 身份」——静默优于撒谎（不显示自己
+              没掌握的事实，不编一个）。
+              跟进：应由后端在 RepoLeaderVO 里返回 git 维护状态后再显示，且红/绿都必须
+              来自后端事实，不许再用「字段非空所以应该是好的」这类推断。 */}
         </Space>
       ),
     },

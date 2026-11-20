@@ -80,7 +80,26 @@ export function ProfileStatusTag({ status }: { status: string }) {
   return <Tag color="default">未建立档案</Tag>;
 }
 
-/** 牵头人 Git 身份校验标签。 */
-export function GitVerifiedTag({ ok }: { ok?: boolean }) {
+/**
+ * 牵头人 Git 身份维护状态标签。
+ *
+ * <p><b>参数为什么是必填的</b>：原来 `ok?: boolean`，undefined 会落到 else 分支，
+ * 于是「不知道」被渲染成红色的「✗ 未维护 Git 身份（阻断代码生成）」——一个凭空指控。
+ * 改成必填后，调用方必须自己拿到事实才能渲染。</p>
+ *
+ * <p><b>禁止硬编码</b>：曾经 `RepoDetail` 写过 `<GitVerifiedTag ok={true} />`，
+ * 触发条件只是「这一行有 leaderId」。可 `RepoLeaderVO` 根本没有 git 维护状态的字段，
+ * 那个绿色 ✓ 是前端凭空造出来的。凡是「平台核实过」的绿色，必须来自后端返回的事实，
+ * 不能来自「这个字段非空所以应该是好的」这种推断——A1 口径栽的就是这个坑。</p>
+ *
+ * <p>注意本标签说的是「gitName/gitEmail 填了没有」（平台自己的数据），
+ * 不是「这个人是谁」（那件事平台证明不了，见 {@code utils/identityClaim.ts}）。</p>
+ *
+ * <p><b>当前无调用点，不要当死代码删掉</b>：{@code RepoLeaderVO} 未提供 git 维护字段
+ * （只有 leaderId/leaderName/source/matchScore…），所以现在没有哪个界面能诚实地渲染它。
+ * 等后端补上字段再接上。删了这个组件，下次缺数据的人就会就地写回 {@code <GitVerifiedTag ok={true} />} ——
+ * 必填 {@code ok} 的签名本身就是纪律，留着比删掉有用。</p>
+ */
+export function GitVerifiedTag({ ok }: { ok: boolean }) {
   return ok ? <Tag color="green">✓ Git 身份已维护</Tag> : <Tag color="red">✗ 未维护 Git 身份（阻断代码生成）</Tag>;
 }

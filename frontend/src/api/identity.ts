@@ -51,14 +51,19 @@ export const identityApi = {
   identitySnapshot: (taskId: number) => client.get(`/code-gen/tasks/${taskId}/identity-snapshot`),
 };
 
-/** 提交身份校验结果枚举（IdentityCheckResult）展示文案。 */
-export const IDENTITY_CHECK_LABEL: Record<string, string> = {
-  OK: '一致',
-  MISMATCH: '不一致',
-  NOT_MAINTAINED: '未维护身份',
-  CREDENTIAL_MISSING: '凭据缺失',
-  CREDENTIAL_INVALID: '凭据失效',
-};
+/*
+ * 这里原本有一份 `IDENTITY_CHECK_LABEL: Record<string, string>`，其中 `OK: '一致'`。
+ *
+ * 为什么删掉它、而不是改成「从 utils/identityClaim.ts 派生」：
+ * `api/` 是前端放「域常量」最自然的位置，谁要展示身份档位，第一反应就是来这里找。
+ * 只要这个导出名还在，下一个人就会顺手改它（`OK` 想显得好看 → 改回「一致」），
+ * 而改的人不会知道 `utils/identityClaim.ts` 里那条「不许说验证过」的口径。
+ * 派生出同名别名 = 保留了那个入口，等于什么也没解决。
+ *
+ * 所以身份档位的文案/色调/图标一律只有一处：`src/utils/identityClaim.ts`。
+ * `scripts/identity-claim-contract.test.mjs` 第 7 组会扫这个文件，
+ * 一旦这里重新出现一份标签映射就判失败。
+ */
 
 /** 提交身份路径枚举（IdentityPath）展示文案。 */
 export const IDENTITY_PATH_OPTIONS = [

@@ -28,13 +28,19 @@ export type IdentityClaimIcon = 'close' | 'minus' | null;
  *
  * <p>注意 `OK` 不叫「一致」，叫「作者自述一致」——「一致」两个字单独出现时，
  * 读者会默认有一个核对动作发生过。</p>
+ *
+ * <p><b>`MISMATCH` 也带「自述」，这不是对称强迫症</b>：`OK` 已经叫「作者自述一致」，
+ * 若 `MISMATCH` 只说「作者不一致」，同一组两档一档带「自述」一档不带，读者会以为
+ * 「不一致」这件事是平台核验出来的结论。恰恰相反——它和 `OK` 一样，只是把
+ * commit 里的 author 字段跟登记值做了字符串比对，只不过比出来的结果不好看。
+ * 两档的可信度完全相同，措辞就不能一个弱一个强。</p>
  */
 export function identityClaimLabel(result?: string | null): string {
   switch (result) {
     case 'OK':
       return '作者自述一致';
     case 'MISMATCH':
-      return '作者不一致';
+      return '作者自述不一致';
     case 'NOT_MAINTAINED':
       return '未维护身份';
     case 'CREDENTIAL_MISSING':
