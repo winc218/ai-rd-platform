@@ -121,11 +121,18 @@ public class StageGate {
                                 : "（有效执行用例为 0，通过率不可算，但失败计数是实测值）")
                                 + "，需先修复失败用例");
             }
-        } else if (summary.hasFailedCases()) {
-            // ⑥ 沿用既有语义（通过率采到且失败数 > 0）：这一支不在本笔改动范围内。
+        } else if (summary.failedCases() > 0) {
+            // ⑥ 与 ⑦ 同口径：失败计数是直接读数，不需要「能算通过率」才生效。
+            // 原先这一支挂在 hasFailedCases() 上（它要求 passRate.collected()），而通过率只在
+            // executed > 0 时才采集。于是一份 cases=12 / skipped=12 / failures=3 的报告
+            // （junit 允许多属性并存，解析器不校验自洽）会得到 executed=0 → 通过率未采集
+            // → 判「没有失败」→ ⑥ 放行。这是 ⑦ 已经修掉的同一个 fail-open，在 ⑥ 上原样留着。
             return GateResult.fail(GateResult.Cause.TESTS_FAILED,
-                    "外部报告显示 " + summary.failedCases() + " 条用例失败（通过率 "
-                            + CoverageGate.measuredText(summary.passRate()) + "），需先修复失败用例");
+                    "外部报告显示 " + summary.failedCases() + " 条用例失败"
+                            + (summary.passRate().collected()
+                            ? "（通过率 " + CoverageGate.measuredText(summary.passRate()) + "）"
+                            : "（有效执行用例为 0，通过率不可算，但失败计数是实测值）")
+                            + "，需先修复失败用例");
         }
         if (stage == MergedStageEnum.API_CASE_TEST) {
             // 降级 ≠ 不判有没有证据。⑦ 现在只判两件事：用例无阻断失败（上面），以及
