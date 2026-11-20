@@ -2,6 +2,9 @@
 
 > 面向银行/金融机构研发部门的「需求端到端 AI 研发交付平台」：需求从上传、AI 评审、需规、特性故事拆解、代码/单测/接口自闭环、测试报告，到提测（特性级 12/13 阶段）、迭代、投产归档的**全生命周期 AI 化流转与质量门禁管控**。平台定位 = **AI 能力调度 + 人工卡点管控**，不替代客户既有 CICD（仅清单导出/导入衔接）。
 
+> **本轮（v1.2.1，截至 2026-11-21 06:09）的账**：`3a01dc3..622a591` 共 **243 个提交、295 个文件、+44948 −1193**（180 新增 / 114 修改 / 1 删除）。这一轮的主题不是「加功能」，而是**把「算出来了没人接」的值接上、把门禁的侧门堵掉**：17 处同型缺陷（值被 `||`、默认值、类型装不下、不存在的配置键扔掉），后端全量 **1009 run / 0 failures / 6 skipped**，前端 11 个契约脚本 **995 条断言 0 失败**。
+> 逐条落点见 [`docs/v1.2.1-更新列表-2026-11-15.md`](docs/v1.2.1-更新列表-2026-11-15.md)（154 行），问题项与教训见 [`docs/v1.2.1-变更纪要-2026-11-15.md`](docs/v1.2.1-变更纪要-2026-11-15.md)（529 行）。**两份文档里每个数字都带复核时点，引用时必须连时点一起引。**
+
 ## 技术栈
 
 | 层 | 选型 |
@@ -20,6 +23,17 @@
 > 以下三条是团队与业务方共同确认的**长期约定**，不是某一轮的实施细节。跨 Agent/跨人交接时，这三条优先级高于任何单轮计划。
 
 ### 共识一：正式发布前，H2 数据必须可持久化
+
+> ⚠️ **2026-11-21 实测更正（先读这段，再读下面的原文）**：下面这段 2026-11-14 的结论在**这台机器上不成立**。同一台机器上实测：全新的 H2 file 库**第一次打开能写**，**第二次打开同一文件必报 `The database is read only ... [90097-224]`**，`ACCESS_MODE_DATA=rw`、`FILE_LOCK=NO/NONE`、拷到别的目录全部无效；而 Java 层 `RandomAccessFile(rw)`、`FileChannel.open(WRITE)`、`tryLock()`、实际写字节+truncate **全部成功**，H2 自身 trace 显示 `database: opened` 之后直接抛只读、**没有任何 IOException** —— 所以**不是文件权限，也不是库文件损坏**。
+>
+> 直接后果：把 `spring.datasource.url` 改成 `file:` 模式后 `java -jar` **直接从 8080 起不来**（Flyway 写 `flyway_schema_history` 失败 → `flywayInitializer` → Tomcat 不启动）。也就是说，**「改配置换持久化」这条路在本机是把『重启丢配置』换成了『重启根本起不来』**。
+>
+> **本机当前口径（唯一可用）**：命令行覆盖回内存库 +
+> `DB_CLOSE_DELAY=-1`，代价是每次重启手工重建模型配置（脚本见 `tools/tmp/bootstrap8080.ps1`）：
+> ```
+> --spring.datasource.url=jdbc:h2:mem:aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+> ```
+> 换到客户环境（正式发布）仍按下面的 GoldenDB/MySQL profile 走；**H2 file 这一条在换机器前不要依赖**。
 
 **背景**：仓库默认 `spring.datasource.url` 是 `jdbc:h2:mem:aird`（内存库），进程退出即清空。演示方便，但**每次重启模型配置、上传的 Skill、登录 token、跑过的需求全部丢失**，验收和试用都得重建环境。
 
@@ -144,7 +158,12 @@ npm run dev                  # 默认 5173，代理 /api → 8080（VITE_API_TAR
 **3. 编译 / 测试 / 构建**
 
 ```bash
-cd backend && mvn -q clean test    # 307 个单测（2026-11-08 v1.1 实测：307 run / 0 failure / 0 error）
+cd backend && mvn test    # 1009 个单测（2026-11-21 06:09 实测：1009 run / 0 failures / 0 errors / 6 skipped / BUILD SUCCESS，Total time 01:09 min）
+
+# 本机（Windows + 受限环境）必须加 -Dmaven.repo.local 与 -DargLine，否则跑不起来：
+#   mvn -B test -Dmaven.repo.local=<工作区>\.m2\repository \
+#       "-DargLine=-javaagent:<工作区>\.m2\repository\net\bytebuddy\byte-buddy-agent\1.14.13\byte-buddy-agent-1.14.13.jar"
+# 加 argLine 的原因：不加时 226 个用例报 MockMaker 初始化失败。
 cd frontend && npm run typecheck && npm run build
 ```
 
@@ -393,6 +412,9 @@ journalctl -u aird -f          # 看日志
 | 刷新子路由 404（如 `/requirements/REQ-...`） | 检查 `WebMvcConfig` 的 `PathResourceResolver` fallback 是否生效（无扩展名且非 `/api/**` 的 GET 应回退到 `index.html`）。 |
 | 接口 401 vs 403 | **未登录 / token 失效 = 401**（`SecurityConfig` 的 `authenticationEntryPoint` 统一输出 `{code:401,...}`，前端清 token 跳登录页）；**已登录但角色权限不足 = 403**。先看状态码再定位，另检查 `JWT_SECRET` 是否与签发时一致。 |
 | 前端 5173 请求 502 | 后端没起来（8080 不通），或 `VITE_API_TARGET` 指向了错误地址。 |
+| 启动报 `Migration of schema "public" ... failed` + `The database is read only; SQL statement: INSERT INTO "public"."flyway_schema_history" ... [90097-224]` | H2 **file** 模式在本机只读（见「共识一」的 2026-11-21 更正）。先把 `spring.datasource.url` 覆盖回内存库再启动；不要去改文件权限，实测那不是权限问题。 |
+| 打包报 `Unable to rename '...ai-rd-platform-1.0.0.jar' to '...jar.original'` | **8080 还在跑、锁着 jar**。先停进程（`Stop-Process` 报 not running 但 `Get-Process` 仍能看到时，用 `taskkill /F /PID <pid>`）→ 备份旧 jar → 再打包 → 最后起新 jar。 |
+| 打包成功但页面还是旧的 | 三个位置各查一遍 bundle 名：`frontend/dist/index.html`、jar 内 `BOOT-INF/classes/static/index.html`、`curl http://127.0.0.1:8080/` 实际下发。三处必须同一个 `index-XXXX.js`。**看 jar 的 mtime 不算证据**——本机验证过 `javap -p -c` 反编译 jar 内 class 才是硬判据。 |
 | `mvn -Pwith-frontend` 报 `Cannot run program "npm"` | **分两种情况**：① 先确认 `npm -v` 能否执行——**Linux/macOS 报此错 = 没装 node 或 npm 不在 PATH**，装 Node 18+ 即可（此时加 `npm.cmd` 无效）；② **仅 Windows**：exec 有时找不到 `npm.cmd`，加参数 `-Dfrontend.npm.executable=npm.cmd`（即 `mvn clean package -Pwith-frontend -Dfrontend.npm.executable=npm.cmd`），或直接用 `build-all.bat`。<br>另：该错误前面会有较多 Java 堆栈，直接看最后的 `[ERROR] Failed to execute goal ...` 行即可 |
 | `-Pwith-frontend` 卡在下载 node 发行版 | 你用错 profile 了：`with-frontend-dl` 才会下载 node（需外网）；行内请用 `with-frontend`（用系统 node）或 `./build-all.sh`。 |
 
