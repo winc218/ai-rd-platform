@@ -92,7 +92,23 @@ public record CoverageSummary(CoverageSample line, CoverageSample branch, Covera
         return CoverageGate.anyNotCollected(line, branch);
     }
 
-    /** 是否有已确认的失败用例（采到了通过率且失败数 > 0）。 */
+    /**
+     * 是否有<b>已确认</b>的失败用例（采到了通过率且失败数 &gt; 0）。
+     *
+     * <p><b>这不是门禁判据，不要拿它判放行。</b>⑥⑦ 的失败判定都已改成直接看
+     * {@link #failedCases()} 计数（见 {@code StageGate#judgeCoverage} 里那两处
+     * {@code summary.failedCases() > 0}），原因正是这个方法里的 {@code passRate.collected() &&}
+     * 这一半：通过率只在「有效执行用例 &gt; 0」时才采集，于是一份
+     * {@code cases=12 / skipped=12 / failures=3} 的报告（junit 允许多属性并存，解析器不校验
+     * 自洽）会得到 executed=0 → 通过率未采集 → 这个方法返回 false → 「有失败计数却被放过」。
+     * 那是 fail-open，⑦ 修过一次、⑥ 后来又原样找回来过一次。失败计数是<b>直接读数</b>，
+     * 不需要「能算通过率」才生效。</p>
+     *
+     * <p>保留这个方法是因为它还有两条测试在守<b>报告归属</b>（成立报告里的失败数进得来、
+     * 不成立报告里的失败数不参与判断，见 {@code CoverageAggregatorReportPriorityTest}），
+     * 这两条比这个方法本身重要。生产代码里目前<b>没有任何调用方</b>——所以它的语义
+     * 「采到通过率才算数」与门禁口径已经不一致了，读它的人要清楚这一点。</p>
+     */
     public boolean hasFailedCases() {
         return passRate.collected() && failedCases > 0;
     }
