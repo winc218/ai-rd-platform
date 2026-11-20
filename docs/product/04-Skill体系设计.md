@@ -869,6 +869,7 @@ int resolveMaxRetry(Long reqId, MergedStageEnum stage) {
 ```
 
 #### A3.4.1a 报告未到（`NOT_VERIFIED`）不计入重试轮次（v3.1 口径）
+> **当前实现状态（2026-11-21 实测；事实陈述，非承诺）**：**本节口径尚未实现。** 平台侧 `awaitingReport` / `WAITING_REPORT` / 「等待测试报告」状态在 `backend/src/main/java` 与 `frontend/src` **零命中**（`grep -rn` 计数 0）；`GateResult.Verdict` 只有 `{PASS, FAIL, NOT_VERIFIED}` 三值，`GateResult.passed()` 的定义就是 `verdict == Verdict.PASS`；`AutoLoopOrchestrator` 对 `NOT_VERIFIED` 与 `FAIL` 走同一支（非 PASS 即计入 `allPassed=false` 并 `round++`）。**因此当前实际行为是：报告未到会被当成一次失败、消耗重试轮次。**本节所述「独立等待分支」是待实现的设计，**在落地前不得当作平台已具备的能力**向客户陈述（与 §A4 的免责声明同一条纪律）。
 
 > **口径**：⑥⑦ 的测试结论来自**客户既有 CICD 或开发人员本机**回传的报告，报告天然**迟到**——fail-fast 流水线在失败时根本不产出报告。因此门禁拿到 `NOT_VERIFIED`（报告缺失 / 归属校验不通过）时，**平台不得把它当成「代码不行」去重新生成**，否则等于拿「没测」当「测了不达标」的证据，与本文档 §A4「报告缺失 ≠ 测试没通过」自相矛盾。
 >
