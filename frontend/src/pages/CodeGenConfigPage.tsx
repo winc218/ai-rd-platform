@@ -7,6 +7,7 @@ import { codeGenApi } from '../api/codeGen';
 import { credentialApi } from '../api/credential';
 import { claimApi, REMIND_CHANNEL_OPTIONS } from '../api/claim';
 import { usePermission } from '../stores/auth';
+import { useNavigate } from 'react-router-dom';
 import {
   ConcurrencyCard, InfrastructureCard, PLATFORM_CONFIG_READONLY_NOTICE, RepoIndexCard,
   VectorRetrievalCard, WebhookCard, usePlatformConfig,
@@ -42,6 +43,7 @@ export interface CodeGenConfigPageProps {
  */
 export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPageProps) {
   const canConfig = usePermission('system:config');
+  const navigate = useNavigate();
   // 5 张只读配置卡：模块级缓存，页签反复切换也只发一次 GET /system-config
   const { cfg: platformCfg, loading: platformLoading } = usePlatformConfig();
   const [loading, setLoading] = useState(false);
@@ -150,7 +152,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
     setSaving(true);
     try {
       await codeGenApi.resetConfig();
-      message.success('已删除落库配置，当前为 application.yml 默认值');
+      message.success('已删除库中已保存的配置，当前为配置文件（application.yml）默认值');
       await load();
     } catch {
       /* 全局错误提示已处理 */
@@ -275,8 +277,19 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="本次运行未从库中读到已保存的配置，当前显示的是 application.yml 默认值"
-          description="两种可能：① 首次运行，库里还没有配置行；② 上次保存的配置读不出来（后端日志有 log.error 与原因）。改完点「保存代码生成配置」会重新落库；若怀疑上次配置已损坏，可点「恢复默认」删掉落库那一行。"
+          message="本次运行使用的是配置文件默认值（上次保存的配置未能读取）"
+          description={
+            <span>
+              两种可能：① 首次运行，库里还没有配置行；② 上次保存的配置读不出来（后端日志有 log.error 与原因）。
+              改完点「保存代码生成配置」会重新落库；若确认上次配置已损坏，可点「恢复为配置文件默认值」删掉库里那一行。
+              若怀疑连的不是同一个库，可在系统管理 →「数据库状态」查看当前数据文件路径。
+            </span>
+          }
+          action={
+            <Button size="small" onClick={() => navigate('/system-manage/dbstatus')}>
+              去系统配置查看
+            </Button>
+          }
         />
       )}
 
@@ -497,11 +510,11 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 16 }}>
         <Button onClick={load} loading={loading}>重置</Button>
         <Popconfirm
-          title="删除落库的配置并回落到 application.yml 默认值？"
-          description="会删掉 codegen_config 里那一行，当前运行立即生效。"
+          title="删除库中已保存的配置，回落到配置文件（application.yml）默认值？"
+          description="会删掉 codegen_config 里那一行，当前运行立即生效；不影响你正在编辑的表单内容。"
           onConfirm={resetToDefaults}
         >
-          <Button danger loading={saving}>恢复默认</Button>
+          <Button danger loading={saving}>恢复为配置文件默认值</Button>
         </Popconfirm>
         <Button type="primary" icon={<ThunderboltOutlined />} loading={saving} onClick={saveCodegen}>
           保存代码生成配置

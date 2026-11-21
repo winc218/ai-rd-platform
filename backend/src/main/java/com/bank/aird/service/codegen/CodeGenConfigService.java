@@ -322,9 +322,11 @@ public class CodeGenConfigService {
             json = toPersistedJson(snapshot());
         } catch (RuntimeException e) {
             // 加密失败（如生产未配置 AES 密钥）→ 拒绝写库。明文落库比「存不住」严重得多。
-            throw new BusinessException(500, "代码生成配置已在本次运行生效，但敏感项加密失败、未写库"
-                    + "（重启后会回到默认值）：" + e.getMessage()
-                    + "。请检查凭据加密配置（CREDENTIAL_AES_KEY_REF / app.credential.aes-key-ref）。");
+            // 「本次已生效、重启会回默认」这句必须留着：它区分了「改了没生效」与「生效了但存不下」，
+            // 两者对运维的动作完全不同（前者重试保存，后者先修加密配置再说）。
+            throw new BusinessException(500, "代码生成配置本次已生效、重启会回默认：敏感项加密失败，未写库"
+                    + "（" + e.getMessage() + "）。请检查凭据加密配置"
+                    + "（CREDENTIAL_AES_KEY_REF / app.credential.aes-key-ref）后再保存一次。");
         }
         try {
             CodegenConfig row = codegenConfigRepository.findById(SINGLETON_ID).orElseGet(CodegenConfig::new);
@@ -336,8 +338,8 @@ public class CodeGenConfigService {
             configLoadedFromDb = true;
         } catch (RuntimeException e) {
             log.error("代码生成配置落库失败：{}", e.getMessage(), e);
-            throw new BusinessException(500, "代码生成配置已在本次运行生效，但写库失败"
-                    + "（重启后会回到默认值）：" + e.getMessage());
+            throw new BusinessException(500, "代码生成配置本次已生效、重启会回默认：写库失败"
+                    + "（" + e.getMessage() + "）。请检查数据库可用性后重试保存。");
         }
     }
 
