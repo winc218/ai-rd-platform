@@ -1,0 +1,5 @@
+# H2 数据文件路径确定化（v1.3）：必须在 DataSource Bean 创建之前执行，且要晚于日志初始化。
+# 用 @Component 收不到 ApplicationEnvironmentPreparedEvent（那时容器还没 refresh），
+# 所以只能经 spring.factories 注册为 ApplicationListener。
+org.springframework.context.ApplicationListener=\
+  com.bank.aird.config.DataSourcePathBootstrap

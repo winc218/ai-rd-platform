@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Button, Card, Form, Input, InputNumber, Radio, Select, Space, Switch, Tag, message,
+  Alert, Button, Card, Form, Input, InputNumber, Popconfirm, Radio, Select, Space, Switch, Tag, message,
 } from 'antd';
 import { ThunderboltOutlined, WarningOutlined } from '@ant-design/icons';
 import { codeGenApi } from '../api/codeGen';
@@ -62,6 +62,11 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
   const [multiRepoStrategy, setMultiRepoStrategy] = useState<string>('STRICT');
   const [rejectRollbackNode, setRejectRollbackNode] = useState<string>('AUTO_BY_DEFECT');
   const [retryDefault, setRetryDefault] = useState<number>(3);
+  /**
+   * 本次运行是否真的从库（codegen_config）读到了配置。
+   * null = 还没加载；false = 当前显示的是 application.yml 默认值（首次运行 / 上次配置读不出来）。
+   */
+  const [configLoadedFromDb, setConfigLoadedFromDb] = useState<boolean | null>(null);
 
   // 提交身份路径 + 敏感开关
   const [identityPath, setIdentityPath] = useState<PathKey>('A');
@@ -104,6 +109,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
         setMultiRepoStrategy(c.multiRepoStrategy || 'STRICT');
         setRejectRollbackNode(c.rejectRollbackNode || 'AUTO_BY_DEFECT');
         setRetryDefault(c.retryDefault ?? 3);
+        setConfigLoadedFromDb(c.configLoadedFromDb === true);
         setIdentityPath(ENUM_TO_PATH[c.identityPath || 'AUTO_PATH_A'] || 'A');
         setAllowSa(!!c.allowServiceAccountImpersonation);
         setAuthorizationRef(c.serviceAccountAuthorizationRef || '');
@@ -137,6 +143,20 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
     if (retrievalMode === 'vector') return embeddingEnabled ? 'VECTOR' : 'KEYWORD';
     if (retrievalMode === 'keyword') return 'KEYWORD';
     return embeddingEnabled ? 'VECTOR' : 'KEYWORD';
+  };
+
+  /** 恢复默认：删掉落库配置，后端会把内存也回退到 application.yml（无需重启）。 */
+  const resetToDefaults = async () => {
+    setSaving(true);
+    try {
+      await codeGenApi.resetConfig();
+      message.success('已删除落库配置，当前为 application.yml 默认值');
+      await load();
+    } catch {
+      /* 全局错误提示已处理 */
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveCodegen = async () => {
@@ -245,6 +265,20 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
         style={{ marginBottom: 12 }}
         message={PLATFORM_CONFIG_READONLY_NOTICE}
       />
+
+      {/*
+        配置没能从库里读出来时必须说出来：静默回落成 application.yml 默认值，
+        正是「界面看起来都配好了、实际是默认值」的成因（曾因此把 mock 数据当真实数据）。
+      */}
+      {configLoadedFromDb === false && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="本次运行未从库中读到已保存的配置，当前显示的是 application.yml 默认值"
+          description="两种可能：① 首次运行，库里还没有配置行；② 上次保存的配置读不出来（后端日志有 log.error 与原因）。改完点「保存代码生成配置」会重新落库；若怀疑上次配置已损坏，可点「恢复默认」删掉落库那一行。"
+        />
+      )}
 
       {/* ① 基础设施接入（只读 · 来自 GET /system-config） */}
       <InfrastructureCard cfg={platformCfg} loading={platformLoading} style={{ marginBottom: 12 }} />
@@ -462,6 +496,13 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 16 }}>
         <Button onClick={load} loading={loading}>重置</Button>
+        <Popconfirm
+          title="删除落库的配置并回落到 application.yml 默认值？"
+          description="会删掉 codegen_config 里那一行，当前运行立即生效。"
+          onConfirm={resetToDefaults}
+        >
+          <Button danger loading={saving}>恢复默认</Button>
+        </Popconfirm>
         <Button type="primary" icon={<ThunderboltOutlined />} loading={saving} onClick={saveCodegen}>
           保存代码生成配置
         </Button>

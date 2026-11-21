@@ -7,6 +7,7 @@ import com.bank.aird.entity.User;
 import com.bank.aird.service.AuditLogService;
 import com.bank.aird.service.codegen.CodeGenConfigService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,7 +44,7 @@ public class CodeGenConfigController extends BaseController {
         return ApiResponse.ok(codeGenConfigService.get());
     }
 
-    /** 44. 更新代码生成系统配置（敏感项不明文回显；空值保持原值）。 */
+    /** 44. 更新代码生成系统配置（敏感项不明文回显；空值保持原值；成功后立即落库）。 */
     @PutMapping("/system/codegen-config")
     @PreAuthorize("hasAuthority('system:config')")
     public ApiResponse<CodegenConfigVO> updateConfig(@RequestBody CodegenConfigUpdateRequest request) {
@@ -64,5 +65,19 @@ public class CodeGenConfigController extends BaseController {
                         "allowServiceAccountImpersonation", saAfter,
                         "allowServiceAccountImpersonationBefore", saBefore));
         return ApiResponse.ok(updated);
+    }
+
+    /**
+     * 44b. 删除落库配置，回落 {@code application.yml} 默认值（「恢复默认」）。
+     *
+     * <p>没有这个入口，一旦在界面里录错值就无法自证：接口永远显示那个错值，而库里那行也没人能看见。
+     * 删除后立即生效（内存同步回到基线），不需要重启。</p>
+     */
+    @DeleteMapping("/system/codegen-config/persisted")
+    @PreAuthorize("hasAuthority('system:config')")
+    public ApiResponse<CodegenConfigVO> resetPersistedConfig() {
+        User user = currentUser();
+        codeGenConfigService.resetPersisted(user.getId(), user.getName());
+        return ApiResponse.ok(codeGenConfigService.get());
     }
 }

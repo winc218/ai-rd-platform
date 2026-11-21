@@ -8,6 +8,7 @@ import com.bank.aird.dto.codegen.CodegenConfigUpdateRequest;
 import com.bank.aird.dto.codegen.CodegenConfigVO;
 import com.bank.aird.enums.EmbeddingMode;
 import com.bank.aird.enums.IdentityPath;
+import com.bank.aird.repository.CodegenConfigRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,8 @@ class CodeGenConfigServiceTest {
     private RepoRetrievalConfig repoRetrievalConfig;
     @Autowired
     private CodeGenConcurrencyConfig codeGenConcurrencyConfig;
+    @Autowired
+    private CodegenConfigRepository codegenConfigRepository;
 
     // 快照
     private int maxConcurrency;
@@ -67,6 +70,16 @@ class CodeGenConfigServiceTest {
         allowServiceAccountImpersonation = codeGenConcurrencyConfig.isAllowServiceAccountImpersonation();
         serviceAccountAuthorizationRef = codeGenConcurrencyConfig.getServiceAccountAuthorizationRef();
         claimRequireAllRepos = codeGenConcurrencyConfig.isClaimRequireAllRepos();
+    }
+
+    /**
+     * v1.3 起 {@code update()} 会落库（{@code codegen_config}），用例之间必须清掉，
+     * 否则后创建 Spring 上下文的其它测试类会 {@code @PostConstruct} 载入这里的值——
+     * 那正是本仓反复出现过的「跨测试污染」。
+     */
+    @AfterEach
+    void clearPersisted() {
+        codegenConfigRepository.deleteAll();
     }
 
     @AfterEach

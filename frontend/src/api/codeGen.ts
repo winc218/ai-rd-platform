@@ -50,6 +50,41 @@ export interface CodegenConfigUpdateParams {
   authorizationRef?: string;
 }
 
+/**
+ * 代码生成配置视图（对应后端 `CodegenConfigVO`，此处只列前端会读的字段）。
+ *
+ * <p>`configLoadedFromDb` 是 v1.3 加的：本次运行<b>是否真的从库（`codegen_config`）读到了配置</b>。
+ * `false` 有两种情形——首次运行库里还没有行，或上次的配置读不出来（后端已 `log.error` 并回落
+ * `application.yml`）。前端必须把它显示出来：静默回落正是「看起来配好了、其实是默认值」的成因。</p>
+ */
+export interface CodegenConfigVO {
+  maxConcurrency?: number;
+  queueCapacity?: number;
+  lockTtlSeconds?: number;
+  lockStore?: string;
+  gitlab?: {
+    enabled?: boolean;
+    mock?: boolean;
+    endpoint?: string;
+    tokenMasked?: string;
+    webhookSecretMasked?: string;
+    defaultBranch?: string;
+    timeoutSeconds?: number;
+  };
+  embeddingEnabled?: boolean;
+  retrievalMode?: string;
+  retrievalStrategy?: string;
+  identityPath?: string;
+  allowServiceAccountImpersonation?: boolean;
+  serviceAccountAuthorizationRef?: string;
+  claimRequireAllRepos?: boolean;
+  multiRepoStrategy?: string;
+  rejectRollbackNode?: string;
+  retryDefault?: number;
+  /** 本次运行是否从库中读到配置；false = 当前显示的是 application.yml 默认值。 */
+  configLoadedFromDb?: boolean;
+}
+
 /** 代码生成双模式 + 回查 + 身份/元数据 + 系统配置。 */
 export const codeGenApi = {
   // ---- 任务（接口 31~33） ----
@@ -104,6 +139,12 @@ export const codeGenApi = {
   // ---- 系统配置（接口 44，仅 system:config） ----
   getConfig: () => client.get('/system/codegen-config'),
   updateConfig: (data: CodegenConfigUpdateParams) => client.put('/system/codegen-config', data),
+  /**
+   * 恢复默认：删掉落库那一行配置，回落 `application.yml`（后端同步把内存也回退，无需重启）。
+   *
+   * <p>没有这个入口，一旦在界面里录错值就无法自证——接口永远显示那个错值，而库里那行也没人能看见。</p>
+   */
+  resetConfig: () => client.delete<{ data: CodegenConfigVO }>('/system/codegen-config/persisted'),
 };
 
 /** 代码生成状态展示文案（对齐 CodeGenStatus）。 */

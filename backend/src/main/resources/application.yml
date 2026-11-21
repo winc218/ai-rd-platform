@@ -23,7 +23,13 @@ spring:
     # 要么 8080 重启照旧丢配置，要么 74 个 @SpringBootTest 一起连上真实文件库。
     #
     # 若 DB_CLOSE_DELAY 出现在 file URL 上，它只对内存库有意义、此处无需也不应保留。
-    url: jdbc:h2:file:./data/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    #
+    # 【v1.3：路径已确定化】原来这里写死相对路径 ./data/aird，于是「同一个库」取决于
+    # 进程的 cwd：从 backend/ 起落在 backend/data/，从仓库根起落在 data/。同一台机器上
+    # 同时跑两个实例就会连两个库，表现是「数据凭空消失」（实测踩过）。
+    # 现在统一走 app.data.dir（默认 ${user.home}/.aird/data，绝对路径），与 cwd 无关；
+    # 具体解析/旧库迁移/绝对路径打印见 DataSourcePathBootstrap。
+    url: jdbc:h2:file:${app.data.dir}/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
@@ -73,6 +79,18 @@ server:
   port: ${SERVER_PORT:8080}
 
 app:
+  # ---------- 数据目录（v1.3：H2 库路径确定化） ----------
+  # 目标：同一台机器上不管从哪个目录启动，都连同一个库，并且能看出连的是哪个文件。
+  #
+  # 为什么不再用相对路径 ./data：相对路径是相对「进程 cwd」的，从 backend/ 启动落在
+  # backend/data/，从仓库根启动落在 data/——同一台机器上跑两个实例就会连两个库，
+  # 表现是「数据凭空消失」（实测踩过，排查了很久）。
+  #
+  # 默认 ${user.home}/.aird/data，可用 AIRD_DATA_DIR 覆盖（运维把库放到盘上时用）。
+  # 启动时会打印解析后的绝对路径（DataSourcePathBootstrap），排障先看那一行。
+  # 首次升级：若新路径无库而 ./data/aird.mv.db 存在，会自动复制过去（旧文件保留可回退）。
+  data:
+    dir: ${AIRD_DATA_DIR:${user.home}/.aird/data}
   jwt:
     # 生产环境务必通过环境变量覆盖为强随机密钥
     secret: ${JWT_SECRET:ai-rd-platform-demo-secret-key-please-change-0123456789}
