@@ -36,6 +36,31 @@ public final class AiThreeState {
     }
 
     /**
+     * 解析级别状态（写侧，成功路径，<b>原始值与归一值一起给</b>）。
+     *
+     * <p><b>为什么必须多一个原始值</b>：只有归一后的 {@code null} 时，看不出它是从
+     * 「键缺失」来的还是从「键在、值读不懂」来的——前者写的人<b>明确知道</b>自己没走
+     * 解析链（{@code NOT_APPLICABLE}），后者是解析器跑了、给了 {@code "L3"} / {@code 2.5} /
+     * {@code true}、读不懂（{@code UNKNOWN}）。归一化（{@code AiRunRecorder.intOrNull}）
+     * 把这两件事收成同一个 {@code null}，所以<b>事实必须在归一之前取</b>，并作为参数交进来。</p>
+     *
+     * <p><b>这不是分类洁癖</b>：{@code AiRunQueryService} 对两者的处置相反——
+     * {@code NOT_APPLICABLE} → {@code false}（不拦），{@code UNKNOWN} → {@code true}（拦）。
+     * 贴错一个状态位，同一行数据从「拦」变「放行」。与 {@code confirmStateOf(Object, String)}
+     * 是同一条纪律：区分所需的事实没进参数表，那个方法就一定会把两种东西混成一种。</p>
+     *
+     * @param rawValue        归一化<b>之前</b>的原始值（{@code extra.get("parseLevel")}）；{@code null} = 没给值
+     * @param normalizedLevel 归一化之后的级别；非 {@code null} 即 {@code APPLIED}
+     */
+    public static String parseStateOfSuccessValue(Object rawValue, Integer normalizedLevel) {
+        if (normalizedLevel != null) {
+            return APPLIED;
+        }
+        // 归一到 null 的两种来路：没给值 vs 给了但读不懂。显式写 null 与键缺失同属「没给值」。
+        return rawValue == null ? NOT_APPLICABLE : UNKNOWN;
+    }
+
+    /**
      * 解析级别状态（写侧，失败路径）。
      *
      * <p>失败路径的 null 是「链跑了、没跑出级别」→ {@code UNKNOWN}。

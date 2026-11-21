@@ -100,6 +100,64 @@ class AiRunRecorderResultJsonSourceTest {
                 "列是 null 而 JSON 写着 \"L3\" —— 同一行自相矛盾，实际 JSON=" + row.getExecResultJson());
     }
 
+    // ---------- 脏值的 state 必须是 UNKNOWN，不是 NOT_APPLICABLE ----------
+
+    /**
+     * 脏值不只是「列里没有数」——它同时把 <b>state</b> 贴错了。
+     *
+     * <p>缺陷（第 5 跳）：{@code intOrNull} 把两种 null 收成一个（A 键缺失、B 键在但值读不懂），
+     * 而下一行 {@code parseStateOfSuccess} 只看值不看来源，把 B 也贴成
+     * {@code NOT_APPLICABLE}（定义是「该阶段根本没有解析链，<b>写的人明确知道</b>」）。
+     * B 恰恰是「跑了、给了、读不懂」，应为 {@code UNKNOWN}（定义：不知道）。</p>
+     *
+     * <p>后果在 {@code AiRunQueryService}：{@code NOT_APPLICABLE} → {@code false}（不拦），
+     * {@code UNKNOWN} → {@code true}（拦）。贴错一个状态位，同一行数据从「拦」变「放行」。
+     * 所以「列里是 null」和「我们知道不知道」是两件事，必须分别断言。</p>
+     *
+     * <p>判据是<b>两个反向必须同时成立</b>：脏值 → {@code UNKNOWN}；键缺失 → {@code NOT_APPLICABLE}。
+     * 只测前一条的话，把方法改成恒 {@code UNKNOWN} 也能过——那是另一种假话（把
+     * 「写的人明确知道不适用」诬成「不知道」）。</p>
+     */
+    @Test
+    @DisplayName("脏值 \"L3\"：列 null、JSON 无键，且 state 必须是 UNKNOWN（不是 NOT_APPLICABLE）")
+    void dirtyValueIsUnknownNotNotApplicable() {
+        SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", "L3"));
+
+        assertEquals(AiThreeState.UNKNOWN, row.getParseLevelState(),
+                "键在、值读不懂 = 跑了没读出来 → UNKNOWN；贴成 NOT_APPLICABLE 会让门禁放行。实际="
+                        + row.getParseLevelState());
+    }
+
+    @Test
+    @DisplayName("非整数 2.5：state 同样必须是 UNKNOWN")
+    void fractionalIsUnknownNotNotApplicable() {
+        SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", 2.5));
+
+        assertEquals(AiThreeState.UNKNOWN, row.getParseLevelState(),
+                "脏数值与脏字符串是同一种「读不懂」，不许一个 UNKNOWN 一个 NOT_APPLICABLE。实际="
+                        + row.getParseLevelState());
+    }
+
+    @Test
+    @DisplayName("布尔 true：state 同样必须是 UNKNOWN")
+    void booleanIsUnknownNotNotApplicable() {
+        SkillExecutionLog row = recordAndCapture(Map.of("parseLevel", Boolean.TRUE));
+
+        assertEquals(AiThreeState.UNKNOWN, row.getParseLevelState(),
+                "布尔不是级别，与 \"L3\" 同属读不懂。实际=" + row.getParseLevelState());
+    }
+
+    @Test
+    @DisplayName("键缺失（②⑪④）：state 必须是 NOT_APPLICABLE —— 反向控制")
+    void missingKeyStaysNotApplicable() {
+        SkillExecutionLog row = recordAndCapture(Map.of("other", "x"));
+
+        assertEquals(AiThreeState.NOT_APPLICABLE, row.getParseLevelState(),
+                "没写这个键 = 写的人明确知道没走解析链 → NOT_APPLICABLE。"
+                        + "若这条也变成 UNKNOWN，说明修过头了：把「不适用」诬成「不知道」同样是假话。实际="
+                        + row.getParseLevelState());
+    }
+
     @Test
     @DisplayName("非整数 2.5：列 null，JSON 里也不许出现")
     void fractionalAppearsInNeitherColumnNorJson() {

@@ -99,13 +99,19 @@ public class AiRunRecorder {
         //
         // 只归一化这一次：下面 execResultJson 拿到的是同一个 Integer，不再自己对
         // extra 里的原始值另做一套解释——「同一行留痕只能有一个真相」。
-        Integer parseLevel = intOrNull(extra == null ? null : extra.get(PARSE_LEVEL_KEY));
+        Object rawParseLevel = extra == null ? null : extra.get(PARSE_LEVEL_KEY);
+        Integer parseLevel = intOrNull(rawParseLevel);
         row.setParseLevel(parseLevel);
         // 解析级别三态：成功路径传 null 的（②⑪④）是写的人<b>明确知道</b>自己没走解析链
         // → NOT_APPLICABLE；失败路径的 null 是「链跑了、没跑出级别」→ UNKNOWN（见 writeFailureRow）。
         // 两条路径分开写而不是抽一个函数按值反推：同一个 null 在两处意思不同，
         // 合一就会把失败行贴成「不在这条链上」，比不写还糟。
-        row.setParseLevelState(AiThreeState.parseStateOfSuccess(parseLevel));
+        //
+        // 归一之后还要看原始值：rawParseLevel 非 null 而 parseLevel 为 null，说明解析器
+        // 给了值但读不懂（"L3"/2.5/true）——那是 UNKNOWN，不是「明确知道不适用」。
+        // 只看归一值会把这一档贴成 NOT_APPLICABLE，而 AiRunQueryService 对两者的处置
+        // 相反（NOT_APPLICABLE 不拦、UNKNOWN 拦），贴错就是把本该拦的行放过去。
+        row.setParseLevelState(AiThreeState.parseStateOfSuccessValue(rawParseLevel, parseLevel));
         // 修复重试：解析链真算出了 retried 的调用方会把它放进 extra，这里如实落库。
         // 没放进来的（②⑪ 纯 Markdown、④ 的结构化适配分支）本来就没有解析链，
         // 也就没有「重试过没有」这个事实——不写，落库就是 NULL；绝不在这里
