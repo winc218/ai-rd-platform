@@ -26,6 +26,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -83,6 +84,8 @@ class IdentityConfigApiTest {
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("delete from identity_config");
+        // 本类走真实 HTTP，审计行会真的落库；留着会给后续用例（尤其是审计检索类）攒噪音。
+        jdbcTemplate.update("delete from audit_log where action = 'IDENTITY_CONFIG_UPDATE'");
         gitIdentityConfig.setAllowedDomains(originalAllowedDomains);
         gitIdentityConfig.setEnforceDomain(originalEnforceDomain);
         identityConfigService.loadPersisted();
@@ -198,6 +201,36 @@ class IdentityConfigApiTest {
 
         // 校验器这边也已经是新值：不需要重启
         assertTrue(validator.isDomainAllowed("a@mail.abc-bank.com"), "改完立即对校验生效");
+    }
+
+    /**
+     * 部署实测的 500 复现：白名单拼起来 **37 字符** → 曾经撞 `stage_to VARCHAR(32)`。
+     *
+     * <p>为什么这条要跑真实 HTTP：这个故障不在业务逻辑里，而在「审计表列宽 × 传参位置」上——
+     * 只有真的把 37 字符写进 `audit_log` 才能证明修好了（服务层用例用的是 JPA，同样能证明，
+     * 但这一条还能顺带守住「接口对外不再 500」）。</p>
+     */
+    @Test
+    void putAcceptsWhitelistLongerThan32CharsAndKeepsStageColumnsEmpty() throws Exception {
+        String token = login("admin");
+        String json = "{\"allowedDomains\":[\"abc-bank.com\",\"users.noreply.github.com\"]}";
+        assertEquals(37, "abc-bank.com,users.noreply.github.com".length(),
+                "元断言：这条用例必须真的超过 32 字符，否则复现不了本次故障");
+
+        ResponseEntity<byte[]> resp = put(token, json);
+
+        assertEquals(200, resp.getStatusCode().value(), text(resp));
+        assertEquals(List.of("abc-bank.com", "users.noreply.github.com"),
+                domainsOf(json(text(resp)).path("data")), "37 字符的白名单必须存得进去");
+
+        Map<String, Object> audit = jdbcTemplate.queryForMap(
+                "select stage_from, stage_to, detail_json from audit_log "
+                        + "where action = 'IDENTITY_CONFIG_UPDATE' order by created_at desc limit 1");
+        assertNull(audit.get("stage_from"), "白名单变更不是阶段流转：stage_from 必须为空");
+        assertNull(audit.get("stage_to"), "stage_to 是 VARCHAR(32) 的阶段名，白名单串不许塞这里");
+        String detail = String.valueOf(audit.get("detail_json"));
+        assertTrue(detail.contains("users.noreply.github.com") && detail.contains("before"),
+                "前后值要进 detail_json：" + detail);
     }
 
     @Test

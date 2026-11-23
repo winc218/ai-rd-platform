@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -149,6 +150,11 @@ public class IdentityConfigService {
      * <p>顺序与 {@code CodeGenConfigService} 保持一致：内存先生效，用户当场就能用；写库失败再报 500，
      * 并且必须把「本次已生效、重启会回默认」说清楚——两者对运维的动作完全不同。</p>
      *
+     * <p><b>事务边界（如实说明，不吞异常）</b>：写库与写审计在同一个 {@code @Transactional} 里。
+     * 若<b>审计</b>写失败，白名单那一行会随事务回滚，但<b>内存里的新值不会回退</b>（内存不是事务资源）
+     * ——即「校验与界面已是新值、库里仍是旧值」，重启或下次保存成功后自愈。这里<b>不 catch 审计异常</b>：
+     * 配置变更必须留痕，吞掉审计失败比报错更糟（那会变成「改了但查不到谁改的」）。</p>
+     *
      * @param req       请求（{@code allowedDomains} 可为空数组，表示「开启时不允许任何域」；
      *                  若显式带了 {@code enforceDomain}，本方法整单 400——开关不接受接口修改）
      * @param actorId   操作人（留痕）
@@ -167,7 +173,7 @@ public class IdentityConfigService {
                     + "如需启用/停用邮箱后缀校验，请改部署配置并重启；本接口只保存后缀白名单，保存后立即生效。");
         }
         List<String> normalized = normalizeEntries(req.allowedDomains());
-        String before = join(gitIdentityConfig.allowedDomainList());
+        List<String> beforeList = gitIdentityConfig.allowedDomainList();
 
         // 1) 内存生效（立即对校验与界面生效）
         applyAllowedDomains(normalized);
@@ -190,10 +196,30 @@ public class IdentityConfigService {
                     + e.getMessage() + "）。请检查数据库可用性后重试保存。");
         }
 
-        auditLogService.log(null, actorId, actorName, "IDENTITY_CONFIG_UPDATE", before, join(normalized),
-                Map.of("allowedDomains", normalized, "enforceDomain", gitIdentityConfig.isEnforceDomain(),
-                        "source", SOURCE_DB));
+        // 3) 留痕：stageFrom/stageTo 必须为 null。
+        //    这两列是 VARCHAR(32) 的「阶段名」语义（枚举名或 null）。曾经把白名单拼串当阶段名传进去，
+        //    两个内网后缀加一个逗号就 37 字符 —— **改配置这个动作本身被审计表的结构挡住了**，
+        //    报的是 `Value too long for column "stage_to"`，与「白名单非法」毫无关系，极难自查。
+        //    白名单的前后值属于 detail 的内容，不是阶段流转。
+        auditLogService.log(null, actorId, actorName, "IDENTITY_CONFIG_UPDATE", null, null,
+                auditDetail(beforeList, normalized));
         return get();
+    }
+
+    /**
+     * 审计明细：前后两份后缀列表 + 开关生效值（前后值放 detail，不放 stageFrom/stageTo）。
+     *
+     * @param before 变更前的后缀列表（取内存里的生效值）
+     * @param after  变更后的后缀列表（已归一化）
+     * @return 可序列化的明细（用 LinkedHashMap 保序，日志里读起来和请求顺序一致）
+     */
+    private Map<String, Object> auditDetail(List<String> before, List<String> after) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("before", before);
+        detail.put("after", after);
+        detail.put("enforceDomain", gitIdentityConfig.isEnforceDomain());
+        detail.put("source", SOURCE_DB);
+        return detail;
     }
 
     // ---------- 内部 ----------

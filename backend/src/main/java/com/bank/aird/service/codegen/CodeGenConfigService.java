@@ -249,8 +249,10 @@ public class CodeGenConfigService {
             }
             codeGenConcurrencyConfig.setAllowServiceAccountImpersonation(after);
             if (before != after || after) {
+                // stageFrom/stageTo 只放阶段枚举名或 null：这是一个布尔开关的前后值，不是阶段流转，
+                // 传进去会让审计表出现 stage_from=true 这种读不懂的账（且这两列是 VARCHAR(32) 的阶段名语义）。
                 auditLogService.log(null, actorId, actorName, "CODEGEN_CONFIG_SENSITIVE_UPDATE",
-                        String.valueOf(before), String.valueOf(after),
+                        null, null,
                         Map.of("key", "allow-service-account-impersonation",
                                 "before", before, "after", after,
                                 "authorizationRef", after

@@ -360,9 +360,11 @@ public class FeatureVersionService {
         approval.setTargetStage(MergedStageEnum.FEATURE_STORY.name());
         stageApprovalRepository.save(approval);
 
+        // stageFrom/stageTo 只放阶段枚举名或 null。这里是「回滚到第几版」，不是阶段流转，
+        // 版本号放 detail（否则审计表会出现 stage_from=3 这种读不懂的账）。
         auditLogService.log(requirementId, operator == null ? null : operator.getId(),
                 operator == null ? "AI" : operator.getName(), "FEATURE_VERSION_ROLLBACK",
-                String.valueOf(version), String.valueOf(version),
+                null, null,
                 Map.of("reason", reason, "activeVersion", String.valueOf(version)));
         log.info("[feature-version] req={} rollback to v{} by {}", requirementId, version,
                 operator == null ? "-" : operator.getName());
@@ -441,9 +443,14 @@ public class FeatureVersionService {
         if (!contentChanged.isEmpty()) {
             log.warn("[feature-version] story={} AC 内容已变化但仍按序号继承澄清，请复核：{}",
                     newStory.getCode(), contentChanged);
+            // stageFrom/stageTo 只放阶段枚举名或 null：这里是「哪个故事」而不是阶段，
+            // 故事编号放 detail（超 32 字符就撞列宽，且语义也不对）。
             auditLogService.log(newStory.getRequirementId(), null, "AI", "AC_CARRY_CONTENT_CHANGED",
-                    oldStory.getCode(), newStory.getCode(),
-                    Map.of("acs", String.join(",", contentChanged), "note", "AC 内容变化，澄清状态已继承，需人工复核"));
+                    null, null,
+                    Map.of("oldStoryCode", String.valueOf(oldStory.getCode()),
+                            "newStoryCode", String.valueOf(newStory.getCode()),
+                            "acs", String.join(",", contentChanged),
+                            "note", "AC 内容变化，澄清状态已继承，需人工复核"));
         }
         return carried;
     }

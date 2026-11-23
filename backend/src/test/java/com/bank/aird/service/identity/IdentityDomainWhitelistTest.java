@@ -8,9 +8,13 @@ import com.bank.aird.common.IdGenerator;
 import com.bank.aird.config.GitIdentityConfig;
 import com.bank.aird.dto.identity.IdentityConfigUpdateRequest;
 import com.bank.aird.dto.identity.IdentityConfigVO;
+import com.bank.aird.entity.AuditLog;
 import com.bank.aird.entity.User;
+import com.bank.aird.repository.AuditLogRepository;
 import com.bank.aird.repository.IdentityConfigRepository;
 import com.bank.aird.repository.UserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +30,7 @@ import java.util.Locale;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,6 +64,8 @@ class IdentityDomainWhitelistTest {
     private IdentityConfigService identityConfigService;
     @Autowired
     private IdentityConfigRepository identityConfigRepository;
+    @Autowired
+    private AuditLogRepository auditLogRepository;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -308,5 +315,57 @@ class IdentityDomainWhitelistTest {
         assertTrue(note.contains("2"), "要说清允许几条：" + note);
         assertTrue(note.toLowerCase(Locale.ROOT).contains("mail.abc-bank.com"),
                 "要说明「后缀匹配」会顺带命中子域，否则运维不知道为什么多出一条：" + note);
+    }
+
+    // ---------- 审计：改配置的账要记得住，且不许把白名单串塞进阶段列 ----------
+
+    /** 本类写下的「白名单变更」审计行（按 action 过滤，测试事务内只会有本用例写的）。 */
+    private List<AuditLog> identityAudits() {
+        return auditLogRepository.findAll().stream()
+                .filter(a -> "IDENTITY_CONFIG_UPDATE".equals(a.getAction()))
+                .toList();
+    }
+
+    /**
+     * 真实故障复现：白名单拼起来 37 字符 → 曾经 500（`Value too long for column "stage_to"`）。
+     *
+     * <p>两条内网后缀加一个逗号就超了 `stage_from/stage_to VARCHAR(32)`，于是「改配置」这个动作
+     * 被审计表的结构挡住，而报错信息与「白名单非法」毫无关系，很难自查。</p>
+     */
+    @Test
+    void longWhitelistSavesAndAuditKeepsStageColumnsEmpty() throws Exception {
+        List<String> domains = List.of("abc-bank.com", "users.noreply.github.com");
+        assertEquals(37, String.join(",", domains).length(),
+                "元断言：这条用例必须真的超过 32 字符，否则复现不了本次故障");
+
+        IdentityConfigVO vo = save(domains);
+
+        assertEquals(domains, vo.allowedDomains(), "37 字符的白名单必须存得进去（否则故障没修）");
+
+        List<AuditLog> rows = identityAudits();
+        assertEquals(1, rows.size(), "保存成功必须留一条审计");
+        AuditLog row = rows.get(0);
+        assertNull(row.getStageFrom(), "白名单变更不是阶段流转：stage_from 必须为空");
+        assertNull(row.getStageTo(), "stage_to 是 VARCHAR(32) 的阶段名，白名单串不许塞这里");
+
+        JsonNode detail = new ObjectMapper().readTree(row.getDetailJson());
+        assertEquals("[\"abc-bank.com\",\"users.noreply.github.com\"]", detail.path("after").toString(),
+                "前后值要进 detail，否则「改了哪些后缀」就查不出来了");
+        assertEquals("[\"abc-bank.com\"]", detail.path("before").toString(),
+                "before 取变更前的生效值（本用例起点是 yml 默认 abc-bank.com）");
+        assertFalse(detail.path("enforceDomain").isMissingNode(), "detail 里要带开关生效值");
+    }
+
+    /** 没改成就不许记一条「改了」的账（审计只记结果，不记尝试）。 */
+    @Test
+    void rejectedSaveLeavesNoAuditRow() {
+        int before = identityAudits().size();
+
+        assertThrows(BusinessException.class, () -> save(List.of("abc-bank.com", "bad entry.com")));
+        assertEquals(before, identityAudits().size(), "非法条目整单被拒：不得产生审计行");
+
+        assertThrows(BusinessException.class, () -> identityConfigService.update(
+                new IdentityConfigUpdateRequest(List.of("abc-bank.com"), Boolean.TRUE), actorId, "x"));
+        assertEquals(before, identityAudits().size(), "试图改开关被 400：同样不得留痕");
     }
 }

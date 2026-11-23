@@ -157,10 +157,14 @@ public class CrossRepoCoordinator {
         // 放行门槛校验
         RepoReleaseGateVO gate = checkReleaseGate(requirementId, strategy);
 
+        // stageFrom/stageTo 只放阶段枚举名或 null。这里原来是 xrepoGroupId（XREQ-<需求ID>），
+        // 那是分组标识而不是阶段；组 id 放 detail，避免审计表出现 stage_to=XREQ-123 这种账
+        // （这两列是 VARCHAR(32)，一旦 id 位数或前缀变化就会撞长度）。
         auditLogService.log(requirementId, operatorId, operatorName, "CODEGEN_CROSS_REPO_SUBMIT",
-                null, xrepoGroupId,
+                null, null,
                 Map.of("repoIds", targets, "mode", resolvedMode.name(), "strategy", strategy,
                         "taskCount", tasks.size(), "depsSynced", synced, "mrBackfilled", backfilled,
+                        "xrepoGroupId", xrepoGroupId,
                         "gatePass", gate.pass()));
 
         List<CrossRepoSubmitResponse.RepoTaskItem> items = new ArrayList<>();
