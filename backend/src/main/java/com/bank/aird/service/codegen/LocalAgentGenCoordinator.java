@@ -326,6 +326,8 @@ public class LocalAgentGenCoordinator {
         record.setHeadCommit(result.headCommit());
         record.setCommitExists(result.commitExists());
         record.setDiffSummary(result.diffSummary());
+        // V39：把变更文件数单独落成整数列，供证据等级判 E2（不许解析 diffSummary 的中文）
+        record.setChangedFileCount(result.changedFileCount());
         record.setPassed(finalPassed);
         record.setOperator(operatorName);
         record.setVerifyTime(Instant.now());

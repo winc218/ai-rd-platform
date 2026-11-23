@@ -597,6 +597,8 @@ public class GitLabSyncService {
         log.info("回查仓库 {} 分支 {}：passed={}（{}）", repoId, branchName, passed, reason);
         return new VerifyResult(branchExists, head, commitExists, diffSummary, passed,
                 authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason,
+                // 「未知」就传 null，不传 0：0 在 E2 里是「确实没变更」这个事实结论
+                changedKnown ? changedCount : null,
                 baseRef, baseSha);
     }
 
@@ -727,6 +729,17 @@ public class GitLabSyncService {
             String identityMismatchReason,
             String reason,
             /**
+             * 本次回查得到的<b>变更文件数</b>（V39，可空 = 读不出来）。
+             *
+             * <p><b>为什么要把它带出来</b>：证据等级 E2 要判「变更文件数 &gt; 0」，
+             * 而它原来只存在于 {@code diffSummary} 的中文句子里。留在字符串里就只能靠解析，
+             * 文案一改等级就静默漂移。带上它之后，判定侧有整数可用。</p>
+             *
+             * <p>口径随基线语义变化：有基线时是「相对基线的差异数」，无基线时是「该提交自身的变更数」，
+             * 由 {@link #baseSha()} 是否为空区分（与 {@code diffSummary} 的口径一致）。</p>
+             */
+            Integer changedFileCount,
+            /**
              * 本次回查用的基线分支名（V37，可空）。只用于留痕/文案：判定看 {@link #baseSha()}。
              */
             String baseRef,
@@ -745,7 +758,8 @@ public class GitLabSyncService {
                             String committerName, String committerEmail, Boolean identityMatched,
                             String identityMismatchReason, String reason) {
             this(branchExists, headCommit, commitExists, diffSummary, passed, authorName, authorEmail,
-                    committerName, committerEmail, identityMatched, identityMismatchReason, reason, null, null);
+                    committerName, committerEmail, identityMatched, identityMismatchReason, reason,
+                    null, null, null);
         }
 
         public boolean hasIdentityCheck() {
