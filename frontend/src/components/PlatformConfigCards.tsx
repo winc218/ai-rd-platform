@@ -305,15 +305,16 @@ export function GitIdentityPolicyCard({ cfg, loading = false, style }: PlatformC
   return (
     <Card
       size="small" style={style}
-      loading={loading && !cfg} title="Git 身份策略（邮箱域校验）" extra={readonlyExtra()}
+      loading={loading && !cfg}       title="Git 身份策略（黑名单 · 必填口径 · 只读）" extra={readonlyExtra()}
     >
       <ConfigRows
         items={[
           {
-            label: '邮箱域强校验',
-            value: boolText(policy.enforceDomain, '已开启（四道闸）', '已关闭（默认）'),
+            // 与可编辑区块同一套术语：说「启用邮箱后缀校验」，不说「强校验」
+            label: '启用邮箱后缀校验',
+            value: boolText(policy.enforceDomain, '已启用（黑名单 + 白名单生效）', '未启用（默认，不校验邮箱域）'),
           },
-          { label: '配置键', value: valueText(policy.enforceDomainKey) },
+          { label: '配置键（改它需重启）', value: valueText(policy.enforceDomainKey) },
           { label: '允许域白名单', value: (policy.allowedDomains || []).join(', ') || '—' },
           { label: '个人邮箱黑名单', value: (policy.blockedDomains || []).join(', ') || '—' },
           { label: '要求 gitEmailVerified', value: boolText(policy.requireVerified, '是', '否') },

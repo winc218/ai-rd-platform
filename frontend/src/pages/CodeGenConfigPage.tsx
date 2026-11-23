@@ -13,6 +13,7 @@ import {
   RepoIndexCard,
   VectorRetrievalCard, WebhookCard, usePlatformConfig,
 } from '../components/PlatformConfigCards';
+import { GitEmailDomainEditor } from '../components/GitEmailDomainEditor';
 
 type PathKey = 'A' | 'B' | 'C';
 const PATH_TO_ENUM: Record<PathKey, string> = { A: 'AUTO_PATH_A', B: 'FORCE_B', C: 'FORCE_C' };
@@ -379,7 +380,10 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
       {/* ⑥ 仓库索引策略（只读） */}
       <RepoIndexCard cfg={platformCfg} loading={platformLoading} style={{ marginBottom: 12 }} />
 
-      {/* v1.3：邮箱域校验开关的生效值（默认关闭），运维对照配置键确认现状 */}
+      {/* v1.3：邮箱后缀白名单改为运行时配置（可编辑 + 落库 + 立即生效）；开关仍属部署配置 */}
+      <GitEmailDomainEditor style={{ marginBottom: 12 }} />
+
+      {/* 黑名单与「必填/已验证」口径的只读参考（这些不是运营数据，不给编辑入口） */}
       <GitIdentityPolicyCard cfg={platformCfg} loading={platformLoading} style={{ marginBottom: 12 }} />
 
       {/* 提交身份与认领策略 */}

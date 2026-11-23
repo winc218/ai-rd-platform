@@ -61,14 +61,38 @@ public class GitIdentityValidator {
         return e.substring(at + 1);
     }
 
-    /** 域是否在允许白名单（多域）。 */
+    /**
+     * 邮箱域是否命中白名单（<b>后缀匹配</b>，多后缀）。
+     *
+     * <p><b>为什么是后缀而不是全等</b>：内网有多个统一后缀（{@code abc-bank.com}、
+     * {@code mail.abc-bank.com}），逐个全列既啰嗦又容易漏。规则写成「等于条目或以其为后缀」：
+     * 条目 {@code abc-bank.com} 命中 {@code a@abc-bank.com}，也命中 {@code a@mail.abc-bank.com}；
+     * 但<b>不会</b>命中 {@code a@notabc-bank.com}（必须先有一个点，避免「后缀」变成「子串」）。</p>
+     *
+     * <p><b>空白名单 = 不允许任何域</b>（不是全部放行）：开关开着却没配后缀是<b>配置错误</b>，
+     * 按 fail-closed 处理，启动时会 {@code log.warn} 一次（见 {@code IdentityConfigService}）。</p>
+     *
+     * @param email 邮箱（大小写不敏感；条目已由 {@code allowedDomainList()} 归一化为小写、无前导 {@code @}）
+     * @return 是否命中
+     */
     public boolean isDomainAllowed(String email) {
         String domain = domainOf(email);
         if (domain == null) {
             return false;
         }
         List<String> allowed = config.allowedDomainList();
-        return !allowed.isEmpty() && allowed.contains(domain);
+        if (allowed.isEmpty()) {
+            return false;
+        }
+        for (String entry : allowed) {
+            if (entry.isEmpty()) {
+                continue;
+            }
+            if (domain.equals(entry) || domain.endsWith("." + entry)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

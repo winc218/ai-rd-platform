@@ -20,6 +20,17 @@ export interface GitIdentityConfigParams {
   blockedDomains?: string[];
 }
 
+/**
+ * Git 邮箱**后缀白名单**更新入参（运行时配置，落库 `identity_config`）。
+ *
+ * <p>只含白名单：开关 `app.git-identity.enforce-domain` 属部署配置，本接口**有意**不接收它
+ * ——收下来又存不住，就是「看起来改了、重启回默认」那类事故。</p>
+ */
+export interface IdentityDomainsUpdateParams {
+  /** 后缀列表（如 `['abc-bank.com', 'mail.abc-bank.com']`）；空数组表示「启用时不允许任何域」。 */
+  allowedDomains: string[];
+}
+
 /** 提交身份预览（含每仓库 author/committer/域名/采用路径/阻断提示）。 */
 export const identityApi = {
   /**
@@ -43,6 +54,18 @@ export const identityApi = {
   /** 更新邮箱域配置（仅 system:config）。 */
   updateGitIdentityConfig: (data: GitIdentityConfigParams) =>
     client.put('/system/git-identity-config', data),
+
+  /**
+   * 邮箱**后缀白名单**的运行时配置（含开关生效值、来源、时间戳）。
+   *
+   * <p>与上面的 `gitIdentityConfig` 不是同一个东西：那条是老的域策略只读视图；这条是可写的
+   * 白名单，保存后**立即生效**（改完不必重启，也不必改部署脚本）。</p>
+   */
+  identityConfig: () => client.get('/system/identity-config'),
+
+  /** 保存后缀白名单（仅 system:config；立即生效并落库）。 */
+  updateIdentityConfig: (data: IdentityDomainsUpdateParams) =>
+    client.put('/system/identity-config', data),
 
   /** commit message Trailer（8 字段）预览。 */
   commitMetaPreview: (taskId: number) => client.get(`/code-gen/tasks/${taskId}/commit-meta/preview`),
