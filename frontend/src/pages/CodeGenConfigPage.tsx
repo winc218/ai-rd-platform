@@ -9,7 +9,8 @@ import { claimApi, REMIND_CHANNEL_OPTIONS } from '../api/claim';
 import { usePermission } from '../stores/auth';
 import { useNavigate } from 'react-router-dom';
 import {
-  ConcurrencyCard, InfrastructureCard, PLATFORM_CONFIG_READONLY_NOTICE, RepoIndexCard,
+  ConcurrencyCard, GitIdentityPolicyCard, InfrastructureCard, PLATFORM_CONFIG_READONLY_NOTICE,
+  RepoIndexCard,
   VectorRetrievalCard, WebhookCard, usePlatformConfig,
 } from '../components/PlatformConfigCards';
 
@@ -377,6 +378,9 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
 
       {/* ⑥ 仓库索引策略（只读） */}
       <RepoIndexCard cfg={platformCfg} loading={platformLoading} style={{ marginBottom: 12 }} />
+
+      {/* v1.3：邮箱域校验开关的生效值（默认关闭），运维对照配置键确认现状 */}
+      <GitIdentityPolicyCard cfg={platformCfg} loading={platformLoading} style={{ marginBottom: 12 }} />
 
       {/* 提交身份与认领策略 */}
       <Card size="small" title="提交身份与认领配置（决策A/B/C）" style={{ marginBottom: 12 }}>

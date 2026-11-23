@@ -94,6 +94,18 @@ for (const state of STATES) {
     `实际 ${JSON.stringify(view.tone)}`);
 }
 
+// ---------- 1b. DOMAIN_NOT_ALLOWED 的映射必须保留（哪怕后端默认不再产出它） ----------
+// v1.3 起 `app.git-identity.enforce-domain` 默认关闭，后端在该开关关闭时**不会**产出
+// DOMAIN_NOT_ALLOWED（历史「域不合规」的用户会回到 OK）。这个映射因此看起来像死代码——
+// 但开关一开它就要用，删掉会让「域校验开启」这条路径在界面上变成空白标签。
+// 断言锁的是「别顺手删」这件事，不是配色偏好。
+const domainView = m.leaderGitIdentityOf({ state: 'DOMAIN_NOT_ALLOWED' });
+checkTrue('DOMAIN_NOT_ALLOWED 的 label 仍保留（开关关闭时后端不产出，开启时要用）',
+  typeof domainView.label === 'string' && domainView.label.length > 0, `实际 ${JSON.stringify(domainView.label)}`);
+checkContains('DOMAIN_NOT_ALLOWED 的文案仍指向「邮箱域/白名单」',
+  domainView.label + domainView.tooltip, '白名单');
+check('DOMAIN_NOT_ALLOWED 仍是橙（warning，不是绿也不是红）', domainView.tone, 'warning');
+
 // ---------- 2. 一个绿色都不许有 ----------
 // 绿色 = 平台核实过；这里核对的只是「配置填对了没有」。
 total += 1;

@@ -291,6 +291,39 @@ export function VectorRetrievalCard({ cfg, loading = false, style }: PlatformCar
   );
 }
 
+/**
+ * ⑥ Git 身份策略（v1.3：邮箱域校验开关的**生效值**）。
+ *
+ * <p>为什么要有这张卡：`app.git-identity.enforce-domain` **默认关闭**，关闭意味着平台不再校验
+ * 邮箱域。页面上看不到当前取值，运维只能靠猜——`report.self-declared-policy` 已经这么坑过一次
+ * （配错静默回落，事后无处可查）。这里把开关、键名、名单与一句话解释一起摆出来。</p>
+ *
+ * <p>措辞直接取后端的 `note`（唯一文案来源），前端不再自己拼一套；名单也用后端的生效值。</p>
+ */
+export function GitIdentityPolicyCard({ cfg, loading = false, style }: PlatformCardProps) {
+  const policy = cfg?.gitIdentity || {};
+  return (
+    <Card
+      size="small" style={style}
+      loading={loading && !cfg} title="Git 身份策略（邮箱域校验）" extra={readonlyExtra()}
+    >
+      <ConfigRows
+        items={[
+          {
+            label: '邮箱域强校验',
+            value: boolText(policy.enforceDomain, '已开启（四道闸）', '已关闭（默认）'),
+          },
+          { label: '配置键', value: valueText(policy.enforceDomainKey) },
+          { label: '允许域白名单', value: (policy.allowedDomains || []).join(', ') || '—' },
+          { label: '个人邮箱黑名单', value: (policy.blockedDomains || []).join(', ') || '—' },
+          { label: '要求 gitEmailVerified', value: boolText(policy.requireVerified, '是', '否') },
+          { label: '说明', value: valueText(policy.note) },
+        ]}
+      />
+    </Card>
+  );
+}
+
 /** ⑤ 仓库索引策略（架构 §5 三层架构）。 */
 export function RepoIndexCard({ cfg, loading = false, style }: PlatformCardProps) {
   const index = cfg?.repoIndex || {};

@@ -15,6 +15,8 @@ import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.security.UserPrincipal;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,6 +68,26 @@ class RepoLeaderGitIdentityTest {
     private RepoRepository repoRepository;
     @Autowired
     private RepoLeaderRepository repoLeaderRepository;
+
+    /**
+     * 本类守的是<b>「开启域校验」</b>时的判定顺序（四道闸）。
+     *
+     * <p>v1.3 起该开关默认关闭，所以这里显式打开；关闭时的行为由
+     * {@code GitIdentityDomainSwitchOffTest} 专门钉住。还原放 {@code @AfterEach}：
+     * 开关是**进程内单例 Bean**，不还原会污染同上下文里的其它用例。</p>
+     */
+    private boolean originalEnforceDomain;
+
+    @BeforeEach
+    void enableDomainCheck() {
+        originalEnforceDomain = gitIdentityConfig.isEnforceDomain();
+        gitIdentityConfig.setEnforceDomain(true);
+    }
+
+    @AfterEach
+    void restoreDomainCheck() {
+        gitIdentityConfig.setEnforceDomain(originalEnforceDomain);
+    }
 
     /** 白名单里的域（取自配置，不硬编码，避免配置改了用例假绿）。 */
     private String allowedEmail(String localPart) {
@@ -262,6 +284,9 @@ class RepoLeaderGitIdentityTest {
         String personal = blocked.get(0);
 
         GitIdentityConfig misconfigured = new GitIdentityConfig();
+        // 这个用例验的是「开启域校验时」黑名单优先于白名单，必须显式打开开关：
+        // 默认关闭后域闸整段跳过，不打开这条会变成「测误配、其实压根没判域」。
+        misconfigured.setEnforceDomain(true);
         misconfigured.setAllowedDomains(String.join(",", gitIdentityConfig.allowedDomainList()) + "," + personal);
         misconfigured.setBlockedDomains(personal);
         // 误配的配置要同时进入 validator（域判定在这里）与 resolver（hint 文案在这里）

@@ -50,6 +50,8 @@ class GitIdentityResolverTest {
     private CodeGenConcurrencyConfig codeGenConcurrencyConfig;
     @Autowired
     private IdGenerator idGenerator;
+    @Autowired
+    private org.springframework.context.ApplicationContext applicationContext;
 
     private IdentityPath originalPath;
     private boolean originalAllowSa;
@@ -132,11 +134,23 @@ class GitIdentityResolverTest {
 
     @Test
     void personalEmailBlocks() {
-        Repo repo = repo();
-        User leader = user("李四", "lisi@gmail.com", true);
-        leader(repo.getId(), leader.getId());
-        assertThrows(IdentityUnresolvedException.class, () -> resolver.resolve(repo.getId(), null),
-                "个人邮箱硬拦截 → 阻断");
+        // 域校验 v1.3 起默认关闭：这条用例守的是「开启时」的硬拦截，必须显式打开，
+        // 否则它会因为 CREDENTIAL_MISSING 之类的别的原因「恰好也抛异常」而假绿。
+        com.bank.aird.config.GitIdentityConfig cfg =
+                applicationContext.getBean(com.bank.aird.config.GitIdentityConfig.class);
+        boolean original = cfg.isEnforceDomain();
+        cfg.setEnforceDomain(true);
+        try {
+            Repo repo = repo();
+            User leader = user("李四", "lisi@gmail.com", true);
+            leader(repo.getId(), leader.getId());
+            IdentityUnresolvedException e = assertThrows(IdentityUnresolvedException.class,
+                    () -> resolver.resolve(repo.getId(), null), "个人邮箱硬拦截 → 阻断");
+            assertEquals(com.bank.aird.enums.IdentityCheckResult.NOT_MAINTAINED, e.getCheckResult(),
+                    "必须是「邮箱域」这一档拦下的，不是别的原因");
+        } finally {
+            cfg.setEnforceDomain(original);
+        }
     }
 
     @Test

@@ -30,6 +30,8 @@ class GitIdentityValidatorTest {
         GitIdentityConfig c = new GitIdentityConfig();
         c.setAllowedDomains("abc-bank.com,bank.com");
         c.setBlockedDomains("gmail.com,qq.com,163.com");
+        // 这一类守的是「开启域校验」时的四道闸语义（默认关闭后仍需可验证）
+        c.setEnforceDomain(true);
         return c;
     }
 
@@ -119,6 +121,26 @@ class GitIdentityValidatorTest {
         when(gs.isEmailRegistered(anyString(), any())).thenReturn(true);
         GitIdentityValidator v = validator(config(), mock(UserRepository.class), gs);
         v.validateOrThrow(user("张三", "zhang.san@abc-bank.com", true), 10L);
+    }
+
+    /**
+     * 关闭域校验（v1.3 默认）：黑名单/白名单两道闸被跳过，**但**「必填」与「已验证」照旧。
+     */
+    @Test
+    void domainGatesSkippedWhenSwitchOff() {
+        GitIdentityConfig cfg = config();
+        cfg.setEnforceDomain(false);
+        GitIdentityValidator v = validator(cfg, mock(UserRepository.class), mock(GitLabSyncService.class));
+
+        GitIdentityValidator.ValidationResult personal = v.check(user("张三", "someone@gmail.com", true));
+        assertTrue(personal.ok(), "关闭域校验后个人邮箱域不再阻断：" + personal.reason());
+        GitIdentityValidator.ValidationResult outside = v.check(user("张三", "zhang@unknown.com", true));
+        assertTrue(outside.ok(), "关闭域校验后非白名单域不再阻断：" + outside.reason());
+
+        // 必填与已验证不随开关关闭
+        assertFalse(v.check(user("张三", null, true)).ok(), "gitEmail 必填仍然生效");
+        assertFalse(v.check(user("张三", "someone@gmail.com", false)).ok(),
+                "gitEmailVerified=false 仍然阻断（它属于「已验证」，与域无关）");
     }
 
     @Test

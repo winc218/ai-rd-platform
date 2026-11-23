@@ -1,6 +1,7 @@
 package com.bank.aird.service;
 
 import com.bank.aird.config.CodeGenConcurrencyConfig;
+import com.bank.aird.config.GitIdentityConfig;
 import com.bank.aird.config.GitLabConfig;
 import com.bank.aird.config.RepoRetrievalConfig;
 import com.bank.aird.dto.system.SystemRuntimeConfigVO;
@@ -42,6 +43,7 @@ public class SystemConfigService {
     private final CodeGenConcurrencyConfig concurrencyConfig;
     private final GitLabConfig gitLabConfig;
     private final RepoRetrievalConfig retrievalConfig;
+    private final GitIdentityConfig gitIdentityConfig;
 
     /** 分布式锁后端（启动期锁定项，运行时不可改）。 */
     @Value("${app.codegen.lock-store:memory}")
@@ -66,11 +68,13 @@ public class SystemConfigService {
     public SystemConfigService(Environment environment,
                                CodeGenConcurrencyConfig concurrencyConfig,
                                GitLabConfig gitLabConfig,
-                               RepoRetrievalConfig retrievalConfig) {
+                               RepoRetrievalConfig retrievalConfig,
+                               GitIdentityConfig gitIdentityConfig) {
         this.environment = environment;
         this.concurrencyConfig = concurrencyConfig;
         this.gitLabConfig = gitLabConfig;
         this.retrievalConfig = retrievalConfig;
+        this.gitIdentityConfig = gitIdentityConfig;
     }
 
     /**
@@ -85,7 +89,8 @@ public class SystemConfigService {
                 webhook(),
                 vectorRetrieval(),
                 repoIndex(),
-                reportPolicy());
+                reportPolicy(),
+                gitIdentityPolicy());
     }
 
     /**
@@ -102,6 +107,27 @@ public class SystemConfigService {
         return new SystemRuntimeConfigVO.ReportPolicyVO(raw,
                 com.bank.aird.service.report.SelfDeclaredPolicy.effective(raw),
                 com.bank.aird.service.report.SelfDeclaredPolicy.blocked(raw));
+    }
+
+    /**
+     * Git 身份策略的生效值（v1.3：邮箱域校验开关）。
+     *
+     * <p>键名也一并返回：运维确认「现在是关的」之后，下一步就是照着键去改，
+     * 不该让他再去翻一遍文档找 {@code app.git-identity.enforce-domain} 怎么拼。</p>
+     */
+    private SystemRuntimeConfigVO.GitIdentityPolicyVO gitIdentityPolicy() {
+        boolean enforce = gitIdentityConfig.isEnforceDomain();
+        String note = enforce
+                ? "已开启：gitEmail 必须不属于个人邮箱域、且属于行内白名单，否则阻断代码生成"
+                : "已关闭（默认）：平台不校验邮箱域；gitEmail 仍必填、仍要求已验证、仍全局唯一。"
+                        + "注意：这不改变「提交身份是作者自述（A1）」——平台从不验证提交人是谁";
+        return new SystemRuntimeConfigVO.GitIdentityPolicyVO(
+                enforce,
+                "app.git-identity.enforce-domain",
+                gitIdentityConfig.allowedDomainList(),
+                gitIdentityConfig.blockedDomainList(),
+                gitIdentityConfig.isRequireVerified(),
+                note);
     }
 
     // ---------- ① 基础设施接入 ----------

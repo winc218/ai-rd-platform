@@ -12,11 +12,21 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Git 身份校验器（<b>CE 下邮箱域强校验 = 平台侧唯一防线</b>，对齐 07 §16.2 / §16.7.3 / PRD §4L.3）。
+ * Git 身份校验器（对齐 07 §16.2 / §16.7.3 / PRD §4L.3）。
  *
- * <p><b>强校验规则</b>：{@code gitEmail} 必须 ∈ 行内真实域白名单、且小写归一后比对、且
- * {@code gitEmailVerified=true}；否则抛 {@link IdentityUnresolvedException} <b>阻断提交</b>。
- * 校验<b>不可跳过、不可配置关闭</b>。追加 GitLab 用户映射校验（{@code GET /users?search={email}}，R3）。</p>
+ * <p><b>规则</b>：{@code gitEmail} 必须已填写、小写归一；<b>当 {@code app.git-identity.enforce-domain=true}
+ * 时</b>追加两道域闸——不得命中个人邮箱黑名单、必须 ∈ 行内白名单；最后要求
+ * {@code gitEmailVerified=true}。不满足则抛 {@link IdentityUnresolvedException} <b>阻断提交</b>。</p>
+ *
+ * <p><b>v1.3：邮箱域校验改为可配置开关，默认关闭</b>（{@link GitIdentityConfig#isEnforceDomain()}）。
+ * 原因是本期为<b>内网统一后缀部署</b>：人人同域，域校验不产生价值、只产生摩擦（实测有同事因域被拦
+ * 存不进 Git 身份）。关闭时跳过黑名单 + 白名单两道闸，<b>但保留</b>「gitEmail 必填」、
+ * 「{@code gitEmailVerified}」与「全局唯一」。开启时与改造前逐字一致。</p>
+ *
+ * <p><b>开关不改变身份口径</b>：无论域校验开或关，平台都不验证「提交人是谁」——身份仍是 A1「自述」。
+ * 域校验从来只是「配置写对了没有」，不是身份证明。</p>
+ *
+ * <p>另追加 GitLab 用户映射校验（{@code GET /users?search={email}}，R3，不受本开关影响）。</p>
  */
 @Component
 public class GitIdentityValidator {
@@ -61,6 +71,18 @@ public class GitIdentityValidator {
         return !allowed.isEmpty() && allowed.contains(domain);
     }
 
+    /**
+     * 邮箱域校验是否开启（唯一读取点）。
+     *
+     * <p>所有需要「跳过域闸」的地方都调这个，而不是各自去读 {@code GitIdentityConfig}
+     * ——同一件事只留一个入口，改口径时才不会漏改一路。</p>
+     *
+     * @return {@code true} = 按四道闸校验；{@code false}（默认）= 跳过域相关的两道闸
+     */
+    public boolean isDomainCheckEnforced() {
+        return config.isEnforceDomain();
+    }
+
     /** 域是否命中个人邮箱黑名单。 */
     public boolean isBlockedDomain(String email) {
         String domain = domainOf(email);
@@ -76,19 +98,24 @@ public class GitIdentityValidator {
             return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
                     "请先为牵头人维护 Git 身份（gitName/gitEmail）");
         }
-        if (isBlockedDomain(user.getGitEmail())) {
-            return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
-                    "禁止使用个人邮箱域：" + domainOf(user.getGitEmail()) + "（PRD §4L.3 V3）");
-        }
-        if (!isDomainAllowed(user.getGitEmail())) {
-            return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
-                    "邮箱域不在白名单：" + domainOf(user.getGitEmail())
-                            + "（允许：" + config.allowedDomainList() + "，PRD §4L.3 V2）");
+        // 域相关两道闸：仅在开关开启时执行（默认关闭，见类注释）。
+        // 关闭时**不跳过**下面两道——空字段（上面已判）与 gitEmailVerified 是必填类规则，
+        // 与「域」无关，关域校验时把它们一起关掉是过度放权。
+        if (isDomainCheckEnforced()) {
+            if (isBlockedDomain(user.getGitEmail())) {
+                return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
+                        "禁止使用个人邮箱域：" + domainOf(user.getGitEmail()) + "（PRD §4L.3 V3）");
+            }
+            if (!isDomainAllowed(user.getGitEmail())) {
+                return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
+                        "邮箱域不在白名单：" + domainOf(user.getGitEmail())
+                                + "（允许：" + config.allowedDomainList() + "，PRD §4L.3 V2）");
+            }
         }
         // 强校验：gitEmailVerified 必须为 true（不可跳过、不可配置关闭）
         if (!Boolean.TRUE.equals(user.getGitEmailVerified())) {
             return new ValidationResult(false, IdentityCheckResult.NOT_MAINTAINED,
-                    "邮箱域校验未通过（gitEmailVerified=false），请先完成邮箱域校验");
+                    "邮箱未标记为已验证（gitEmailVerified=false），请先完成邮箱校验");
         }
         return new ValidationResult(true, IdentityCheckResult.OK, "校验通过");
     }

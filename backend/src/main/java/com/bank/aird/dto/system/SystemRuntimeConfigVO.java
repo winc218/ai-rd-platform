@@ -17,6 +17,7 @@ package com.bank.aird.dto.system;
  * @param vectorRetrieval  向量检索（embedding 可插拔）
  * @param repoIndex        仓库索引策略（架构 §5 三层架构）
  * @param report           测试报告接收策略（v3.2：自证开关的<b>生效值</b>）
+ * @param gitIdentity      Git 身份策略（v1.3：邮箱域校验开关的<b>生效值</b>）
  */
 public record SystemRuntimeConfigVO(
         InfrastructureVO infrastructure,
@@ -24,7 +25,34 @@ public record SystemRuntimeConfigVO(
         WebhookVO webhook,
         VectorRetrievalVO vectorRetrieval,
         RepoIndexVO repoIndex,
-        ReportPolicyVO report) {
+        ReportPolicyVO report,
+        GitIdentityPolicyVO gitIdentity) {
+
+    /**
+     * Git 身份策略的<b>生效值</b>（v1.3）。
+     *
+     * <p><b>为什么要把这个开关摆到只读配置里</b>：{@code app.git-identity.enforce-domain} 默认关闭，
+     * 而「关闭」意味着平台不再校验邮箱域。如果页面上看不到当前取值，运维只能靠猜——
+     * 之前 {@code report.self-declared-policy} 就是这么坑过一次（配错静默回落，无人可查）。
+     * 这里把开关、两道域闸的名单、以及一句话解释一起给出来。</p>
+     *
+     * <p><b>不是密钥</b>：域名白/黑名单本身是公开口径，不含 token 与口令。</p>
+     *
+     * @param enforceDomain     是否强制校验邮箱域（{@code app.git-identity.enforce-domain} 的生效值）
+     * @param enforceDomainKey  对应的配置键名（运维照着改，不用翻文档）
+     * @param allowedDomains    白名单域（仅 {@code enforceDomain=true} 时参与判定）
+     * @param blockedDomains    个人邮箱黑名单域（仅 {@code enforceDomain=true} 时参与判定）
+     * @param requireVerified   是否要求 {@code gitEmailVerified=true}（<b>不受</b>上面开关影响）
+     * @param note              一句话说明当前生效语义（直接可展示，避免前端自造措辞）
+     */
+    public record GitIdentityPolicyVO(
+            boolean enforceDomain,
+            String enforceDomainKey,
+            java.util.List<String> allowedDomains,
+            java.util.List<String> blockedDomains,
+            boolean requireVerified,
+            String note) {
+    }
 
     /**
      * 报告接收策略的<b>生效值</b>（v3.2）。

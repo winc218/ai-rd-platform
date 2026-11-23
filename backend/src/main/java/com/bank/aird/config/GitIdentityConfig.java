@@ -23,7 +23,21 @@ import java.util.Locale;
 @Data
 public class GitIdentityConfig {
 
-    /** 允许的企业邮箱域白名单（逗号分隔，多域；对齐 PRD §4L.3 V2，示例 @abc-bank.com）。 */
+    /**
+     * 是否强制校验邮箱域（黑名单 + 白名单两道闸）。
+     *
+     * <p><b>默认 false</b>：本期是内网统一后缀部署（人人同域），域校验不产生价值、只产生摩擦
+     * （实测有同事因邮箱域被拦而无法保存 Git 身份）。设为 true 即恢复改造前的四道闸行为。</p>
+     *
+     * <p><b>关闭的只是「域」这两道闸</b>：{@code gitEmail} 必填、{@code gitEmailVerified}、
+     * 全局唯一性（防串号）一律照旧——它们与「域」无关，关域校验时把它们一起关掉是过度放权。</p>
+     *
+     * <p>与「身份是 A1 自述」无关：域校验开或关，平台都不验证提交人是谁。</p>
+     */
+    @Value("${app.git-identity.enforce-domain:false}")
+    private boolean enforceDomain = false;
+
+    /** 允许的企业邮箱域白名单（逗号分隔，多域；<b>仅在 {@link #enforceDomain}=true 时生效</b>）。 */
     @Value("${app.git-identity.allowed-domains:abc-bank.com}")
     private String allowedDomains = "abc-bank.com";
 

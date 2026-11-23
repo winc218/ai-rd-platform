@@ -15,6 +15,10 @@ import java.util.List;
  * 触发条件只是「这一行有 leaderId」——{@code RepoLeaderVO} 当时连 gitName/gitEmail 都没有返回，
  * 那个绿色 ✓ 是凭空结论。结论必须有出处，出处就是这里。</p>
  *
+ * <p><b>v1.3：域闸受 {@code app.git-identity.enforce-domain} 控制（默认关闭）</b>——
+ * 关闭时不会产出 {@link LeaderGitState#DOMAIN_NOT_ALLOWED}（历史「域不合规」的用户因此回到 OK），
+ * 但 {@link LeaderGitState#EMAIL_UNVERIFIED} 仍可能出现（历史数据 verified=false）。</p>
+ *
  * <p><b>判定顺序（四道闸，与 {@link GitIdentityValidator#check(User)} 逐道对齐）</b>：</p>
  * <ol>
  *   <li>牵头人不存在 → {@link LeaderGitState#NOT_MAINTAINED}</li>
@@ -81,6 +85,9 @@ public class LeaderGitIdentityResolver {
         String gitName = user.getGitName();
         String gitEmail = user.getGitEmail();
         boolean maintained = !isBlank(gitName) && !isBlank(gitEmail);
+        boolean enforceDomain = validator.isDomainCheckEnforced();
+        // 事实层照样如实记录（是不是白名单成员），判定层才受开关影响 ——
+        // 关掉域校验后，「域不在白名单」仍是真的，只是平台不再据此阻断。
         boolean blockedDomain = maintained && validator.isBlockedDomain(gitEmail);
         boolean domainAllowed = maintained && !blockedDomain && validator.isDomainAllowed(gitEmail);
         boolean emailVerified = Boolean.TRUE.equals(user.getGitEmailVerified());
@@ -88,7 +95,10 @@ public class LeaderGitIdentityResolver {
         LeaderGitState state;
         if (!maintained) {
             state = LeaderGitState.NOT_MAINTAINED;
-        } else if (blockedDomain || !domainAllowed) {
+        } else if (enforceDomain && (blockedDomain || !domainAllowed)) {
+            // 只有开关开启时才会出现 DOMAIN_NOT_ALLOWED：关闭后历史「域不合规」的用户
+            // 必须能变成 OK，否则界面上会留一个永远修不掉的红/橙标签（修的办法只有改邮箱，
+            // 而那时平台并不校验邮箱）。
             // 黑名单与「不在白名单」共用 DOMAIN_NOT_ALLOWED（对用户的可操作下一步相同），
             // 但 hint 分开：黑名单命中更可能是「白名单被误配」，排查方向不同。
             state = LeaderGitState.DOMAIN_NOT_ALLOWED;

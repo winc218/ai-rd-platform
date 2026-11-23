@@ -75,15 +75,18 @@ public class UserGitIdentityService {
         }
         if (req.gitEmail() != null && !req.gitEmail().isBlank()) {
             String email = validator.normalize(req.gitEmail());
-            // 实时域校验：非法域 400（V1/V2/V3）
-            if (validator.isBlockedDomain(email)) {
-                throw new BusinessException(400, "禁止使用个人邮箱域：" + validator.domainOf(email));
+            // 域闸（黑名单 + 白名单）：只在开关开启时执行（v1.3 默认关闭，见 GitIdentityConfig）。
+            // 关掉它们不等于放权：下面「全局唯一」照旧拦，它是防串号，与域无关。
+            if (validator.isDomainCheckEnforced()) {
+                if (validator.isBlockedDomain(email)) {
+                    throw new BusinessException(400, "禁止使用个人邮箱域：" + validator.domainOf(email));
+                }
+                if (!validator.isDomainAllowed(email)) {
+                    throw new BusinessException(400, "邮箱域不在白名单：" + validator.domainOf(email)
+                            + "（允许：" + gitIdentityConfig.allowedDomainList() + "）");
+                }
             }
-            if (!validator.isDomainAllowed(email)) {
-                throw new BusinessException(400, "邮箱域不在白名单：" + validator.domainOf(email)
-                        + "（允许：" + gitIdentityConfig.allowedDomainList() + "）");
-            }
-            // 全局唯一（V4）
+            // 全局唯一（V4）：与域无关，任何开关下都必须校验
             validator.assertEmailUnique(email, userId);
             user.setGitEmail(email);
             // 域校验通过 → 置 gitEmailVerified=true（V1）
@@ -192,13 +195,16 @@ public class UserGitIdentityService {
         if (email == null || email.isBlank()) {
             return new GitIdentityImportResultVO.Row(rowNo, username, false, "邮箱为空");
         }
-        if (validator.isBlockedDomain(email)) {
-            return new GitIdentityImportResultVO.Row(rowNo, username, false,
-                    "禁止个人邮箱域：" + validator.domainOf(email));
-        }
-        if (!validator.isDomainAllowed(email)) {
-            return new GitIdentityImportResultVO.Row(rowNo, username, false,
-                    "邮箱域不在白名单：" + validator.domainOf(email));
+        // 与手工保存同一口径：域闸只在开关开启时执行，否则「界面能存、导入存不进」会自相矛盾
+        if (validator.isDomainCheckEnforced()) {
+            if (validator.isBlockedDomain(email)) {
+                return new GitIdentityImportResultVO.Row(rowNo, username, false,
+                        "禁止个人邮箱域：" + validator.domainOf(email));
+            }
+            if (!validator.isDomainAllowed(email)) {
+                return new GitIdentityImportResultVO.Row(rowNo, username, false,
+                        "邮箱域不在白名单：" + validator.domainOf(email));
+            }
         }
         try {
             validator.assertEmailUnique(email, user.getId());

@@ -241,7 +241,13 @@ app:
     lock-store: ${CODEGEN_LOCK_STORE:memory}
   # ---------- 增量（提交身份与认领·v1.1/v10.0，T06 配置骨架） ----------
   git-identity:
-    # 允许的企业邮箱域白名单（逗号分隔，多域；CE 14.10.5 无 Push Rules，平台侧为唯一防线）
+    # 【v1.3：邮箱域校验是可配置开关，默认关闭】
+    # 关闭时 check()/保存路径都跳过黑名单与白名单两道闸（gitEmail 非空、gitEmailVerified、
+    # 全局唯一性照旧），因为本期是内网统一后缀部署，域校验不产生价值只产生摩擦。
+    # 开启时为改造前的四道闸行为（黑名单 → 白名单 → verified）。
+    # 注意：这不改变「身份是 A1 自述」这件事——域校验关不关，平台都不验证提交人是谁。
+    enforce-domain: ${GIT_IDENTITY_ENFORCE_DOMAIN:false}
+    # 允许的企业邮箱域白名单（逗号分隔，多域；仅在 enforce-domain=true 时生效）
     allowed-domains: ${GIT_IDENTITY_ALLOWED_DOMAINS:abc-bank.com}
     # 拒绝的个人邮箱域黑名单（逗号分隔）
     blocked-domains: ${GIT_IDENTITY_BLOCKED_DOMAINS:gmail.com,qq.com,163.com,126.com,outlook.com,hotmail.com,yahoo.com,sina.com,sohu.com}
