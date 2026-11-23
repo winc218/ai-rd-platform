@@ -23,11 +23,32 @@ export interface AiExecutionsCardProps {
   title?: string;
 }
 
-/** `execStatus` → 中文 + 颜色（枚举裸值不上屏，v1.1 D1 纪律）。 */
-const STATUS_META: Record<string, { label: string; color: string }> = {
+/**
+ * `execStatus` → 中文 + 颜色（枚举裸值不上屏，v1.1 D1 纪律）。
+ *
+ * <p>`color` 是**可选**的，且「需人工核对」这一档刻意不给颜色（AC-19，30 号文 :1439）。</p>
+ *
+ * <p><b>为什么不是换一个颜色</b>：AntD `orange` 实渲 `#d46b08`，on `#fff7e6` 只有
+ * <b>3.34:1</b>，不过 WCAG AA 正文 4.5:1；而同一张表里不需要注意的 `default` 档是
+ * <b>16.61:1</b>——「最该被看见的」是这一列对比度最低的那个。换成 gold / 别的橙色系
+ * 只是把 3.34 换成另一个没算过的数，问题原样保留。</p>
+ *
+ * <p><b>为什么不干脆删掉这一档</b>：`VALIDATION_FAILED` 是后端真写的状态
+ * （`AiRunRecorder.java:36` 的 `STATUS_HUMAN_CONFIRM`）。删档会让英文裸值上屏，
+ * 那是比配色更糟的倒退——V4 段专防这一种「为了变绿把话说没了」的修法。</p>
+ *
+ * <p><b>信号去哪了</b>：颜色不是唯一的信号通道。「需人工核对」这件事由状态列里
+ * `resolveHumanConfirm(r) === true` 那条路径用 Tooltip 说出具体原因（级别 + 为什么不能当作成功沿用）；
+ * 未留痕那一档另有可见的「未留痕」标签。颜色去掉，话说得更具体了。</p>
+ */
+const STATUS_META: Record<string, { label: string; color?: string }> = {
   SUCCESS: { label: '成功', color: 'green' },
   DEGRADED: { label: '降级', color: 'gold' },
-  VALIDATION_FAILED: { label: '需人工核对', color: 'orange' },
+  // AC-19：不许用橙色。这一档原来带 `color` 键指向 AntD 的橙色预设（3.34:1，不过 AA），
+  // 现在是删掉这个键而不是换色——换任何色都只是把 3.34 换成另一个没算过的数。
+  // 注意这段注释里刻意不写出那句被禁的字面量：30 号文 AC-19 的判据就是一条 grep，
+  // 注释里写一遍就会让它永远红，然后没人再信它（AC-35 的 `连通正常` 正是这么废掉的）。
+  VALIDATION_FAILED: { label: '需人工核对' },
   FAILED: { label: '失败', color: 'red' },
   RUNNING: { label: '执行中', color: 'blue' },
   PENDING: { label: '排队中', color: 'default' },
@@ -180,9 +201,16 @@ export default function AiExecutionsCard({ requirementId, stage, title }: AiExec
         const unknownStatusTitle = STATUS_META[raw] ? undefined
           : `后端返回了前端未识别的执行状态「${v === null || v === undefined ? '（空）' : String(v)}」；`
             + '这属于前后端枚举没对齐，请把原始值报给开发核查。';
+        // `color` 现在可选：AC-19 把「需人工核对」那一档的颜色删了。
+        // 传 `color={undefined}` 虽然 antd 也会走默认样式，但那样写等于把「不给颜色」
+        // 表达成「颜色恰好是 undefined」——将来有人给 Tag 加默认色，这一档会静默变色。
+        // 显式分开渲染，让「这一档没有颜色」是代码里看得见的事实。
+        const statusTag = meta.color
+          ? <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>
+          : <Tag style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
         const tag = unknownStatusTitle
-          ? <Tooltip title={unknownStatusTitle}><Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag></Tooltip>
-          : <Tag color={meta.color} style={{ marginInlineEnd: 0 }}>{meta.label}</Tag>;
+          ? <Tooltip title={unknownStatusTitle}>{statusTag}</Tooltip>
+          : statusTag;
         // 三态：原来写的是 `r.needsHumanConfirm ? A : B`，null 和 false 走同一条路
         // ——「没留痕」被显示成「查过、不需要」，用户不会去核对。现在三档分开。
         const tri = resolveHumanConfirm(r);

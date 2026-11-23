@@ -1452,14 +1452,12 @@ foundL45.sort();
 // 一个我们并不知道的级别。修法见 T 段：`parseLevel` 从同一条留痕记录上接出来，
 // 过程说明由 `parseLevelMethodText` 按级别算。**销账和修复合在同一笔提交里**，
 // 否则清单会自己腐烂成一个永远吓人的数字。
-const KNOWN_L45 = [
-  {
-    file: 'components/LinkSourceTag.tsx',
-    component: 'ParseQualityBar',
-    prio: 'DEAD',
-    why: '所在组件 ParseQualityBar 全仓零调用方：用户看不到，不属于「次一级的线上缺陷」',
-  },
-];
+const KNOWN_L45 = [];
+// 2026-11-23 09:15 销账：`components/LinkSourceTag.tsx` 的 `ParseQualityBar`（DEAD，零调用方）
+// 已随 AC-19 单 2 整块删除，连同它里面那句「命中 L4/L5」与 `解析级别 {level}`。
+// **销账与删除在同一笔提交里**，否则清单会自己腐烂成一个永远吓人的数字。
+// 删除前先逐个导出了数了调用点（6 个导出合计 15 处，X 段逐个钉死），
+// 因为产品经理最初报的是「整个文件零调用方」——照那个执行会删掉 15 个调用点。
 // M1 的对比基准按文件名排序：fundL45 来自目录遍历 + sort，
 // 这里也要同序，否则「顺序不同」会被报成「集合不同」，掩盖真正的差异。
 const KNOWN_FILES = KNOWN_L45.map((k) => k.file).sort();
@@ -3759,6 +3757,59 @@ checkTrue('U6 正向控制：同一套切片器切「模式」列必须切得出
   MODE_COL !== null && /<Tag/.test(MODE_COL),
   MODE_COL === null ? '模式列切不到' : '模式列里没有 Tag——切片器可疑');
 
+// U7：模式列的三档必须各自带 Tag。
+//
+// 缺口是实测出来的（Chief 2026-11-23，我复现确认）：只把「真实」那一档的
+// `<Tag color="blue">真实</Tag>` 换成 `<span>真实</span>`，634 条**全绿**。
+// U6 只问「模式列里**至少有一个** Tag」，三个里删掉一个它看不见。
+//
+// 这正好是 30 号文那条「`<Tag` 计数 5→4」判据原本想防的「顺手删掉别的 Tag」——
+// 而计数那版判据既抓不住（它在同一次合法重构里从 5 变 6），又会误伤。
+// 正确形态还是语义锚点：**每个分支各自必须有一个 Tag**，按分支切而不是按个数数。
+//
+// 判据按 `if (mode === 'X') return …` 逐条切，断言每条 return 的那一行里有 `<Tag`。
+// 三档（REAL / MOCK / 兜底）分别判，删任何一档的 Tag 都会指名到档位。
+const MODE_BRANCHES = [
+  ['REAL', /if\s*\(\s*mode\s*===\s*'REAL'\s*\)\s*return\s*([^\n]*)/],
+  ['MOCK', /if\s*\(\s*mode\s*===\s*'MOCK'\s*\)\s*return\s*([^\n]*)/],
+];
+const modeMissingTag = [];
+for (const [name, re] of MODE_BRANCHES) {
+  const hit = (MODE_COL || '').match(re);
+  if (!hit) { modeMissingTag.push(`${name}[分支切不到]`); continue; }
+  if (!/<Tag/.test(hit[1])) modeMissingTag.push(`${name}[这一档没有 Tag]`);
+}
+// 兜底档没有 if 前缀，单独判：模式列里除两个 if 分支外还必须有第三个 Tag。
+const modeTagCount = ((MODE_COL || '').match(/<Tag/g) || []).length;
+if (modeTagCount < 3) modeMissingTag.push(`兜底[模式列共 ${modeTagCount} 个 Tag，应 ≥3]`);
+check('U7 模式列三档（真实 / 演示 / 兜底）各自都必须带 Tag（删一档的 Tag 不许静默通过）',
+  modeMissingTag, []);
+// U7b 正向控制：证明 U7 的读法有牙齿。
+const U7_SYNTH_GOOD = `title: '模式', render: (v) => {
+        if (mode === 'REAL') return <Tag color="blue">真实</Tag>;
+        if (mode === 'MOCK') return <Tag>演示</Tag>;
+        return <Tag>演示 ?</Tag>;
+      }`;
+const U7_SYNTH_BAD = `title: '模式', render: (v) => {
+        if (mode === 'REAL') return <span>真实</span>;
+        if (mode === 'MOCK') return <Tag>演示</Tag>;
+        return <Tag>演示 ?</Tag>;
+      }`;
+function u7Scan(col) {
+  const missing = [];
+  for (const [name, re] of MODE_BRANCHES) {
+    const hit = col.match(re);
+    if (!hit) { missing.push(`${name}[分支切不到]`); continue; }
+    if (!/<Tag/.test(hit[1])) missing.push(`${name}[这一档没有 Tag]`);
+  }
+  const n = (col.match(/<Tag/g) || []).length;
+  if (n < 3) missing.push(`兜底[模式列共 ${n} 个 Tag，应 ≥3]`);
+  return missing;
+}
+check('U7b 正向控制：合法的合成模式列必须扫出 0 个问题', u7Scan(U7_SYNTH_GOOD), []);
+check('U7c 正向控制：把「真实」换成 span 的合成列必须被指名', u7Scan(U7_SYNTH_BAD),
+  ['REAL[这一档没有 Tag]', '兜底[模式列共 2 个 Tag，应 ≥3]']);
+
 
 console.log('\n---------- V. 状态档必须覆盖后端全部枚举（UNKNOWN 不许裸值上屏） ----------');
 //
@@ -3776,13 +3827,25 @@ function backendStatusValues(rel) {
   const s = readFileSync(join(FRONTEND, '..', rel), 'utf8');
   return [...s.matchAll(/STATUS_[A-Z_]+\s*=\s*"([A-Z_]+)"/g)].map((x) => x[1]);
 }
-/** 读前端 STATUS_META 的键与标签，返回 [key, {label, color}]。 */
+/** 读前端 STATUS_META 的键与标签，返回 [key, {label, color}]。
+ *
+ *  <p><b>`color` 必须可选</b>（2026-11-23 修）：AC-19 的修法是**删掉** `VALIDATION_FAILED`
+ *  那一档的 `color` 键，而不是换个颜色。第一版正则要求 `label: '…', color: '…'` 成对出现，
+ *  删了 color 之后整档匹配不到，于是 V1 报「后端写了 VALIDATION_FAILED 前端没有标签」——
+ *  **判据因为正确的修改而红**。标签明明还在，只是解析器看不见它。</p>
+ *
+ *  <p>这与「判据结构上不可能失败」是同一个坑的两面：判据既可能永远绿，
+ *  也可能因为改对了而红；两者都让人不再相信它。</p>
+ */
 function frontendStatusMeta() {
   const m2 = AEC_CODE.match(/const STATUS_META[^{]*\{([\s\S]*?)\n\};/);
   if (!m2) return null;
   const out = {};
-  for (const x of m2[1].matchAll(/([A-Z_]+)\s*:\s*\{\s*label:\s*'([^']*)'\s*,\s*color:\s*'([^']*)'/g)) {
-    out[x[1]] = { label: x[2], color: x[3] };
+  for (const x of m2[1].matchAll(/([A-Z_][A-Z0-9_]*)\s*:\s*\{([^}]*)\}/g)) {
+    const label = x[2].match(/label:\s*'([^']*)'/);
+    if (!label) continue;
+    const color = x[2].match(/color:\s*'([^']*)'/);
+    out[x[1]] = { label: label[1], color: color ? color[1] : null };
   }
   return out;
 }
@@ -3841,6 +3904,300 @@ checkTrue('V4b 未识别的原始值必须留在 Tooltip 里（不上屏 ≠ 丢
 const SYNTH_BACKEND = ['WEIRD_STATUS', 'ANOTHER_SYNTHETIC_ONE'];
 check('V5 正向控制：V1 用的过滤逻辑必须认得出全部合成键',
   SYNTH_BACKEND.filter((k) => !(FE_STATUS && FE_STATUS[k])), SYNTH_BACKEND);
+
+
+console.log('\n---------- W. AC-19：解析级别与「需人工核对」不许用橙色染色 ----------');
+//
+// 依据：docs/product/30-AI留痕字段诚实性口径.md:1439（AC-19 四条判据）
+//   + docs/design/v1.2-解析级别呈现规格.md §9.2（级别不参与颜色编码）
+//
+// 三条算术事实（30 号文 §2.4.6，架构师 提、产品经理复算）：级别五档、色板四色；
+// L1/L2 共用同一选择器且底色 1.01:1 不可分；唯一与「质量差」对应的 L4 字色 2.74:1 不过 AA。
+// 所以「用颜色表达五档」是一个不可能三角，不是审美偏好。
+//
+// 这一段的病是**同一个语义色在状态表里有一个更根本的定义点**：
+//   AiExecutionsCard.tsx 的 STATUS_META 里 VALIDATION_FAILED: { color: 'orange' }
+// 而 ③ 面板那处 JSX 只是它的一个使用处。只改 JSX、不改表 → 执行记录里仍是 3.34:1，
+// 而判据全绿（30 号文 §2.4.5 的表格左边那一行，就是「改了一半」的样子）。
+//
+// 判据按「语义锚点」写，不按文本相邻性写：一个文件里根本不该出现 `'orange'`，
+// 而不是「Tag color 后面紧跟 humanConfirmBadge 这个变量名」——后者换个写法（抽常量、换行、
+// 把 color 提成变量）就绿了，而 30 号文正是踩过这个坑才改的（③ 的原文）。
+const SPR_REL = 'pages/detail/SpecPreReviewPanel.tsx';
+const SPR_CODE = stripComments(readFileSync(join(SRC_ROOT, SPR_REL), 'utf8'));
+
+/** 从 STATUS_META 里逐条切出标签与可选颜色。
+ *
+ *  <p><b>为什么不能沿用 V 段那条一次性正则</b>：那条要求每条都写成
+ *  `label: '…', color: '…'`。AC-19 的修法是**删掉 color 键**（不是换个颜色），
+ *  一旦删了，旧正则就匹配不到这一档 —— 于是 V1 会报「后端写了 VALIDATION_FAILED
+ *  前端没有标签」，而那是个假红：标签明明在，只是解析器看不见它。
+ *  这正是「判据结构上不可能失败」的反面形态：判据会因为正确的修改而红。
+ *  所以这里按条目切，label 必需、color 可选，两种写法都能读到标签。</p>
+ */
+function statusMetaEntries(code) {
+  const block = code.match(/const STATUS_META[^{]*\{([\s\S]*?)\n\};/);
+  if (!block) return null;
+  const out = {};
+  // 逐条切 `KEY: { … }`：内层没有嵌套花括号，用非贪婪匹配到第一个 `}` 就够。
+  for (const x of block[1].matchAll(/([A-Z_][A-Z0-9_]*)\s*:\s*\{([^}]*)\}/g)) {
+    const body = x[2];
+    const labelM = body.match(/label:\s*'([^']*)'/);
+    if (!labelM) continue;            // 没有 label 的条目不算一条状态档
+    const colorM = body.match(/color:\s*'([^']*)'/);
+    out[x[1]] = { label: labelM[1], color: colorM ? colorM[1] : null };
+  }
+  return out;
+}
+const W_META = statusMetaEntries(AEC_CODE);
+checkTrue('W0 STATUS_META 必须逐条解析得到（解析不到时下面每条都是空判）',
+  W_META !== null && Object.keys(W_META).length > 0,
+  'AiExecutionsCard 里没找到 STATUS_META');
+
+// W1–W3 就是 AC-19 的 ②③④ 三条，外加「表里不许有 orange」这条语义锚点。
+// 用 codeLines 剥注释：注释里写「不许用 orange」是规则本身，扫注释等于把规则当违规
+// （AC-35 那次 `连通正常` 就是这么把自己判成永远红的）。
+const aecCode = codeLines(readFileSync(join(SRC_ROOT, AEC_REL), 'utf8'));
+const aecOrangeLines = aecCode
+  .filter((l) => l.text.includes("'orange'") || l.text.includes('"orange"'))
+  .map((l) => `AiExecutionsCard.tsx:${l.line}: ${l.text.trim()}`);
+check('W1 AiExecutionsCard 里不许再出现 orange（真代码，注释不算）', aecOrangeLines, []);
+
+const sprOrangeLines = codeLines(readFileSync(join(SRC_ROOT, SPR_REL), 'utf8'))
+  .filter((l) => /color\s*=\s*["'{][^"'}]*orange/.test(l.text))
+  .map((l) => `SpecPreReviewPanel.tsx:${l.line}: ${l.text.trim()}`);
+check('W2 SpecPreReviewPanel 里不许给 Tag 传 orange（真代码）', sprOrangeLines, []);
+
+const metaOrangeKeys = Object.entries(W_META || {})
+  .filter(([, v]) => v.color === 'orange')
+  .map(([k]) => k);
+check('W3 STATUS_META 里不许有档位用 orange（语义色本身不达标，不是换个色就行）',
+  metaOrangeKeys, []);
+
+// W3b：**不许换一个颜色顶替**。W1/W3 都只认 `orange` 这个字面量，
+// 于是「把 orange 改成 gold」能让它们同时变绿——而那句话仍然用颜色在说
+// 「这一格要特别注意」，只是换成了一段没人算过对比度的色。
+// 任务书写死的修法是「color 这个键要么删掉，要么改成 undefined/default」，
+// 所以这条判的是**键在不在**，不是键值等不等于某个色。
+// 同时它也把「顺手给别的档加个新颜色」挡在门外：这一档必须是全表唯一无色的那一行，
+// 否则「无色」就表达不出任何东西了。
+const validationColor = W_META && W_META.VALIDATION_FAILED
+  ? W_META.VALIDATION_FAILED.color : undefined;
+checkTrue('W3b「需人工核对」这一档必须没有 color 键（不许换成 gold/volcano 等别的颜色顶替）',
+  validationColor === null,
+  `实际 color = ${JSON.stringify(validationColor)}（null = 键不存在）`);
+
+// W2b：面板那一处同样**不许换色顶替**。
+//
+// 缺口是实测出来的（Chief 2026-11-23，我复核并确认）：把面板的
+// `color: token.colorWarning` 改成 `color: 'gold'`，626 条**全绿**。
+// 原因是 W2 只认 `color="orange"` 这个**属性写法**、W3b 只管 `STATUS_META`，
+// 于是「换一个 AntD 预设色」在两处判据之间的缝里溜过去了。
+// 而任务书写死的是「不许换成别的颜色顶替」——这一条在面板那一处只落地了一半。
+//
+// 判据按**语义锚点**写，不钉色值：钉 `'gold'` 只能防住 gold，钉完整色列表防不住
+// `#e6a23c` 这种字面色，而钉色值还会在设计系统调 token 时误伤。
+// 所以判三件事：
+//   ① 那个 Tag 上不许有 `color=` 属性（AntD 预设色一律走属性，钉属性=钉住整族）；
+//   ② style 里的 `color` 必须是 `token.colorWarning`（不是任何字面量）；
+//   ③ 底色必须是 `#fff7e6`（与 `ArtifactSignatureBar` 同一对，否则对比度重新变成没人算过的数）。
+// ①②③ 合起来的性质是：**换任何颜色都会红，调整 token 的值不会红**。
+const sprTagBlock = (() => {
+  const i = SPR_CODE.indexOf('data-testid="pre-review-needs-human-tag"');
+  if (i === -1) return null;
+  // 从 <Tag 起点切到它自己的闭合 >（属性写在这个标签内）
+  const start = SPR_CODE.lastIndexOf('<Tag', i);
+  const end = SPR_CODE.indexOf('>', i);
+  return start >= 0 && end > start ? SPR_CODE.slice(start, end + 1) : null;
+})();
+checkTrue('W2b-0 面板「需人工核对」Tag 必须切得到（切不到时 W2b 是空判）',
+  sprTagBlock !== null, '找不到 data-testid="pre-review-needs-human-tag" 所在的那个 <Tag');
+checkTrue('W2b 面板 Tag 上不许有 color= 属性（AntD 预设色整族都不许，不止 orange）',
+  sprTagBlock !== null && !/\scolor\s*=/.test(sprTagBlock),
+  sprTagBlock === null ? '标签切不到' : sprTagBlock.replace(/\s+/g, ' ').slice(0, 240));
+checkTrue('W2c 面板 Tag 的字色必须走 token.colorWarning，不许写成任何字面量',
+  sprTagBlock !== null && /color:\s*token\.colorWarning/.test(sprTagBlock),
+  sprTagBlock === null ? '标签切不到' : sprTagBlock.replace(/\s+/g, ' ').slice(0, 240));
+checkTrue('W2d 面板 Tag 的底色必须是 #fff7e6（与 ArtifactSignatureBar 同一对色，4.71:1）',
+  sprTagBlock !== null && /background:\s*'#fff7e6'/.test(sprTagBlock),
+  sprTagBlock === null ? '标签切不到' : sprTagBlock.replace(/\s+/g, ' ').slice(0, 240));
+
+// W2e：正向控制 —— W2b/W2c/W2d 的读法必须先被证明有牙齿。
+// 喂四份合成标签：合法的一份必须三条全过，三种坏样子必须各自被点名。
+// 不拿真实代码当活性证据（那就是「改坏了也不红」的老路）。
+const W2_SYNTH = {
+  good: "<Tag data-testid=\"pre-review-needs-human-tag\" style={{ border: `1px solid ${token.colorWarning}`, background: '#fff7e6', color: token.colorWarning }}>",
+  withAttr: '<Tag data-testid="pre-review-needs-human-tag" color="gold" style={{ background: \'#fff7e6\', color: token.colorWarning }}>',
+  literalColor: "<Tag data-testid=\"pre-review-needs-human-tag\" style={{ background: '#fff7e6', color: 'gold' }}>",
+  wrongBg: '<Tag data-testid="pre-review-needs-human-tag" style={{ background: \'#fffbe6\', color: token.colorWarning }}>',
+};
+checkTrue('W2e-1 正向控制：合法合成标签必须三条全过（否则 W2b/c/d 是恒红）',
+  !/\scolor\s*=/.test(W2_SYNTH.good)
+    && /color:\s*token\.colorWarning/.test(W2_SYNTH.good)
+    && /background:\s*'#fff7e6'/.test(W2_SYNTH.good),
+  W2_SYNTH.good);
+checkTrue('W2e-2 正向控制：`color="gold"` 这种属性写法必须被 W2b 抓到',
+  /\scolor\s*=/.test(W2_SYNTH.withAttr), W2_SYNTH.withAttr);
+checkTrue('W2e-3 正向控制：style 里写死字面色必须被 W2c 抓到',
+  !/color:\s*token\.colorWarning/.test(W2_SYNTH.literalColor), W2_SYNTH.literalColor);
+checkTrue('W2e-4 正向控制：换底色必须被 W2d 抓到',
+  !/background:\s*'#fff7e6'/.test(W2_SYNTH.wrongBg), W2_SYNTH.wrongBg);
+
+// W4：反方向——为了变绿把「需人工核对」这一档整条删掉也是错的。
+// 后端 AiRunRecorder.java:36 写 STATUS_HUMAN_CONFIRM = "VALIDATION_FAILED"，
+// 删掉这一档就等于把「需人工核对」这个状态变成裸值上屏（V1 会红，但那要靠 V1）。
+// 这里单独钉一句：这一档必须在，且中文标签必须仍表达「需人工核对」。
+checkTrue('W4 VALIDATION_FAILED 这一档必须保留且标签仍说「需人工核对」（删档不是修颜色）',
+  W_META !== null && W_META.VALIDATION_FAILED
+    && /需人工核对/.test(W_META.VALIDATION_FAILED.label),
+  JSON.stringify(W_META && W_META.VALIDATION_FAILED));
+
+// W5：正向控制 —— W1/W2/W3 用的读法必须先被证明有牙齿。
+// 拿合成源码喂同一个解析器和同一个过滤器：它必须认得出 orange。
+// 不拿真实代码当活性证据（那正是「改坏了也不红」的老路）。
+const W_SYNTH_META = `const STATUS_META: Record<string, { label: string; color?: string }> = {
+  GOOD: { label: '成功', color: 'green' },
+  BAD: { label: '需人工核对', color: 'orange' },
+  NOCOLOR: { label: '判定未留痕' },
+};`;
+const wSynthEntries = statusMetaEntries(W_SYNTH_META);
+check('W5a 正向控制：合成源码里那条 orange 必须被 W3 的读法抓出来',
+  Object.entries(wSynthEntries || {}).filter(([, v]) => v.color === 'orange').map(([k]) => k),
+  ['BAD']);
+checkTrue('W5b 正向控制：没有 color 键的档位也必须被解析出来（否则删 color 会让整档消失）',
+  wSynthEntries !== null && wSynthEntries.NOCOLOR && wSynthEntries.NOCOLOR.label === '判定未留痕',
+  JSON.stringify(wSynthEntries && wSynthEntries.NOCOLOR));
+checkTrue('W5c 正向控制：W1 的行过滤器必须认得出 `color: \'orange\'` 这种写法',
+  codeLines("const A = { b: 'orange' };\n// 注释里的 'orange' 不算").map((l) => l.text)
+    .filter((t) => t.includes("'orange'")).length === 1,
+  'codeLines 过滤后应只剩 1 行');
+
+
+console.log('\n---------- X. 单 2：ParseQualityBar 是死函数，LinkSourceTag 其余 6 个导出在用 ----------');
+//
+// 产品经理最初报的是「LinkSourceTag.tsx 是零调用方的死组件」。**文件 6/7 在用，
+// 死的只有 ParseQualityBar 这一个函数。** 照原写法执行会删掉 15 个调用点。
+//
+// 所以判据不是「文件里还有几个 export」，而是**逐个导出的调用点数**：
+// 删之前数一遍、删之后数一遍，两次一致才算对。只断言「ParseQualityBar 不存在」
+// 抓不住「顺手把 SectionHead 也删了」——那种改动会让文件仍然编译通过、
+// 而三个页面的区块标题直接消失。
+const LSR_REL = 'components/LinkSourceTag.tsx';
+const LSR_SRC = readFileSync(join(SRC_ROOT, LSR_REL), 'utf8');
+const LSR_CODE = stripComments(LSR_SRC);
+
+/** 数某个组件在 `src` 下的 JSX 调用点（`<Name`），排除定义文件自身。
+ *
+ *  <p>数 JSX 而不是数标识符：`import { SectionHead }` 也是一次标识符出现，
+ *  把 import 算成调用点会让「删掉实现但 import 还在」这种情况照样绿。
+ *  这里只认 `&lt;Name` 后面跟空格 / `/` / `>` 的形式，`&lt;NameFoo` 不算。</p>
+ */
+function countJsxCallers(name, ownerRel) {
+  let n = 0;
+  const hits = [];
+  for (const f of walkSource(SRC_ROOT)) {
+    const rel = f.slice(SRC_ROOT.length + 1).replace(/\\/g, '/');
+    if (rel === ownerRel) continue;
+    for (const { line, text } of codeLines(readFileSync(f, 'utf8'))) {
+      const c = (text.match(new RegExp(`<${name}(?=[\\s/>]|$)`, 'g')) || []).length;
+      if (c) { n += c; hits.push(`${rel}:${line}`); }
+    }
+  }
+  return { n, hits };
+}
+
+// 这 6 个是「必须活下来」的导出，调用点数是 2026-11-23 09:11 在 09b1766 上现数的。
+// 数字钉死而不是断言「> 0」：`> 0` 抓不住「从 4 个掉到 1 个」——那意味着有页面已经炸了，
+// 而断言会绿着告诉你「还有人在用」。
+const LSR_SURVIVORS = [
+  ['LinkSourceTag', 4],
+  ['ConfidenceTag', 3],
+  ['LowConfHint', 1],
+  ['LeaderSourceTag', 3],
+  ['ReadonlyHint', 1],
+  ['SectionHead', 3],
+];
+let lsrTotal = 0;
+for (const [name, expected] of LSR_SURVIVORS) {
+  const { n, hits } = countJsxCallers(name, LSR_REL);
+  lsrTotal += n;
+  check(`X-${name} ${name} 的 JSX 调用点必须仍是 ${expected} 个（删 ParseQualityBar 不许误伤它）`,
+    n, expected);
+  if (n !== expected) console.log(`      实际命中：${hits.join(' , ')}`);
+}
+checkTrue('X-total 这 6 个导出的调用点合计仍是 15 个（6/7 在用，死的只有一个函数）',
+  lsrTotal === 15, `实际 ${lsrTotal}`);
+
+// X-def：上面数的是**调用点**，调用点在别的文件里，删掉实现它们一个都不会少。
+// 实测（2026-11-23 09:18 变异 M-F）：把 `SectionHead` 整块删掉，X-total 与 6 条 X-*
+// 全绿，只有 `tsc` 报 TS2305。也就是说单靠这一段，删错实现是**看不出来的**——
+// 它只证明「别人还在用它」，不证明「它还在」。
+// 调用点和定义两头都得钉：调用点守「别把用户的功能删掉」，定义守「别删了实现还说没动」。
+const LSR_MISSING = LSR_SURVIVORS
+  .map(([name]) => name)
+  .filter((name) => !new RegExp(`export\\s+function\\s+${name}\\b`).test(LSR_CODE));
+check('X-def 这 6 个导出必须都还有实现（删掉实现时调用点计数不会变，拦不住）',
+  LSR_MISSING, []);
+
+// X-dead：死函数必须真的没了。断言的是**函数定义**消失，不是「文件里没有这个词」——
+// 词还可能出现在注释里解释它为什么被删（那种注释有价值，不该逼人删掉）。
+const pqbDefLines = codeLines(LSR_SRC)
+  .filter((l) => /export\s+function\s+ParseQualityBar\b/.test(l.text))
+  .map((l) => l.line);
+check('X-dead ParseQualityBar 的函数定义必须已删除', pqbDefLines, []);
+
+// X-ctl：正向控制 —— X-dead 与 X-* 用的是两套读法，都得先证明有牙齿。
+checkTrue('X-ctl-1 正向控制：countJsxCallers 在合成源码里必须数得出调用点',
+  (() => {
+    const synth = '<Widget />\n<Widget size={1} />\n<WidgetX />\n<Widgety></Widgety>';
+    return (synth.match(new RegExp(`<Widget(?=[\\s/>]|$)`, 'g')) || []).length === 2;
+  })(), '合成源码里 <Widget /> 与 <Widget size> 应各命中一次，<WidgetX / <Widgety 不算');
+checkTrue('X-ctl-2 正向控制：函数定义正则必须认得出 `export function ParseQualityBar`',
+  (() => {
+    const synth = '/** 注释 */\nexport function ParseQualityBar({ level }: { level?: string }) {';
+    return codeLines(synth).filter((l) => /export\s+function\s+ParseQualityBar\b/.test(l.text)).length === 1;
+  })(), '合成源码里那一行应被认出来');
+
+
+console.log('\n---------- Y. 单 3：vite timestamp 临时文件不许再出现在 git status 里 ----------');
+//
+// 现象：`frontend/vite.config.ts.timestamp-<数字>-<hash>.mjs` 一直挂着 3 个未跟踪文件。
+// 它由 vite 在加载配置时生成，跑一次构建就可能多一个。
+//
+// 为什么必须是根锚定的 `vite.config.ts.timestamp-*` 而不是改 `.tmp-*/`：
+// 那些文件名**不以 `.tmp-` 开头**，改 `.tmp-*/` 的匹配面根本碰不到它们。
+// frontend/.gitignore:4 的 `.tmp-*/` 是给契约脚本的 esbuild 临时产物用的，两件事。
+const FE_GITIGNORE = readFileSync(join(FRONTEND, '.gitignore'), 'utf8');
+checkTrue('Y1 frontend/.gitignore 必须含 `vite.config.ts.timestamp-*` 这一条规则',
+  /^vite\.config\.ts\.timestamp-\*\s*$/m.test(FE_GITIGNORE),
+  JSON.stringify(FE_GITIGNORE));
+checkTrue('Y1b 原来的 `.tmp-*/` 规则不许被顺手改掉（它管的是另一件事）',
+  /^\.tmp-\*\/\s*$/m.test(FE_GITIGNORE), JSON.stringify(FE_GITIGNORE));
+
+// Y2：规则写进去 ≠ 生效。用 git 自己判定，不自己实现 gitignore 语义——
+// 自己写 glob 解释器的话，「我以为匹配了」和「真的匹配了」之间又会裂开一条缝。
+/** 跑 `git check-ignore -q`，返回退出码（0 = 命中忽略规则，1 = 未被忽略）；跑不起来返回 'ERR'。 */
+function checkIgnoreStatus(relPath) {
+  try {
+    execFileSync('git', ['check-ignore', '-q', '--no-index', relPath],
+      { cwd: join(FRONTEND, '..'), stdio: 'ignore' });
+    return 0;
+  } catch (e) {
+    return typeof e.status === 'number' ? e.status : 'ERR';
+  }
+}
+const yIgnored = checkIgnoreStatus('frontend/vite.config.ts.timestamp-CONTRACT-PROBE.mjs');
+const yNotIgnored = checkIgnoreStatus('frontend/vite.config.ts');
+const yErr = yIgnored === 'ERR' || yNotIgnored === 'ERR' ? 'git check-ignore 跑不起来' : null;
+// git 不可用时**报红**，不许静默绿 ——「判据跑不了」和「判据通过」输出必须不同。
+checkTrue('Y2 git 必须可用（Y2/Y3 依赖它；不可用时报红而不是静默跳过）',
+  yErr === null, `git check-ignore 失败：${yErr}`);
+checkTrue('Y2b 合成名字必须被忽略（规则真的生效，不只是写在那里）',
+  yIgnored === 0, `git check-ignore 退出码 = ${yIgnored}（0 = 命中忽略规则）`);
+// Y3：反向控制 —— 必须证明这条规则不是「把整个 frontend 都忽略掉」。
+// vite.config.ts 本身被忽略的话，构建配置就进不了库，而 Y2 照样绿。
+checkTrue('Y3 反向控制：vite.config.ts 本身不许被忽略（否则规则太宽）',
+  yNotIgnored === 1, `git check-ignore 退出码 = ${yNotIgnored}（1 = 未被忽略）`);
 
 console.log(`HEAD ${FINGERPRINT} → 合计 ${total} 条，失败 ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

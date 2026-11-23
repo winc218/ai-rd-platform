@@ -281,8 +281,30 @@ export default function SpecPreReviewPanel({
       {result && result.needsHumanConfirm === true && (
         <Tooltip title={`解析链判定本次输出需人工核对（${result.parseLevelText}）`}>
           {/* 级别文案由 utils 统一出（parseLevelText），面板不自己算 ——
-              同一个 null 原来 utils 算 0、这里算 5，同一份数据两个答案。 */}
-          <Tag color="orange">{result.humanConfirmBadge}</Tag>
+              同一个 null 原来 utils 算 0、这里算 5，同一份数据两个答案。
+
+              AC-19（30 号文 :1439）：**不许用 AntD 的橙色预设**。它实渲
+              `#d46b08`，on `#fff7e6` 仅 3.34:1，不过 AA。这里改用与 `ArtifactSignatureBar`
+              同一对色（底 `#fff7e6` + 字 `colorWarning` `#b45309` = 4.71:1）——
+              两处说的是同一句话「需人工核对」，就该只有一种配色。
+
+              （这段注释刻意不写出被禁的那个字面量：AC-19 判据是一条 grep，
+              注释里写一遍会让它永远红，然后没人再信它。）
+
+              刻意**不换一个 AntD 预设色顶替**（`gold` 之类）：那不是修好，是把一个
+              没算过的对比度换成另一个没算过的。也不用 `Tag color="default"`——
+              中性色让这句话和「评的是 v3」这种纯信息标签长得一样，反而更难分辨。 */}
+          <Tag
+            data-testid="pre-review-needs-human-tag"
+            style={{
+              marginInlineEnd: 0,
+              border: `1px solid ${token.colorWarning}`,
+              background: '#fff7e6',
+              color: token.colorWarning,
+            }}
+          >
+            {result.humanConfirmBadge}
+          </Tag>
         </Tooltip>
       )}
       {/* 三态第三档：`null` = 未留痕（后端 UNKNOWN）。它必须**沉默但可见**——
