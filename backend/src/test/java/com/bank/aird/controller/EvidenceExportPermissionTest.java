@@ -29,37 +29,46 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Transactional
 class EvidenceExportPermissionTest {
 
-    private static final String MIGRATION =
+    private static final String V39 =
             "db/migration/V39__verify_changed_file_count_and_evidence_export_permission.sql";
+    private static final String V40 =
+            "db/migration/V40__report_tree_binding.sql";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    private List<String> statements() throws IOException {
-        String sql = new ClassPathResource(MIGRATION).getContentAsString(StandardCharsets.UTF_8);
-        assertTrue(sql.length() > 500, "迁移文件没读到：" + sql.length());
-        assertTrue(sql.contains("evidence:export"), "迁移文件内容不对？");
+    /**
+     * 把若干迁移文件拆成可重复执行的语句（跳过注释与 {@code ALTER TABLE}）。
+     *
+     * <p>两个文件都要读：权限点由 V39 建、V40 补授需求管理员。只重放 V39 会得出「两条授权」，
+     * 而真实库里是三条——那会让"幂等"这条判据在一个与生产不同的库上变绿。</p>
+     */
+    private List<String> statements(String... files) throws IOException {
         List<String> out = new ArrayList<>();
-        for (String stmt : sql.split(";")) {
-            StringBuilder cleaned = new StringBuilder();
-            for (String line : stmt.split("\n")) {
-                if (line.trim().startsWith("--")) {
-                    continue;
+        for (String file : files) {
+            String sql = new ClassPathResource(file).getContentAsString(StandardCharsets.UTF_8);
+            assertTrue(sql.length() > 200, "迁移文件没读到：" + file + "（" + sql.length() + "）");
+            for (String stmt : sql.split(";")) {
+                StringBuilder cleaned = new StringBuilder();
+                for (String line : stmt.split("\n")) {
+                    if (line.trim().startsWith("--")) {
+                        continue;
+                    }
+                    cleaned.append(line).append('\n');
                 }
-                cleaned.append(line).append('\n');
-            }
-            String text = cleaned.toString().trim();
-            // ALTER TABLE 由 Flyway 只跑一次，本身不可重复执行（列已存在会报错）；
-            // 这里要验的"可重复执行"是针对 INSERT 的 NOT EXISTS 写法。
-            if (!text.isEmpty() && !text.toUpperCase(java.util.Locale.ROOT).startsWith("ALTER TABLE")) {
-                out.add(text);
+                String text = cleaned.toString().trim();
+                // ALTER TABLE 由 Flyway 只跑一次，本身不可重复执行（列已存在会报错）；
+                // 这里要验的"可重复执行"是针对 INSERT 的 NOT EXISTS 写法。
+                if (!text.isEmpty() && !text.toUpperCase(java.util.Locale.ROOT).startsWith("ALTER TABLE")) {
+                    out.add(text);
+                }
             }
         }
         return out;
     }
 
     @Test
-    @DisplayName("menu 105 = evidence:export，挂在需求详情(7)下；只授平台管理员(1)与 QA(4)")
+    @DisplayName("menu 105 = evidence:export，挂在需求详情(7)下；授平台管理员(1)、需求管理员(2)、QA(4)")
     void permissionSeededToExpectedRoles() {
         List<String> rows = jdbcTemplate.queryForList(
                 "select permission_code from menu where id = 105", String.class);
@@ -73,13 +82,16 @@ class EvidenceExportPermissionTest {
 
         List<Integer> granted = jdbcTemplate.queryForList(
                 "select role_id from role_menu where menu_id = 105 order by role_id", Integer.class);
-        assertEquals(List.of(1, 4), granted,
-                "只授平台管理员与 QA。若本次有意扩权，请同步改断言并在提交说明里写清为什么");
+        // 【扩权记录】V39 原定「平台管理员 + QA」，V40 追加需求管理员(2)：
+        // 导出件是投产/审计材料，需求管理员是需求文档与投产计划的责任人，
+        // 让他去借 QA 的号导出不合理。开发人员(3) 仍然只读不导——这条没变。
+        assertEquals(List.of(1, 2, 4), granted,
+                "若本次有意扩权，请同步改断言并在提交说明里写清为什么");
 
-        Integer others = jdbcTemplate.queryForObject(
-                "select count(*) from role_menu where menu_id = 105 and role_id in (2, 3, 5)", Integer.class);
-        assertNotNull(others);
-        assertEquals(0, others, "需求管理员/开发人员/业务都不授导出权（导出件属审计材料）");
+        Integer devOrBiz = jdbcTemplate.queryForObject(
+                "select count(*) from role_menu where menu_id = 105 and role_id in (3, 5)", Integer.class);
+        assertNotNull(devOrBiz);
+        assertEquals(0, devOrBiz, "开发人员/业务不授导出权（导出件属审计材料；开发只看得到 GET .../evidence）");
     }
 
     @Test
@@ -87,23 +99,23 @@ class EvidenceExportPermissionTest {
     void migrationIsIdempotent() throws IOException {
         jdbcTemplate.update("delete from role_menu where menu_id = 105");
         jdbcTemplate.update("delete from menu where id = 105");
-        for (String stmt : statements()) {
+        for (String stmt : statements(V39, V40)) {
             jdbcTemplate.update(stmt);
         }
         int menus = jdbcTemplate.queryForObject("select count(*) from menu where id = 105", Integer.class);
         int grants = jdbcTemplate.queryForObject(
                 "select count(*) from role_menu where menu_id = 105", Integer.class);
         assertEquals(1, menus);
-        assertEquals(2, grants);
+        assertEquals(3, grants, "三条授权：平台管理员 / 需求管理员 / QA");
 
         // 第二遍：NOT EXISTS 应让所有语句都命中 0 行
         int affected = 0;
-        for (String stmt : statements()) {
+        for (String stmt : statements(V39, V40)) {
             affected += jdbcTemplate.update(stmt);
         }
         assertEquals(0, affected, "重复执行不该再插入任何行");
         assertEquals(1, jdbcTemplate.queryForObject("select count(*) from menu where id = 105", Integer.class));
-        assertEquals(2, jdbcTemplate.queryForObject(
+        assertEquals(3, jdbcTemplate.queryForObject(
                 "select count(*) from role_menu where menu_id = 105", Integer.class));
     }
 }

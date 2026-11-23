@@ -213,14 +213,15 @@ public class EvidenceFactsCollector {
                 ingest == null ? null : ingest.getOwnership(),
                 ingest == null ? null : ingest.getOwnershipBasis(),
                 ingest == null ? null : ingest.getReceiptState(),
-                // 报告所在提交 / 代码树对账 / 祖先关系三组事实要等 T03（V40 report_tree_binding）与
-                // T04（V41 ancestry_state）把列建出来才有来源。**现在一律 null**，不是"忘了接线"：
-                // 上传通道本来就没有树对账，判 E3/E4 的条件不成立 → 结构性地停在 E2（设计 §3.5.1）。
-                // 写一个假的 true 会让所有上传报告立刻变成 E3，那正是本轮要防的事。
-                null,
-                null,
-                null,
-                null,
+                // 【V40】报告 ↔ 代码树的绑定：E3 的唯一事实来源。
+                // 三态原样透传——null（历史行/没做过对账）与 false（查过、没通过）是两种处境，
+                // 在这里归一化会让「历史数据」和「查过不一致」长得一样。
+                ingest == null ? null : ingest.getReportCommit(),
+                ingest == null ? null : ingest.getReportTreeVerified(),
+                ingest == null ? null : ingest.getReportTreePaths(),
+                ingest == null ? null : ingest.getReportTreeNote(),
+                // 祖先关系（E4）要等 T04（V41 ancestry_state）把列建出来才有来源。
+                // **现在一律 null**，不是"忘了接线"：没有祖先关系就停在 E3（设计 §4.2 禁止 1）。
                 null,
                 null,
                 product,

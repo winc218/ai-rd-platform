@@ -155,10 +155,17 @@ public class EvidenceLevelResolver {
             return null;
         }
         if (Boolean.FALSE.equals(facts.reportTreeVerified())) {
-            // 明确没通过：区分「没找到」「内容不一致」「没读到」——三者对用户的动作完全不同
+            // 明确没通过：区分「没找到」「没按约定路径提交」「内容不一致」「没读到」——四者对用户的
+            // 下一步动作完全不同（换流水线 / 改 CI 输出目录 / 查构建缓存 / 重试），
+            // 压成一句「未通过」等于什么都没说。状态码由 ReportTreeVerifier 写在说明的前缀里。
             String note = facts.reportTreeNote() == null ? "" : facts.reportTreeNote();
             if (note.contains("READ_FAILED")) {
                 return EvidenceReasonCode.Blocker.E3_TREE_READ_FAILED;
+            }
+            if (note.contains("PATH_NOT_CONVENTIONAL")) {
+                // 必须排在 MISMATCH 之前：这一态的意思是「平台根本没在约定目录里看到它」，
+                // 而不是「看到了但不一样」。
+                return EvidenceReasonCode.Blocker.E3_REPORT_PATH_NOT_CONVENTIONAL;
             }
             if (note.contains("MISMATCH")) {
                 return EvidenceReasonCode.Blocker.E3_TREE_MISMATCH;
@@ -300,6 +307,11 @@ public class EvidenceLevelResolver {
         put(map, "reportTreeVerified", facts.reportTreeVerified());
         put(map, "reportCommit", facts.reportCommit());
         put(map, "ancestryState", facts.ancestryState());
+        // 导出件（第 12/14/15/17 列）与界面都要读这四个，所以它们也是 facts 的一部分：
+        put(map, "codeCommit", facts.codeCommit());
+        put(map, "branchName", facts.branchName());
+        put(map, "authorEmail", facts.authorEmail());
+        put(map, "ingestedAt", facts.ingestedAt() == null ? null : facts.ingestedAt().toString());
         return map;
     }
 

@@ -340,7 +340,19 @@ public class LocalAgentGenCoordinator {
         verifyRecordRepository.save(record);
 
         task.setLastVerifyAt(Instant.now());
-        task.setVerifyDetailJson(JsonUtil.toJson(verifyDetail(result)));
+        // 【D4 核实结论】模式B（手工登记分支）从不写 commit_sha，而
+        // TestReportIngestService.latestPlatformCommit() 正是读这一列——于是模式B 的需求上传报告时
+        // 永远拿不到 platformCommit，报告的 ownership 只能是 SELF_DECLARED，E3/E4 对它们<b>永久不可达</b>。
+        // 这不是等级算法的问题，是数据源缺一环。处置：回查通过时把「本次实际被验的 sha」补写进去
+        // （只在列为空时写，见 decideCommitSha 的三条分支）。
+        CommitShaDecision shaDecision = finalPassed
+                ? decideCommitSha(task.getCommitSha(), verifiedShaOf(task, result))
+                : CommitShaDecision.NONE;
+        Map<String, Object> detail = verifyDetail(result);
+        if (shaDecision.note() != null) {
+            detail.put("commitShaBackfill", shaDecision.note());
+        }
+        task.setVerifyDetailJson(JsonUtil.toJson(detail));
         // 【V36】无论通过还是失败都落结论：通过时也有信息量（例如「变更文件数 6」）。
         // 与 lastVerifyAt 用同一时刻，避免「原因」与「时间」对不上。
         recordVerifyConclusion(task, effectiveReason, task.getLastVerifyAt());
@@ -348,6 +360,15 @@ public class LocalAgentGenCoordinator {
             task.setGitlabVerified(true);
             task.setStatus(CodeGenStatus.VERIFIED);
             task.setUpdatedAt(Instant.now());
+            if (shaDecision.write() != null) {
+                task.setCommitSha(shaDecision.write());
+                log.info("回查通过：任务 {} 原未记录提交，补写本次被验的 sha={}（报告归属从此可用）",
+                        task.getId(), shaDecision.write());
+            } else if (shaDecision.note() != null) {
+                // 已有值且与本次验到的不一致：**不覆盖**。覆盖会让此前基于旧值归属的报告凭空失效，
+                // 那是改历史。留痕让人能看出来「登记的和验到的不是一个」。
+                log.warn("回查通过但任务 {} 的提交不一致，未覆盖：{}", task.getId(), shaDecision.note());
+            }
             codeGenTaskRepository.save(task);
             // 放行：复用既有卡点机制（StageApproval 留痕），需求状态仍停留 ⑤ 代码生成评审中
             User operator = requireUser(operatorId);
@@ -388,6 +409,80 @@ public class LocalAgentGenCoordinator {
     void recordVerifyConclusion(CodeGenTask task, String reason, Instant at) {
         task.setVerifyReason(truncateVerifyReason(reason, VERIFY_REASON_MAX));
         task.setVerifyAt(at);
+    }
+
+    /**
+     * 回写 {@code commit_sha} 的决策结果。
+     *
+     * @param write 要写的 sha；{@code null} 表示<b>不写</b>
+     * @param note  不改写时的说明（用于 {@code verify_detail_json} 与日志）；{@code null} 表示无需说明
+     */
+    record CommitShaDecision(String write, String note) {
+
+        /** 不写、也不用解释（本次没有可写的 sha，或列里已经是同一个值）。 */
+        static final CommitShaDecision NONE = new CommitShaDecision(null, null);
+    }
+
+    /**
+     * 决定要不要把「本次实际被验的 sha」回写 {@code code_gen_task.commit_sha}。
+     *
+     * <p><b>三条分支，一条都不许合并</b>：</p>
+     * <ol>
+     *   <li>列为空 → 写。这正是模式B 缺的那一环：不写这一列，
+     *       {@code latestPlatformCommit()} 永远为空，报告只能自证，E3/E4 永久不可达。</li>
+     *   <li>列里已是同一个 sha → 不写（无事发生，不必留说明）。</li>
+     *   <li>列里是别的 sha → <b>绝不覆盖</b>，只留说明。覆盖会让此前基于旧值归属的报告凭空失效——
+     *       那是改历史，而历史恰恰是证据链最不能动的东西。留说明则让人看得出「登记的和验到的不是一个」。</li>
+     * </ol>
+     *
+     * <p>包级可见（{@code package-private}）是故意的：三条分支都要能被直接测到，
+     * 而第 3 条在真实链路里几乎构造不出来（有值时回查就按那个值验，不会验到别的 sha）。</p>
+     *
+     * @param current  任务行上现有的 {@code commit_sha}（可空）
+     * @param verified 本次实际被读取并判定过的 sha（可空）
+     * @return 决策（永不为 null）
+     */
+    static CommitShaDecision decideCommitSha(String current, String verified) {
+        if (verified == null || verified.isBlank()) {
+            // 没读到任何 sha → 什么都不写。写一个猜的 sha 比留空坏得多。
+            return CommitShaDecision.NONE;
+        }
+        String v = verified.trim();
+        if (current == null || current.isBlank()) {
+            return new CommitShaDecision(v, null);
+        }
+        if (current.trim().equalsIgnoreCase(v)) {
+            return CommitShaDecision.NONE;
+        }
+        return new CommitShaDecision(null,
+                "任务登记 sha=" + shortSha(current) + "，本次验到 " + shortSha(v) + "，未覆盖");
+    }
+
+    /**
+     * 本次回查<b>实际验的</b> sha。
+     *
+     * <p>与 {@code GitLabSyncService.verifyBranchAndCommit} 的取舍逐字一致：登记了 commit 就验登记的那个，
+     * 没登记才验分支 HEAD。所以这里不许自己再判断一次「哪个更像」——两处判断迟早会分叉。</p>
+     *
+     * @param task   任务
+     * @param result 回查结果
+     * @return 实际被验的 sha（可能为空）
+     */
+    private static String verifiedShaOf(CodeGenTask task, GitLabSyncService.VerifyResult result) {
+        String expect = task.getCommitSha();
+        if (expect != null && !expect.isBlank()) {
+            return expect;
+        }
+        return result == null ? null : result.headCommit();
+    }
+
+    /** sha 前 7 位（说明用；空返回「空」而不是 "null"）。 */
+    private static String shortSha(String sha) {
+        if (sha == null || sha.isBlank()) {
+            return "空";
+        }
+        String s = sha.trim();
+        return s.length() <= 7 ? s : s.substring(0, 7);
     }
 
     /**

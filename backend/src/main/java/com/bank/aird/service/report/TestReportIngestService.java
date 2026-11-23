@@ -72,6 +72,16 @@ public class TestReportIngestService {
     @org.springframework.beans.factory.annotation.Value("${" + SelfDeclaredPolicy.KEY + ":" + SelfDeclaredPolicy.DEFAULT + "}")
     private String selfDeclaredPolicy = SelfDeclaredPolicy.ACCEPT;
 
+    /**
+     * 报告 ↔ 代码树对账（V40）。<b>字段注入 + required=false</b>：
+     *
+     * <p>本类构造器被单元测试直接 {@code new}（传 5 个 mock），加一个构造参数会逼所有调用点改签名。
+     * 更重要的是语义：对账是<b>可选增强</b>——拿不到它（例如纯单测、或将来某个部署关掉这项能力）时，
+     * 接收流程必须与改造前逐字一致，只是不写 V40 那几列。所以这里允许为 null，并在调用点显式判空。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReportTreeVerifier reportTreeVerifier;
+
     private final RequirementRepository requirementRepository;
     private final TestReportIngestRepository ingestRepository;
     private final CodeGenTaskRepository codeGenTaskRepository;
@@ -124,8 +134,11 @@ public class TestReportIngestService {
         byte[] buildInfo = null;
         List<byte[]> junits = new ArrayList<>();
         List<String> junitNames = new ArrayList<>();
+        // 文件名 → 字节：V40 的树对账要按名字逐个比 sha256，所以分类时就顺手攒一份
+        Map<String, byte[]> uploaded = new LinkedHashMap<>();
         for (UploadedFile f : files) {
             String base = baseName(f.name());
+            uploaded.putIfAbsent(base, f.content());
             if ("jacoco.xml".equals(base)) {
                 jacoco = f.content();
             } else if ("build-info.json".equals(base)) {
@@ -149,7 +162,10 @@ public class TestReportIngestService {
         if (buildCommit == null) {
             reject(requirementId, cmd, "build-info.json 缺少 commitSha 或为空，无法校验归属");
         }
-        String platformCommit = latestPlatformCommit(requirementId);
+        // 平台记录的提交（含它属于哪个仓库）：归属比对与树对账都要用这一条
+        CodeGenTask platformTask = latestTask(requirementId);
+        String platformCommit = platformTask == null ? null : trimToNull(platformTask.getCommitSha());
+        Long repoId = platformTask == null ? null : platformTask.getRepoId();
         String declared = trimToNull(cmd.commitSha());
 
         TestReportIngest.Ownership ownership;
@@ -258,9 +274,61 @@ public class TestReportIngestService {
         row.setReceiptState(state);
         row.setNote(limit(note.toString(), 500));
 
+        // ---------- 代码树对账（V40）：只写新列，不动上面任何一处既有结论 ----------
+        row.setRepoId(repoId);
+        applyTreeBinding(row, cmd, ownership, target, repoId, uploaded);
+
         ingestRepository.save(row);
         audit(row, cmd);
         return row;
+    }
+
+    /**
+     * 报告 ↔ 代码树对账（E3 的事实来源，设计 §3.5.1 / T03）。
+     *
+     * <p><b>三条纪律</b>：</p>
+     * <ol>
+     *   <li><b>不改接收结论</b>：{@code receiptState} / {@code ownership} / {@code note} 一个都不动。
+     *       这项能力只能提高「等级描述」，不能改变「这份报告收不收」——否则一次归档抖动就会
+     *       把一份合法报告判成没通过，而那是把网络问题写成了事实结论。</li>
+     *   <li><b>归属不可信时不做</b>：{@code ownership != VERIFIED} 时连树都不取（省一次外部调用）。
+     *       此时三列留空 = 「没做过对账」，与「查过不一致」是两件事。</li>
+     *   <li><b>定位不到仓库时也不做</b>：{@code repoId == null} 说明平台连「这条需求的代码在哪个仓库」都不知道，
+     *       那正是「只有上传通道」的处境。这里写成 {@code READ_FAILED} 会把「本来就没有这条链路」
+     *       说成「这次没读到」，让人以为重试一次就有用。</li>
+     *   <li><b>永不抛</b>：对账失败落成 {@code READ_FAILED} 说明，让人知道是「没读到」而不是「没有」。</li>
+     * </ol>
+     *
+     * @param row       待落库的报告行
+     * @param cmd       接收上下文
+     * @param ownership 归属结论（决定要不要取树）
+     * @param target    被验 commit（= 报告声称产出的那个提交）
+     * @param repoId    取树用的仓库
+     * @param uploaded  上传件（文件名 → 字节）
+     */
+    private void applyTreeBinding(TestReportIngest row, Command cmd, TestReportIngest.Ownership ownership,
+                                  String target, Long repoId, Map<String, byte[]> uploaded) {
+        if (reportTreeVerifier == null
+                || ownership != TestReportIngest.Ownership.VERIFIED
+                || repoId == null) {
+            return;
+        }
+        ReportTreeVerifier.Result result;
+        try {
+            result = reportTreeVerifier.verify(repoId, cmd.stage(), target, uploaded, cmd.actorId());
+        } catch (RuntimeException e) {
+            // 兜底：报告树对账本身声明永不抛，走到这里说明有未预料的错误。
+            // 仍然落一句「未取得」而不是留空——留空会被读成「这个功能没上线」。
+            log.warn("报告树对账异常（requirementId={}, stage={}）：{}", row.getRequirementId(), cmd.stage(),
+                    e.getMessage());
+            result = ReportTreeVerifier.Result.readFailed(e.getMessage());
+        }
+        row.setReportTreeVerified(result.flag());
+        row.setReportTreePaths(limit(result.paths(), 512));
+        row.setReportTreeNote(limit(result.note(), 512));
+        // 报告所在提交只在对账通过时才有值：没通过时「报告在哪个提交里」仍然未知，
+        // 写一个值会让 E4 拿着一份没被证明的提交去比先后。
+        row.setReportCommit(result.verified() ? result.reportCommit() : null);
     }
 
     /** 最近一次接收流水（新的在前），用于界面展示「收过几次、哪次没对上」。 */
@@ -347,6 +415,10 @@ public class TestReportIngestService {
         detail.put("jacocoSha256", row.getJacocoSha256());
         detail.put("junitSha256", row.getJunitSha256());
         detail.put("buildInfoSha256", row.getBuildInfoSha256());
+        // V40：树对账结论也进审计——「这份报告的 E3 是怎么来的」要能从事后记录里看出来
+        detail.put("reportCommit", row.getReportCommit());
+        detail.put("reportTreeVerified", row.getReportTreeVerified());
+        detail.put("reportTreeNote", row.getReportTreeNote());
         detail.put("note", row.getNote());
         auditLogService.log(row.getRequirementId(), cmd.actorId(), cmd.actorName(),
                 ACTION_INGEST, null, null, detail);
@@ -368,12 +440,14 @@ public class TestReportIngestService {
         }
     }
 
-    /** 平台记录的该需求最近一次提交；没有则 null（→ 归属只能靠上传人声明）。 */
-    private String latestPlatformCommit(Long requirementId) {
+    /**
+     * 平台记录的该需求最近一次提交；没有则 null（→ 归属只能靠上传人声明）。
+     *
+     * <p>返回整条任务而不只是 sha：V40 的树对账还要知道「去哪个仓库取树」。</p>
+     */
+    private CodeGenTask latestTask(Long requirementId) {
         return codeGenTaskRepository
                 .findFirstByRequirementIdAndCommitShaIsNotNullOrderByIdDesc(requirementId)
-                .map(CodeGenTask::getCommitSha)
-                .map(TestReportIngestService::trimToNull)
                 .orElse(null);
     }
 

@@ -46,6 +46,15 @@ public enum EvidenceReasonCode {
     /** 树取到了但没有报告文件 → 停在 E2。 */
     REPORT_TREE_NOT_FOUND("该提交的代码树中不存在报告文件"),
 
+    /**
+     * 仓库里有同名文件，但不在约定路径下 → 停在 E2。
+     *
+     * <p><b>为什么不复用 {@link #REPORT_TREE_NOT_FOUND}</b>：说吧「树里没有」会让客户以为平台翻遍了
+     * 整个仓库没找到，而事实是平台<b>只看了约定目录</b>。两句话对应的下一步动作也不同：
+     * 前者去查流水线有没有产出，后者去改 CI 的输出目录。</p>
+     */
+    REPORT_PATH_NOT_CONVENTIONAL("报告未提交到约定路径（%s），平台不按文件名猜归属"),
+
     /** 有同名文件但字节不一致 → 停在 E2。 */
     REPORT_TREE_MISMATCH("该提交的代码树中的报告文件与收到的文件内容不一致"),
 
@@ -188,6 +197,9 @@ public enum EvidenceReasonCode {
 
         /** 目标档 E3：树里没有报告文件。 */
         E3_TREE_NOT_FOUND("该提交的代码树中不存在报告文件"),
+
+        /** 目标档 E3：仓库里有同名文件，但不在约定路径下（平台不猜归属）。 */
+        E3_REPORT_PATH_NOT_CONVENTIONAL("报告未提交到约定路径（.aird/reports/<stage>/），平台不按文件名猜归属"),
 
         /** 目标档 E3：树里有同名文件但内容不一致。 */
         E3_TREE_MISMATCH("代码树中的报告文件与收到的文件内容不一致"),

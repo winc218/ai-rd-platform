@@ -239,6 +239,13 @@ app:
     # 生产环境必须配置 app.codegen.lock-store=redis（对齐 07 §7.1 按 reqCode 加 Redis 分布式锁）；
     # 多实例部署下 memory 非分布式锁，不保证互斥，仅用于开发/测试。
     lock-store: ${CODEGEN_LOCK_STORE:memory}
+  # ---------- 证据等级（v1.3） ----------
+  evidence:
+    # 测试报告的**约定路径前缀**（相对仓库根，E3 代码树对账用）。
+    # 约定即 <repo>/.aird/reports/{unit-test|api-test}/：build-info.json 与报告文件都必须在这里。
+    # 客户要换目录改这个配置，**不要改代码**；未按约定路径提交 → 一律 E2（理由码「报告未提交到约定路径」），
+    # 因为全树扫描 + 按文件名猜出来的绑定按口径本来就不算证据。
+    report-path-prefix: ${EVIDENCE_REPORT_PATH_PREFIX:.aird/reports}
   # ---------- 增量（提交身份与认领·v1.1/v10.0，T06 配置骨架） ----------
   git-identity:
     # 【v1.3：邮箱域校验是可配置开关，默认关闭】

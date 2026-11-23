@@ -68,6 +68,10 @@ public class GitLabApiClient {
     private final Map<String, CompareInfo> mockCompares = new ConcurrentHashMap<>();
     /** compare 失败注入（mock：键 compareKey → 错误原因），用来验证「未知 ≠ 没有差异」。 */
     private final Map<String, String> mockCompareErrors = new ConcurrentHashMap<>();
+    /** 归档结果（mock：键 archiveKey(projectRef, ref)），供 E3 的代码树对账（V40）播种。 */
+    private final Map<String, byte[]> mockArchives = new ConcurrentHashMap<>();
+    /** 归档失败注入（mock：键 archiveKey → 错误原因），用来验证「未取得 ≠ 不存在」。 */
+    private final Map<String, String> mockArchiveErrors = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -628,7 +632,15 @@ public class GitLabApiClient {
     public byte[] getProjectArchive(String projectRef, String ref, String format, String token) {
         if (isMock()) {
             record("getProjectArchive " + projectRef + " ref=" + ref);
-            return mockArchiveZip();
+            String key = archiveKey(projectRef, ref);
+            String injected = mockArchiveErrors.get(key);
+            if (injected != null) {
+                // 模拟「上游读不回来」：抛错而不是返回空归档。
+                // 返回空归档会让上层把它读成「树里确实没有这个文件」——把没读到变成没有。
+                throw new BusinessException(502, injected);
+            }
+            byte[] seeded = mockArchives.get(key);
+            return seeded != null ? seeded : mockArchiveZip();
         }
         String f = (format == null || format.isBlank()) ? "zip" : format;
         String url = base() + "/projects/" + enc(projectRef) + "/repository/archive." + f
@@ -739,6 +751,46 @@ public class GitLabApiClient {
         }
         mockCompareErrors.put(compareKey(projectRef, from, to),
                 error == null || error.isBlank() ? "模拟 compare 失败" : error);
+    }
+
+    /**
+     * Mock：播种某次归档读取的结果（E3 的代码树对账，V40）。
+     *
+     * <p>用真实 zip 字节而不是「路径 → 内容」的表：对账要走完整的解包 + sha256 路径，
+     * 中间少一层真实数据，测出来的「通过」就不算通过。</p>
+     *
+     * @param projectRef 项目
+     * @param ref        ref/sha
+     * @param archive    zip 字节
+     */
+    public void simulateMockArchive(String projectRef, String ref, byte[] archive) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockArchives.put(archiveKey(projectRef, ref), archive);
+    }
+
+    /**
+     * Mock：让某次归档读取失败（模拟上游 500 / 网络异常）。
+     *
+     * <p>用它才能验证「未取得 ≠ 不存在」：读失败必须落成 {@code READ_FAILED}，
+     * 而不是「树里没有这个文件」。</p>
+     *
+     * @param projectRef 项目
+     * @param ref        ref/sha
+     * @param error      失败原因（会进说明）
+     */
+    public void simulateMockArchiveFailure(String projectRef, String ref, String error) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockArchiveErrors.put(archiveKey(projectRef, ref),
+                error == null || error.isBlank() ? "模拟归档读取失败" : error);
+    }
+
+    /** 归档 mock 的键（项目 + ref）。 */
+    private static String archiveKey(String projectRef, String ref) {
+        return projectRef + "@" + (ref == null ? "" : ref);
     }
 
     public void simulateMockMrApprove(String projectRef, String mrIid, List<String> approvers) {

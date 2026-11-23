@@ -79,6 +79,10 @@ public class GitHubApiClient {
     private final Map<String, GitLabApiClient.CompareInfo> mockCompares = new ConcurrentHashMap<>();
     /** compare 失败注入（mock：键 compareKey → 原因），用来验证「未知 ≠ 没有差异」。 */
     private final Map<String, String> mockCompareErrors = new ConcurrentHashMap<>();
+    /** 归档结果（mock：键 archiveKey(repoRef, ref)），供 E3 的代码树对账（V40）播种。 */
+    private final Map<String, byte[]> mockArchives = new ConcurrentHashMap<>();
+    /** 归档失败注入（mock：键 archiveKey → 错误原因），用来验证「未取得 ≠ 不存在」。 */
+    private final Map<String, String> mockArchiveErrors = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -360,7 +364,15 @@ public class GitHubApiClient {
     public byte[] getProjectArchive(String repoRef, String ref, String format, String token) {
         if (isMock()) {
             record("getProjectArchive " + repoRef + " ref=" + ref);
-            return mockArchiveZip();
+            String key = repoRef + "@" + (ref == null ? "" : ref);
+            String injected = mockArchiveErrors.get(key);
+            if (injected != null) {
+                // 模拟「上游读不回来」：抛错而不是返回空归档——
+                // 空归档会被上层读成「树里确实没有这个文件」，那是把没读到写成没有。
+                throw new BusinessException(502, injected);
+            }
+            byte[] seeded = mockArchives.get(key);
+            return seeded != null ? seeded : mockArchiveZip();
         }
         String r = (ref == null || ref.isBlank()) ? gitHubConfig.getDefaultBranch() : ref;
         String url = base() + "/repos/" + repoPath(repoRef) + "/zipball/" + enc(r);
@@ -472,6 +484,35 @@ public class GitHubApiClient {
         }
         mockCompareErrors.put(compareKey(repoRef, base, head),
                 error == null || error.isBlank() ? "模拟 compare 失败" : error);
+    }
+
+    /**
+     * Mock：播种某次归档读取的结果（E3 的代码树对账，V40）。
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param ref     ref/sha
+     * @param archive zip 字节
+     */
+    public void simulateMockArchive(String repoRef, String ref, byte[] archive) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockArchives.put(repoRef + "@" + (ref == null ? "" : ref), archive);
+    }
+
+    /**
+     * Mock：让某次归档读取失败（模拟上游 500）。
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param ref     ref/sha
+     * @param error   失败原因（会进说明）
+     */
+    public void simulateMockArchiveFailure(String repoRef, String ref, String error) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockArchiveErrors.put(repoRef + "@" + (ref == null ? "" : ref),
+                error == null || error.isBlank() ? "模拟归档读取失败" : error);
     }
 
     /**
