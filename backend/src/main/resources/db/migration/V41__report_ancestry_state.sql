@@ -1,0 +1,32 @@
+-- =====================================================================
+-- V41: 报告提交与代码提交的「先后关系」（E4 的唯一事实来源）
+--
+-- 一、为什么需要这两列
+--
+--   E3 证明的是「这份报告字节，存在于某个提交的树里」。要进一步说「报告产生于代码提交之后」，
+--   还需要一次**方向**判断——而方向只有平台的 commit compare 能回答（GitHub 的 status 字段）。
+--   结论必须落库，因为设计 §5.3 定死了「只读端点零外部调用」：查询等级不能现算，
+--   否则需求详情页刷新一次就打一次上游 API。
+--
+-- 二、ancestry_state 用**枚举名**存，不存中文
+--
+--   DESCENDANT / NOT_DESCENDANT / SAME_COMMIT / UNSUPPORTED / UNKNOWN
+--
+--   存中文的坏处是「改文案 = 改数据语义」：界面上把「未判定」改成「无法判定」，
+--   历史行就再也匹配不上了，而迁移不会报错。枚举名是代码里的契约，文案在
+--   EvidenceReasonCode / AncestryState#getLabel 里，两件事分开。
+--
+--   ★ UNKNOWN 与 UNSUPPORTED 必须分开存：
+--     · UNKNOWN      = 这次没查到（5xx / 网络 / 响应里没有 status）；
+--     · UNSUPPORTED  = 这个平台没有这项能力（GitLab 的 compare 只返回 diffs/commits）。
+--     混成一个值，用户会对着一个永远不会成功的动作反复重试。
+--
+-- 三、全部 nullable、无回填
+--
+--   NULL = **没做过祖先探测**（V41 之前的行，或 E3 没成立时压根不探测）。
+--   它与「探测了但未知」是两种处境：前者不该被读成「平台查过、结果未知」。
+--   回填一个当前状态等于编造当时的事实。
+-- =====================================================================
+
+ALTER TABLE test_report_ingest ADD COLUMN ancestry_state VARCHAR(32);
+ALTER TABLE test_report_ingest ADD COLUMN ancestry_note VARCHAR(500);

@@ -91,7 +91,12 @@ public class EvidenceLevelResolver {
         if (e4Blocker != null) {
             return build(facts, spec, EvidenceLevel.E3, anchor, List.of(), e4Blocker);
         }
-        return build(facts, spec, EvidenceLevel.E4, anchor, List.of(), EvidenceReasonCode.Blocker.NONE);
+        // E4 成立：把两个 sha 一起写进理由。只给结论不给锚点，等于要求审计的人无条件相信平台。
+        List<String> e4Reasons = new ArrayList<>();
+        e4Reasons.add(EvidenceReasonCode.REPORT_DESCENDANT_OF_CODE.message(
+                shortSha(facts.reportCommit()), shortSha(facts.codeCommit())));
+        return build(facts, spec, EvidenceLevel.E4, anchor, List.of(), e4Reasons,
+                EvidenceReasonCode.Blocker.NONE);
     }
 
     /**
@@ -253,6 +258,20 @@ public class EvidenceLevelResolver {
                                      IdentityAnchorResolver.AnchorResult anchor,
                                      List<EvidenceReasonCode> levelCodes,
                                      EvidenceReasonCode.Blocker blocker) {
+        return build(facts, spec, level, anchor, levelCodes, List.of(), blocker);
+    }
+
+    /**
+     * 组装结论。
+     *
+     * @param extraReasons 已经在别处填好参数的额外说明（如 E4 的两个 sha）——这类文案同样只有
+     *                     一份真值（在 {@link EvidenceReasonCode} 里），这里只负责排序与拼接
+     */
+    private EvidenceAssessment build(EvidenceFacts facts, StageEvidenceSpec spec, EvidenceLevel level,
+                                     IdentityAnchorResolver.AnchorResult anchor,
+                                     List<EvidenceReasonCode> levelCodes,
+                                     List<String> extraReasons,
+                                     EvidenceReasonCode.Blocker blocker) {
         // 等级侧理由在前、身份侧在后：先回答「证据到哪一步」，再回答「提交人是谁」。
         // 两侧都进同一个列表，是因为界面/导出件只有一列「理由」——分开传会让前端自己拼顺序。
         List<EvidenceReasonCode> codes = new ArrayList<>(levelCodes);
@@ -261,6 +280,7 @@ public class EvidenceLevelResolver {
         for (EvidenceReasonCode code : levelCodes) {
             reasons.add(code.message());
         }
+        reasons.addAll(extraReasons);
         reasons.addAll(anchor.reasons());
         // 达成 E1/E0 时补一句身份侧说明，避免"为什么不是上一档"与身份混在一起看不出层次
         EvidenceReasonCode.Blocker effectiveBlocker = blocker;
@@ -319,5 +339,14 @@ public class EvidenceLevelResolver {
         if (value != null) {
             map.put(key, String.valueOf(value));
         }
+    }
+
+    /** sha 前 7 位（文案里用；空返回「空」而不是 "null"）。 */
+    private static String shortSha(String sha) {
+        if (sha == null || sha.isBlank()) {
+            return "空";
+        }
+        String s = sha.trim();
+        return s.length() <= 7 ? s : s.substring(0, 7);
     }
 }

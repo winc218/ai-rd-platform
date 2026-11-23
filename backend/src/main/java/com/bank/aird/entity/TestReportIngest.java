@@ -204,4 +204,26 @@ public class TestReportIngest {
      */
     @Column(name = "report_tree_note", length = 512)
     private String reportTreeNote;
+
+    // ---------- V41：报告提交与代码提交的先后关系（E4 的唯一事实来源） ----------
+
+    /**
+     * 祖先关系（枚举名落库，见 V41 注释）。
+     *
+     * <p><b>NULL 与 UNKNOWN 是两件事</b>：{@code null} = 没做过探测（V41 之前的行，
+     * 或 E3 没成立时压根不探测）；{@link AncestryState#UNKNOWN} = 探测过但没查到。
+     * 前者不该被读成「平台查过」，后者不该被读成「查到了不是」。</p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ancestry_state", length = 32)
+    private com.bank.aird.enums.AncestryState ancestryState;
+
+    /**
+     * 祖先关系的说明（人话）。
+     *
+     * <p>{@link com.bank.aird.enums.AncestryState#UNKNOWN} 这一态的说明里<b>不得</b>出现
+     * 「在先 / 在后」这类方向词：方向不知道就只说不知道，多写一个字都会被读成平台对先后表过态。</p>
+     */
+    @Column(name = "ancestry_note", length = 500)
+    private String ancestryNote;
 }

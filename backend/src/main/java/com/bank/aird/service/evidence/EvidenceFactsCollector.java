@@ -220,10 +220,11 @@ public class EvidenceFactsCollector {
                 ingest == null ? null : ingest.getReportTreeVerified(),
                 ingest == null ? null : ingest.getReportTreePaths(),
                 ingest == null ? null : ingest.getReportTreeNote(),
-                // 祖先关系（E4）要等 T04（V41 ancestry_state）把列建出来才有来源。
-                // **现在一律 null**，不是"忘了接线"：没有祖先关系就停在 E3（设计 §4.2 禁止 1）。
-                null,
-                null,
+                // 【V41】报告提交与代码提交的先后关系：E4 的唯一依据。
+                // 三态原样透传：null = 没探测（V41 之前 / E3 没成立），
+                // UNKNOWN = 探测了没查到，UNSUPPORTED = 这个平台没这项能力。三者不许归一化。
+                ingest == null ? null : ingest.getAncestryState(),
+                ingest == null ? null : ingest.getAncestryNote(),
                 product,
                 List.of());
     }

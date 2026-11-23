@@ -2,6 +2,7 @@ package com.bank.aird.infra;
 
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.GitHubConfig;
+import com.bank.aird.enums.AncestryState;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.HttpUrl;
@@ -426,6 +427,12 @@ public class GitHubApiClient {
                         "Mock 未播种该比较（" + base + "..." + head
                                 + "）：请用 simulateMockCompare / simulateMockCompareFailure 显式给出结论");
             }
+            if (seeded.ancestry() == AncestryState.UNKNOWN) {
+                // 差异播种了、祖先关系没播种 → 祖先关系只能是「未知」。
+                // 这里留一条可被断言检索的提示，避免有人以为「compare 过了就是后代」。
+                record("compare " + repoRef + " " + base + "..." + head
+                        + " ancestry=UNKNOWN（未播种：请用 simulateMockAncestry 显式给出）");
+            }
             return seeded;
         }
         String url = base() + "/repos/" + repoPath(repoRef) + "/compare/"
@@ -441,11 +448,42 @@ public class GitHubApiClient {
                     }
                 }
             }
-            return new GitLabApiClient.CompareInfo(changed, null, base, head);
+            // status 是 E4 的**唯一**合法依据：它由平台回答「head 相对 base 处在哪一侧」，
+            // 而 files[] 只回答「两点之间有哪些差异」，与方向无关。
+            return new GitLabApiClient.CompareInfo(changed, null, base, head,
+                    ancestryOfStatus(node == null ? null : node.path("status").asText(null)));
         } catch (RuntimeException e) {
             log.warn("GitHub compare 失败（按未知处理，不当作 0）：{} {}", url, e.getMessage());
             return GitLabApiClient.CompareInfo.unknown(base, head, e.getMessage());
         }
+    }
+
+    /**
+     * GitHub compare 的 {@code status} → 祖先关系。
+     *
+     * <p>{@code status} 描述的是「head 相对 base 的位置」：</p>
+     * <ul>
+     *   <li>{@code ahead}：head 在 base 之后（head 是后代）→ {@link AncestryState#DESCENDANT}；</li>
+     *   <li>{@code behind}：head 在 base 之前 → 明确不是后代；</li>
+     *   <li>{@code diverged}：两条线分叉，head 不是 base 的后代；</li>
+     *   <li>{@code identical}：同一个提交，谈不上先后。</li>
+     * </ul>
+     * <p>缺失或无法识别的取值一律 {@link AncestryState#UNKNOWN}——<b>不默认成 DESCENDANT</b>：
+     * 那会把一次字段缺失变成一个「报告在后」的断言。</p>
+     *
+     * @param status 响应里的 {@code status}（可空）
+     * @return 祖先关系（永不为 null）
+     */
+    static AncestryState ancestryOfStatus(String status) {
+        if (status == null) {
+            return AncestryState.UNKNOWN;
+        }
+        return switch (status.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "ahead" -> AncestryState.DESCENDANT;
+            case "behind", "diverged" -> AncestryState.NOT_DESCENDANT;
+            case "identical" -> AncestryState.SAME_COMMIT;
+            default -> AncestryState.UNKNOWN;
+        };
     }
 
     /** Mock compare 的键：仓库 + base + head。 */
@@ -468,6 +506,53 @@ public class GitHubApiClient {
         List<String> changed = changedFiles == null ? List.of() : changedFiles;
         mockCompares.put(compareKey(repoRef, base, head),
                 new GitLabApiClient.CompareInfo(changed, null, base, head));
+    }
+
+    /**
+     * Mock：按<b>上游原样的 {@code status} 字符串</b>播种一次 compare（最贴近真实的一条路）。
+     *
+     * <p>为什么要有它：如果测试直接播种 {@link AncestryState}，{@code status → 祖先关系}
+     * 那段映射就永远没被端到端走过——映射写错了，整条 E4 链路照样"绿"，只是全绿在错的地方。
+     * 用这个入口播种，映射就必然被执行。</p>
+     *
+     * @param repoRef      GitHub 仓库全名
+     * @param base         基线 sha
+     * @param head         分支 head sha
+     * @param changedFiles 差异文件路径（可为空列表）
+     * @param status       上游 {@code status}（{@code ahead}/{@code behind}/{@code diverged}/{@code identical}，其它按未知）
+     */
+    public void simulateMockStatus(String repoRef, String base, String head,
+                                   List<String> changedFiles, String status) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> changed = changedFiles == null ? List.of() : changedFiles;
+        mockCompares.put(compareKey(repoRef, base, head),
+                new GitLabApiClient.CompareInfo(changed, null, base, head, ancestryOfStatus(status)));
+    }
+
+    /**
+     * Mock：播种一次 compare 的<b>祖先关系</b>（E4 用，等价于上游返回的 {@code status}）。
+     *
+     * <p>为什么和 {@link #simulateMockCompare} 分开：差异与方向是两件事，测试也要能分别构造。
+     * 特别是「差异 100 个文件但方向未知」这个反例（设计 §4.2 禁止 1 的守门员），
+     * 只有分开播种才写得出来。</p>
+     *
+     * @param repoRef      GitHub 仓库全名
+     * @param base         基线 sha
+     * @param head         分支 head sha
+     * @param changedFiles 差异文件路径（可为空列表）
+     * @param state        祖先关系（{@code null} 视为 UNKNOWN）
+     */
+    public void simulateMockAncestry(String repoRef, String base, String head,
+                                     List<String> changedFiles, AncestryState state) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> changed = changedFiles == null ? List.of() : changedFiles;
+        mockCompares.put(compareKey(repoRef, base, head),
+                new GitLabApiClient.CompareInfo(changed, null, base, head,
+                        state == null ? AncestryState.UNKNOWN : state));
     }
 
     /**

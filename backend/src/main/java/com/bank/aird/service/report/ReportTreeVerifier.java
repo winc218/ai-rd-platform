@@ -149,7 +149,10 @@ public class ReportTreeVerifier {
      *
      * @param repoId    取树用的仓库（可空：空则无法定位仓库 → 未取得）
      * @param stage     阶段（决定约定子目录 {@code unit-test} / {@code api-test}）
-     * @param commit    被验 commit（= 报告所在提交的候选；空则无法定位树）
+     * @param commit    <b>取树的锚点</b>：报告所在提交（上传方声明的 {@code reportCommitSha}；
+     *                  未声明时是代码提交本身）。取到树并逐字节对上，就把这个 commit 记为
+     *                  {@code report_commit}——它与代码提交可能不同（CI 把报告作为额外提交的情形），
+     *                  那正是 E4「报告产生于代码之后」的前提
      * @param uploaded  上传件（<b>文件名 → 字节</b>；键必须是纯文件名）
      * @param actorId   操作人（用于解析他的个人读凭据，可空）
      * @return 对账结论（永不为 null）

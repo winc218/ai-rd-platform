@@ -268,6 +268,39 @@ public class GitLabSyncService {
     }
 
     /**
+     * 判定「{@code head} 是不是 {@code base} 的严格后代」，按平台分派（E4 的唯一依据来源）。
+     *
+     * <p><b>为什么单独开一个入口而不是让调用方自己读 {@code compare().ancestry()}</b>：
+     * 这里要做三件调用方容易漏掉的事——解析仓库、解析读凭据、把「平台不支持」与「这次没查到」分开。
+     * 少做任何一件，E4 的结论就会变成「凭运气」。</p>
+     *
+     * <p><b>失败不抛</b>：与 {@code resolveBaseline} 同一个纪律——读取失败只能让「不知道方向」，
+     * 不能让一次报告接收整体失败。返回 {@link AncestryState#UNKNOWN} 并在上层如实说明。</p>
+     *
+     * @param repoId       仓库
+     * @param baseCommit   比较起点（代码提交）
+     * @param headCommit   比较终点（报告所在提交）
+     * @param actorUserId  当前操作人（用它自己的个人读凭据；可空）
+     * @return 祖先关系（永不为 null）
+     */
+    public com.bank.aird.enums.AncestryState ancestry(Long repoId, String baseCommit, String headCommit,
+                                                      Long actorUserId) {
+        if (repoId == null || baseCommit == null || baseCommit.isBlank()
+                || headCommit == null || headCommit.isBlank()) {
+            return com.bank.aird.enums.AncestryState.UNKNOWN;
+        }
+        try {
+            Repo repo = repoService.getOrThrow(repoId);
+            RepoReadTokenResolver.ResolvedToken resolved = readTokenResolver.resolve(repo, actorUserId);
+            return compare(repo, baseCommit, headCommit, resolved.token()).ancestry();
+        } catch (RuntimeException e) {
+            log.warn("祖先关系探测失败（repoId={} {}...{}）：{}——按未知处理，不推断方向",
+                    repoId, shortSha(baseCommit), shortSha(headCommit), e.getMessage());
+            return com.bank.aird.enums.AncestryState.UNKNOWN;
+        }
+    }
+
+    /**
      * 记录任务基线：默认分支名 + 它<b>此刻</b>的 HEAD。
      *
      * <p><b>为什么要记下来而不是回查时现取</b>：回查要回答「这条分支相对<b>它切出来的那个点</b>

@@ -2,6 +2,7 @@ package com.bank.aird.infra;
 
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.GitLabConfig;
+import com.bank.aird.enums.AncestryState;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.HttpUrl;
@@ -480,7 +481,9 @@ public class GitLabApiClient {
                         "Mock 未播种该比较（" + from + "..." + to
                                 + "）：请用 simulateMockCompare / simulateMockCompareFailure 显式给出结论");
             }
-            return seeded;
+            // 祖先关系在这里被**强制**成 UNSUPPORTED：这是平台能力，不是数据。
+            // GitLab 的 compare 响应里根本没有 status/ancestry，播种一个 DESCENDANT 只会测出一个假 E4。
+            return seeded.withAncestry(AncestryState.UNSUPPORTED);
         }
         String url = base() + "/projects/" + enc(projectRef) + "/repository/compare"
                 + "?from=" + enc(String.valueOf(from)) + "&to=" + enc(String.valueOf(to)) + "&straight=true";
@@ -489,7 +492,10 @@ public class GitLabApiClient {
             for (JsonNode d : callCompareDiffs(url, token, DIFF_PAGE_SIZE)) {
                 changed.add(diffPathOf(d));
             }
-            return new CompareInfo(changed, null, from, to);
+            // UNSUPPORTED 而不是 UNKNOWN：GitLab 这个端点**不提供**祖先关系（响应只有
+            // commits[] / diffs[] / compare_same_ref / compare_timeout）。这是「平台没有这项能力」，
+            // 说成「这次没查到」会让用户反复重试一个永远不会成功的东西。
+            return new CompareInfo(changed, null, from, to, AncestryState.UNSUPPORTED);
         } catch (RuntimeException e) {
             // 只记路径与原因；token 与响应体内容不进日志
             log.warn("GitLab compare 失败（按未知处理，不当作 0）：{} {}", url, e.getMessage());
@@ -1133,12 +1139,32 @@ public class GitLabApiClient {
      * 不是「这条分支相对基线有没有交付」。在默认分支上随便一个提交，前者非 0、后者为 0——
      * 用前者当放行依据，等于让「在 main 上回查」也能通过。</p>
      *
+     * <p><b>{@code ancestry} 与 {@code changedFiles} 是两件事，不许互相替代</b>：
+     * 差异列表回答「有没有不同」（与方向无关），祖先关系回答「谁在前」。
+     * 报告提交比代码提交<b>早</b>时，{@code compare(code → report)} 同样返回一堆 diff——
+     * 拿差异非空判「报告在后」，会在方向完全相反时给出 E4。</p>
+     *
      * @param changedFiles 变更文件路径（{@code new_path}，空则 {@code old_path}）
      * @param error        读失败的原因；<b>非 null 表示「未知」，不是「没有差异」</b>
      * @param baseSha      比较起点（回填请求里的 from）
      * @param headSha      比较终点（回填请求里的 to）
+     * @param ancestry     祖先关系（见 {@link AncestryState}）。GitLab 恒为
+     *                     {@link AncestryState#UNSUPPORTED}：该平台的 compare 响应里没有这个信息，
+     *                     要判定得再调 {@code merge_base}，那是本笔不做的新能力
      */
-    public record CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha) {
+    public record CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha,
+                              AncestryState ancestry) {
+
+        /**
+         * 四参兼容构造：<b>祖先关系未知</b>。
+         *
+         * <p>留给只关心「有没有差异」的既有调用方与测试：它们没有播种祖先关系，
+         * 默认成 {@link AncestryState#UNKNOWN} 是唯一诚实的取值
+         * （默认成 DESCENDANT 会让「忘了播种」的用例测出一个假的 E4）。</p>
+         */
+        public CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha) {
+            this(changedFiles, error, baseSha, headSha, AncestryState.UNKNOWN);
+        }
 
         /** 差异是否<b>已知</b>。未知不许当成 0，也不许当成通过。 */
         public boolean known() {
@@ -1150,9 +1176,20 @@ public class GitLabApiClient {
             return changedFiles == null ? 0 : changedFiles.size();
         }
 
-        /** 构造「读失败」的结果（未知，不编 0）。 */
+        /** 祖先关系（永不为 null）。 */
+        public AncestryState ancestry() {
+            return ancestry == null ? AncestryState.UNKNOWN : ancestry;
+        }
+
+        /** 换一个祖先关系（播种 mock 与测试构造用；差异结论不动）。 */
+        public CompareInfo withAncestry(AncestryState state) {
+            return new CompareInfo(changedFiles, error, baseSha, headSha,
+                    state == null ? AncestryState.UNKNOWN : state);
+        }
+
+        /** 构造「读失败」的结果（未知，不编 0；祖先关系也未知）。 */
         public static CompareInfo unknown(String baseSha, String headSha, String error) {
-            return new CompareInfo(List.of(), error, baseSha, headSha);
+            return new CompareInfo(List.of(), error, baseSha, headSha, AncestryState.UNKNOWN);
         }
     }
 

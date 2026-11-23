@@ -82,6 +82,14 @@ public class TestReportIngestService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ReportTreeVerifier reportTreeVerifier;
 
+    /**
+     * 祖先关系探测（V41，E4）。与 {@link #reportTreeVerifier} 同样的注入纪律：
+     * 字段注入 + {@code required=false}，拿不到就跳过——探测是<b>可选增强</b>，
+     * 缺席时接收流程必须与改造前逐字一致。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.bank.aird.service.evidence.AncestryProbe ancestryProbe;
+
     private final RequirementRepository requirementRepository;
     private final TestReportIngestRepository ingestRepository;
     private final CodeGenTaskRepository codeGenTaskRepository;
@@ -162,6 +170,11 @@ public class TestReportIngestService {
         if (buildCommit == null) {
             reject(requirementId, cmd, "build-info.json 缺少 commitSha 或为空，无法校验归属");
         }
+        // 报告所在提交（可选声明）：CI 把报告作为**额外一个提交**提交进仓库时，报告不在代码提交的树里。
+        // 没有这个声明，「报告所在提交」只能等于代码提交，E4（报告产生于代码之后）就永远不可能成立。
+        // 它只是**声明**，不是证据：平台会去那个提交的树里逐字节比对，并要求那棵树里的 build-info
+        // 指向代码提交——编不出来的。
+        String declaredReportCommit = readReportCommit(buildInfo);
         // 平台记录的提交（含它属于哪个仓库）：归属比对与树对账都要用这一条
         CodeGenTask platformTask = latestTask(requirementId);
         String platformCommit = platformTask == null ? null : trimToNull(platformTask.getCommitSha());
@@ -276,11 +289,34 @@ public class TestReportIngestService {
 
         // ---------- 代码树对账（V40）：只写新列，不动上面任何一处既有结论 ----------
         row.setRepoId(repoId);
-        applyTreeBinding(row, cmd, ownership, target, repoId, uploaded);
+        applyTreeBinding(row, cmd, ownership, target, declaredReportCommit, repoId, uploaded);
+        // ---------- 先后关系（V41）：只有 E3 成立（拿到了 report_commit）才有得比 ----------
+        applyAncestry(row, cmd, target, repoId);
 
         ingestRepository.save(row);
         audit(row, cmd);
         return row;
+    }
+
+    /**
+     * 祖先关系探测（E4，V41）。
+     *
+     * <p><b>只在 E3 成立后做</b>：没有 {@code report_commit} 就没有「两个提交」，谈不上先后。
+     * 此时两列留空（= 没探测），等级判定自然停在 E2 并给 {@code E3_REPORT_UPLOAD_ONLY}。
+     * 写一个 UNKNOWN 反而会让界面显示「查过了，方向未知」——那不属实。</p>
+     *
+     * <p><b>探测失败不影响接收结论</b>（与树对账同一条纪律）：只写自己的两列。</p>
+     *
+     * @param row        待落库的报告行
+     * @param cmd        接收上下文
+     * @param codeCommit 被验代码提交
+     * @param repoId     仓库
+     */
+    private void applyAncestry(TestReportIngest row, Command cmd, String codeCommit, Long repoId) {
+        if (ancestryProbe == null || row.getReportCommit() == null) {
+            return;
+        }
+        ancestryProbe.applyTo(row, repoId, codeCommit, row.getReportCommit(), cmd.actorId());
     }
 
     /**
@@ -302,20 +338,25 @@ public class TestReportIngestService {
      * @param row       待落库的报告行
      * @param cmd       接收上下文
      * @param ownership 归属结论（决定要不要取树）
-     * @param target    被验 commit（= 报告声称产出的那个提交）
+     * @param target    被验 commit（= 报告声称产出的那个代码提交）
+     * @param declaredReportCommit 上传方声明的「报告所在提交」（可空；空则按代码提交取树）
      * @param repoId    取树用的仓库
      * @param uploaded  上传件（文件名 → 字节）
      */
     private void applyTreeBinding(TestReportIngest row, Command cmd, TestReportIngest.Ownership ownership,
-                                  String target, Long repoId, Map<String, byte[]> uploaded) {
+                                  String target, String declaredReportCommit, Long repoId,
+                                  Map<String, byte[]> uploaded) {
         if (reportTreeVerifier == null
                 || ownership != TestReportIngest.Ownership.VERIFIED
                 || repoId == null) {
             return;
         }
+        // 取树的锚点：报告可能被 CI 作为额外提交放进仓库（情形二），此时报告不在代码提交的树里。
+        // 没声明就按代码提交取 —— 与 V40 的口径完全一致（report_commit = code_commit → 同一提交）。
+        String anchor = declaredReportCommit == null ? target : declaredReportCommit;
         ReportTreeVerifier.Result result;
         try {
-            result = reportTreeVerifier.verify(repoId, cmd.stage(), target, uploaded, cmd.actorId());
+            result = reportTreeVerifier.verify(repoId, cmd.stage(), anchor, uploaded, cmd.actorId());
         } catch (RuntimeException e) {
             // 兜底：报告树对账本身声明永不抛，走到这里说明有未预料的错误。
             // 仍然落一句「未取得」而不是留空——留空会被读成「这个功能没上线」。
@@ -419,6 +460,9 @@ public class TestReportIngestService {
         detail.put("reportCommit", row.getReportCommit());
         detail.put("reportTreeVerified", row.getReportTreeVerified());
         detail.put("reportTreeNote", row.getReportTreeNote());
+        // V41：先后关系也进审计——「E4 是怎么来的」要能从事后记录里看出来
+        detail.put("ancestryState", row.getAncestryState() == null ? null : row.getAncestryState().name());
+        detail.put("ancestryNote", row.getAncestryNote());
         detail.put("note", row.getNote());
         auditLogService.log(row.getRequirementId(), cmd.actorId(), cmd.actorName(),
                 ACTION_INGEST, null, null, detail);
@@ -426,14 +470,42 @@ public class TestReportIngestService {
 
     // ---------- 工具 ----------
 
+    /**
+     * 取 {@code build-info.json} 的 {@code reportCommitSha}（可选字段）。
+     *
+     * <p><b>为什么允许上传方声明这个提交</b>：26 号文 §6「情形二」是「CI 把报告作为额外一个 commit
+     * 提交进仓库」。那种情况下报告<b>不在</b>代码提交的树里，若平台只认代码提交，E3 永远查不到、
+     * E4（报告产生于代码之后）在定义上也就死了。</p>
+     *
+     * <p><b>为什么这不等于「让上传人自证」</b>：这个字段只是一句声明。平台拿到它之后会</p>
+     * <ol>
+     *   <li>去<b>那个提交</b>的树里找约定路径下的文件，逐字节比 sha256（编不出不存在的提交 404，
+     *       也编不出树里没有的字节）；</li>
+     *   <li>要求那棵树里的 {@code build-info.json} 自述的 commit 仍指向<b>代码提交</b>；</li>
+     *   <li>先决条件没变：{@code ownership} 仍须 VERIFIED（与平台记录/上传声明一致）。</li>
+     * </ol>
+     * <p>三条都过，说明「这份字节确实存在于那个提交的树里」——声明只决定<b>去哪儿找</b>，不决定结论。</p>
+     *
+     * @param buildInfo {@code build-info.json} 字节
+     * @return 声明的报告提交；缺字段/非法 JSON/为空时返回 null（按代码提交取树）
+     */
+    private static String readReportCommit(byte[] buildInfo) {
+        return readJsonField(buildInfo, "reportCommitSha");
+    }
+
     /** 取 {@code build-info.json} 的 commitSha；缺字段/非法 JSON 一律返回 null（由调用方拒收）。 */
     private static String readCommit(byte[] buildInfo) {
+        return readJsonField(buildInfo, "commitSha");
+    }
+
+    /** 从 {@code build-info.json} 里取一个字符串字段（缺失/非法 JSON 返回 null）。 */
+    private static String readJsonField(byte[] buildInfo, String field) {
         try {
             Map<?, ?> m = JsonUtil.fromJson(new String(buildInfo, java.nio.charset.StandardCharsets.UTF_8), Map.class);
             if (m == null) {
                 return null;
             }
-            Object v = m.get("commitSha");
+            Object v = m.get(field);
             return v == null ? null : trimToNull(String.valueOf(v));
         } catch (Exception e) {
             return null;
