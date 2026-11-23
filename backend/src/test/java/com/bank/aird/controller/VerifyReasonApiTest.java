@@ -46,7 +46,7 @@ class VerifyReasonApiTest {
     private static final String LOGIN_URL = "/api/v1/auth/login";
 
     private static final String REASON =
-            "提交作者与登记牵头人不一致（实际：someone-else@evil.example，应为：qa@abc-bank.com），回查失败";
+            "提交作者与登记牵头人不一致：实际：someone-else@evil.example，应为：qa@abc-bank.com，回查失败";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

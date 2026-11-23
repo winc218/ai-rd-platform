@@ -288,16 +288,24 @@ public class LocalAgentGenCoordinator {
         boolean finalPassed = result.passed() && identityOk;
         String effectiveReason;
         if (!result.passed()) {
+            // 服务层已经把「分支不存在 / commit 不存在 / 变更数未知 / 无差异」说全了，原样透传。
+            // **不要在这里再包一层**——包了就会出现「回查失败：分支不存在：…」这种叠字。
             effectiveReason = result.reason();
         } else if (!identityOk) {
             if (result.identityMatched() == null) {
-                // 无法完成校验（牵头人未解析 / 用户不存在 / 未配 gitEmail）→ fail-closed
+                // 无法完成校验（牵头人未解析 / 用户不存在 / 未配 gitEmail）→ fail-closed。
+                // identityMismatchReason 已是「无法完成 author 一致性校验：<具体缺失>」，
+                // 所以这里只补「后果」，不再重复「一致性校验」这四个字（同一句里说两遍读着别扭）。
                 effectiveReason = nvl(result.identityMismatchReason())
-                        + "，author 一致性校验未通过（fail-closed），回查失败";
+                        + "（fail-closed，回查失败）";
             } else {
-                effectiveReason = "提交作者与登记牵头人不一致（实际：" + nvl(result.authorName())
-                        + " / " + nvl(result.authorEmail()) + "，应为：" + nvl(result.identityMismatchReason())
-                        + "），回查失败";
+                // 【V36 修正】**「实际 / 应为」只在一处成形**：服务层给的 identityMismatchReason
+                // 已经是「实际：<作者邮箱>，应为：<牵头人邮箱>」。这里若再自己拼一遍
+                // 「（实际：name / email，应为：<整段>）」，现场原文就变成
+                // 「…不一致（实际：a / a@x.com，应为：实际：a@x.com，应为：b@abc-bank.com）…」
+                // ——两个「实际/应为」，而且第一个「应为」后面跟的不是邮箱。读的人只会更迷糊。
+                effectiveReason = "提交作者与登记牵头人不一致："
+                        + nvl(result.identityMismatchReason()) + "，回查失败";
             }
         } else {
             effectiveReason = result.reason();

@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -176,6 +177,127 @@ class VerifyReasonPersistedTest {
                 "要写出应为的邮箱（登记牵头人）：" + reason);
     }
 
+    // ---------- 判据 2b：文案只在一处成形（不许「实际/应为」套两层） ----------
+
+    /**
+     * 跑一次「身份不一致」回查，返回落库后的结论。
+     *
+     * @param repoKey     仓库 key（用例间唯一，避免互相串数据）
+     * @param leaderEmail 登记牵头人邮箱（「应为」那一侧）
+     * @param authorEmail 实际提交人邮箱（「实际」那一侧）
+     */
+    private String reasonAfterIdentityMismatch(String repoKey, String leaderEmail, String authorEmail) {
+        User leader = leader(leaderEmail);
+        Repo repo = repo(repoKey, leader);
+        Requirement req = requirement();
+        link(req.getId(), repo.getId());
+
+        CodeGenTask task = coordinator.start(req.getId(), List.of(repo.getId()),
+                leader.getId(), leader.getName()).get(0);
+        String branch = "feature/" + req.getCode();
+        coordinator.registerBranch(task.getId(), branch, leader.getId(), leader.getName());
+        String sha = "sha-" + repoKey;
+        gitLabApiClient.simulateMockCommit(projectRef(repo), sha, branch,
+                "李冒名", authorEmail, "李冒名", authorEmail, "feat: fake", List.of("a/A.java"));
+        gitLabApiClient.simulateMockBranch(projectRef(repo), branch, sha);
+
+        coordinator.confirmLocal(task.getId(), branch, leader.getId(), leader.getName());
+        return reload(task.getId()).getVerifyReason();
+    }
+
+    /** 子串出现次数（判「只出现一次」用，比 indexOf/lastIndexOf 更直白）。 */
+    private int occurrences(String text, String needle) {
+        int count = 0;
+        int from = 0;
+        while (true) {
+            int i = text.indexOf(needle, from);
+            if (i < 0) {
+                return count;
+            }
+            count++;
+            from = i + needle.length();
+        }
+    }
+
+    /**
+     * 线上实测的病：结论里「实际 / 应为」被套了两层——
+     * {@code 提交作者与登记牵头人不一致（实际：a / a@x.com，应为：实际：a@x.com，应为：b@abc-bank.com），回查失败}。
+     *
+     * <p>根因是服务层给的 {@code identityMismatchReason} 已经是「实际：…，应为：…」，协调器又包了一层。
+     * 判据：两个标签各只出现一次，两个邮箱都在。</p>
+     */
+    @Test
+    void mismatchReasonMentionsActualAndExpectedExactlyOnce() {
+        String reason = reasonAfterIdentityMismatch("vreason-once",
+                "once-expected@abc-bank.com", "once-actual@evil.example");
+
+        assertNotNull(reason);
+        assertEquals(1, occurrences(reason, "实际："),
+                "「实际：」只许出现一次（出现两次就是又套了一层）：" + reason);
+        assertEquals(1, occurrences(reason, "应为："),
+                "「应为：」只许出现一次：" + reason);
+        assertTrue(reason.contains("提交作者与登记牵头人不一致"),
+                "要有一句人能读的结论开头：" + reason);
+        assertTrue(reason.contains("once-actual@evil.example"), "实际作者邮箱要在：" + reason);
+        assertTrue(reason.contains("once-expected@abc-bank.com"), "应为邮箱要在：" + reason);
+    }
+
+    /**
+     * 读得通：{@code 实际：} 后面紧跟的必须是<b>邮箱本身</b>，不能是「name / email」这种拼串，
+     * 更不能接一句「应为：…」。
+     */
+    @Test
+    void mismatchReasonPutsTheRealAuthorEmailRightAfterActual() {
+        String reason = reasonAfterIdentityMismatch("vreason-readable",
+                "readable-expected@abc-bank.com", "readable-actual@evil.example");
+
+        int start = reason.indexOf("实际：");
+        assertTrue(start >= 0, "结论里必须有「实际：」：" + reason);
+        int comma = reason.indexOf('，', start);
+        String segment = (comma < 0 ? reason.substring(start) : reason.substring(start, comma))
+                .substring("实际：".length()).trim();
+
+        assertEquals("readable-actual@evil.example", segment,
+                "「实际：」到第一个逗号之间必须就是真实作者邮箱（现在读到的是：" + segment + "），整句：" + reason);
+        assertTrue(segment.contains("@"), "那段得是邮箱形态：" + segment);
+        assertFalse(segment.contains("应为"), "那段里不许再出现「应为」：" + segment);
+        assertFalse(segment.contains("/"), "不许再是「name / email」拼串：" + segment);
+    }
+
+    /**
+     * 第三个分支（{@code identityMatched == null}，无法校验）同样不许出现「实际 / 应为」——
+     * 那一侧根本不存在，写出来就是凭空结论。
+     */
+    @Test
+    void unverifiableIdentityHasNoActualExpectedNesting() {
+        // 牵头人未解析：仓库无 owner 且无 RepoLeader 记录
+        Repo repo = repo("vreason-noleader", null);
+        Requirement req = requirement();
+        link(req.getId(), repo.getId());
+        User operator = userRepository.findByUsername("dev").orElseThrow();
+
+        CodeGenTask task = coordinator.start(req.getId(), List.of(repo.getId()),
+                operator.getId(), operator.getName()).get(0);
+        assertNull(task.getLeaderId(), "牵头人应未解析（leaderId 为空）");
+        String branch = "feature/" + req.getCode();
+        coordinator.registerBranch(task.getId(), branch, operator.getId(), operator.getName());
+        // 分支 + commit + 非空 diff 都在，唯一失败因素是「无法完成身份校验」
+        gitLabApiClient.simulateMockCommit(projectRef(repo), "sha-vreason-noleader", branch,
+                "作者", "anyone@abc-bank.com", "作者", "anyone@abc-bank.com",
+                "feat: x", List.of("a/A.java"));
+        gitLabApiClient.simulateMockBranch(projectRef(repo), branch, "sha-vreason-noleader");
+
+        coordinator.confirmLocal(task.getId(), branch, operator.getId(), operator.getName());
+
+        String reason = reload(task.getId()).getVerifyReason();
+        assertNotNull(reason);
+        assertTrue(reason.contains("无法完成"), "要说清是「没做成校验」而不是「比对不一致」：" + reason);
+        assertFalse(reason.contains("实际："), "无法校验时没有「实际」一侧，不许凭空写：" + reason);
+        assertFalse(reason.contains("应为："), "无法校验时没有「应为」一侧，不许凭空写：" + reason);
+        assertEquals(1, occurrences(reason, "author 一致性校验"),
+                "同一句里不许把「一致性校验」说两遍（那是拼接留下的痕迹）：" + reason);
+    }
+
     // ---------- 判据 3：通过时也留痕 ----------
 
     @Test
@@ -228,7 +350,7 @@ class VerifyReasonPersistedTest {
         task.setStatus(CodeGenStatus.VERIFYING);
         task.setRepoId(999_999_999L); // 不存在的仓库 → 回查内部抛 404，没取得任何结论
         task.setBranchName("feature/prev-reason");
-        task.setVerifyReason("上一次的结论：提交作者与登记牵头人不一致（实际：a@x.com，应为：b@abc-bank.com）");
+        task.setVerifyReason("上一次的结论：提交作者与登记牵头人不一致：实际：a@x.com，应为：b@abc-bank.com");
         task.setVerifyAt(Instant.parse("2026-11-01T00:00:00Z"));
         task.setCreatedAt(Instant.now());
         task.setUpdatedAt(Instant.now());
@@ -240,7 +362,7 @@ class VerifyReasonPersistedTest {
                     "仓库不存在 → 回查内部抛错，异常必须原样上抛（不许被吞成「回查失败」）");
 
             CodeGenTask after = reload(taskId);
-            assertEquals("上一次的结论：提交作者与登记牵头人不一致（实际：a@x.com，应为：b@abc-bank.com）",
+            assertEquals("上一次的结论：提交作者与登记牵头人不一致：实际：a@x.com，应为：b@abc-bank.com",
                     after.getVerifyReason(), "没查成不许覆盖上一次的结论（那会让人去改一条没问题的分支）");
             assertEquals(Instant.parse("2026-11-01T00:00:00Z"), after.getVerifyAt(),
                     "结论时间也不许动");
