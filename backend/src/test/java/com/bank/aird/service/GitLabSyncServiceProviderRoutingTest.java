@@ -8,6 +8,7 @@ import com.bank.aird.infra.GitHubApiClient;
 import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.service.repo.RepoService;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,8 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>两条硬要求：</p>
  * <ol>
  *   <li><b>GITLAB 零回归</b>：provider 为空或为 GITLAB 的仓库，行为与引入 provider 之前完全一致。</li>
- *   <li><b>GITHUB 未接入的能力 fail-closed</b>：MR approve 回查、MR 状态、邮箱映射这些是放行判定依据，
- *       必须<b>明确失败</b>。返回「查不到」会被上层当成「没拦住」从而放行——那是安全漏洞，不是降级。</li>
+ *   <li><b>GITHUB 已接入的能力走真实回查</b>（A2：PR review approve / PR 状态 / 描述回填）；
+ *       <b>仍未接入的 must fail-closed</b>（邮箱映射）：它同属放行判定依据，
+ *       必须<b>明确失败</b>——返回「查不到」会被上层当成「没拦住」从而放行，那是安全漏洞，不是降级。</li>
  * </ol>
  */
 @SpringBootTest
@@ -128,41 +130,59 @@ class GitLabSyncServiceProviderRoutingTest {
         assertNotNull(mr.iid());
     }
 
-    // ---------- 未接入能力必须明确拒绝 ----------
+    // ---------- GitHub：A2 起 approve / 状态改为真实回查 ----------
 
+    /**
+     * 这三条用例<b>原来的断言是「GitHub 必须明确拒绝」</b>，A2 把它们反了过来：
+     * 现在 GitHub 的 PR review、PR 状态、描述回填都走真实回查，拒绝才是缺陷
+     * （GitHub 客户的 ⑥ 走不完）。
+     *
+     * <p>原来的那个<b>担心仍然成立</b>，只是换了个守卫位置：
+     * 「查不了」绝不能伪装成「未 approve」——现在由 {@code GitHubPullReviewTest} 用真实 HTTP
+     * 钉住（401/403 → 抛「凭据无权」、404 → 抛「PR 不存在」、5xx → 上抛），
+     * 因此 mock 模式下返回的 {@code approved=false} 是一个<b>真结论</b>：
+     * 要么确实没有 APPROVED review，要么最新一条是被要求修改。</p>
+     */
     @Test
-    void githubRepoMrApprovalsIsRejectedNotFakedAsFalse() {
+    @DisplayName("GitHub approve 回查：真的去查 review（有 APPROVED 就通过，不再是 400）")
+    void githubRepoMrApprovalsIsQueried() {
         Repo repo = createRepo("repo-gh-approvals", "GITHUB");
+        gitHubApiClient.simulateMockPull(ref(repo), "1", "open", "说明", null);
+        gitHubApiClient.simulateMockReview(ref(repo), "1", "alice", "APPROVED", "2026-11-20T10:00:00Z");
 
-        BusinessException e = assertThrows(BusinessException.class,
-                () -> syncService.getMrApprovals(repo.getId(), "1"));
+        GitLabApiClient.ApprovalsInfo info = syncService.getMrApprovals(repo.getId(), "1");
 
-        assertEquals(400, e.getCode());
-        assertTrue(e.getMessage().contains("尚未支持"), "必须明说未支持：" + e.getMessage());
-        assertTrue(e.getMessage().contains("GitHub"));
+        assertTrue(info.approved(), "GitHub 上有人 APPROVED 就该读到通过");
+        assertEquals(List.of("alice"), info.approvedBy(), "归属核对要用这个名字");
     }
 
     @Test
-    void githubRepoVerifyMrApprovalIsRejectedNotReturnedAsNotApproved() {
+    @DisplayName("GitHub approve 回查：没有 review 时返回「还没人评审」，不是「查不了」")
+    void githubRepoVerifyMrApprovalReturnsARealAnswer() {
         Repo repo = createRepo("repo-gh-verify-approval", "GITHUB");
 
-        BusinessException e = assertThrows(BusinessException.class,
-                () -> syncService.verifyMrApproval(repo.getId(), "1"));
+        GitLabSyncService.MrApprovalResult result = syncService.verifyMrApproval(repo.getId(), "1");
 
-        assertEquals(400, e.getCode());
-        assertTrue(e.getMessage().contains("尚未支持"),
-                "返回 approved=false 会被上层当成「确实没人审」，这是假信号；必须失败");
+        assertTrue(result.supported(), "这次是真的查到了：PR 存在、review 列表为空");
+        assertFalse(result.approved());
+        assertEquals("review_required", result.stateRaw());
+        assertNotNull(result.note(), "要解释「为什么不算通过」，否则上层只会看到 approved=false");
+        assertTrue(result.note().contains("尚无有效的 APPROVED review"), result.note());
     }
 
     @Test
-    void githubRepoMrStateIsRejected() {
+    @DisplayName("GitHub PR 状态：读得到 merged（绕过检测依赖它）")
+    void githubRepoMrStateIsReadFromGitHub() {
         Repo repo = createRepo("repo-gh-mr-state", "GITHUB");
+        gitHubApiClient.simulateMockPull(ref(repo), "1", "merged", "", null);
 
-        BusinessException e = assertThrows(BusinessException.class,
-                () -> syncService.getMrState(repo.getId(), "1"));
+        assertEquals("merged", syncService.getMrState(repo.getId(), "1"));
+    }
 
-        assertEquals(400, e.getCode());
-        assertTrue(e.getMessage().contains("尚未支持"));
+    /** 客户端用的仓库标识：有 projectId 时以它为准（与 {@code projectRef} 同一口径）。 */
+    private String ref(Repo repo) {
+        return repo.getProjectId() != null && !repo.getProjectId().isBlank()
+                ? repo.getProjectId() : repo.getRepoKey();
     }
 
     @Test

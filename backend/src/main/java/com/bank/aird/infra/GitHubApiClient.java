@@ -72,6 +72,10 @@ public class GitHubApiClient {
     private final Map<String, GitLabApiClient.MrInfo> mockPulls = new ConcurrentHashMap<>();
     /** PR 的 head 分支（mock：键 repoRef+"#"+iid → head 分支），供「按分支查已有 open PR」。 */
     private final Map<String, String> mockPullHeads = new ConcurrentHashMap<>();
+    /** PR 描述（mock：键 repoRef+"#"+number → body），供回填前先读现状（A2）。 */
+    private final Map<String, String> mockPullBodies = new ConcurrentHashMap<>();
+    /** PR 的 review 事件（mock：键 repoRef+"#"+number → 按时间升序的列表），供 approve 判定（A2）。 */
+    private final Map<String, List<Review>> mockReviews = new ConcurrentHashMap<>();
     /** Mock 模式下登记过的 commit（键：repoRef + "|" + sha），供 getCommit 回查。 */
     private final Map<String, GitLabApiClient.CommitInfo> mockCommits = new ConcurrentHashMap<>();
     /** Mock：ref → (路径 → 内容)，供恢复任务核对内容哈希。 */
@@ -309,6 +313,219 @@ public class GitHubApiClient {
         }
         return new GitLabApiClient.MrInfo(true, node.path("number").asText(null),
                 node.path("html_url").asText(null), node.path("state").asText(null));
+    }
+
+    // ---------- 能力：PR 状态 / review approve / 描述读写（模式B 认领回查，A2） ----------
+
+    /**
+     * 读一个 PR 的状态（{@code GET /repos/{owner}/{repo}/pulls/{number}}）。
+     *
+     * <p><b>GitHub 没有 {@code merged} 这个 state</b>：合并后 state 仍是 {@code closed}，
+     * 是否合并要看 {@code merged} 布尔位。出参沿用 {@link GitLabApiClient.MrInfo}（与 GitLab 共用），
+     * 所以这里把 {@code merged=true} 翻译成 {@code "merged"}——否则「未认领却已合并」的绕过检测
+     * 在 GitHub 上永远看不到合并，等于这道闸对 GitHub 客户不存在。</p>
+     *
+     * <p><b>失败语义</b>：401/403 → 抛「凭据无权」（<b>不是</b>「未合并」）；
+     * 404 → 抛「PR 不存在」（我们查的是自己建过的号，查无此号说明平台记录过期了，
+     * 编一个 {@code unknown} 会把「数据不一致」藏起来）；5xx → 原样上抛。
+     * 三种情况都不许落成「查过了，没有」。</p>
+     *
+     * @param repoRef GitHub 仓库全名 {@code owner/repo}
+     * @param number  PR 号
+     * @param token   读凭据
+     * @return PR 状态（{@code open} / {@code closed} / {@code merged}）
+     */
+    public GitLabApiClient.MrInfo getMergeRequest(String repoRef, String number, String token) {
+        String key = repoRef + "#" + number;
+        if (isMock()) {
+            record("getMergeRequest " + key);
+            GitLabApiClient.MrInfo info = mockPulls.get(key);
+            return info == null ? new GitLabApiClient.MrInfo(false, number, null, "unknown") : info;
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/pulls/" + enc(String.valueOf(number));
+        JsonNode node = callOrTranslate("GET", url, null, token, repoRef, number);
+        boolean merged = node.path("merged").asBoolean(false);
+        String state = merged ? "merged" : node.path("state").asText("unknown");
+        return new GitLabApiClient.MrInfo(true, node.path("number").asText(number),
+                node.path("html_url").asText(null), state);
+    }
+
+    /**
+     * 读 PR 的描述（body）。
+     *
+     * <p>回填 {@code Reviewed-by} 前必须先读现在是什么：不知道现状就只能覆盖式写，
+     * 而覆盖会把客户在 PR 描述里写的发布说明一起冲掉。</p>
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param number  PR 号
+     * @param token   读凭据
+     * @return 当前描述（PR 存在但 body 为空时返回空串）
+     */
+    public String getMergeRequestDescription(String repoRef, String number, String token) {
+        String key = repoRef + "#" + number;
+        if (isMock()) {
+            record("getMergeRequestDescription " + key);
+            String body = mockPullBodies.get(key);
+            return body == null ? "" : body;
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/pulls/" + enc(String.valueOf(number));
+        JsonNode node = callOrTranslate("GET", url, null, token, repoRef, number);
+        return node.path("body").isNull() ? "" : node.path("body").asText("");
+    }
+
+    /**
+     * 读 PR 的 approve 状态（{@code GET /repos/{owner}/{repo}/pulls/{number}/reviews}）。
+     *
+     * <h3>GitLab 的 approve 与 GitHub 的 APPROVED review 不是一回事</h3>
+     * <p>GitLab 的 approve 是一个<b>可撤销的状态位</b>（{@code approved_by} 列表，撤销即移出）。
+     * GitHub 没有任何"状态位"，只有一串<b>review 事件</b>（APPROVED / CHANGES_REQUESTED /
+     * COMMENTED / DISMISSED / PENDING）。因此这里必须定义清楚"已 approve"是什么意思：</p>
+     * <ul>
+     *   <li><b>按 reviewer 取各自最新一条 review</b>（按 {@code submitted_at}，同刻按数组顺序），
+     *       只有最新一条才算数——旧 approve 不会因为"曾经点过"而一直有效；</li>
+     *   <li>只要有任何一位 reviewer 的最新一条是 {@code CHANGES_REQUESTED} → <b>判未 approve</b>
+     *       （一个仍然有效的"要求修改"不能被别人的 approve 盖过去）；</li>
+     *   <li>否则只要有任一 reviewer 的最新一条是 {@code APPROVED} → 通过。</li>
+     * </ul>
+     *
+     * <p><b>"撤销 approve"在 GitHub 上怎么解释</b>：GitHub 没有撤销按钮，表现为后续事件——
+     * reviewer 再发一条 {@code CHANGES_REQUESTED}（或被 dismiss 成 {@code DISMISSED}）。
+     * 两种都会成为该 reviewer 的最新一条，于是自动落进上面两条规则：前者判未 approve 并说明
+     * 「最新 review 为 CHANGES_REQUESTED」，后者既不是 APPROVED 也不阻塞，视为未 approve。</p>
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param number  PR 号
+     * @param token   读凭据
+     * @return approve 结论（{@code state} 取值 {@code approved} / {@code changes_requested} /
+     *         {@code review_required}）
+     */
+    public GitLabApiClient.ApprovalsInfo getMrApprovals(String repoRef, String number, String token) {
+        String key = repoRef + "#" + number;
+        if (isMock()) {
+            record("getMrApprovals " + key);
+            List<Review> seeded = mockReviews.get(key);
+            if (seeded == null || seeded.isEmpty()) {
+                // 没播种 = 还没有任何 review（GitHub 新建 PR 的真实状态），不是「查不到」
+                return new GitLabApiClient.ApprovalsInfo(false, "review_required", List.of());
+            }
+            return judge(seeded);
+        }
+        // per_page=100：一个 PR 的 review 条数远超 100 的极少；真超了也只是少看几条旧记录，
+        // 而"取最新一条"的语义不受影响（最新一定在最后一页……所以这里翻到最后一页）。
+        String url = base() + "/repos/" + repoPath(repoRef) + "/pulls/" + enc(String.valueOf(number))
+                + "/reviews?per_page=100";
+        JsonNode node = callOrTranslate("GET", url, null, token, repoRef, number);
+        List<Review> reviews = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode r : node) {
+                reviews.add(new Review(
+                        r.path("user").path("login").asText(""),
+                        r.path("state").asText(""),
+                        r.path("submitted_at").asText("")));
+            }
+        }
+        return judge(reviews);
+    }
+
+    /**
+     * 覆盖式更新 PR 描述（{@code PATCH /repos/{owner}/{repo}/pulls/{number}}，<b>只改 body</b>）。
+     *
+     * <p>只把 {@code body} 放进请求体：PATCH 是局部更新，但把 title/state 一起带上等于顺手
+     * 改了别人正在编辑的东西。</p>
+     *
+     * @param repoRef     GitHub 仓库全名
+     * @param number      PR 号
+     * @param description 新描述（null 视为空串）
+     * @param token       <b>写路径</b>凭据（回填是写操作，不能用只读凭据）
+     * @return 更新后的 PR 信息
+     */
+    public GitLabApiClient.MrInfo updateMergeRequestDescription(String repoRef, String number,
+                                                               String description, String token) {
+        String key = repoRef + "#" + number;
+        if (isMock()) {
+            record("updateMergeRequestDescription " + key);
+            mockPullBodies.put(key, description == null ? "" : description);
+            GitLabApiClient.MrInfo info = mockPulls.get(key);
+            return info == null ? new GitLabApiClient.MrInfo(true, number, null, "open") : info;
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/pulls/" + enc(String.valueOf(number));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("body", description == null ? "" : description);
+        JsonNode node = callOrTranslate("PATCH", url, toJson(body), token, repoRef, number);
+        return new GitLabApiClient.MrInfo(true, node.path("number").asText(number),
+                node.path("html_url").asText(null), node.path("state").asText("unknown"));
+    }
+
+    /** 一条 review 事件（只留判定要用的三个字段）。 */
+    public record Review(String login, String state, String submittedAt) {
+    }
+
+    /**
+     * 把 review 事件序列判成 approve 结论（口径见 {@link #getMrApprovals}）。
+     *
+     * @param reviews 按时间升序的 review 事件（GitHub 返回的顺序）
+     * @return 结论
+     */
+    static GitLabApiClient.ApprovalsInfo judge(List<Review> reviews) {
+        // 每个 reviewer 只留最新一条：旧 approve 不许因为"曾经点过"而一直有效
+        Map<String, Review> latest = new LinkedHashMap<>();
+        for (Review r : reviews) {
+            String login = r.login() == null || r.login().isBlank() ? "（未知用户）" : r.login();
+            Review prev = latest.get(login);
+            if (prev == null || compareSubmitted(prev.submittedAt(), r.submittedAt()) <= 0) {
+                latest.put(login, new Review(login, r.state(), r.submittedAt()));
+            }
+        }
+        List<String> approvedBy = new ArrayList<>();
+        String blockingLogin = null;
+        for (Review r : latest.values()) {
+            if ("APPROVED".equalsIgnoreCase(r.state())) {
+                approvedBy.add(r.login());
+            } else if ("CHANGES_REQUESTED".equalsIgnoreCase(r.state())) {
+                blockingLogin = r.login();
+            }
+        }
+        if (blockingLogin != null) {
+            return new GitLabApiClient.ApprovalsInfo(false, "changes_requested", approvedBy);
+        }
+        if (!approvedBy.isEmpty()) {
+            return new GitLabApiClient.ApprovalsInfo(true, "approved", approvedBy);
+        }
+        return new GitLabApiClient.ApprovalsInfo(false, "review_required", List.of());
+    }
+
+    /** 时间串比较（ISO-8601 字典序即可；缺失按最早算）。 */
+    private static int compareSubmitted(String a, String b) {
+        String x = a == null ? "" : a;
+        String y = b == null ? "" : b;
+        return x.compareTo(y);
+    }
+
+    /**
+     * 调 GitHub 并把「查不了」与「查到了」分清楚。
+     *
+     * <p>这一层存在的唯一理由：<b>401/403 与 404 绝不能落成"未 approve"</b>。
+     * 前者是凭据问题（换 token 就好），后者是数据过期（PR 号不对）。两者对用户意味着完全不同的动作，
+     * 而「未 approve」意味着「等人去点通过」——三个结论里最不需要用户动手的那个。</p>
+     *
+     * @return 响应 JSON（永不为 null）
+     */
+    private JsonNode callOrTranslate(String method, String url, String json, String token,
+                                     String repoRef, String number) {
+        try {
+            return call(method, url, json, token, false);
+        } catch (UpstreamHttpException e) {
+            if (e.isAuthorizationFailure()) {
+                throw new BusinessException(403, "GitHub 凭据无权访问 PR " + repoRef + "#" + number
+                        + "（HTTP " + e.status() + "）：请确认 Token 具备该仓库的 pull_request 读权限；"
+                        + "本次无法判定，不要按已通过处理");
+            }
+            if (e.status() == 404) {
+                throw BusinessException.notFound("PR 不存在：" + repoRef + "#" + number
+                        + "（HTTP 404）——平台记录的 PR 号可能已过期，请重新建 PR 或核对 mr_iid");
+            }
+            throw e;
+        }
     }
 
     /**
@@ -598,6 +815,55 @@ public class GitHubApiClient {
         }
         mockArchiveErrors.put(repoRef + "@" + (ref == null ? "" : ref),
                 error == null || error.isBlank() ? "模拟归档读取失败" : error);
+    }
+
+    /**
+     * Mock：播种一个 PR（状态 + 描述 + head 分支），供模式B 认领回查用例使用。
+     *
+     * @param repoRef      GitHub 仓库全名
+     * @param number       PR 号
+     * @param state        {@code open} / {@code closed} / {@code merged}
+     * @param body         描述
+     * @param sourceBranch head 分支（不需要时传 null）
+     */
+    public void simulateMockPull(String repoRef, String number, String state, String body, String sourceBranch) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        String key = repoRef + "#" + number;
+        mockPulls.put(key, new GitLabApiClient.MrInfo(true, number,
+                endpoint() + "/" + repoRef + "/pull/" + number, state == null ? "open" : state));
+        mockPullBodies.put(key, body == null ? "" : body);
+        if (sourceBranch != null) {
+            mockPullHeads.put(key, sourceBranch);
+        }
+    }
+
+    /**
+     * Mock：播种一个 PR 的 review 事件序列（按时间升序）。
+     *
+     * <p>用它才能验证「旧 approve 不会一直有效」：播种 {@code APPROVED → CHANGES_REQUESTED}
+     * 就必须判未通过。</p>
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param number  PR 号
+     * @param reviews review 事件（按时间升序）
+     */
+    public void simulateMockReviews(String repoRef, String number, List<Review> reviews) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockReviews.put(repoRef + "#" + number, reviews == null ? List.of() : List.copyOf(reviews));
+    }
+
+    /** Mock：便捷播种一条 review。 */
+    public void simulateMockReview(String repoRef, String number, String login, String state, String submittedAt) {
+        simulateMockReviews(repoRef, number, List.of(new Review(login, state, submittedAt)));
+    }
+
+    /** PR 描述快照（Mock 模式断言「回填写了什么」用；非 mock 返回 null）。 */
+    public String mockPullDescription(String repoRef, String number) {
+        return isMock() ? mockPullBodies.get(repoRef + "#" + number) : null;
     }
 
     /**

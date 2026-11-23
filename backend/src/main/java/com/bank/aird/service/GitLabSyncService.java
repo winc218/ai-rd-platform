@@ -144,10 +144,18 @@ public class GitLabSyncService {
                 resolveToken(repo));
     }
 
-    /** MR approve 状态回查（CE 无 required approvals，仅作认领感知，§16.6）。 */
+    /**
+     * MR approve 状态回查（CE 无 required approvals，仅作认领感知，§16.6）。
+     *
+     * <p><b>按平台分派</b>：GitLab 走 {@code approvals}；GitHub 没有"状态位"，
+     * 只有一串 review 事件，判定口径见
+     * {@link GitHubApiClient#getMrApprovals(String, String, String)}。</p>
+     */
     public GitLabApiClient.ApprovalsInfo getMrApprovals(Long repoId, String mrIid) {
         Repo repo = repoService.getOrThrow(repoId);
-        requireGitLab(repo, "MR approve 状态回查");
+        if (isGitHub(repo)) {
+            return gitHubApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
+        }
         return gitLabApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
     }
 
@@ -157,18 +165,51 @@ public class GitLabSyncService {
      * <p>CE 14.10.5：{@code GET /projects/:id/merge_requests/:iid/approvals} 可回查 {@code approved} 状态，
      * 但<b>无 required approvals</b>（approve 不阻止合并）——平台以此结果作为认领放行依据。</p>
      *
+     * <p><b>GitHub 的语义差异（不是"换个接口"那么轻）</b>：GitLab 的 approve 是可撤销的<b>状态位</b>，
+     * GitHub 只有 review <b>事件流</b>。平台在 GitHub 上的口径是
+     * 「按 reviewer 取各自最新一条 review，最新是 {@code APPROVED} 才算 approve；
+     * 任一 reviewer 最新一条是 {@code CHANGES_REQUESTED} 则整体不通过」。
+     * 于是——旧 approve 不会因为"曾经点过"而一直有效（这正是判据要求的那条），
+     * 而"撤销 approve"在 GitHub 上表现为后续的 {@code CHANGES_REQUESTED} / {@code DISMISSED}，
+     * 会自然覆盖掉那条 APPROVED。详见 {@link GitHubApiClient#getMrApprovals(String, String, String)}。</p>
+     *
      * @return 回查结果（{@code supported=false} 表示无法读取 approval 状态）
      */
     public MrApprovalResult verifyMrApproval(Long repoId, String mrIid) {
         Repo repo = repoService.getOrThrow(repoId);
-        requireGitLab(repo, "MR approve 回查");
         if (mrIid == null || mrIid.isBlank()) {
             return new MrApprovalResult(false, false, "no_mr", List.of());
+        }
+        if (isGitHub(repo)) {
+            GitLabApiClient.ApprovalsInfo gh = gitHubApiClient.getMrApprovals(
+                    projectRef(repo), mrIid, resolveToken(repo));
+            List<String> approvers = gh.approvedBy() == null ? List.of() : gh.approvedBy();
+            return new MrApprovalResult(true, gh.approved(), gh.state(), approvers, githubApprovalNote(gh));
         }
         GitLabApiClient.ApprovalsInfo info =
                 gitLabApiClient.getMrApprovals(projectRef(repo), mrIid, resolveToken(repo));
         List<String> approvers = info.approvedBy() == null ? List.of() : info.approvedBy();
         return new MrApprovalResult(true, info.approved(), info.state(), approvers);
+    }
+
+    /**
+     * GitHub approve 结论的中文说明（给日志与用户看）。
+     *
+     * <p>「未 approve」有三个完全不同的原因，压成一句会把人引向错误动作：
+     * 还没人评审（等人）、最新是 CHANGES_REQUESTED（等人改）、已经 APPROVED（可以放行）。
+     * 这里只解释前两种。</p>
+     */
+    private static String githubApprovalNote(GitLabApiClient.ApprovalsInfo gh) {
+        if (gh == null) {
+            return null;
+        }
+        if (gh.approved()) {
+            return null;
+        }
+        if ("changes_requested".equalsIgnoreCase(gh.state())) {
+            return "最新 review 为 CHANGES_REQUESTED（按 reviewer 取各自最新一条，旧 approve 不生效）";
+        }
+        return "尚无有效的 APPROVED review（GitHub 以 review 事件判定，不存在可撤销的 approve 状态位）";
     }
 
     /** 获取 MR 的 approve 人账号列表（归属核对，对齐 07 §18.7）。 */
@@ -178,13 +219,20 @@ public class GitLabSyncService {
 
     /**
      * 获取 MR 状态（{@code opened}/{@code merged}/{@code closed}），用于「未认领却已合并」绕过检测（§18.8.2）。
+     *
+     * <p>GitHub 的 state 只有 {@code open}/{@code closed}，合并与否看 {@code merged} 位；
+     * 客户端负责把它翻译成 {@code merged}——否则这道绕过检测在 GitHub 上永远看不到合并。</p>
      */
     public String getMrState(Long repoId, String mrIid) {
         if (mrIid == null || mrIid.isBlank()) {
             return "unknown";
         }
         Repo repo = repoService.getOrThrow(repoId);
-        requireGitLab(repo, "MR 状态回查");
+        if (isGitHub(repo)) {
+            GitLabApiClient.MrInfo info = gitHubApiClient.getMergeRequest(projectRef(repo), mrIid,
+                    resolveToken(repo));
+            return info.state() == null ? "unknown" : info.state();
+        }
         GitLabApiClient.MrInfo info = gitLabApiClient.getMergeRequest(projectRef(repo), mrIid, resolveToken(repo));
         return info.state() == null ? "unknown" : info.state();
     }
@@ -194,15 +242,34 @@ public class GitLabSyncService {
      *
      * <p>Mock 模式下基于描述快照模拟追加；真实模式为<b>覆盖式更新</b>（在既有描述后追加 Trailer）——
      * 因当前未缓存远端描述，此处以「认领标注段」构造新描述（best-effort）。</p>
+     *
+     * <p><b>GitHub 分支多两步</b>：① 先<b>读</b>现有 body（GitLab 那段只能从 mock 快照读，
+     * 真实模式下是覆盖式写入，会把客户自己写的 PR 说明冲掉；GitHub 上既然有读接口，就先读再决定）；
+     * ② <b>只在内容真的要变时才 PATCH</b>——回填不是幂等动作的替代品，重复 PATCH 会给 PR
+     * 刷出无意义的通知。写操作用写路径凭据（{@link #resolveToken}，不含个人只读凭据）。</p>
      */
     public void backfillReviewedBy(Long repoId, String mrIid, String gitName, String gitEmail) {
         if (mrIid == null || mrIid.isBlank()) {
             return;
         }
         Repo repo = repoService.getOrThrow(repoId);
-        requireGitLab(repo, "MR 描述回填");
         String trailer = "Reviewed-by: " + (gitName == null ? "" : gitName)
                 + (gitEmail == null || gitEmail.isBlank() ? "" : " <" + gitEmail + ">");
+        if (isGitHub(repo)) {
+            String token = resolveToken(repo);
+            String existing = gitHubApiClient.getMergeRequestDescription(projectRef(repo), mrIid, token);
+            String updated = withClaimSection(existing, trailer);
+            if (updated.equals(existing == null ? "" : existing)) {
+                // 已经回填过：再 PATCH 一次只会让描述越来越长，并给所有关注者刷一条通知
+                log.info("Reviewed-by 已在 PR 描述中，跳过 PATCH：repoId={} pr={}", repoId, mrIid);
+                return;
+            }
+            gitHubApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, updated, token);
+            log.info("回填 Reviewed-by（GitHub）：repoId={} pr={} trailer={}", repoId, mrIid, trailer);
+            return;
+        }
+        // GitLab 分支保持原样（逐字不改）：它的 mock 快照在真实模式下为空，
+        // 这里若也去读一遍，等于顺带改了既有链路的行为。
         String existing = gitLabApiClient.mockMrDescription(projectRef(repo), mrIid);
         String base = existing == null ? "" : existing;
         String desc = base + (base.isBlank() ? "" : "\n\n") + "## 认领\n" + trailer + "\n";
@@ -212,13 +279,33 @@ public class GitLabSyncService {
     }
 
     /**
+     * 在既有描述后追加「## 认领 / Reviewed-by」段；已经追加过就原样返回。
+     *
+     * <p>幂等判断放在<b>拼接之前</b>：只比对"要不要改"没有用，拼接本身会不断变长。</p>
+     *
+     * @param existing 现有描述（可空）
+     * @param trailer  要写入的 trailer 行
+     * @return 新描述（与 {@code existing} 相等表示无需写入）
+     */
+    static String withClaimSection(String existing, String trailer) {
+        String base = existing == null ? "" : existing;
+        if (base.contains(trailer)) {
+            return base;
+        }
+        return base + (base.isBlank() ? "" : "\n\n") + "## 认领\n" + trailer + "\n";
+    }
+
+    /**
      * 更新 MR 描述（对齐 07 §8.1：MR 描述互带关联 MR 的第二次回填）。
      *
      * @param description 完整新描述（覆盖式）
      */
     public GitLabApiClient.MrInfo updateMergeRequestDescription(Long repoId, String mrIid, String description) {
         Repo repo = repoService.getOrThrow(repoId);
-        requireGitLab(repo, "MR 描述更新");
+        if (isGitHub(repo)) {
+            return gitHubApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, description,
+                    resolveToken(repo));
+        }
         return gitLabApiClient.updateMergeRequestDescription(projectRef(repo), mrIid, description,
                 resolveToken(repo));
     }
@@ -828,6 +915,24 @@ public class GitLabSyncService {
             boolean supported,
             boolean approved,
             String stateRaw,
-            List<String> approvedBy) {
+            List<String> approvedBy,
+            /**
+             * 中文说明（可空）。「未 approve」有三种完全不同的原因（没人评审 / 最新是
+             * CHANGES_REQUESTED / 读不到），{@code stateRaw} 是给库与机器看的码，
+             * 这句是给人看的——两者分开，避免把中文塞进 {@code approve_state_raw} 列。
+             */
+            String note) {
+
+        /**
+         * 四参兼容构造（GitLab 与既有调用方）：不带中文说明。
+         *
+         * @param supported  是否读到了状态
+         * @param approved   是否通过
+         * @param stateRaw   原始状态码
+         * @param approvedBy 已通过的人
+         */
+        public MrApprovalResult(boolean supported, boolean approved, String stateRaw, List<String> approvedBy) {
+            this(supported, approved, stateRaw, approvedBy, null);
+        }
     }
 }
