@@ -305,7 +305,7 @@ public class RequirementService {
             node.put("lastRejectTarget", lastRejectTarget(id, stage.name()));
             node.put("generationRunning", isGenerating(id, stage));
             // 留痕：通过人 + 通过时间
-            stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDesc(
+            stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDescIdDesc(
                     id, stage.name(), StageAction.APPROVE).ifPresent(approval -> {
                 node.put("approvedBy", approval.getOperatorName());
                 node.put("approvedAt", approval.getOperateTime());
@@ -352,7 +352,7 @@ public class RequirementService {
     /** 该阶段最近一次打回去向（前端据此渲染「已按意见重生成」等文案）。 */
     private String lastRejectTarget(Long requirementId, String stage) {
         return stageApprovalRepository
-                .findTopByRequirementIdAndStageAndActionOrderByOperateTimeDesc(requirementId, stage, StageAction.REJECT)
+                .findTopByRequirementIdAndStageAndActionOrderByOperateTimeDescIdDesc(requirementId, stage, StageAction.REJECT)
                 .map(approval -> approval.getRejectTarget() == null ? null : approval.getRejectTarget().name())
                 .orElse(null);
     }

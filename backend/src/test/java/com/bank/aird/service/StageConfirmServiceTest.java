@@ -93,7 +93,7 @@ class StageConfirmServiceTest {
         assertNotEquals(RequirementStatus.PENDING_REVIEW, saved.getStatus());
         // 留痕：StageApproval 记录操作人/角色/时间
         StageApproval approval = stageApprovalRepository
-                .findTopByRequirementIdAndStageAndActionOrderByOperateTimeDesc(
+                .findTopByRequirementIdAndStageAndActionOrderByOperateTimeDescIdDesc(
                         req.getId(), "REQUIREMENT_REVIEW", StageAction.APPROVE)
                 .orElseThrow(() -> new AssertionError("缺少 StageApproval 留痕"));
         assertEquals(reqm.getId(), approval.getOperatorId());

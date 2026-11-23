@@ -182,7 +182,7 @@ class CodeGenClaimServiceTest {
         assertEquals(leader.getId(), claimed.claimedBy());
 
         // 卡点⑥ 通过 = StageApproval(action=APPROVE) 留痕
-        assertTrue(stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDesc(
+        assertTrue(stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDescIdDesc(
                 req.getId(), StageConfirmService.CODE_REVIEW_APPROVE, StageAction.APPROVE).isPresent());
 
         // 全部认领 → 自动进入 8 阶段⑥ UNIT_TEST_VERIFY

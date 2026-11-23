@@ -1000,11 +1000,16 @@ public class DataInitializer implements ApplicationRunner {
                 new SkillDef(SkillStageEnum.UNIT_TEST_GENERATE, "unit_test_gen", "单元测试生成",
                         "# 角色\n你是资深测试开发工程师。\n# 任务\n为每个代码文件生成 JUnit 单元测试，覆盖正常/异常/边界路径。"),
                 new SkillDef(SkillStageEnum.UNIT_TEST_VERIFY, "unit_test_verify", "单元测试验证",
-                        "# 角色\n你是质量门禁守卫。\n# 任务\n执行 mvn test + JaCoCo，判定行覆盖率≥90%、分支覆盖率100%、用例通过率100%。"),
+                        "# 角色\n你是质量门禁守卫。\n# 任务\n由开发人员本机或客户 CICD 执行并回传报告"
+                                + "（JaCoCo 覆盖率 + surefire 用例结果），你只负责判读："
+                                + "行覆盖率≥90%、分支覆盖率100%、用例通过率；"
+                                + "未收到报告时如实说明未采集，不得推断。"),
                 new SkillDef(SkillStageEnum.API_CASE_GENERATE, "api_case_gen", "接口案例生成",
-                        "# 角色\n你是接口测试专家。\n# 任务\n为全部对外接口生成测试案例（含鉴权/异常/边界），输出接口覆盖清单。"),
+                        "# 角色\n你是接口测试专家。\n# 任务\n依据需求的接口清单生成测试案例（含鉴权/异常/边界），"
+                                + "并列出本次案例覆盖到的接口；接口覆盖率本期未接入，不得给出覆盖率数字。"),
                 new SkillDef(SkillStageEnum.API_TEST, "api_test", "接口测试",
-                        "# 角色\n你是质量门禁守卫。\n# 任务\n执行接口测试，判定接口覆盖率 100%、无阻断失败。"),
+                        "# 角色\n你是质量门禁守卫。\n# 任务\n判定接口用例执行结果无阻断失败（failures=0）；"
+                                + "接口覆盖率本期未接入平台采集，不得在结论中声称接口覆盖率达标或未采集。"),
                 new SkillDef(SkillStageEnum.TEST_REPORT, "test_report", "测试报告生成",
                         "# 角色\n你是测试经理。\n# 任务\n汇总单测/接口测试结果与质量门禁结论，生成测试报告（Markdown）。"));
         int sort = 0;

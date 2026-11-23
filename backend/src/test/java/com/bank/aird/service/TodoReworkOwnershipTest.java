@@ -15,7 +15,9 @@ import com.bank.aird.enums.SubmitTestStatus;
 import com.bank.aird.repository.FeaturePhaseRecordRepository;
 import com.bank.aird.repository.FeatureRepository;
 import com.bank.aird.repository.GenerationTaskRepository;
+import com.bank.aird.entity.StageApproval;
 import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.StageApprovalRepository;
 import com.bank.aird.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,10 @@ class TodoReworkOwnershipTest {
     private UserRepository userRepository;
     @Autowired
     private StageRejectService stageRejectService;
+    @Autowired
+    private StageApprovalRepository stageApprovalRepository;
+    @Autowired
+    private RbacService rbacService;
     @Autowired
     private IdGenerator idGenerator;
 
@@ -146,7 +152,25 @@ class TodoReworkOwnershipTest {
 
         List<Map<String, Object>> escalation = todosOfType(dev, "STAGE_ESCALATION");
         assertTrue(escalation.stream().anyMatch(m -> req.getId().equals(m.get("requirementId"))),
-                "达上限后卡点角色应收到 STAGE_ESCALATION 待办");
+                () -> {
+                    // 诊断（只在失败时求值）：这条用例是"同一份代码、全量跑时红绿交替"的形态，
+                    // 只报一句「没收到」等于没线索。把「谁的角色」「最近一条打回是哪条」「到底算出了哪些待办」都打出来。
+                    List<StageApproval> rejects = stageApprovalRepository
+                            .findByRequirementIdAndStageOrderByOperateTimeAsc(req.getId(), "SPEC_REVIEW");
+                    return "达上限后卡点角色应收到 STAGE_ESCALATION 待办"
+                            + " | roles=" + rbacService.roleCodesOf(dev.getId())
+                            + " | todos=" + todoService.todosOf(dev).stream()
+                            .map(m -> m.get("type") + "@" + m.get("requirementId")).toList()
+                            + " | status=" + requirementRepository.findById(req.getId())
+                            .map(r -> String.valueOf(r.getStatus())).orElse("?")
+                            + " | rejects=" + rejects.stream()
+                            .map(a -> "id=" + a.getId() + ",seq=" + a.getRejectSeq()
+                                    + ",level=" + a.getEscalationLevel()
+                                    + ",operateTime=" + a.getOperateTime()
+                                    + ",respondedAt=" + a.getRespondedAt())
+                            .toList();
+                });
+        escalation = todosOfType(dev, "STAGE_ESCALATION");
         String desc = escalation.stream()
                 .filter(m -> req.getId().equals(m.get("requirementId")))
                 .findFirst().orElseThrow().get("description").toString();

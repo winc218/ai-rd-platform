@@ -129,7 +129,9 @@ public class MockAiService {
                 + "提供列表页（条件筛选+分页）、详情页（分区块展示+操作区）、办理页（分步表单）。"
                 + "[图片：功能界面示意图1]\n\n## 四、非功能要求\n"
                 + "可用性 99.9%，核心接口响应 < 500ms，支持水平扩展。\n\n## 五、验收标准\n"
-                + "按用户故事逐条验收，单元测试行覆盖率 ≥90%、分支覆盖率 100%，接口测试覆盖率 100%。\n";
+                // 验收标准里不再写「接口测试覆盖率 100%」：平台没有这条采集通道（本期未接入），
+                // 一份演示需规却承诺它能达标，等于把平台的空白写成了成绩。
+                + "按用户故事逐条验收，单元测试行覆盖率 ≥90%、分支覆盖率 100%，接口测试用例无阻断失败。\n";
         if (ctx == null || !ctx.hasRejectReason()) {
             return body;
         }
@@ -338,21 +340,30 @@ public class MockAiService {
         return file(fileName, metrics, detail, passed);
     }
 
+    /**
+     * 接口测试产物（⑦ 口径：<b>只看用例有没有阻断失败</b>）。
+     *
+     * <p><b>不再产出 {@code apiCoverage}</b>（客户 2026-11-15 拍板接口覆盖率本期不接入、不作判定项）。
+     * 演示数据里产这个指标，等于给客户看一个平台根本没有的东西——而且它与同一份报告里
+     * 「本期未接入（平台无采集通道）」是自相矛盾的。删掉，不是改小、也不是改 0。</p>
+     *
+     * <p>保留 {@code caseCount} 与 {@code passRate}：这两个是真实可得的（用例数与通过率来自报告本身）。</p>
+     */
     private Map<String, Object> apiFile(Requirement req, UserStory story, String fileName,
                                         int round, boolean neverPass) {
         long seed = seedOf(story.getId(), fileName.hashCode() & 0xff);
         boolean passed = !neverPass && (roll(seed, 70 + round * 28) || round >= 2);
         int caseCount = 6 + (int) Math.floorMod(seed, 6) + round;
-        double apiCov = passed ? 100.0 : 75.0 + round * 8.0;
         double passRate = passed ? 100.0 : 80.0 + round * 6.0;
+        int failedCount = passed ? 0
+                : Math.max(1, (int) Math.round(caseCount * (100.0 - passRate) / 100.0));
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("caseCount", caseCount);
-        metrics.put("apiCoverage", round1(apiCov));
         metrics.put("passRate", round1(passRate));
         String detail = passed
-                ? "【接口测试】" + fileName + "：接口覆盖率 100%，" + caseCount + " 个用例全部通过，无阻断失败。"
-                : "【接口测试】" + fileName + "：接口覆盖率 " + round1(apiCov) + "% < 100%。"
-                + "未覆盖接口：/api/v1/orders/{id}/cancel。失败用例：case_403_noauth（期望 403 实返 500）。";
+                ? "【接口测试】" + fileName + "：" + caseCount + " 个用例全部通过，无阻断失败。"
+                : "【接口测试】" + fileName + "：" + caseCount + " 个用例中 " + failedCount
+                + " 个失败：case_403_noauth（期望 403 实返 500）。";
         return file(fileName, metrics, detail, passed);
     }
 

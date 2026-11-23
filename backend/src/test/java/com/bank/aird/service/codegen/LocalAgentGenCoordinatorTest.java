@@ -139,7 +139,7 @@ class LocalAgentGenCoordinatorTest {
         assertTrue(records.get(0).getPassed());
 
         // StageApproval 留痕（复用既有卡点机制）
-        assertTrue(stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDesc(
+        assertTrue(stageApprovalRepository.findTopByRequirementIdAndStageAndActionOrderByOperateTimeDescIdDesc(
                 req.getId(), StageConfirmService.LOCAL_CODE_GEN_CONFIRM, StageAction.APPROVE).isPresent());
     }
 

@@ -96,8 +96,9 @@ public class TodoService {
         Map<Long, StageApproval> lastRejectByReq = new HashMap<>();
         if (!activeIds.isEmpty()) {
             for (StageApproval approval : stageApprovalRepository
-                    .findByRequirementIdInAndActionOrderByOperateTimeDesc(activeIds, StageAction.REJECT)) {
-                // 已按 operateTime 倒序：每个需求的第一条即「最近一条打回」
+                    .findByRequirementIdInAndActionOrderByOperateTimeDescIdDesc(activeIds, StageAction.REJECT)) {
+                // 已按 operateTime DESC, id DESC 排好：每个需求的第一条即「最近一条打回」。
+                // id 兜底不能省：同一毫秒内的多条打回 operateTime 相同，只按时间排会挑到中间那条。
                 lastRejectByReq.putIfAbsent(approval.getRequirementId(), approval);
             }
         }
