@@ -82,8 +82,9 @@ public class MockAiGateway implements AiGateway {
             }
             Long runId = runRecorder.recordSuccess(ctx, null, meta, rawOutput,
                     AiRunRecorder.STATUS_SUCCESS, fields);
+            // Mock 没有模型配置 → modelConfigId 显式给 null（不适用），不是忘了写
             return new AiRunMeta(runId, AiMode.MOCK, MOCK_MODEL, null, null, latencyMs, null, null, null,
-                    meta.startedAt());
+                    meta.startedAt(), null);
         } catch (RuntimeException e) {
             // 留痕失败不能影响业务产出（Mock 是演示路径，宁可少一条记录也不能让页面报错）
             log.warn("Mock 留痕写入异常（不影响产出）：{}", e.getClass().getSimpleName());

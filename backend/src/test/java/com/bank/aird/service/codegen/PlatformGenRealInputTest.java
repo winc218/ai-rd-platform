@@ -303,7 +303,7 @@ class PlatformGenRealInputTest {
 
     private AiResult<List<Map<String, Object>>> result(List<Map<String, Object>> files) {
         AiRunMeta meta = new AiRunMeta(9_900_001L, AiMode.REAL, MODEL, "code_generate", "3.2.0",
-                120L, 1000, 2000, "stop", Instant.now());
+                120L, 1000, 2000, "stop", Instant.now(), null);
         return AiResult.of(files, meta);
     }
 

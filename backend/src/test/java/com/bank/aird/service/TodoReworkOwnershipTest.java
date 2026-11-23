@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -60,10 +61,23 @@ class TodoReworkOwnershipTest {
         return userRepository.findByUsername(username).orElseThrow();
     }
 
+    /**
+     * 取一条指定状态的演示需求。
+     *
+     * <p><b>为什么必须按 id 排序，不能直接用 {@code findAll()} 的返回顺序</b>：那个查询没有
+     * {@code ORDER BY}，返回顺序取决于库的物理行序，而演示数据里同状态的需求不止一条。
+     * 顺序一变，取到的就是另一条（可能已被别的用例改过），用例于是时红时绿——
+     * 实测 4 次全量运行红 1 次、单独跑却绿，正是这个形态。这里按 id 升序取第一条，
+     * 把「取哪条」钉死。</p>
+     *
+     * <p>只改测试取数，不改生产查询：生产里 {@code findAll()} 的调用点若无序，那是另一个问题，
+     * 不该借这条用例顺手扩大。</p>
+     */
     private Requirement requirementOf(RequirementStatus status) {
         return requirementRepository.findAll().stream()
                 .filter(r -> r.getStatus() == status)
-                .findFirst()
+                .min(Comparator.comparing(Requirement::getId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
                 .orElseThrow(() -> new IllegalStateException("演示数据缺少状态 " + status + " 的需求"));
     }
 

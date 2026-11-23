@@ -298,7 +298,7 @@ class ArtifactRejectionsRecordTest {
 
     private AiResult<List<Map<String, Object>>> result(long runId, List<Map<String, Object>> files) {
         AiRunMeta meta = new AiRunMeta(runId, AiMode.REAL, MODEL, "code_generate", "3.2.0",
-                120L, 1000, 2000, "stop", Instant.now());
+                120L, 1000, 2000, "stop", Instant.now(), null);
         return AiResult.of(files, meta);
     }
 

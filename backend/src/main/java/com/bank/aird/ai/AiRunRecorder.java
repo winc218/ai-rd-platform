@@ -296,6 +296,11 @@ public class AiRunRecorder {
         if (meta != null) {
             row.setModelName(meta.modelName());
         }
+        // 「这次用的是哪条模型配置」写在 base() 里而不是分别在成功/失败两处写：
+        // 两处各写一遍正是本仓反复栽的形态（V23 建了列、实体也加了字段，全仓
+        // setModelConfigId 却是 0 处——载体备好没人接）。一处落列，两条路径都没得漏。
+        // meta 为 null / Mock（无配置）时留 null：那是「不适用」，与「忘了写」靠 mode 区分。
+        row.setModelConfigId(meta == null ? null : meta.modelConfigId());
         return row;
     }
 

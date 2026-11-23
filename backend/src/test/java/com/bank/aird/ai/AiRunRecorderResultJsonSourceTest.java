@@ -64,7 +64,7 @@ class AiRunRecorderResultJsonSourceTest {
 
     private AiRunMeta realMeta() {
         return new AiRunMeta(null, AiMode.REAL, "deepseek-flash", "spec_writing", "1.0.0",
-                1200L, 800, 400, "stop", Instant.now().minusMillis(1200));
+                1200L, 800, 400, "stop", Instant.now().minusMillis(1200), null);
     }
 
     /** 跑一次成功留痕并返回落库那一行。 */

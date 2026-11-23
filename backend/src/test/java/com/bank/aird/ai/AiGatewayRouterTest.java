@@ -62,7 +62,7 @@ class AiGatewayRouterTest {
                 List.of(), List.of(), List.of(), "real", List.of(), List.of());
         AiResult<ReviewOutput> realResult = new AiResult<>(out,
                 new AiRunMeta(1L, AiMode.REAL, "deepseek-flash", "s", "1.0.0",
-                        120, 100, 50, "stop", java.time.Instant.now().minusMillis(120)), false, 1);
+                        120, 100, 50, "stop", java.time.Instant.now().minusMillis(120), null), false, 1);
         when(realGateway.review(any(), any())).thenReturn(realResult);
 
         AiResult<ReviewOutput> r = router.review(ctx, req);

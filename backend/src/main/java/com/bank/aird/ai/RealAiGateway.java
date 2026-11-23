@@ -433,16 +433,41 @@ public class RealAiGateway implements AiGateway {
             AiResponse response = callWithRetry(cfg, apiKey, request);
             return new CallOutcome(response, assembled, cfg, start);
         } catch (AiUnavailableException e) {
+            // 这两条 catch 里没有 CallOutcome（连响应都没有），但 cfg 就在作用域内——
+            // 上游失败同样要能回答「用的是哪条配置」，所以这里自己拼一份 meta。
             runRecorder.recordFailure(ctx, assembled, e.getErrorCode(), e.getMessage(),
-                    System.currentTimeMillis() - start, callStart);
+                    System.currentTimeMillis() - start, callStart, failureMeta(cfg, assembled, start, callStart));
             throw e;
         } catch (AiOutputInvalidException e) {
             runRecorder.recordFailure(ctx, assembled, AiErrorCode.AI_OUTPUT_INVALID, e.getMessage(),
-                    System.currentTimeMillis() - start, callStart);
+                    System.currentTimeMillis() - start, callStart, failureMeta(cfg, assembled, start, callStart));
             throw e;
         } finally {
             apiKey = null;   // 用完即弃
         }
+    }
+
+    /**
+     * 失败留痕的元数据（<b>没有响应</b>的那一类：鉴权 / 连接 / 超时 / 输出非法）。
+     *
+     * <p>与 {@link CallOutcome#meta(Long)} 的区别只在「没有 response 可读」：模型名与配置 id 来自
+     * {@code cfg}（它是已知事实），token / finish_reason 一概留 null——没有响应就不编造。
+     * 这一份不共享 {@code CallOutcome} 的原因是失败时压根没有那个对象，不是懒得复用。</p>
+     *
+     * @param cfg       本次使用的模型配置（可空：为空时配置 id 也留 null）
+     * @param assembled 装配结果（可空；用于带上 skill 标识）
+     * @param startMs   {@code System.currentTimeMillis()} 起点
+     * @param startedAt 真实调用开始时刻
+     * @return 可用于失败留痕的元数据
+     */
+    private AiRunMeta failureMeta(ModelConfig cfg, PromptAssembler.Assembled assembled,
+                                  long startMs, java.time.Instant startedAt) {
+        return new AiRunMeta(null, AiMode.REAL, cfg == null ? null : cfg.getModel(),
+                assembled == null ? null : assembled.skillCode(),
+                assembled == null ? null : assembled.skillVersion(),
+                System.currentTimeMillis() - startMs,
+                null, null, null, startedAt,
+                cfg == null ? null : cfg.getId());
     }
 
     /**
@@ -705,7 +730,9 @@ public class RealAiGateway implements AiGateway {
                     System.currentTimeMillis() - startMs,
                     response.promptTokens(), response.completionTokens(), response.finishReason(),
                     // 真实调用开始时刻：来自 HTTP 层（发请求前记录），不是留痕写入时刻
-                    response.startedAt());
+                    response.startedAt(),
+                    // 本次真实使用的模型配置（{@code config} 这个分量此前一直备而不用）
+                    config == null ? null : config.getId());
         }
     }
 }

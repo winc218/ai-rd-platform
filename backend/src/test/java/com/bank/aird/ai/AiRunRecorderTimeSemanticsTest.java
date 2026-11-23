@@ -63,7 +63,7 @@ class AiRunRecorderTimeSemanticsTest {
         // 模拟一次 200ms 的调用
         Instant callStart = Instant.now().minusMillis(200);
         AiRunMeta meta = new AiRunMeta(null, AiMode.REAL, "deepseek-flash", "spec_writing", "1.0.0",
-                200L, 100, 50, "stop", callStart);
+                200L, 100, 50, "stop", callStart, null);
 
         recorder.recordSuccess(ctx(), null, meta, "输出", AiRunRecorder.STATUS_SUCCESS, Map.of());
 
@@ -87,7 +87,7 @@ class AiRunRecorderTimeSemanticsTest {
         // 复现真实事故：latencyMs=22566（22.5 秒）
         Instant callStart = Instant.now().minusMillis(22566);
         AiRunMeta meta = new AiRunMeta(null, AiMode.REAL, "deepseek-flash", "spec_writing", "1.0.0",
-                22566L, 3120, 2870, "stop", callStart);
+                22566L, 3120, 2870, "stop", callStart, null);
 
         recorder.recordSuccess(ctx(), null, meta, "长输出", AiRunRecorder.STATUS_SUCCESS, Map.of());
 
@@ -107,7 +107,7 @@ class AiRunRecorderTimeSemanticsTest {
         });
 
         AiRunMeta meta = new AiRunMeta(null, AiMode.REAL, "m", null, null,
-                5000L, null, null, "stop", null);   // startedAt 缺失
+                5000L, null, null, "stop", null, null);   // startedAt 缺失
 
         recorder.recordSuccess(ctx(), null, meta, "x", AiRunRecorder.STATUS_SUCCESS, Map.of());
 
@@ -157,7 +157,7 @@ class AiRunRecorderTimeSemanticsTest {
 
         Instant callStart = Instant.now().minusMillis(1500);
         AiRunMeta meta = new AiRunMeta(null, AiMode.REAL, "deepseek-flash", "skill", "1.0.0",
-                1500L, 3210, 980, "length", callStart);
+                1500L, 3210, 980, "length", callStart, null);
 
         recorder.recordFailure(ctx(), null, AiErrorCode.AI_OUTPUT_INVALID, "解析失败", 1500L, callStart, meta);
 
