@@ -43,6 +43,11 @@ public class GitLabApiClient {
     private static final Logger log = LoggerFactory.getLogger(GitLabApiClient.class);
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
+    /** diff 端点每页条数（GitLab 默认 20，这里按最大合理值取，减少往返）。 */
+    private static final int DIFF_PAGE_SIZE = 100;
+    /** 翻页上限：一个 commit 最多 100 页 × 100 条，超过只可能是上游异常地把同一页反复返回。 */
+    private static final int MAX_DIFF_PAGES = 100;
+
     private final GitLabConfig gitLabConfig;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -371,8 +376,31 @@ public class GitLabApiClient {
         }
     }
 
-    /** 查询 commit。 */
-    public CommitInfo getCommit(String projectRef, String sha, String token) {        if (isMock()) {
+    /**
+     * 查询 commit（含 author/committer/parents 与<b>变更文件清单</b>）。
+     *
+     * <p><b>变更文件为什么必须另调 /diff 端点（v1.3 实机缺陷）</b>：GitLab 的
+     * {@code GET /projects/:id/repository/commits/:sha} <b>不返回 {@code diff} 数组</b>
+     * （只有 {@code stats}/{@code parent_ids} 等）；逐文件 diff 在
+     * {@code GET .../commits/:sha/diff}。原实现读的是单 commit 响应里的 {@code diff}，
+     * 于是 {@code changedFileCount} <b>恒为 0</b>：回查 {@code passed = … && changedCount > 0}
+     * 恒 false → 因为 {@code passed=false}，author 一致性校验那段（{@code if (passed) {…}}）
+     * 根本不执行 → {@code identityMatched} 恒 null → 模式B 回查<b>永远阻断</b>。
+     * 实测：分支与 commit 都在、author 也读到了，界面却写「与基线无文件差异」。</p>
+     *
+     * <p><b>读不出来 ≠ 没有变更</b>：diff 端点失败（4xx/5xx/超时）时 {@code changedFileCount}
+     * 返回 {@code null}（未知）并把原因放进 {@code diffError}，绝不退化成 0——0 是
+     * 「查过了、确实没有差异」这个事实结论，用一次请求失败去伪造它，会把人引去查自己的分支。</p>
+     *
+     * <p>分页：GitLab 该端点默认每页 20 条，这里按 {@code per_page=100} 拉，并跟随
+     * {@code X-Next-Page} 继续取；取不到 {@code X-Next-Page} 视为最后一页。</p>
+     *
+     * @param projectRef 项目路径或 id
+     * @param sha        commit sha
+     * @param token      读凭据（可空：公共项目匿名可读）
+     */
+    public CommitInfo getCommit(String projectRef, String sha, String token) {
+        if (isMock()) {
             CommitInfo info = sha == null ? null : mockCommits.get(commitKey(projectRef, sha));
             record("getCommit " + projectRef + " " + sha);
             return info == null ? new CommitInfo(false, sha, null, null, null, null, null, 0, List.of()) : info;
@@ -382,18 +410,99 @@ public class GitLabApiClient {
         if (node == null) {
             return new CommitInfo(false, sha, null, null, null, null, null, 0, List.of());
         }
-        List<String> changed = new ArrayList<>();
-        for (JsonNode d : node.path("diff").isArray() ? node.path("diff") : mapper.createArrayNode()) {
-            changed.add(d.path("new_path").asText(""));
-        }
         List<String> parents = new ArrayList<>();
         for (JsonNode p : node.path("parent_ids").isArray() ? node.path("parent_ids") : mapper.createArrayNode()) {
             parents.add(p.asText(""));
         }
+        // 变更文件：单独打 /diff（单 commit 响应里没有 diff 数组，见方法 javadoc）
+        String diffUrl = url + "/diff";
+        List<String> changed = new ArrayList<>();
+        Integer changedCount;
+        String diffError = null;
+        try {
+            for (JsonNode d : callArrayPaged(diffUrl, token, DIFF_PAGE_SIZE)) {
+                changed.add(diffPathOf(d));
+            }
+            changedCount = changed.size();
+        } catch (RuntimeException e) {
+            // 读不出来：留「未知」，不编 0
+            changedCount = null;
+            diffError = e.getMessage();
+            changed.clear();
+            // 只记路径与原因；token 与响应体里的敏感内容不在日志里出现
+            log.warn("GitLab 读取 commit diff 失败（按未知处理，不当作 0）：{} {}", diffUrl, diffError);
+        }
         return new CommitInfo(true, node.path("id").asText(sha),
                 node.path("author_name").asText(null), node.path("author_email").asText(null),
                 node.path("committer_name").asText(null), node.path("committer_email").asText(null),
-                node.path("message").asText(null), changed.size(), changed, parents);
+                node.path("message").asText(null), changedCount, changed, parents, diffError);
+    }
+
+    /** diff 里这一项的路径：优先 {@code new_path}（rename 时 {@code old_path} 是来源），空则回退。 */
+    private String diffPathOf(JsonNode d) {
+        String path = d.path("new_path").asText("");
+        if (path.isBlank()) {
+            path = d.path("old_path").asText("");
+        }
+        return path;
+    }
+
+    /**
+     * 分页拉一个数组型端点（GitLab 用 {@code X-Next-Page} 声明下一页；<b>响应头</b>才是权威，
+     * 不要靠「本页是否满 100 条」猜——那一页刚好多于/少于整数倍时会多打或少打一次）。
+     *
+     * @param url     端点（不带分页参数）
+     * @param token   凭据
+     * @param perPage 每页条数
+     * @return 全部元素（保持上游顺序）
+     */
+    private List<JsonNode> callArrayPaged(String url, String token, int perPage) {
+        List<JsonNode> all = new ArrayList<>();
+        int page = 1;
+        int guard = 0;
+        while (page > 0) {
+            if (++guard > MAX_DIFF_PAGES) {
+                log.warn("GitLab 分页超过上限 {} 页，停止翻页（{}）", MAX_DIFF_PAGES, url);
+                break;
+            }
+            String pageUrl = url + (url.contains("?") ? "&" : "?")
+                    + "per_page=" + perPage + "&page=" + page;
+            try (Response resp = exec("GET", pageUrl, null, token)) {
+                String body = resp.body() == null ? "" : resp.body().string();
+                if (!resp.isSuccessful()) {
+                    throw upstreamFailure("GET", pageUrl, resp.code(), body);
+                }
+                JsonNode node = body.isBlank() ? mapper.createArrayNode() : mapper.readTree(body);
+                if (!node.isArray()) {
+                    throw new BusinessException(500, "GitLab 返回的 diff 不是数组：" + pathOf(pageUrl));
+                }
+                for (JsonNode item : node) {
+                    all.add(item);
+                }
+                page = nextPageOf(resp, page);
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("GitLab 分页调用异常 {}", pageUrl, e);
+                throw new BusinessException(503, "GitLab 分页调用失败：" + e.getMessage());
+            }
+        }
+        return all;
+    }
+
+    /** 解析 {@code X-Next-Page}：空/非法/不前进 → 0（结束）。 */
+    private int nextPageOf(Response resp, int currentPage) {
+        String next = resp.header("X-Next-Page");
+        if (next == null || next.isBlank()) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(next.trim());
+            // 不前进就停：防御上游把本页号又回给我们导致死循环
+            return parsed > currentPage ? parsed : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** 查询 MR approve 状态（CE 可用，但无 required approvals，仅作认领回查）。 */
@@ -790,17 +899,38 @@ public class GitLabApiClient {
      *                将来要证明「报告 commit 在代码 commit 之后」需要的是<b>拓扑关系</b>，
      *                而拓扑只能从 parents/compare 得到，从内容（archive）里看不出来。
      *                丢了这个字段，那条能力就得从头再补一次取数。
+     * @param changedFileCount <b>变更文件数；{@code null} = 读不出来（未知）</b>。
+     *                为什么是包装类型：原来它是 {@code int}，读不到时只能填 0，而 0 在回查里
+     *                的含义是「查过了，确实没有差异」——两件事被压成同一个数，用户于是被告知
+     *                「与基线无文件差异」，实际上是我们没取到（v1.3 实机缺陷）。
+     *                这也与本仓「null = 不知道」的一贯口径一致。
+     * @param diffError 仅当 {@code changedFileCount == null} 时有值：读 diff 失败的原因。
+     *                写进回查 {@code reason} 供排障，不参与放行判定。
      */
     public record CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
                              String committerName, String committerEmail, String message,
-                             int changedFileCount, List<String> changedFiles, List<String> parents) {
+                             Integer changedFileCount, List<String> changedFiles, List<String> parents,
+                             String diffError) {
 
-        /** 兼容构造：不关心 parents 的调用点（GitLab 侧、Mock 播种）保持原样不动。 */
+        /** 兼容构造：不关心 parents / diffError 的调用点（Mock 播种、GitHub 侧）保持原样不动。 */
         public CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
                           String committerName, String committerEmail, String message,
-                          int changedFileCount, List<String> changedFiles) {
+                          Integer changedFileCount, List<String> changedFiles) {
             this(exists, sha, authorName, authorEmail, committerName, committerEmail, message,
-                    changedFileCount, changedFiles, List.of());
+                    changedFileCount, changedFiles, List.of(), null);
+        }
+
+        /** 兼容构造：带 parents、不需要 diffError 的调用点。 */
+        public CommitInfo(boolean exists, String sha, String authorName, String authorEmail,
+                          String committerName, String committerEmail, String message,
+                          Integer changedFileCount, List<String> changedFiles, List<String> parents) {
+            this(exists, sha, authorName, authorEmail, committerName, committerEmail, message,
+                    changedFileCount, changedFiles, parents, null);
+        }
+
+        /** 变更文件数是否<b>已知</b>。回查放行前必须问这一位：未知不许当成「没有变更」。 */
+        public boolean changedFileCountKnown() {
+            return changedFileCount != null;
         }
     }
 

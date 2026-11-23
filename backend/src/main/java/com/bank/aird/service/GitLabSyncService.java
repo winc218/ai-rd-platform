@@ -414,20 +414,26 @@ public class GitLabSyncService {
         }
 
         boolean commitExists = false;
-        int changedCount = 0;
+        // null = 读不出来（未知）。绝不能用 0 冒充：0 在下面代表「确实没有差异」这个事实结论。
+        Integer changedCountRaw = null;
+        String diffError = null;
         String authorName = null, authorEmail = null, committerName = null, committerEmail = null;
         if (branchExists) {
             String sha = (expectCommit != null && !expectCommit.isBlank()) ? expectCommit : head;
             GitLabApiClient.CommitInfo commit = getCommit(repo, sha, token);
             commitExists = commit.exists();
-            changedCount = commit.changedFileCount();
+            changedCountRaw = commit.changedFileCount();
+            diffError = commit.diffError();
             authorName = commit.authorName();
             authorEmail = commit.authorEmail();
             committerName = commit.committerName();
             committerEmail = commit.committerEmail();
         }
+        boolean changedKnown = changedCountRaw != null;
+        int changedCount = changedKnown ? changedCountRaw : 0;
 
-        boolean passed = branchExists && commitExists && changedCount > 0;
+        // 「变更文件数未知」不得当成 passed：拿一次请求失败去证明「有差异」或「没差异」都是编造
+        boolean passed = branchExists && commitExists && changedKnown && changedCount > 0;
 
         // 【P1-1 fail-closed】author 一致性校验：仅当能<b>确证</b>一致时 identityMatched=true；
         // 牵头人未解析 / 用户不存在 / 未配 gitEmail → identityMatched 保持 null，但必须写入明确原因，
@@ -461,12 +467,16 @@ public class GitLabSyncService {
             reason = "分支不存在：" + branchName;
         } else if (!commitExists) {
             reason = "分支 HEAD commit 不存在";
+        } else if (!changedKnown) {
+            // 与「没有差异」必须分开：前者是我们没取到，后者是查过了确实没有
+            reason = "无法读取变更文件（" + (diffError == null || diffError.isBlank() ? "未知原因" : diffError)
+                    + "），本次不能判定是否有差异";
         } else if (changedCount <= 0) {
             reason = "与基线无文件差异（变更文件数为 0）";
         } else {
             reason = "分支与 commit 真实存在，变更文件数 " + changedCount;
         }
-        String diffSummary = "变更文件数：" + changedCount;
+        String diffSummary = "变更文件数：" + (changedKnown ? String.valueOf(changedCount) : "未知（未读取）");
         log.info("回查仓库 {} 分支 {}：passed={}（{}）", repoId, branchName, passed, reason);
         return new VerifyResult(branchExists, head, commitExists, diffSummary, passed,
                 authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason);
