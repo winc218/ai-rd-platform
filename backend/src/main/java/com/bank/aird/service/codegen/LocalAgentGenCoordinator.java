@@ -251,8 +251,11 @@ public class LocalAgentGenCoordinator {
     }
 
     private GitLabSyncService.VerifyResult verifyInternal(CodeGenTask task, Long operatorId, String operatorName) {
+        // 传操作人：读私有仓库要用他自己的个人 Git 凭据（与「代码索引」同一套），
+        // 不传就退化成匿名请求 → 私有库 404 → 被误报成「分支不存在」。
         GitLabSyncService.VerifyResult result = gitLabSyncService.verifyBranchAndCommit(
-                task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId());
+                task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId(),
+                operatorId);
 
         // 【T09 + P1-1 fail-closed】在「分支存在 + commit 存在 + 非空 diff」基础上追加 author 一致性校验
         // （防冒名，对齐 07 §20.1）：author.name/email 须与登记牵头人一致，不一致则回查不通过（不得放行）。

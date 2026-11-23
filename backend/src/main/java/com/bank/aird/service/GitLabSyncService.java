@@ -8,6 +8,7 @@ import com.bank.aird.entity.User;
 import com.bank.aird.enums.ChangeSource;
 import com.bank.aird.infra.CommitPublisher;
 import com.bank.aird.infra.GitHubApiClient;
+import com.bank.aird.infra.UpstreamHttpException;
 import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.repository.UserRepository;
 import com.bank.aird.service.identity.CommitIdentity;
@@ -224,12 +225,30 @@ public class GitLabSyncService {
 
     // ---------- 能力：分支 / commit 查询 ----------
 
+    /**
+     * 读分支（写路径口径：仓库绑定凭据 → 平台全局 Token，<b>不含个人凭据</b>）。
+     *
+     * <p>回查（读路径）请用 {@link #getBranch(Repo, String, String)} 并显式传入经
+     * {@code RepoReadTokenResolver} 解析过的 token——否则私有仓库会因匿名请求被判成「分支不存在」。</p>
+     */
     public GitLabApiClient.BranchInfo getBranch(Long repoId, String branchName) {
         Repo repo = repoService.getOrThrow(repoId);
+        return getBranch(repo, branchName, resolveToken(repo));
+    }
+
+    /**
+     * 读分支（显式给 token）。
+     *
+     * @param repo       仓库（已解析，避免重复查库）
+     * @param branchName 分支名
+     * @param token      读凭据（可空：GitLab/GitHub 公共仓库可用匿名；私有仓库会 404）
+     * @return 分支信息（不存在时 {@code exists=false}）
+     */
+    public GitLabApiClient.BranchInfo getBranch(Repo repo, String branchName, String token) {
         if (isGitHub(repo)) {
-            return gitHubApiClient.getBranch(projectRef(repo), branchName, resolveToken(repo));
+            return gitHubApiClient.getBranch(projectRef(repo), branchName, token);
         }
-        return gitLabApiClient.getBranch(projectRef(repo), branchName, resolveToken(repo));
+        return gitLabApiClient.getBranch(projectRef(repo), branchName, token);
     }
 
     /**
@@ -282,10 +301,22 @@ public class GitLabSyncService {
      */
     public GitLabApiClient.CommitInfo getCommit(Long repoId, String sha) {
         Repo repo = repoService.getOrThrow(repoId);
+        return getCommit(repo, sha, resolveToken(repo));
+    }
+
+    /**
+     * 查 commit（显式给 token，语义同 {@link #getBranch(Repo, String, String)}）。
+     *
+     * @param repo  仓库（已解析）
+     * @param sha   commit sha
+     * @param token 读凭据（可空）
+     * @return commit 信息（不存在时 {@code exists=false}）
+     */
+    public GitLabApiClient.CommitInfo getCommit(Repo repo, String sha, String token) {
         if (isGitHub(repo)) {
-            return gitHubApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
+            return gitHubApiClient.getCommit(projectRef(repo), sha, token);
         }
-        return gitLabApiClient.getCommit(projectRef(repo), sha, resolveToken(repo));
+        return gitLabApiClient.getCommit(projectRef(repo), sha, token);
     }
 
     /**
@@ -330,21 +361,64 @@ public class GitLabSyncService {
      * 牵头人未解析（{@code leaderId=null}）/ 用户不存在 / 未配 gitEmail → 保持 {@code null}，
      * 并在 {@code identityMismatchReason} 给出明确原因，调用方须据此阻断（不得将 null 视为放行）。</p>
      *
+     * <p><b>凭据必须用「当前操作人」的</b>（v1.3 修）：本方法原来没有 userId，读分支/commit 走
+     * {@code resolveToken(repo)}（只认仓库绑定与全局 Token），于是<b>回查是匿名请求</b>——
+     * 私有仓库返回 404 后被翻译成「分支不存在」。8081 实测：同一个分支，代码索引（传了 userId、
+     * 用了个人 PAT）读得到，回查却说不存在。这两件事在界面上长得一模一样，用户会去改分支名，
+     * 改到天亮也没用。</p>
+     *
+     * <p><b>三种失败必须分开说</b>：</p>
+     * <ul>
+     *   <li>上游 401/403 → {@code 凭据无权访问该仓库（HTTP 40x）}；</li>
+     *   <li>404 且<b>没带任何凭据</b> → {@code 无法读取该仓库（未提供可用凭据…）}，
+     *       <b>不下「分支不存在」的结论</b>——匿名读私有库必然是 404，把它当成事实就是误诊；</li>
+     *   <li>404 且<b>带了凭据</b> → 这才是真的 {@code 分支不存在}。</li>
+     * </ul>
+     *
      * @param expectCommit 期望 commit（可空：为空则取分支 HEAD）
      * @param leaderId     登记牵头人（用于 author 一致性校验；为空则无法校验 → 结果 identityMatched=null）
+     * @param actorUserId  当前操作人（用于取他的个人 Git 凭据；可空 = 只有仓库绑定/全局 Token，
+     *                     这也是「无凭据」判定的依据之一）
      */
-    public VerifyResult verifyBranchAndCommit(Long repoId, String branchName, String expectCommit, Long leaderId) {
+    public VerifyResult verifyBranchAndCommit(Long repoId, String branchName, String expectCommit,
+                                              Long leaderId, Long actorUserId) {
         Repo repo = repoService.getOrThrow(repoId);
-        GitLabApiClient.BranchInfo branch = getBranch(repoId, branchName);
+        RepoReadTokenResolver.ResolvedToken resolved = readTokenResolver.resolve(repo, actorUserId);
+        String token = resolved.token();
+
+        GitLabApiClient.BranchInfo branch;
+        try {
+            branch = getBranch(repo, branchName, token);
+        } catch (UpstreamHttpException e) {
+            if (!e.isAuthorizationFailure()) {
+                // 5xx / 网络 / 其它 4xx：不是「读不到分支」能解释的，照旧上抛，不伪装成回查结论
+                throw e;
+            }
+            String reason = "凭据无权访问该仓库（HTTP " + e.status() + "）：本次使用「"
+                    + resolved.source().getLabel() + "」。请到「我的 Git 凭据」绑定对该仓库有"
+                    + " read_repository 权限的 Token（与「代码索引」用的是同一套凭据）";
+            log.warn("回查仓库 {} 分支 {}：凭据无权访问（HTTP {}）", repoId, branchName, e.status());
+            return unreadable(null, reason, null);
+        }
         boolean branchExists = branch.exists();
         String head = branch.commitSha();
+
+        if (!branchExists && !resolved.present()) {
+            // 匿名读私有库必然是 404：此时唯一能下的结论是「读不到」，不是「没有这个分支」。
+            // 提前返回而不是走下面的 reason 分支，是为了连 diffSummary 都不写成「变更文件数：0」
+            // ——那读起来像「查过了，确实没差异」。
+            String reason = "无法读取该仓库：未提供可用凭据（当前来源：" + resolved.source().getLabel()
+                    + "），或凭据无权访问。本次无法判断分支情况，请先绑定个人 Token 后重试";
+            log.warn("回查仓库 {} 分支 {}：无可用凭据，读不到分支（不下「不存在」的结论）", repoId, branchName);
+            return unreadable(null, reason, null);
+        }
 
         boolean commitExists = false;
         int changedCount = 0;
         String authorName = null, authorEmail = null, committerName = null, committerEmail = null;
         if (branchExists) {
             String sha = (expectCommit != null && !expectCommit.isBlank()) ? expectCommit : head;
-            GitLabApiClient.CommitInfo commit = getCommit(repoId, sha);
+            GitLabApiClient.CommitInfo commit = getCommit(repo, sha, token);
             commitExists = commit.exists();
             changedCount = commit.changedFileCount();
             authorName = commit.authorName();
@@ -383,6 +457,7 @@ public class GitLabSyncService {
 
         String reason;
         if (!branchExists) {
+            // 走到这里一定是「带了凭据仍 404」，才是真的不存在（没凭据那档上面已提前返回）
             reason = "分支不存在：" + branchName;
         } else if (!commitExists) {
             reason = "分支 HEAD commit 不存在";
@@ -395,6 +470,17 @@ public class GitLabSyncService {
         log.info("回查仓库 {} 分支 {}：passed={}（{}）", repoId, branchName, passed, reason);
         return new VerifyResult(branchExists, head, commitExists, diffSummary, passed,
                 authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason);
+    }
+
+    /**
+     * 「仓库读不到」时的回查结果：全 false，且 {@code reason} 说明是凭据问题而不是事实结论。
+     *
+     * <p>单列一个构造点，是为了让「读不到」这条路径与「查了但没有」在返回值上也长得不一样：
+     * {@code diffSummary} 写「未读取」而不是「变更文件数：0」——后者会被读成「查过，确实没差异」。</p>
+     */
+    private VerifyResult unreadable(String head, String reason, String mismatchReason) {
+        return new VerifyResult(false, head, false, "未读取（无法访问仓库）", false,
+                null, null, null, null, null, mismatchReason, reason);
     }
 
     // ---------- 能力：webhook 监听（push → 仓库记忆增量更新） ----------

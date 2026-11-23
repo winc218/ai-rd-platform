@@ -556,7 +556,7 @@ public class GitHubApiClient {
                 if (quiet) {
                     return null;
                 }
-                throw new BusinessException(mapStatus(resp.code()),
+                throw new UpstreamHttpException(mapStatus(resp.code()), resp.code(),
                         "GitHub 调用失败（HTTP " + resp.code() + "）：" + method + " " + url);
             }
             return body.isBlank() ? mapper.createObjectNode() : mapper.readTree(body);

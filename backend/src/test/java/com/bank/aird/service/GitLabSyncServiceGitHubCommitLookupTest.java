@@ -122,7 +122,7 @@ class GitLabSyncServiceGitHubCommitLookupTest {
         User leader = leader("zhang@bank.com");
 
         GitLabSyncService.VerifyResult result = syncService.verifyBranchAndCommit(
-                repo.getId(), "feature/REQ-2", sha, leader.getId());
+                repo.getId(), "feature/REQ-2", sha, leader.getId(), null);
 
         assertTrue(result.passed(),
                 "分支存在 + commit 存在 + 非空 diff → 必须 passed=true（修复前 GitHub 上恒 false）");
@@ -138,7 +138,7 @@ class GitLabSyncServiceGitHubCommitLookupTest {
 
         // 分支存在，但这个 sha 从未提交过
         GitLabSyncService.VerifyResult result = syncService.verifyBranchAndCommit(
-                repo.getId(), "feature/REQ-3", "0000000000000000000000000000000000000000", leader.getId());
+                repo.getId(), "feature/REQ-3", "0000000000000000000000000000000000000000", leader.getId(), null);
 
         assertFalse(result.passed(),
                 "commit 查不到必须 passed=false——不许为了让链路「能走通」把 exists 默认成 true");
@@ -151,7 +151,7 @@ class GitLabSyncServiceGitHubCommitLookupTest {
         User leader = leader("zhang@bank.com");
 
         GitLabSyncService.VerifyResult result = syncService.verifyBranchAndCommit(
-                repo.getId(), "feature/never-created", null, leader.getId());
+                repo.getId(), "feature/never-created", null, leader.getId(), null);
 
         assertFalse(result.passed(), "分支不存在必须阻断，行为与修复前一致");
     }

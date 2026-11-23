@@ -631,7 +631,9 @@ public class GitLabApiClient {
         // 上游 5xx / 429 / 限流是「服务不可用」，不能让用户去改请求参数；上游 4xx 才是可自行纠正的输入问题。
         int code = (status >= 500 || status == 429) ? 503 : 400;
         log.warn("GitLab 调用失败 {} {} → {} {}", method, url, status, detail);
-        return new BusinessException(code, message);
+        // 带上原始状态码：调用方（如回查链路）必须能区分 401/403（凭据无权）与 404（真的没有），
+        // 否则「没权限看」会被写成「分支不存在」。
+        return new UpstreamHttpException(code, status, message);
     }
 
     /** 取 URL 的 path 部分（去主机与查询串），写进异常文案时避免暴露内网主机名。 */
