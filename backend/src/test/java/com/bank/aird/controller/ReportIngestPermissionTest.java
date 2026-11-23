@@ -1,8 +1,15 @@
 package com.bank.aird.controller;
 
+import com.bank.aird.common.IdGenerator;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.User;
+import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +26,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -44,9 +52,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       「拆开了又悄悄合回去」（比如把 menu 33 还给 dev）。</li>
  * </ol>
  *
- * <p>关于断言口径：dev / qa 的上传只断言「不是 401、不是 403」，不硬编码 200。上传内容随意
- * （本测试不验内容），缺 build-info.json 时后端按设计拒收并给出业务错误码——那是业务结果，
- * 不是权限结果。判据是「请求进到了方法里」，403 发生在方法进入之前，两者天然可区分。</p>
+ * <p><b>v1.4 起多了一道闸：横向归属</b>。上传原来只校验权限点 {@code report:ingest}（纵向：你干不干
+ * 这类活），不校验归属（横向：这件事归不归你），于是任何有该权限的人都能往<b>任意</b>需求塞证据。
+ * 现在 dev / qa 的上传用例都打在<b>本类自己造的一条需求</b>上（submitter=dev、currentOwner=qa），
+ * 因此它们仍然证明「产出报告的人能传得上去」，但不再证明「谁都能往别人的需求里传」——
+ * 后者现在由 {@code RequirementIngestAccessGuardTest} 反过来守着（无关的人必须 403）。</p>
+ *
+ * <p>关于断言口径：dev / qa 的上传<b>硬断言 200</b>（请求体已补齐 build-info.json + junit XML，
+ * 所以业务上也会成功）。这一改是有意的：「不是 403」这种写法在权限点被改坏时也能绿，
+ * 而 200 同时证明「权限点还在」「归属闸放行」「业务受理」三件事。403 发生在方法进入之前，
+ * 与业务结果天然可区分。</p>
  *
  * <p>确认类用例额外守一条纪律：**不许靠「种子恰好不在待确认状态」侥幸**。本类走真实 HTTP、
  * 类上没有 {@code @Transactional}，一旦请求落在 {@code REPORT_PENDING_CONFIRM} 的需求上，
@@ -68,6 +83,48 @@ class ReportIngestPermissionTest {
     @Autowired
     private RequirementRepository requirementRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private IdGenerator idGenerator;
+
+    /**
+     * 本类上传用例的专用需求：{@code submitterId=dev}、{@code currentOwnerId=qa}。
+     *
+     * <p><b>为什么必须自己造</b>：归属闸上线后，「随便挑一条种子需求上传」会被 403——那正是新规则
+     * 要的效果。要证明「dev/qa 仍能上传」，就得给他们一条<b>与自己有关</b>的需求。
+     * 种子需求不能借：本类走真实 HTTP、无 {@code @Transactional}，改动会留在共享内存库里。</p>
+     */
+    private Long ingestRequirementId;
+
+    @BeforeEach
+    void createIngestRequirement() {
+        User dev = userRepository.findByUsername("dev").orElseThrow();
+        User qa = userRepository.findByUsername("qa").orElseThrow();
+
+        Requirement r = new Requirement();
+        r.setId(idGenerator.nextId());
+        r.setCode("REQ-INGEST-PERM-" + r.getId());
+        r.setTitle("报告上传权限边界用例专用需求");
+        r.setStatus(RequirementStatus.UNIT_TEST_VERIFYING);
+        r.setSubmitterId(dev.getId());        // dev 靠「提交人」放行
+        r.setCurrentOwnerId(qa.getId());      // qa 靠「当前负责人」放行
+        r.setCreatedAt(Instant.now());
+        r.setUpdatedAt(Instant.now());
+        ingestRequirementId = requirementRepository.save(r).getId();
+    }
+
+    /** 收拾自己造的数据：先删接收流水，再删需求（否则会往共享库里留孤儿行）。 */
+    @AfterEach
+    void removeIngestRequirement() {
+        if (ingestRequirementId == null) {
+            return;
+        }
+        jdbcTemplate.update("delete from test_report_ingest where requirement_id = ?", ingestRequirementId);
+        jdbcTemplate.update("delete from requirement where id = ?", ingestRequirementId);
+    }
+
     /** 上传 / 读流水用种子第一条需求（演示库有 8 条）。 */
     private Long requirementId() {
         return requirementRepository.findAll().stream()
@@ -77,7 +134,7 @@ class ReportIngestPermissionTest {
     }
 
     private String ingestUrl() {
-        return "/api/v1/requirements/" + requirementId() + "/reports/ingest";
+        return "/api/v1/requirements/" + ingestRequirementId + "/reports/ingest";
     }
 
     private String reportsUrl() {
@@ -125,8 +182,16 @@ class ReportIngestPermissionTest {
         return headers;
     }
 
+    /** 上传报文里的 commit（与 build-info.json 里的必须一致，否则归属判 MISMATCH）。 */
+    private static final String COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+
     /**
-     * 以 multipart 方式上传一份报告；token 为空表示匿名请求。
+     * 以 multipart 方式上传一份<b>业务上也会成功</b>的报告；token 为空表示匿名请求。
+     *
+     * <p><b>为什么要凑齐 build-info.json + junit XML</b>：这份报文原先是「随便一个 report.xml」，
+     * 只能断言「不是 403」。归属闸上线后，放行用例需要断言 <b>200</b>（同时证明权限点还在、
+     * 归属闸放行、业务受理），而缺 build-info.json 会在业务层被拒成 400——那是业务结果，
+     * 会让 200 断言红在与权限无关的原因上。</p>
      *
      * <p>响应体用 {@code byte[]} 收：String 转换器在响应没有 charset 参数时会按 ISO-8859-1 解，
      * 中文业务提示会糊掉，而下面几条断言正是要读中文原文。</p>
@@ -138,21 +203,33 @@ class ReportIngestPermissionTest {
             headers.setBearerAuth(token);
         }
 
-        ByteArrayResource file = new ByteArrayResource(
-                "<testsuite name=\"demo\"/>".getBytes(StandardCharsets.UTF_8)) {
-            @Override
-            public String getFilename() {
-                return "report.xml";
-            }
-        };
+        ByteArrayResource report = named("TEST-demo.xml",
+                "<testsuite name=\"demo.DemoTest\" tests=\"3\" failures=\"0\" errors=\"0\" skipped=\"0\">"
+                        + "<testcase name=\"a\" classname=\"demo.DemoTest\" time=\"0.01\"/>"
+                        + "<testcase name=\"b\" classname=\"demo.DemoTest\" time=\"0.01\"/>"
+                        + "<testcase name=\"c\" classname=\"demo.DemoTest\" time=\"0.01\"/>"
+                        + "</testsuite>");
+        ByteArrayResource buildInfo = named("build-info.json",
+                "{\"commitSha\":\"" + COMMIT + "\"}");
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("stage", "UNIT_TEST_VERIFY");
-        body.add("commitSha", "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678");
-        body.add("files", file);
+        body.add("commitSha", COMMIT);
+        body.add("files", report);
+        body.add("files", buildInfo);
 
         return restTemplate.exchange(ingestUrl(), HttpMethod.POST,
                 new HttpEntity<>(body, headers), byte[].class);
+    }
+
+    /** 具名 multipart 片段（报告内容用 UTF-8 字节，避免默认编码把中文/引号弄坏）。 */
+    private ByteArrayResource named(String filename, String content) {
+        return new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public String getFilename() {
+                return filename;
+            }
+        };
     }
 
     /**
@@ -212,18 +289,76 @@ class ReportIngestPermissionTest {
     // ---------- 三、该传的人 ----------
 
     @Test
-    @DisplayName("开发人员 dev 上传报告 → 不再 403（V18 摘掉的是 report:confirm，不是上传）")
+    @DisplayName("开发人员 dev 上传报告 → 200（他是这条需求的提交人）")
     void developerIsNotForbidden() {
-        int status = upload(login("dev")).getStatusCode().value();
-        assertFalse(status == 403 || status == 401,
-                "开发人员是第 6/7 阶段的执行人与报告产出人，被拒在这里就只能找 QA 代传；实际状态=" + status);
+        // 这条以前能过，是因为当时没有归属校验——用哪条需求都能传。
+        // 现在打在「本类自造的、submitterId=dev」的需求上：既守住「产出报告的人能传」，
+        // 又不再隐含「谁都能传别人的需求」这层错误承诺。
+        ResponseEntity<byte[]> resp = upload(login("dev"));
+        assertEquals(200, resp.getStatusCode().value(),
+                "开发人员是第 6/7 阶段的执行人与报告产出人，作为该需求提交人必须能传；实际响应=" + text(resp));
     }
 
     @Test
-    @DisplayName("QA 上传报告 → 不是 403（可在开发不便时代传）")
+    @DisplayName("QA 上传报告 → 200（她是这条需求的当前负责人）")
     void qaIsNotForbidden() {
-        int status = upload(login("qa")).getStatusCode().value();
-        assertFalse(status == 403 || status == 401, "QA 应能代传报告；实际状态=" + status);
+        // 同理：QA 能传是因为她是该需求的 currentOwnerId，不是「QA 身份天然能传任意需求」。
+        ResponseEntity<byte[]> resp = upload(login("qa"));
+        assertEquals(200, resp.getStatusCode().value(),
+                "QA 作为该需求当前负责人应能上传；实际响应=" + text(resp));
+    }
+
+    /**
+     * <b>本类新增的一条**反向**断言</b>（原类的初衷里没有它）：有权限点、但与该需求无关 → 403。
+     *
+     * <p>为什么放在 HTTP 层：{@code report:ingest} 是方法级注解，403 发生在方法进入之前；
+     * 归属拒绝是业务层 403。两者都回 403，但只有真的发一次请求才能确认「403 不是因为缺权限点」。
+     * 这里断言消息里出现归属文案（而不是「缺少权限点」），把两者区分开。</p>
+     */
+    @Test
+    @DisplayName("dev 上传到一条与自己无关的需求 → 403，且理由是归属而不是权限点")
+    void unrelatedDeveloperIsForbiddenByOwnership() {
+        // 自己造一条与 dev 无关的需求（提交人 qa、负责人 biz、没有任何 code_gen_task / repo_leader）。
+        // 不去种子数据里"挑一条看起来无关的"：种子仓库的 ownerId 与 repo_leader 行也会给 dev 放行，
+        // 挑出来的那条是否真的无关，取决于种子细节——那种用例红一半绿一半，还查不出原因。
+        User qa = userRepository.findByUsername("qa").orElseThrow();
+        User biz = userRepository.findByUsername("biz").orElseThrow();
+        Requirement other = new Requirement();
+        other.setId(idGenerator.nextId());
+        other.setCode("REQ-INGEST-OTHER-" + other.getId());
+        other.setTitle("与 dev 无关的需求（越权用例）");
+        other.setStatus(RequirementStatus.UNIT_TEST_VERIFYING);
+        other.setSubmitterId(qa.getId());
+        other.setCurrentOwnerId(biz.getId());
+        other.setCreatedAt(Instant.now());
+        other.setUpdatedAt(Instant.now());
+        Long otherId = requirementRepository.save(other).getId();
+
+        HttpHeaders headers = bearer(login("dev"));
+        ByteArrayResource report = named("TEST-demo.xml",
+                "<testsuite name=\"demo.DemoTest\" tests=\"1\" failures=\"0\" errors=\"0\"/>");
+        ByteArrayResource buildInfo = named("build-info.json", "{\"commitSha\":\"" + COMMIT + "\"}");
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("stage", "UNIT_TEST_VERIFY");
+        body.add("commitSha", COMMIT);
+        body.add("files", report);
+        body.add("files", buildInfo);
+
+        ResponseEntity<byte[]> resp = restTemplate.exchange(
+                "/api/v1/requirements/" + otherId + "/reports/ingest", HttpMethod.POST,
+                new HttpEntity<>(body, headers), byte[].class);
+
+        assertEquals(403, resp.getStatusCode().value(),
+                "有 report:ingest 也不能往别人的需求里塞证据；实际响应=" + text(resp));
+        assertTrue(text(resp).contains("不能为它提交测试证据"),
+                "拒绝理由要说清是归属问题（不是缺权限点）：" + text(resp));
+        assertFalse(text(resp).contains("缺少权限点"),
+                "如果报「缺少权限点」，说明挂掉的是 @PreAuthorize 而不是归属闸：" + text(resp));
+
+        // 本类无 @Transactional：自己造的行自己删。除了需求，还有那条 REPORT_INGEST_DENIED 审计——
+        // 留着它会让别的用例（如归属闸的「404 不记账」）读到别人的行，红在与自己无关的原因上。
+        jdbcTemplate.update("delete from audit_log where action = 'REPORT_INGEST_DENIED' and requirement_id = ?", otherId);
+        jdbcTemplate.update("delete from requirement where id = ?", otherId);
     }
 
     // ---------- 四、漏附件要看到原因，而不是 500 ----------

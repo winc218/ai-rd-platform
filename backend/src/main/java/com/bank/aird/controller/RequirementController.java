@@ -55,6 +55,8 @@ public class RequirementController extends BaseController {
     private final FeatureVersionService featureVersionService;
     /** ⑥⑦ 外部测试报告接收（v3.1：平台不执行测试，只接收 jacoco/surefire 原始文件）。 */
     private final com.bank.aird.service.report.TestReportIngestService testReportIngestService;
+    /** 报告上传的横向归属闸（谁能往哪个需求塞证据）。控制器只调它，不在这里堆 if。 */
+    private final com.bank.aird.service.report.RequirementIngestAccessGuard ingestAccessGuard;
 
     public RequirementController(RequirementService requirementService,
                                  StageConfirmService stageConfirmService,
@@ -73,7 +75,8 @@ public class RequirementController extends BaseController {
                                  StageApprovalQueryService stageApprovalQueryService,
                                  GenerationStatusService generationStatusService,
                                  FeatureVersionService featureVersionService,
-                                 com.bank.aird.service.report.TestReportIngestService testReportIngestService) {
+                                 com.bank.aird.service.report.TestReportIngestService testReportIngestService,
+                                 com.bank.aird.service.report.RequirementIngestAccessGuard ingestAccessGuard) {
         this.requirementService = requirementService;
         this.stageConfirmService = stageConfirmService;
         this.blockHandlerService = blockHandlerService;
@@ -92,6 +95,7 @@ public class RequirementController extends BaseController {
         this.generationStatusService = generationStatusService;
         this.featureVersionService = featureVersionService;
         this.testReportIngestService = testReportIngestService;
+        this.ingestAccessGuard = ingestAccessGuard;
     }
 
     // ---------- 上传 / 列表 / 详情 ----------
@@ -459,6 +463,10 @@ public class RequirementController extends BaseController {
             }
         }
         var actor = currentUser();
+        // 横向归属闸：权限点 report:ingest 只回答「你干不干这类活」，还要回答「这件事归不归你」。
+        // 少这一道，任何有上传权的人都能往别人的需求里塞证据，而报告正是 ⑥⑦ 的放行依据。
+        // 判定规则与拒绝留痕都在 guard 里（单一入口），控制器不做 if。
+        ingestAccessGuard.assertCanIngest(id, actor, stageEnum);
         var row = testReportIngestService.ingest(id,
                 new com.bank.aird.service.report.TestReportIngestService.Command(
                         stageEnum, commitSha, actor.getId(), actor.getName()),
