@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Card, Input, Space, Tag, message } from 'antd';
+import { Alert, Button, Card, Input, Space, Tag, Typography, message } from 'antd';
 import { codeGenApi, CODEGEN_STATUS_LABEL } from '../../api/codeGen';
 import { usePermission } from '../../stores/auth';
 import { suggestBranch } from '../../utils/branch';
@@ -100,10 +100,37 @@ export default function LocalBranchRegisterPanel({
           style={{ marginBottom: 12 }}
           message="✗ 回查失败 · 已退回登记环节"
           description={
-            <span>
-              分支不存在或无新提交，请修正后重新登记。<br />
-              状态：<code>VERIFYING → BLOCKED_VERIFY_FAILED → WAIT_REGISTER</code>（回查失败自动退回登记，不放行）
-            </span>
+            <div>
+              {/* 回查结论（V36）：
+                  这里原来写的是「分支不存在或无新提交，请修正后重新登记」——**那是猜的**。
+                  回查失败有六七种原因（分支不存在 / 凭据无权 / commit 不存在 / 变更数未知 /
+                  无文件差异 / 身份不一致），写死其中两种会让人去改一个没问题的分支。
+                  真正的原因由后端落库在 task.verifyReason 上，这里如实展示；没有就明说没有。 */}
+              <div style={{ marginBottom: 6 }}>
+                <b>回查结论：</b>
+                {task?.verifyReason ? (
+                  <Typography.Paragraph
+                    style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+                    ellipsis={task.verifyReason.length > 160 ? { rows: 2, expandable: true, symbol: '展开全文' } : false}
+                  >
+                    {task.verifyReason}
+                  </Typography.Paragraph>
+                ) : (
+                  <span>
+                    本次没有记录到结论（历史任务，或回查中途失败、没有取得任何结果）。
+                    请重新登记分支后再回查一次。
+                  </span>
+                )}
+              </div>
+              {task?.verifyAt && (
+                <div style={{ color: '#8c8c8c', fontSize: 12, marginBottom: 6 }}>
+                  结论时间：{new Date(task.verifyAt).toLocaleString()}
+                </div>
+              )}
+              <div>
+                状态：<code>VERIFYING → BLOCKED_VERIFY_FAILED → WAIT_REGISTER</code>（回查失败自动退回登记，不放行）
+              </div>
+            </div>
           }
         />
       )}

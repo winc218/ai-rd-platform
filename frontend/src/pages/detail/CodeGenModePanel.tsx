@@ -305,6 +305,33 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
                 ),
             },
             { title: '回查', dataIndex: 'gitlabVerified', width: 90, render: (v: boolean) => (v ? <Tag color="green">已通过</Tag> : <Tag>未通过</Tag>) },
+            {
+              // 回查结论（V36）：原来只有「未通过」两个字，开发不知道该改什么——
+              // 真正的原因（分支不存在 / 凭据无权 / 实际 vs 应为）只活在那次 verify 的响应里。
+              // 这里显示落库的结论，长文本用原生 title 给全文，单元格不撑破表格。
+              title: '回查结论', dataIndex: 'verifyReason', width: 320, ellipsis: { showTitle: true },
+              render: (v: string, t: any) => {
+                if (!v) {
+                  // null 的含义是「没有结论」，不是「通过」。只有失败态才提示「未记录原因」，
+                  // 其余（没回查过的任务）显示「—」，避免把「不知道」渲染成一句结论。
+                  return t.status === 'BLOCKED_VERIFY_FAILED'
+                    ? <span style={{ color: '#cf1322', fontSize: 12 }}>未记录原因（请重新回查一次）</span>
+                    : <span style={{ color: '#8a9bb0' }}>—</span>;
+                }
+                return (
+                  <Tooltip
+                    title={
+                      <span>
+                        {v}
+                        {t.verifyAt ? <><br />结论时间：{new Date(t.verifyAt).toLocaleString()}</> : null}
+                      </span>
+                    }
+                  >
+                    <span style={{ fontSize: 12 }}>{v}</span>
+                  </Tooltip>
+                );
+              },
+            },
           ]}
         />
       </Card>

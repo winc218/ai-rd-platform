@@ -81,7 +81,22 @@ public record CodeGenTaskVO(
          */
         String retryableState,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        /**
+         * 最近一次回查的<b>结论</b>（V36，如「分支不存在：feature/x」「提交作者与登记牵头人不一致
+         * （实际：a@x.com / 应为：b@abc-bank.com）」「分支与 commit 真实存在，变更文件数 6」）。
+         *
+         * <p><b>不加这个字段会怎样</b>：任务行只显示「回查失败阻断」，开发不知道该改什么；
+         * 真正的原因只活在那次 verify 的响应体里，关掉页面就没了。所以这里必须返回它。</p>
+         *
+         * <p>{@code null} = 没有结论（从未回查 / 历史任务 / 本次回查中途抛异常且此前也没有结论），
+         * <b>不等于</b>「回查通过」。前端不得用 null 兜底成任何结论文案。</p>
+         *
+         * <p>追加在末位：本 record 是位置构造，插在中间会静默打乱所有既有调用点的实参顺序。</p>
+         */
+        String verifyReason,
+        /** {@link #verifyReason()} 那条结论的产出时间；与 {@code lastVerifyAt} 同一次回查。 */
+        Instant verifyAt) {
 
     /**
      * 不查发布分类的工厂：{@link #retryableState()} 留 {@code null}。
@@ -120,6 +135,7 @@ public record CodeGenTaskVO(
                 t.getErrorMessage(), t.getSkillRunId(),
                 t.getStageGateBypassed(), t.getStageGateBypassFrom(),
                 retryableState,
-                t.getCreatedAt(), t.getUpdatedAt());
+                t.getCreatedAt(), t.getUpdatedAt(),
+                t.getVerifyReason(), t.getVerifyAt());
     }
 }

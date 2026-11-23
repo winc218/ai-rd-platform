@@ -25,6 +25,8 @@ import com.bank.aird.service.StateMachineService;
 import com.bank.aird.service.claim.CodeGenClaimService;
 import com.bank.aird.service.identity.IdentityUnresolvedException;
 import com.bank.aird.service.identity.RepoLeaderService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,17 @@ import java.util.Map;
  */
 @Service
 public class LocalAgentGenCoordinator {
+
+    private static final Logger log = LoggerFactory.getLogger(LocalAgentGenCoordinator.class);
+
+    /**
+     * {@code code_gen_task.verify_reason} 的列宽（V36）。
+     *
+     * <p><b>写入端必须自己截断</b>：本仓已经因为列宽出过一次 500
+     * （{@code audit_log.stage_to} 塞进 37 字符的白名单串），同样的坑不踩第二遍——
+     * 一条长原因不该把「保存结论」这个动作打挂。</p>
+     */
+    static final int VERIFY_REASON_MAX = 1000;
 
     private final RequirementRepository requirementRepository;
     private final ReqRepoLinkRepository reqRepoLinkRepository;
@@ -253,9 +266,19 @@ public class LocalAgentGenCoordinator {
     private GitLabSyncService.VerifyResult verifyInternal(CodeGenTask task, Long operatorId, String operatorName) {
         // 传操作人：读私有仓库要用他自己的个人 Git 凭据（与「代码索引」同一套），
         // 不传就退化成匿名请求 → 私有库 404 → 被误报成「分支不存在」。
-        GitLabSyncService.VerifyResult result = gitLabSyncService.verifyBranchAndCommit(
-                task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId(),
-                operatorId);
+        GitLabSyncService.VerifyResult result;
+        try {
+            result = gitLabSyncService.verifyBranchAndCommit(
+                    task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId(),
+                    operatorId);
+        } catch (RuntimeException e) {
+            // 【V36 纪律】**没查成 ≠ 查了不通过**。上游 500 / 凭据服务炸了这类情况下没有结论：
+            // 任务状态不动、verifyReason 也不动（保持上一次的值），只记一条日志。
+            // 若在这里写一句"回查失败"，开发会照着它去改一个可能根本没问题的分支。
+            log.warn("回查未取得结论（taskId={}，分支={}）：{}。本次不改任务状态与 verifyReason（保持上一次的值）",
+                    task.getId(), task.getBranchName(), e.getMessage());
+            throw e;
+        }
 
         // 【T09 + P1-1 fail-closed】在「分支存在 + commit 存在 + 非空 diff」基础上追加 author 一致性校验
         // （防冒名，对齐 07 §20.1）：author.name/email 须与登记牵头人一致，不一致则回查不通过（不得放行）。
@@ -302,6 +325,9 @@ public class LocalAgentGenCoordinator {
 
         task.setLastVerifyAt(Instant.now());
         task.setVerifyDetailJson(JsonUtil.toJson(verifyDetail(result)));
+        // 【V36】无论通过还是失败都落结论：通过时也有信息量（例如「变更文件数 6」）。
+        // 与 lastVerifyAt 用同一时刻，避免「原因」与「时间」对不上。
+        recordVerifyConclusion(task, effectiveReason, task.getLastVerifyAt());
         if (finalPassed) {
             task.setGitlabVerified(true);
             task.setStatus(CodeGenStatus.VERIFIED);
@@ -328,6 +354,49 @@ public class LocalAgentGenCoordinator {
                             "identityMatched", String.valueOf(result.identityMatched())));
         }
         return result;
+    }
+
+    /**
+     * 把回查结论写进任务行（V36）——<b>通过和失败都写</b>，供界面展示「实际 vs 应为」这类信息。
+     *
+     * <p>调用点只有 {@code verifyInternal} 一处（回查拿到结论之后）。<b>没拿到结论时不要调</b>：
+     * 「没查成」不是「查了不通过」，写错这一笔会让开发去改一个本来没问题的分支。</p>
+     *
+     * <p>包级可见（{@code package-private}）是故意的：截断逻辑必须能被直接测到
+     * （一条 &gt;1000 字符的结论在真实回查链路里很难造出来，但列宽风险是真实的）。</p>
+     *
+     * @param task   任务（调用方负责保存）
+     * @param reason 结论原文（可为 null）
+     * @param at     结论时间（与 {@code lastVerifyAt} 同一时刻）
+     */
+    void recordVerifyConclusion(CodeGenTask task, String reason, Instant at) {
+        task.setVerifyReason(truncateVerifyReason(reason, VERIFY_REASON_MAX));
+        task.setVerifyAt(at);
+    }
+
+    /**
+     * 按列宽截断回查结论（超长则截断并补一个「…」）。
+     *
+     * <p>为什么按 Java {@code length()} 而不是码点数：代理对（emoji 等）在 Java 里算 2，在库里算 1，
+     * 按前者截断只会更短、不会超列宽——安全方向。</p>
+     *
+     * @param reason 原始结论（可为 null）
+     * @param max    列宽（{@code > 0}）
+     * @return 不超过 {@code max} 个字符的结论；null 入参返回 null
+     */
+    static String truncateVerifyReason(String reason, int max) {
+        if (reason == null) {
+            return null;
+        }
+        String trimmed = reason.trim();
+        if (trimmed.length() <= max) {
+            return trimmed;
+        }
+        // 截到 max-1 再补「…」，保证总长度恰好不超过 max（不靠数据库报错来提醒我们）
+        String cut = trimmed.substring(0, Math.max(0, max - 1)) + "…";
+        log.warn("回查结论超过 {} 字符已截断（原长 {}），请检查原因生成侧是否拼进了不该拼的内容：{}",
+                max, trimmed.length(), cut);
+        return cut;
     }
 
     /** 模式B 回查通过后建/关联 MR（无 MR 时创建；mock 下返回模拟 MR）。 */

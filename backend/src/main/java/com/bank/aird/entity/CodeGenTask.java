@@ -106,6 +106,32 @@ public class CodeGenTask {
     @Column(columnDefinition = "TEXT")
     private String verifyDetailJson;
 
+    /**
+     * 最近一次回查的<b>结论</b>（一句话，给界面看；V36）。
+     *
+     * <p><b>为什么必须落库</b>：这个结论原来只活在那次 {@code POST .../verify} 的响应体里，
+     * 关掉页面就没了。于是开发在任务行上只看到「回查失败阻断」，不知道是分支不存在、凭据无权、
+     * 还是身份不一致（实际 vs 应为）——不知道该改什么，只能再点一次回查去"再问一遍"。</p>
+     *
+     * <p><b>写入纪律</b>：通过和失败都要写（通过时也有信息量，例如「变更文件数 6」）；
+     * <b>中途抛异常时不写</b>，保持上一次的值——把「没查成」写成「查了不通过」会让人去改一个
+     * 本来没问题的分支。写入端负责截断到 {@code 1000} 字符（VARCHAR(1000)）。</p>
+     *
+     * <p>{@code null} = 没有结论（从未回查，或历史任务），<b>不等于</b>「回查通过」。</p>
+     */
+    @Column(name = "verify_reason", length = 1000)
+    private String verifyReason;
+
+    /**
+     * {@link #verifyReason} 那条结论的产出时间（V36）。
+     *
+     * <p>与既有的 {@link #lastVerifyAt} 是同一次回查的同一时刻：{@code lastVerifyAt} 是
+     * 「回查动作发生过」的既有列（既有查询在用，不动它），这一列跟着 reason 一起写，
+     * 让「原因」与「时间」永远同读同写，不出现"有原因没时间"的中间态。</p>
+     */
+    @Column(name = "verify_at")
+    private Instant verifyAt;
+
     @Column(length = 64)
     private String mrIid;
 
