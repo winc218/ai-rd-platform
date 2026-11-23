@@ -92,7 +92,7 @@ class GitLabSyncServiceDiffUnknownTest {
     }
 
     @Test
-    @DisplayName("diff 明确为空：这才是「与基线无文件差异」")
+    @DisplayName("diff 明确为空：这是事实结论；但这条路径「未记录基线」，必须写明口径")
     void trulyEmptyDiffIsReportedAsNoDiff() {
         commitWith(0, null);
 
@@ -100,9 +100,16 @@ class GitLabSyncServiceDiffUnknownTest {
                 REPO_ID, BRANCH, null, null, USER_ID);
 
         assertFalse(r.passed());
-        assertTrue(r.reason().contains("与基线无文件差异"),
-                "空数组是事实结论，可以这么说：" + r.reason());
-        assertEquals("变更文件数：0", r.diffSummary());
+        // v1.5 改文案：这条用例走的是**未记录基线**的退化路径（5 参重载不传 baseSha），
+        // 判的是「这个提交有没有改文件」。原来的「与基线无文件差异」把两种情形混成一句：
+        // 「相对基线比较过、没差异」和「没记基线、只看了一个提交」。两者含义不同，
+        // 在默认分支上后者恒为「有差异」→ 会放行一条其实什么都没交付的分支（正是 B2 要治的病）。
+        assertTrue(r.reason().contains("未记录基线"),
+                "退化路径必须自报口径，否则读的人会以为比较过基线：" + r.reason());
+        assertTrue(r.reason().contains("没有文件变更"), "空数组仍是事实结论：" + r.reason());
+        assertTrue(r.diffSummary().startsWith("变更文件数：0（未记录基线，按提交 "),
+                "diffSummary 要带上「用的哪把尺子」：" + r.diffSummary());
+        assertFalse(r.comparedWithBase(), "5 参重载没有基线，这一位必须是 false");
     }
 
     @Test

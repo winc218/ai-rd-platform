@@ -252,6 +252,73 @@ public class GitLabSyncService {
     }
 
     /**
+     * 两个 ref 之间的文件差异（{@code compare(from, to)}），按平台分派。
+     *
+     * @param repo  已解析的仓库
+     * @param from  基线 sha
+     * @param to    分支 head sha
+     * @param token 读凭据
+     * @return 差异结果；<b>读失败时为 known=false</b>（未知，不是 0）
+     */
+    public GitLabApiClient.CompareInfo compare(Repo repo, String from, String to, String token) {
+        if (isGitHub(repo)) {
+            return gitHubApiClient.compare(projectRef(repo), from, to, token);
+        }
+        return gitLabApiClient.compare(projectRef(repo), from, to, token);
+    }
+
+    /**
+     * 记录任务基线：默认分支名 + 它<b>此刻</b>的 HEAD。
+     *
+     * <p><b>为什么要记下来而不是回查时现取</b>：回查要回答「这条分支相对<b>它切出来的那个点</b>
+     * 有没有交付」。若回查时才取默认分支的 HEAD，中间 main 上任何一次合并都会把基线往前推，
+     * 分支的差异凭空变大或变小——那等于用一个会移动的尺子量东西。</p>
+     *
+     * <p><b>失败不抛</b>：取基线是一次网络调用，它失败只该让「本任务没有基线」，
+     * 不该让「创建代码生成任务」整个失败（把网络抖动升级成业务阻断）。返回的 {@code sha} 为 null，
+     * 回查会走退化路径并在 reason 里写明「未记录基线」。</p>
+     *
+     * @param repoId      仓库
+     * @param actorUserId 操作人（用来取读凭据；可空）
+     * @return 基线（{@code ref} 一定有值，{@code sha} 可能为空）
+     */
+    public Baseline resolveBaseline(Long repoId, Long actorUserId) {
+        Repo repo;
+        try {
+            repo = repoService.getOrThrow(repoId);
+        } catch (RuntimeException e) {
+            log.warn("记录回查基线失败（仓库 {} 读不到）：{}。本任务将没有基线，回查退化按提交变更数判定",
+                    repoId, e.getMessage());
+            return new Baseline(null, null);
+        }
+        String ref = repo.getDefaultBranch() == null || repo.getDefaultBranch().isBlank()
+                ? "main" : repo.getDefaultBranch().trim();
+        try {
+            String token = readTokenResolver.resolve(repo, actorUserId).token();
+            GitLabApiClient.BranchInfo branch = getBranch(repo, ref, token);
+            if (!branch.exists() || branch.commitSha() == null || branch.commitSha().isBlank()) {
+                log.warn("记录回查基线失败：仓库 {} 的默认分支 {} 读不到 HEAD（不存在或无权读取）。"
+                        + "本任务将没有基线，回查退化按提交变更数判定", repoId, ref);
+                return new Baseline(ref, null);
+            }
+            return new Baseline(ref, branch.commitSha());
+        } catch (RuntimeException e) {
+            log.warn("记录回查基线失败（仓库 {} 分支 {}）：{}。本任务将没有基线，回查退化按提交变更数判定",
+                    repoId, ref, e.getMessage());
+            return new Baseline(ref, null);
+        }
+    }
+
+    /**
+     * 回查基线。
+     *
+     * @param ref 默认分支名（可能为空：仓库都读不到时）
+     * @param sha 该分支当时的 HEAD（可能为空：取不到）
+     */
+    public record Baseline(String ref, String sha) {
+    }
+
+    /**
      * 按源分支查是否已有 open 的 MR（两平台共用 {@link GitLabApiClient.MrInfo} 出参）。
      *
      * <p><b>为什么恢复路径必须先调它</b>：建 MR 不幂等。「上次建成功了、只是没等到响应」时
@@ -382,6 +449,23 @@ public class GitLabSyncService {
      */
     public VerifyResult verifyBranchAndCommit(Long repoId, String branchName, String expectCommit,
                                               Long leaderId, Long actorUserId) {
+        // 不带基线：老调用点/老任务。回查会退化到「按该提交的变更文件数判定」，并在 reason 里写明。
+        return verifyBranchAndCommit(repoId, branchName, expectCommit, leaderId, actorUserId, null, null);
+    }
+
+    /**
+     * 回查（带<b>基线</b>，V37 起的正路）。
+     *
+     * <p><b>为什么必须带基线</b>：判「有没有交付」要回答的是「这条分支相对它切出来的那个点有没有差异」，
+     * 不是「这个 commit 改了几个文件」。后者在默认分支上恒为真——在 main 上回查也能通过，
+     * 而那正是改前发生的事。</p>
+     *
+     * @param baseSha 任务创建时默认分支的 HEAD（空 = 未记录基线 → 退化到按 commit 变更数判定）
+     * @param baseRef 默认分支名（仅用于文案）
+     */
+    public VerifyResult verifyBranchAndCommit(Long repoId, String branchName, String expectCommit,
+                                              Long leaderId, Long actorUserId,
+                                              String baseSha, String baseRef) {
         Repo repo = repoService.getOrThrow(repoId);
         RepoReadTokenResolver.ResolvedToken resolved = readTokenResolver.resolve(repo, actorUserId);
         String token = resolved.token();
@@ -418,16 +502,36 @@ public class GitLabSyncService {
         Integer changedCountRaw = null;
         String diffError = null;
         String authorName = null, authorEmail = null, committerName = null, committerEmail = null;
+        boolean baseRecorded = baseSha != null && !baseSha.isBlank();
+        String verifiedSha = null;
         if (branchExists) {
             String sha = (expectCommit != null && !expectCommit.isBlank()) ? expectCommit : head;
+            verifiedSha = sha;
             GitLabApiClient.CommitInfo commit = getCommit(repo, sha, token);
             commitExists = commit.exists();
-            changedCountRaw = commit.changedFileCount();
-            diffError = commit.diffError();
             authorName = commit.authorName();
             authorEmail = commit.authorEmail();
             committerName = commit.committerName();
             committerEmail = commit.committerEmail();
+            if (!baseRecorded) {
+                // 退化路径（未记录基线）：按「这一个提交改了哪些文件」判定。
+                // 口径不同，reason 里必须写明，不能让它读起来像「相对基线比较过」。
+                changedCountRaw = commit.changedFileCount();
+                diffError = commit.diffError();
+            }
+        }
+        if (branchExists && commitExists && baseRecorded) {
+            // 正路：基线 → 分支 head 的差异。head 用<b>被验的 commit</b>（expectCommit 优先），
+            // 这样「分支已经往前走了、要验的是登记的那个 commit」时，比较的是登记点而不是最新点。
+            GitLabApiClient.CompareInfo cmp = compare(repo, baseSha, verifiedSha, token);
+            if (cmp.known()) {
+                changedCountRaw = cmp.count();
+                diffError = null;
+            } else {
+                // 读不出来：未知，不编 0（不通过由下面的 changedKnown 自然处理）
+                changedCountRaw = null;
+                diffError = cmp.error();
+            }
         }
         boolean changedKnown = changedCountRaw != null;
         int changedCount = changedKnown ? changedCountRaw : 0;
@@ -462,6 +566,10 @@ public class GitLabSyncService {
         }
 
         String reason;
+        String err = (diffError == null || diffError.isBlank()) ? "未知原因" : diffError;
+        String shortBase = shortSha(baseSha);
+        String shortVerified = shortSha(verifiedSha);
+        String baseLabel = (baseRef == null || baseRef.isBlank()) ? "默认分支" : baseRef;
         if (!branchExists) {
             // 走到这里一定是「带了凭据仍 404」，才是真的不存在（没凭据那档上面已提前返回）
             reason = "分支不存在：" + branchName;
@@ -469,17 +577,35 @@ public class GitLabSyncService {
             reason = "分支 HEAD commit 不存在";
         } else if (!changedKnown) {
             // 与「没有差异」必须分开：前者是我们没取到，后者是查过了确实没有
-            reason = "无法读取变更文件（" + (diffError == null || diffError.isBlank() ? "未知原因" : diffError)
-                    + "），本次不能判定是否有差异";
+            reason = baseRecorded
+                    ? "无法读取与基线的差异（" + err + "），本次不能判定是否有差异"
+                    : "无法读取变更文件（" + err + "），本次不能判定是否有差异";
         } else if (changedCount <= 0) {
-            reason = "与基线无文件差异（变更文件数为 0）";
+            // 两种口径分别说，绝不混成一句「与基线无文件差异」
+            reason = baseRecorded
+                    ? "分支与基线 " + baseLabel + " 没有差异（分支就是基线本身，或没有新提交）"
+                    : "本任务未记录基线，按提交 " + shortVerified + " 的变更文件数判定：该提交没有文件变更";
         } else {
-            reason = "分支与 commit 真实存在，变更文件数 " + changedCount;
+            reason = baseRecorded
+                    ? "相对基线 " + baseLabel + "@" + shortBase + " 变更 " + changedCount + " 个文件"
+                    : "本任务未记录基线，按提交 " + shortVerified + " 的变更文件数判定：变更 "
+                            + changedCount + " 个文件";
         }
-        String diffSummary = "变更文件数：" + (changedKnown ? String.valueOf(changedCount) : "未知（未读取）");
+        String diffSummary = "变更文件数：" + (changedKnown ? String.valueOf(changedCount) : "未知（未读取）")
+                + (baseRecorded ? "（相对基线 " + baseLabel + "@" + shortBase + "）"
+                        : "（未记录基线，按提交 " + shortVerified + "）");
         log.info("回查仓库 {} 分支 {}：passed={}（{}）", repoId, branchName, passed, reason);
         return new VerifyResult(branchExists, head, commitExists, diffSummary, passed,
-                authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason);
+                authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason,
+                baseRef, baseSha);
+    }
+
+    /** sha 的前 7 位（文案里用；空则返回「空」而不是 "null"）。 */
+    private String shortSha(String sha) {
+        if (sha == null || sha.isBlank()) {
+            return "空";
+        }
+        return sha.length() <= 7 ? sha : sha.substring(0, 7);
     }
 
     /**
@@ -599,10 +725,36 @@ public class GitLabSyncService {
             String committerEmail,
             Boolean identityMatched,
             String identityMismatchReason,
-            String reason) {
+            String reason,
+            /**
+             * 本次回查用的基线分支名（V37，可空）。只用于留痕/文案：判定看 {@link #baseSha()}。
+             */
+            String baseRef,
+            /**
+             * 本次回查用的基线 sha（V37，可空 = 未记录基线 → 按被验提交的变更文件数判定）。
+             *
+             * <p><b>为什么要把「用了哪把尺子」带出来</b>：同一句「变更 3 个文件」在两种口径下含义不同
+             * （相对基线 vs 单个提交）。调用方（任务行、审计、界面）要能说清是哪一种，
+             * 否则读的人会以为「基准」是同一件事。</p>
+             */
+            String baseSha) {
+
+        /** 兼容构造：不关心基线的一次性构造点（Mock 播种/测试）保持原样。 */
+        public VerifyResult(boolean branchExists, String headCommit, boolean commitExists, String diffSummary,
+                            boolean passed, String authorName, String authorEmail,
+                            String committerName, String committerEmail, Boolean identityMatched,
+                            String identityMismatchReason, String reason) {
+            this(branchExists, headCommit, commitExists, diffSummary, passed, authorName, authorEmail,
+                    committerName, committerEmail, identityMatched, identityMismatchReason, reason, null, null);
+        }
 
         public boolean hasIdentityCheck() {
             return identityMatched != null;
+        }
+
+        /** 本次是否真的按基线比较（false = 未记录基线，按单个提交判定）。 */
+        public boolean comparedWithBase() {
+            return baseSha != null && !baseSha.isBlank();
         }
     }
 

@@ -64,6 +64,10 @@ public class GitLabApiClient {
     /** MR approve 状态快照（mock：供认领感知测试驱动 approve/unapprove）。 */
     private final Map<String, ApprovalsInfo> mockMrApprovals = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> mockMrSeq = new ConcurrentHashMap<>();
+    /** compare 结果（mock：键 compareKey）。V37 起回查判「相对基线有没有交付」，测试要能驱动它。 */
+    private final Map<String, CompareInfo> mockCompares = new ConcurrentHashMap<>();
+    /** compare 失败注入（mock：键 compareKey → 错误原因），用来验证「未知 ≠ 没有差异」。 */
+    private final Map<String, String> mockCompareErrors = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -438,6 +442,98 @@ public class GitLabApiClient {
                 node.path("message").asText(null), changedCount, changed, parents, diffError);
     }
 
+    /**
+     * 两个 ref 之间的文件差异（{@code GET /projects/:id/repository/compare?from=&to=&straight=true}）。
+     *
+     * <p><b>为什么回查必须用它而不是单 commit 的 diff</b>：单 commit 的 diff 回答「这一个提交改了什么」，
+     * 而放行要回答「这条分支相对基线有没有交付内容」。在默认分支上随便一个提交，前者非 0、后者为 0
+     * ——拿前者当依据，就是「在 main 上回查也能通过」。</p>
+     *
+     * <p><b>分页</b>：compare 的 {@code diffs} 有上限，响应头同样给 {@code X-Next-Page}；
+     * 按 {@code per_page=100} 翻到没有下一页为止（{@link #callCompareDiffs}）。</p>
+     *
+     * <p><b>失败不编 0</b>：任何读失败都返回 {@link CompareInfo#unknown}，由调用方判「不通过 + 原因」。
+     * 把「读不出来」当成「没有差异」会把一次上游抖动变成一条确定的业务结论。</p>
+     *
+     * @param projectRef 项目路径或 id
+     * @param from       基线 ref/sha
+     * @param to         分支 head ref/sha
+     * @param token      读凭据（可空：公共项目匿名可读）
+     */
+    public CompareInfo compare(String projectRef, String from, String to, String token) {
+        if (isMock()) {
+            record("compare " + projectRef + " " + from + "..." + to);
+            String key = compareKey(projectRef, from, to);
+            String injected = mockCompareErrors.get(key);
+            if (injected != null) {
+                return CompareInfo.unknown(from, to, injected);
+            }
+            CompareInfo seeded = mockCompares.get(key);
+            if (seeded == null) {
+                // **没播种 → 未知**，不默认成「无差异」：默认成 0 会让「忘了播种」的用例
+                // 把「未知」测成「没有差异」，而这正是本次改动要区分开的两种结论。
+                return CompareInfo.unknown(from, to,
+                        "Mock 未播种该比较（" + from + "..." + to
+                                + "）：请用 simulateMockCompare / simulateMockCompareFailure 显式给出结论");
+            }
+            return seeded;
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/repository/compare"
+                + "?from=" + enc(String.valueOf(from)) + "&to=" + enc(String.valueOf(to)) + "&straight=true";
+        try {
+            List<String> changed = new ArrayList<>();
+            for (JsonNode d : callCompareDiffs(url, token, DIFF_PAGE_SIZE)) {
+                changed.add(diffPathOf(d));
+            }
+            return new CompareInfo(changed, null, from, to);
+        } catch (RuntimeException e) {
+            // 只记路径与原因；token 与响应体内容不进日志
+            log.warn("GitLab compare 失败（按未知处理，不当作 0）：{} {}", url, e.getMessage());
+            return CompareInfo.unknown(from, to, e.getMessage());
+        }
+    }
+
+    /**
+     * 分页拉 compare 的 {@code diffs}（响应是对象，不是数组，所以不能复用 {@link #callArrayPaged}）。
+     *
+     * @param url     端点（已带 from/to/straight，未带分页参数）
+     * @param token   凭据
+     * @param perPage 每页条数
+     * @return 全部 diffs（保持上游顺序）
+     */
+    private List<JsonNode> callCompareDiffs(String url, String token, int perPage) {
+        List<JsonNode> all = new ArrayList<>();
+        int page = 1;
+        int guard = 0;
+        while (page > 0) {
+            if (++guard > MAX_DIFF_PAGES) {
+                log.warn("GitLab compare 分页超过上限 {} 页，停止翻页（{}）", MAX_DIFF_PAGES, url);
+                break;
+            }
+            String pageUrl = url + "&per_page=" + perPage + "&page=" + page;
+            try (Response resp = exec("GET", pageUrl, null, token)) {
+                String body = resp.body() == null ? "" : resp.body().string();
+                if (!resp.isSuccessful()) {
+                    throw upstreamFailure("GET", pageUrl, resp.code(), body);
+                }
+                JsonNode node = body.isBlank() ? mapper.createObjectNode() : mapper.readTree(body);
+                JsonNode diffs = node.path("diffs");
+                if (diffs.isArray()) {
+                    for (JsonNode d : diffs) {
+                        all.add(d);
+                    }
+                }
+                page = nextPageOf(resp, page);
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("GitLab compare 分页调用异常 {}", pageUrl, e);
+                throw new BusinessException(503, "GitLab compare 分页调用失败：" + e.getMessage());
+            }
+        }
+        return all;
+    }
+
     /** diff 里这一项的路径：优先 {@code new_path}（rename 时 {@code old_path} 是来源），空则回退。 */
     private String diffPathOf(JsonNode d) {
         String path = d.path("new_path").asText("");
@@ -610,6 +706,41 @@ public class GitLabApiClient {
      *
      * @param approvers approve 人账号列表（归属核对用，通常为牵头人 gitAccountRef / 用户名）
      */
+    /**
+     * Mock：登记一次「base → head 有这些文件差异」的比较结果（回查的基线判定用）。
+     *
+     * @param projectRef   项目
+     * @param from         基线 sha/ref
+     * @param to           分支 head sha
+     * @param changedFiles 差异文件路径（空列表 = 确实没有差异）
+     */
+    public void simulateMockCompare(String projectRef, String from, String to, List<String> changedFiles) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> changed = changedFiles == null ? List.of() : changedFiles;
+        mockCompares.put(compareKey(projectRef, from, to),
+                new CompareInfo(changed, null, from, to));
+    }
+
+    /**
+     * Mock：让某次 compare 读失败（模拟上游 500）。
+     *
+     * <p>用它才能验证「未知 ≠ 没有差异」：失败必须落成「不通过 + 无法读取」，不许变成 0 差异。</p>
+     *
+     * @param projectRef 项目
+     * @param from       基线 sha/ref
+     * @param to         分支 head sha
+     * @param error      失败原因（会进 reason）
+     */
+    public void simulateMockCompareFailure(String projectRef, String from, String to, String error) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockCompareErrors.put(compareKey(projectRef, from, to),
+                error == null || error.isBlank() ? "模拟 compare 失败" : error);
+    }
+
     public void simulateMockMrApprove(String projectRef, String mrIid, List<String> approvers) {
         if (!isMock()) {
             throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
@@ -831,6 +962,11 @@ public class GitLabApiClient {
         }
     }
 
+    /** Mock compare 的键：项目 + from + to（三者共同定位一次比较）。 */
+    private String compareKey(String projectRef, String from, String to) {
+        return projectRef + "|" + from + "|" + to;
+    }
+
     private String commitKey(String projectRef, String sha) {
         return projectRef + "@" + sha;
     }
@@ -936,6 +1072,36 @@ public class GitLabApiClient {
 
     /** MR 信息。 */
     public record MrInfo(boolean exists, String iid, String webUrl, String state) {
+    }
+
+    /**
+     * 两个 ref 之间的文件差异（基线 → 分支），回查判「有没有交付内容」用。
+     *
+     * <p><b>为什么需要它</b>：单 commit 的 diff 回答的是「这一个提交改了什么」，
+     * 不是「这条分支相对基线有没有交付」。在默认分支上随便一个提交，前者非 0、后者为 0——
+     * 用前者当放行依据，等于让「在 main 上回查」也能通过。</p>
+     *
+     * @param changedFiles 变更文件路径（{@code new_path}，空则 {@code old_path}）
+     * @param error        读失败的原因；<b>非 null 表示「未知」，不是「没有差异」</b>
+     * @param baseSha      比较起点（回填请求里的 from）
+     * @param headSha      比较终点（回填请求里的 to）
+     */
+    public record CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha) {
+
+        /** 差异是否<b>已知</b>。未知不许当成 0，也不许当成通过。 */
+        public boolean known() {
+            return error == null;
+        }
+
+        /** 差异文件数（未知时为 0，调用方必须先看 {@link #known()}）。 */
+        public int count() {
+            return changedFiles == null ? 0 : changedFiles.size();
+        }
+
+        /** 构造「读失败」的结果（未知，不编 0）。 */
+        public static CompareInfo unknown(String baseSha, String headSha, String error) {
+            return new CompareInfo(List.of(), error, baseSha, headSha);
+        }
     }
 
     /** MR approve 信息。 */

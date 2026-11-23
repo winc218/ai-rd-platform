@@ -354,6 +354,11 @@ public class PlatformGenCoordinator {
         task.setXrepoGroupId(xrepoGroupId);
         task.setRetryRound(0);
         task.setGitlabVerified(false);
+        // 【V37】与模式B 同口径记基线：回查判「相对基线有没有交付」。取不到则 baseSha 为空，
+        // 回查退化并如实说明（不让一次网络抖动把任务创建打挂）。
+        GitLabSyncService.Baseline baseline = gitLabSyncService.resolveBaseline(repoId, operatorId);
+        task.setBaseRef(baseline.ref());
+        task.setBaseSha(baseline.sha());
         // 「本次跳过了 ④ 确认」落到任务行上：审计日志会被轮转，页面事后只能查任务行。
         // 没跳过时保持 null 而不是 false——「不知道」和「确认没跳过」是两件事。
         if (stageEntry != null && stageEntry.bypassed()) {

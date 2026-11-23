@@ -75,6 +75,10 @@ public class GitHubApiClient {
     private final Map<String, GitLabApiClient.CommitInfo> mockCommits = new ConcurrentHashMap<>();
     /** Mock：ref → (路径 → 内容)，供恢复任务核对内容哈希。 */
     private final Map<String, Map<String, String>> mockRefFiles = new ConcurrentHashMap<>();
+    /** compare 结果（mock：键 compareKey），V37 起回查判「相对基线有没有交付」。 */
+    private final Map<String, GitLabApiClient.CompareInfo> mockCompares = new ConcurrentHashMap<>();
+    /** compare 失败注入（mock：键 compareKey → 原因），用来验证「未知 ≠ 没有差异」。 */
+    private final Map<String, String> mockCompareErrors = new ConcurrentHashMap<>();
     private final List<String> callLog = new ArrayList<>();
 
     private volatile OkHttpClient httpClient;
@@ -377,6 +381,97 @@ public class GitHubApiClient {
         }
         String sha = readRefSha(repoRef, branchName, token);
         return new GitLabApiClient.BranchInfo(sha != null, branchName, sha);
+    }
+
+    /**
+     * 两个 ref 之间的文件差异（{@code GET /repos/{owner}/{repo}/compare/{base}...{head}}）。
+     *
+     * <p><b>为什么回查要用它</b>：GitLab 侧同一改动（见 {@code GitLabApiClient#compare}）——
+     * 单 commit 的 diff 不等于「分支相对基线有交付」，在默认分支上回查必须判不通过。</p>
+     *
+     * <p><b>不加分页</b>：GitHub 的 compare 直接在 {@code files[]} 里给全量（超过 300 个文件时上游会截断），
+     * 回查只用它判「有没有差异」，截断不影响判定；若将来要精确计数，需另调 commits/{sha} 的 stats。</p>
+     *
+     * <p>读失败返回 {@link GitLabApiClient.CompareInfo#unknown}，由调用方判「不通过 + 原因」。</p>
+     *
+     * @param repoRef GitHub 仓库全名 {@code owner/repo}
+     * @param base    基线 sha
+     * @param head    分支 head sha
+     * @param token   PAT
+     */
+    public GitLabApiClient.CompareInfo compare(String repoRef, String base, String head, String token) {
+        if (isMock()) {
+            record("compare " + repoRef + " " + base + "..." + head);
+            String key = compareKey(repoRef, base, head);
+            String injected = mockCompareErrors.get(key);
+            if (injected != null) {
+                return GitLabApiClient.CompareInfo.unknown(base, head, injected);
+            }
+            GitLabApiClient.CompareInfo seeded = mockCompares.get(key);
+            if (seeded == null) {
+                // 没播种 → 未知（不默认成「没有差异」，理由同 GitLab 侧）
+                return GitLabApiClient.CompareInfo.unknown(base, head,
+                        "Mock 未播种该比较（" + base + "..." + head
+                                + "）：请用 simulateMockCompare / simulateMockCompareFailure 显式给出结论");
+            }
+            return seeded;
+        }
+        String url = base() + "/repos/" + repoPath(repoRef) + "/compare/"
+                + enc(String.valueOf(base)) + "..." + enc(String.valueOf(head));
+        try {
+            JsonNode node = call("GET", url, null, token, false);
+            List<String> changed = new ArrayList<>();
+            if (node != null && node.path("files").isArray()) {
+                for (JsonNode f : node.path("files")) {
+                    String name = f.path("filename").asText("");
+                    if (!name.isBlank()) {
+                        changed.add(name);
+                    }
+                }
+            }
+            return new GitLabApiClient.CompareInfo(changed, null, base, head);
+        } catch (RuntimeException e) {
+            log.warn("GitHub compare 失败（按未知处理，不当作 0）：{} {}", url, e.getMessage());
+            return GitLabApiClient.CompareInfo.unknown(base, head, e.getMessage());
+        }
+    }
+
+    /** Mock compare 的键：仓库 + base + head。 */
+    private String compareKey(String repoRef, String base, String head) {
+        return repoRef + "|" + base + "|" + head;
+    }
+
+    /**
+     * Mock：登记一次「base → head 有这些文件差异」的比较结果。
+     *
+     * @param repoRef      GitHub 仓库全名
+     * @param base         基线 sha
+     * @param head         分支 head sha
+     * @param changedFiles 差异文件路径（空列表 = 确实没有差异）
+     */
+    public void simulateMockCompare(String repoRef, String base, String head, List<String> changedFiles) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        List<String> changed = changedFiles == null ? List.of() : changedFiles;
+        mockCompares.put(compareKey(repoRef, base, head),
+                new GitLabApiClient.CompareInfo(changed, null, base, head));
+    }
+
+    /**
+     * Mock：让某次 compare 读失败（模拟上游 500）。
+     *
+     * @param repoRef GitHub 仓库全名
+     * @param base    基线 sha
+     * @param head    分支 head sha
+     * @param error   失败原因（会进 reason）
+     */
+    public void simulateMockCompareFailure(String repoRef, String base, String head, String error) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockCompareErrors.put(compareKey(repoRef, base, head),
+                error == null || error.isBlank() ? "模拟 compare 失败" : error);
     }
 
     /**

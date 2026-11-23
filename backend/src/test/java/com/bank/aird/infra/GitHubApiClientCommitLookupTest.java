@@ -204,4 +204,70 @@ class GitHubApiClientCommitLookupTest {
         GitHubApiClient mockClient = new GitHubApiClient(new GitHubConfig());
         assertFalse(mockClient.getCommit(REPO, "no-such-sha", null).exists());
     }
+
+    // ---------- 基线比较（V37）：GitHub 侧同口径 ----------
+
+    /**
+     * GitHub 的 compare 回包把差异放在 {@code files[].filename} 里（不是 {@code diffs}）。
+     *
+     * <p>两个平台的字段名不同，读错就会「永远 0 个差异」——所有分支都判不过，
+     * 而界面上一切正常。这类错误只能靠真实回包形状钉住。</p>
+     */
+    @Test
+    void compareReadsFilesArray() {
+        String base = "base1111222233334444555566667777888899990000";
+        String head = "head1111222233334444555566667777888899990000";
+        respond("GET", "/repos/" + REPO + "/compare/" + base + "..." + head, """
+                {
+                  "status": "ahead",
+                  "ahead_by": 1,
+                  "files": [
+                    {"filename": "src/main/java/A.java", "status": "added"},
+                    {"filename": "src/main/java/B.java", "status": "modified"},
+                    {"filename": "src/main/java/C.java", "status": "removed"}
+                  ]
+                }
+                """);
+
+        GitLabApiClient.CompareInfo info = client.compare(REPO, base, head, "token-from-config");
+
+        assertTrue(info.known(), "正常回包应为已知：" + info.error());
+        assertEquals(3, info.count(), "必须读 files[].filename 的条数");
+        assertEquals(List.of("src/main/java/A.java", "src/main/java/B.java", "src/main/java/C.java"),
+                info.changedFiles());
+        assertTrue(requests.stream().anyMatch(r -> r.contains("/compare/" + base + "..." + head)),
+                "必须打 GitHub compare 端点：" + requests);
+    }
+
+    @Test
+    void compareFailureIsUnknownNotZero() {
+        String base = "baseaaaabbbbccccddddeeeeffff00001111222233";
+        String head = "headaaaabbbbccccddddeeeeffff0000111122223344";
+        respondStatus("GET", "/repos/" + REPO + "/compare/" + base + "..." + head, 500,
+                "{\"message\":\"Server Error\"}");
+
+        GitLabApiClient.CompareInfo info = client.compare(REPO, base, head, "token-from-config");
+
+        assertFalse(info.known(), "读失败必须落成未知，不许当成「0 个差异」");
+        assertNotNull(info.error());
+    }
+
+    @Test
+    void mockCompareMustBeSeededExplicitly() {
+        GitHubApiClient mockClient = new GitHubApiClient(new GitHubConfig());
+        String base = "base-sha-in-mock";
+        String head = "head-sha-in-mock";
+
+        // 没播种 → 未知（不默认成「没有差异」：那会把「忘了播种」测成「确实没差异」）
+        assertFalse(mockClient.compare(REPO, base, head, null).known(),
+                "未播种的比较必须落成未知");
+
+        mockClient.simulateMockCompare(REPO, base, head, List.of("src/A.java", "src/B.java"));
+        GitLabApiClient.CompareInfo seeded = mockClient.compare(REPO, base, head, null);
+        assertTrue(seeded.known());
+        assertEquals(2, seeded.count());
+
+        mockClient.simulateMockCompareFailure(REPO, base, head, "模拟 500");
+        assertFalse(mockClient.compare(REPO, base, head, null).known(), "注入失败后必须变成未知");
+    }
 }

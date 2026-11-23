@@ -149,6 +149,12 @@ public class LocalAgentGenCoordinator {
             }
             // 尽力解析登记牵头人（T09：author 一致性校验的比对对象；解析不到则留空由回查时再试）
             task.setLeaderId(resolveLeaderIdQuietly(repoId, requirement.getId()));
+            // 【V37】记下基线（默认分支 + 它此刻的 HEAD）：回查要判的是「相对基线有没有交付」，
+            // 不是「这个 commit 改了几个文件」。取不到不让任务创建失败（resolveBaseline 内部兜住，
+            // 返回 sha=null，回查走退化路径并在 reason 里写明）。
+            GitLabSyncService.Baseline baseline = gitLabSyncService.resolveBaseline(repoId, operatorId);
+            task.setBaseRef(baseline.ref());
+            task.setBaseSha(baseline.sha());
             task.setCreatedAt(Instant.now());
             task.setUpdatedAt(Instant.now());
             tasks.add(codeGenTaskRepository.save(task));
@@ -270,7 +276,7 @@ public class LocalAgentGenCoordinator {
         try {
             result = gitLabSyncService.verifyBranchAndCommit(
                     task.getRepoId(), task.getBranchName(), task.getCommitSha(), task.getLeaderId(),
-                    operatorId);
+                    operatorId, task.getBaseSha(), task.getBaseRef());
         } catch (RuntimeException e) {
             // 【V36 纪律】**没查成 ≠ 查了不通过**。上游 500 / 凭据服务炸了这类情况下没有结论：
             // 任务状态不动、verifyReason 也不动（保持上一次的值），只记一条日志。
@@ -556,6 +562,11 @@ public class LocalAgentGenCoordinator {
         m.put("identityMatched", r.identityMatched());
         m.put("identityMismatchReason", r.identityMismatchReason());
         m.put("reason", r.reason());
+        // 【V37】把「用的哪把尺子」也留痕：同一句「变更 3 个文件」在「相对基线」与「单个提交」
+        // 两种口径下含义不同，事后复盘必须能区分。
+        m.put("baseRef", r.baseRef());
+        m.put("baseSha", r.baseSha());
+        m.put("comparedWithBase", r.comparedWithBase());
         m.put("rejectRollbackNode", rejectRollbackNode);
         return m;
     }

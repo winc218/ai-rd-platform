@@ -141,6 +141,29 @@ public class CodeGenTask {
     @Column(length = 64)
     private String commitSha;
 
+    /**
+     * 回查的<b>基线分支名</b>（V37，如 {@code main}）：任务创建时仓库的默认分支。
+     *
+     * <p>只用于文案与排障；判定用 {@link #baseSha}。空 = 本任务未记录基线（历史任务，或创建时
+     * 取基线失败）——那<b>不是</b>「没有基线差异」，回查会退化到「按该提交的变更文件数判定」，
+     * 并在 reason 里写明。见 {@code GitLabSyncService#verifyBranchAndCommit}。</p>
+     */
+    @Column(name = "base_ref", length = 128)
+    private String baseRef;
+
+    /**
+     * 基线分支在<b>任务创建时</b>的 HEAD（V37）。
+     *
+     * <p><b>为什么必须有它</b>：回查原来判「该 commit 的 diff 文件数 &gt; 0」，于是直接在默认分支上
+     * 回查也会通过——那证明的是「这个 commit 改了文件」，不是「这条分支相对基线有交付」。
+     * 有了 base_sha，回查才能问对问题：{@code compare(base_sha, head)} 有没有差异。</p>
+     *
+     * <p>为什么可空：取基线是一次网络调用，失败不该让任务创建失败（网络抖动 ≠ 业务阻断）。
+     * 空值语义是「未记录基线」，回查走退化路径并如实说明。</p>
+     */
+    @Column(name = "base_sha", length = 64)
+    private String baseSha;
+
     /** 跨仓库统一提交组 ID。 */
     @Column(length = 64)
     private String xrepoGroupId;
