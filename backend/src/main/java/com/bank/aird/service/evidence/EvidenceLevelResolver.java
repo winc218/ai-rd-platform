@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -151,19 +152,30 @@ public class EvidenceLevelResolver {
             return EvidenceReasonCode.Blocker.E3_REPORT_OWNERSHIP_UNTRUSTED;
         }
         if (Boolean.TRUE.equals(facts.reportTreeVerified())) {
-            // 树对账通过，但还要看树里 build-info 声明的 commit 是否指向被验 commit
+            // 树对账通过，但还要看树里 build-info 声明的 commit 是否指向被验 commit。
+            //
+            // 这一步**不是同义反复**：report_commit 可以是上传方声明的「报告所在提交」（CI 把报告作为
+            // 额外一个提交放进仓库），它与代码提交是两个不同的提交。那棵树里的 build-info 必须指回
+            // 代码提交，否则「这份报告是这段代码产出的」就没有依据。
+            //
+            // 比对用**前缀容错**（与归属校验同一口径）：短 sha 与全 sha 指的是同一个提交，
+            // 用 equals 比会把它判成「指向了别的提交」——那是拿格式差异当成事实差异。
             String buildInfoCommit = facts.buildInfoCommit();
             String codeCommit = facts.codeCommit();
-            if (buildInfoCommit == null || codeCommit == null || !buildInfoCommit.equalsIgnoreCase(codeCommit)) {
-                return EvidenceReasonCode.Blocker.E3_TREE_MISMATCH;
+            if (buildInfoCommit == null || codeCommit == null || !sameCommit(buildInfoCommit, codeCommit)) {
+                return EvidenceReasonCode.Blocker.E3_BUILD_INFO_COMMIT_MISMATCH;
             }
             return null;
         }
         if (Boolean.FALSE.equals(facts.reportTreeVerified())) {
-            // 明确没通过：区分「没找到」「没按约定路径提交」「内容不一致」「没读到」——四者对用户的
-            // 下一步动作完全不同（换流水线 / 改 CI 输出目录 / 查构建缓存 / 重试），
+            // 明确没通过：区分「没找到」「没按约定路径提交」「内容不一致」「没读到」「声明的提交读不到」——
+            // 五者对用户的下一步动作完全不同（查流水线 / 改 CI 输出目录 / 查构建缓存 / 重试 / 修声明），
             // 压成一句「未通过」等于什么都没说。状态码由 ReportTreeVerifier 写在说明的前缀里。
             String note = facts.reportTreeNote() == null ? "" : facts.reportTreeNote();
+            if (note.contains("DECLARED_UNREADABLE")) {
+                // 必须排在 READ_FAILED 之前：这一态是「声明本身有问题」，不是「这次没读到」。
+                return EvidenceReasonCode.Blocker.E3_DECLARED_REPORT_COMMIT_UNREADABLE;
+            }
             if (note.contains("READ_FAILED")) {
                 return EvidenceReasonCode.Blocker.E3_TREE_READ_FAILED;
             }
@@ -245,7 +257,8 @@ public class EvidenceLevelResolver {
                 anchor.statement(facts),
                 weakest == null ? EvidenceReasonCode.Blocker.NONE.name() : weakest.nextLevelBlockerCode(),
                 weakest == null ? EvidenceReasonCode.Blocker.NONE.text() : weakest.nextLevelBlockerText(),
-                factsOf(facts));
+                factsOf(facts),
+                ancestryStatement(facts));
     }
 
     private List<String> merge(List<String> base, List<String> extra) {
@@ -294,8 +307,46 @@ public class EvidenceLevelResolver {
         return new EvidenceAssessment(facts.stage(), level, anchor.anchor(), codes, reasons,
                 EvidenceReasonCode.levelStatement(level, facts.changedFileCount()),
                 anchor.statement(facts),
-                effectiveBlocker.name(), effectiveBlocker.message(),
-                factsOf(facts));
+                effectiveBlocker.name(), blockerText(effectiveBlocker),
+                factsOf(facts),
+                ancestryStatement(facts));
+    }
+
+    /**
+     * 祖先关系的成品文案（V41）。
+     *
+     * <p>三种「没有值」分开说，因为下一步动作不同：</p>
+     * <ul>
+     *   <li>该阶段没有报告通道 → {@link AncestryState#NOT_APPLICABLE}（语义上不存在）；</li>
+     *   <li>有报告通道但没探测 → {@link AncestryState#NOT_COLLECTED}（可以去补 E3）；</li>
+     *   <li>探测了、平台答不出来 → {@link AncestryState#UNSUPPORTED} 的标签
+     *       （<b>不能写成「未判定」</b>，那是「这次没查到」）。</li>
+     * </ul>
+     *
+     * @param facts 事实篮子
+     * @return 成品文案（永不为空）
+     */
+    private static String ancestryStatement(EvidenceFacts facts) {
+        if (!StageEvidenceSpec.of(facts.stage()).usesReportFacts()) {
+            return AncestryState.NOT_APPLICABLE;
+        }
+        AncestryState state = facts.ancestryState();
+        return state == null ? AncestryState.NOT_COLLECTED : state.getLabel();
+    }
+
+    /**
+     * blocker 的成品文案。
+     *
+     * <p><b>为什么要过这一道</b>：{@code E4_ANCESTRY_UNKNOWN} 这类文案带一个 {@code %s} 占位符。
+     * 直接 {@code message()} 会把 {@code %s} 原样印到界面和导出件上——用户看到的是
+     * 「未能判定提交先后关系（原因：%s）」。占位符是模板语法，不是给人看的内容。</p>
+     *
+     * @param blocker blocker
+     * @return 成品文案（不留占位符）
+     */
+    private static String blockerText(EvidenceReasonCode.Blocker blocker) {
+        String text = blocker.text();
+        return text.contains("%s") ? blocker.message("未取得可判定的状态") : text;
     }
 
     /** 把 blocker 映射回一条 reason code（E1 时用它说明"为什么停在自述"）。 */
@@ -348,5 +399,27 @@ public class EvidenceLevelResolver {
         }
         String s = sha.trim();
         return s.length() <= 7 ? s : s.substring(0, 7);
+    }
+
+    /**
+     * 两个 sha 是否指同一个提交（前缀容错，与 {@code TestReportIngestService.sameCommit} 同一口径）。
+     *
+     * <p>短 sha 与全 sha 是同一个提交的两种写法。用 {@code equals} 比会把格式差异当成事实差异，
+     * 于是一条完全正确的报告会被判成「build-info 指向了别的提交」。</p>
+     */
+    private static boolean sameCommit(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        String x = a.trim().toLowerCase(Locale.ROOT);
+        String y = b.trim().toLowerCase(Locale.ROOT);
+        if (x.isEmpty() || y.isEmpty()) {
+            return false;
+        }
+        int n = Math.min(Math.min(x.length(), y.length()), 40);
+        if (n < 7) {
+            return x.equals(y);
+        }
+        return x.regionMatches(0, y, 0, n);
     }
 }

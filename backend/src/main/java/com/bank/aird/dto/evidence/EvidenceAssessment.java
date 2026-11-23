@@ -27,6 +27,9 @@ import java.util.Map;
  * @param nextLevelBlockerCode 「为什么不是上一档」的码（{@link EvidenceReasonCode.Blocker#name()}）
  * @param nextLevelBlockerText 对应的成品文案
  * @param facts               事实快照（导出件「判定依据」列用，键名固定，见设计 §6.3）
+ * @param ancestryStatement    祖先关系的成品文案（V41）。<b>由后端下发</b>而不是让前端拿
+ *                             {@code facts.ancestryState} 的枚举名自己翻译——枚举名翻中文这件事
+ *                             一旦在前端写一份，就出现了第二份对客文案
  */
 public record EvidenceAssessment(
         MergedStageEnum stage,
@@ -38,7 +41,8 @@ public record EvidenceAssessment(
         String anchorStatement,
         String nextLevelBlockerCode,
         String nextLevelBlockerText,
-        Map<String, String> facts) {
+        Map<String, String> facts,
+        String ancestryStatement) {
 
     /**
      * 规整内部集合（对外不可变）。

@@ -30,6 +30,16 @@ public enum AncestryState {
 
     private final String label;
 
+    /**
+     * 占位：平台有能力探测，但这次没做（E3 没成立，或 V41 之前的行）。
+     *
+     * <p>与「未判定」不是一回事：「未采集」是没去查，「未判定」是查了没结论。</p>
+     */
+    public static final String NOT_COLLECTED = "未采集";
+
+    /** 占位：该阶段没有报告通道，祖先关系在语义上不存在。 */
+    public static final String NOT_APPLICABLE = "不适用";
+
     AncestryState(String label) {
         this.label = label;
     }

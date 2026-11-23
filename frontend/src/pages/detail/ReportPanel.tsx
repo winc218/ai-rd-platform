@@ -7,6 +7,7 @@ import MarkdownView from '../../components/MarkdownView';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
 import { resolveHumanConfirm } from '../../utils/specPreReview';
+import EvidenceAnchorCard, { EvidenceLevelBanner } from './EvidenceAnchorCard';
 
 /**
  * ⑧ 测试报告：Markdown 在线查看 + 右上角「确认完成全流程」（确认后跳提测管理页）。
@@ -83,6 +84,15 @@ export default function ReportPanel({ ctx }: { ctx: DetailContext }) {
         </Space>
       }
     >
+      {/* v1.3：⑧ 的证据横幅。等级与身份锚两维由后端下发（levelStatement / anchorStatement），
+          前端只做色调映射——同一句话写两份，迟早对不上。
+          它只描述"平台核实到哪一步"，不参与任何放行判定。 */}
+      <EvidenceLevelBanner requirementId={requirement.id} />
+
+      {/* 8 阶段等级/锚一览：审计问"这份东西平台核实到哪一步"时，看这一张表就够了。
+          两次 GET 都打同一个只读端点（后端零外部调用、零写入），不构成压力。 */}
+      <EvidenceAnchorCard requirementId={requirement.id} style={{ marginBottom: 12 }} />
+
       {/* v1.2 §0.2 第 2 条：产物签名条（真实五要素 / Mock 固定文案）
           + 解析链 L4/L5 的「需人工确认」标记（数据源 /ai/executions） */}
       <ArtifactSignatureBar

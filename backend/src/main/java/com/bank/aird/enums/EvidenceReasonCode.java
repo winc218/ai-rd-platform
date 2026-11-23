@@ -61,6 +61,17 @@ public enum EvidenceReasonCode {
     /** 取树/读文件调用失败 → 停在 E2（<b>未取得</b>，不是不存在）。 */
     REPORT_TREE_READ_FAILED("未能读取该提交的代码树（原因：%s），这是未取得，不是不存在"),
 
+    /**
+     * 上传方**声明了**报告所在提交，但那个提交读不到 → 停在 E2。
+     *
+     * <p><b>为什么不回落到「按代码提交取树」</b>：回落会把「我编了一个提交号」洗成正常路径——
+     * 声明本身没被验证，却又不留任何痕迹。声明与验证是一对，声明失败就得如实说失败。</p>
+     */
+    DECLARED_REPORT_COMMIT_UNREADABLE("声明的报告所在提交（%s）不可读取或不存在"),
+
+    /** 树对上了，但树里的 build-info 指向的不是本次被验的代码提交 → 停在 E2。 */
+    REPORT_BUILD_INFO_POINTS_ELSEWHERE("报告所在提交的 build-info 指向了别的提交（%s），不是本次被验的代码提交（%s）"),
+
     /** 树校验通过，但树里 build-info 的自述 commit 不等于被验 commit → 停在 E2。 */
     REPORT_BUILD_INFO_COMMIT_MISMATCH("报告所在提交的 build-info 声明的 commit 与被验提交不一致"),
 
@@ -219,6 +230,12 @@ public enum EvidenceReasonCode {
 
         /** 目标档 E3：取树失败（未取得，不是不存在）。 */
         E3_TREE_READ_FAILED("未能读取代码树（原因：%s），这是未取得，不是不存在"),
+
+        /** 目标档 E3：声明了报告所在提交，但读不到（不回落成按代码提交取树）。 */
+        E3_DECLARED_REPORT_COMMIT_UNREADABLE("声明的报告提交不可读取或不存在"),
+
+        /** 目标档 E3：树里的 build-info 指向了别的提交。 */
+        E3_BUILD_INFO_COMMIT_MISMATCH("报告所在提交的 build-info 指向了别的提交，不是本次被验的代码提交"),
 
         /** 目标档 E3：报告归属不可信。 */
         E3_REPORT_OWNERSHIP_UNTRUSTED("报告归属不是 VERIFIED（自证或声明不一致）"),

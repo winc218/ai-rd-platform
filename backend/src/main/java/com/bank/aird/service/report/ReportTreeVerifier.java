@@ -80,6 +80,15 @@ public class ReportTreeVerifier {
         NOT_FOUND,
         /** 有同名文件但字节不一致。 */
         MISMATCH,
+        /**
+         * 上传方<b>声明了</b>报告所在提交，但那个提交读不到（404 / 归档失败 / 解包失败）。
+         *
+         * <p>与 {@link #READ_FAILED} 分开，是因为处置完全不同：代码提交读不到是<b>环境问题</b>（重试/查凭据）；
+         * 声明的报告提交读不到，则很可能是<b>声明本身有问题</b>（编的、写错、还没 push）。
+         * 更关键的是：这一态<b>绝不</b>回落到「按代码提交取树」——回落会把一个没被验证的声明
+         * 洗成正常路径，而且不留痕迹。</p>
+         */
+        DECLARED_UNREADABLE,
         /** 树没读到（无仓库/无提交/取归档失败/归档解不开）——<b>未取得，不是不存在</b>。 */
         READ_FAILED
     }
@@ -116,6 +125,29 @@ public class ReportTreeVerifier {
         public static Result readFailed(String reason) {
             return new Result(TreeState.READ_FAILED, null, null,
                     prefix(TreeState.READ_FAILED) + "未取得该提交的代码树（原因：" + nvl(reason) + "）");
+        }
+
+        /**
+         * 构造「声明的报告提交读不到」的结论。
+         *
+         * <p>由<b>知道「这个锚点是上传方声明的」</b>的调用方转换得到：{@link ReportTreeVerifier} 自己
+         * 只认「取树成功/失败」，不区分锚点从哪来。</p>
+         *
+         * @param declaredCommit 声明的报告提交
+         * @param reason         取树失败原因
+         * @return 结论
+         */
+        public static Result declaredUnreadable(String declaredCommit, String reason) {
+            // 入参可能是上一步 READ_FAILED 的整句说明（带状态前缀）。这里把前缀摘掉再套自己的前缀，
+            // 否则会落成「DECLARED_UNREADABLE：…（原因：READ_FAILED：未能读取…）」这种双前缀叠字。
+            String detail = reason == null ? "未知原因" : reason;
+            String readFailedPrefix = prefix(TreeState.READ_FAILED);
+            if (detail.startsWith(readFailedPrefix)) {
+                detail = detail.substring(readFailedPrefix.length());
+            }
+            return new Result(TreeState.DECLARED_UNREADABLE, null, null,
+                    prefix(TreeState.DECLARED_UNREADABLE) + "声明的报告所在提交（"
+                            + shortSha(declaredCommit) + "）不可读取或不存在（原因：" + detail + "）");
         }
     }
 

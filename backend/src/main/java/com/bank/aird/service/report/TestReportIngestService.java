@@ -364,6 +364,12 @@ public class TestReportIngestService {
                     e.getMessage());
             result = ReportTreeVerifier.Result.readFailed(e.getMessage());
         }
+        // 【纪律】**声明了报告提交却读不到，绝不回落到按代码提交取树**。
+        // 回落等于把一个没被验证的声明洗成正常路径：客户编了个提交号，平台照旧给他算出一个等级，
+        // 事后谁也看不出那句声明从来没成立过。这一态单独落库、单独给理由码。
+        if (declaredReportCommit != null && result.state() == ReportTreeVerifier.TreeState.READ_FAILED) {
+            result = ReportTreeVerifier.Result.declaredUnreadable(declaredReportCommit, result.note());
+        }
         row.setReportTreeVerified(result.flag());
         row.setReportTreePaths(limit(result.paths(), 512));
         row.setReportTreeNote(limit(result.note(), 512));
