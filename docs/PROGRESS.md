@@ -31,6 +31,7 @@
 >     - **`mvn clean` 本身报 `Failed to delete …\target\classes`**：Windows 上的瞬时句柄/杀软扫描，**不是文件被锁死**（判据：`mv target/classes x` 能改名就说明没锁），**重试一次即过**。
 >     - **另一个来源是并发**：同一 worktree 里两个 maven 进程会互相删中间产物，产出的也是这类"找不到符号"的假错——`backend/target/` 是独占资源，**跑之前在群里说一句**（详见 §六 第 2 条，那条记录了 65 个 error 的全假失败案例）。
 >     - **统一处置**：`mvn -B -o clean test` 一次就好；`clean` 失败就再敲一次。**任何"找不到符号"都先怀疑 `target/`，别先怀疑代码。**
+>     - **还有一层是"统计层"**：`target/surefire-reports/` 不清空时是**多次运行的叠加**，会把上一轮的（甚至别人正在跑的）算进来 → 数字虚高，或**把别人的失败算到自己头上**。**构建进行中不要从这个目录推任何数**（判据与对账法见 §六 第 2 条）。
 > - **前端契约脚本**（同一批逐个实跑）：`frontend/scripts/*.test.mjs` 共 **16 个、16/16 exit=0、合计 1194 条断言**。逐脚本条数见下方折叠表；**`spec-pre-review-contract` 一个脚本就 637 条（占 53%）**，写总量时最容易漏它。
 >   - 旧格式「53+30+112+…=846 条断言」**已过期，不要沿用**：实测 `codegen-status-copy-contract` 现为 **75**（旧串写 53）、合计现为 **1194**（旧串 846），**已不是同一批脚本的同一版本**。
 >   - 两种措辞：15 个脚本打印「合计 N 条，失败 0」，`report-ingest-contract` 打印「N/M 条通过」；`node scripts/x.test.mjs` 直接跑，别走 `npm`。
@@ -236,6 +237,16 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
      - **路径里有中文（`AI需求工作台`），必须加引号**，否则空格/编码会把 `JAVA_HOME` 切坏。
      - ⚠️ **`platform encoding: GBK` ⇒ surefire 控制台的中文会是乱码**（你会看到 `Maven home: C:\Users\...\AI???̨\...` 这种），**这不是环境坏了、也不是日志损坏**，只是控制台编码。**看到乱码别去查编码问题。**
    - **`backend/target/` 是独占资源**：同一时刻只允许一个 maven 进程。两个进程同时碰它（一个在 `clean`、一个在读 `target/classes`）会产生大批假失败——实测撞出过 `NoClassDefFoundError: CodeGenOutboxVO$ExpectedFileVO`、`PublishRecoveryJob$1`、`No qualifying bean of type 'GitLabApiClient'` 共 65 个 error，全是 `target/` 被半途删除导致的假象，代码一行没错。**跑之前先在群里说一句**，或者确认没有别的进程在用。
+   - **`target/` 相关症状是同一个根因的两层，别当三件独立的事**：`target/` 是**跨次累积**的共享目录。
+     - **编译层**（`target/classes` 半写）→ 报「找不到符号 X」，X 每次不同；`clean` 删不掉时也会出现。
+     - **统计层**（`target/surefire-reports/` **不清空时是「多次运行的叠加」，不是「本次运行的记录」**）→ 数字虚高（266 实为 264），或**把别人的失败算到自己头上**。
+   - ⚠️ **不要在构建进行中从 `target/surefire-reports/` 推任何数**（文件数、用例数、失败数都可能正在被重写；可能偏多也可能偏少）。**判据：隔几秒数两次 `TEST-*.xml` 文件数，不一致就说明有构建在跑**——等它结束再说。
+   - **跑完立刻验一条不变量（对账法）**：`clean` 全量跑完后，**逐报告求和必须等于 Maven 聚合行**——
+     ```bash
+     grep -h -o 'tests="[0-9]*"' target/surefire-reports/TEST-*.xml | sed 's/[^0-9]//g' | awk '{s+=$1} END{print s}'
+     ```
+     结果必须等于 `[WARNING] Tests run: N, ...` 里的 **N**。**不等 = 报告目录被污染（跨次叠加），那个数不能用。**
+     （`1302` 之所以可信，三条证据：① 带 `clean`，整个 `target/` 被删后才跑；② **213 个报告 ↔ 1302 自洽**；③ 两次独立跑同数。**不要相信报告目录，让它自己跟聚合行对账。**）
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
