@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,6 +72,34 @@ class GitIdentityDomainSwitchOnTest {
         u.setCreatedAt(Instant.now());
         u.setUpdatedAt(Instant.now());
         return userRepository.save(u);
+    }
+
+    // ---------- 判据 5：开启态的 OK 文案不得带「关闭」字样 ----------
+
+    /**
+     * 反向控制：开关打开时，OK 的 hint 必须回到「域在白名单内且已验证」，
+     * <b>不得</b>出现「域校验已关闭」。
+     *
+     * <p>只测关闭侧会出现这句话是不够的——那样把这句话写死成无条件拼接也能全绿，
+     * 而开启态就会变成「验证过了，同时又说没校验」，两句话互相抵消。</p>
+     */
+    @Test
+    void okHintDoesNotClaimDomainCheckIsOffWhenSwitchOn() {
+        User u = user("李四");
+        u.setGitName("李四");
+        u.setGitEmail("lisi@abc-bank.com");
+        u.setGitEmailVerified(true);
+        userRepository.save(u);
+
+        var git = resolver.resolve(userRepository.findById(u.getId()).orElseThrow());
+
+        assertEquals(LeaderGitState.OK, git.state(), "白名单内且已验证 → OK");
+        assertTrue(git.domainAllowed(), "事实层：在白名单内");
+        assertFalse(git.hint().contains("域校验已关闭"),
+                "开启态不得出现「关闭」字样，否则两句话互相抵消：state=" + git.state()
+                        + " domainAllowed=" + git.domainAllowed()
+                        + " enforced=" + validator.isDomainCheckEnforced()
+                        + " hint=" + git.hint());
     }
 
     // ---------- 判据 3：保存被拒 400 / check 抛 / 界面显示域不合规 ----------

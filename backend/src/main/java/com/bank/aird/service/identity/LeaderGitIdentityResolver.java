@@ -108,8 +108,18 @@ public class LeaderGitIdentityResolver {
             state = LeaderGitState.OK;
         }
 
+        // OK 的默认文案是「邮箱域在白名单内且已验证」——域校验关闭时这句是**假话**：
+        // 平台这次根本没看域。用一个通过的标记去覆盖一件没查过的事，是本项目反复踩过的坑
+        // （见 26 号文「未采集≠通过」的同一类口径）。所以关闭阀门时换掉这句，
+        // 而不是留着它让人以为域已经核过。
+        String hint = state.hint(allowedDomainsText(), blockedDomain);
+        if (state == LeaderGitState.OK && !enforceDomain) {
+            hint = "邮箱已填写并已验证。域校验已关闭（app.git-identity.enforce-domain=false），"
+                    + "本次未校验邮箱域 —— 平台只校验配置，不验证提交人身份。";
+        }
+
         return new RepoLeaderVO.LeaderGitIdentity(maintained, gitName, gitEmail, emailVerified,
-                domainAllowed, state, state.getLabel(), state.hint(allowedDomainsText(), blockedDomain));
+                domainAllowed, state, state.getLabel(), hint);
     }
 
     /** 当前白名单（逗号分隔，用于 hint 文案；与 {@link GitIdentityValidator} 同一份配置）。 */
