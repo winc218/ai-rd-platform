@@ -26,9 +26,13 @@
 >     - **5 个是环境变量**：`AiLiveProbeTest` 4 条（`@EnabledIfEnvironmentVariable(AI_LIVE_PROBE)`，`:37`）+ `GitHubApiClientLiveProbeTest` 1 条（`GITHUB_LIVE_PROBE`，`:37`）。这类"没配 key 就整类不跑"是设计，不是失败。
 >     - **1 个是数据依赖，属覆盖盲区**：`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`:148`）用 `assumeTrue(req != null, …)`（`:153`）要一个 `SPEC_APPROVED` 状态的需求做合法起点，种子库里没有就静默跳过。⚠️ **这不是环境限制，是覆盖盲区**——"ASYNC 派发真的把任务推进状态"这条路径**当前没有自动化覆盖**（该用例要断言的正是"任务离开 PENDING"，作者刻意不看落库）。**补种子数据即可修好，但是否补由 lead/工程师定，测试本身先不动。**
 >   - **静态方法数 1288**（`@Test` 1286 + `@ParameterizedTest` 2）与实跑 1302 **差 14**：类数完全一致（213），差异全在方法展开（参数化 / `@Nested` / `@TestFactory`）。**引用时以实跑 1302 为准，1288 只作静态附注。**
->   - ⚠️ **必须带 `clean`**：不带时 `testCompile` 会假报「找不到符号 `MrApprovalRecord`」——实体与仓库都在且被 git 跟踪，纯属 `target/` 陈旧半写产物。**别把这类报错当成"树坏了"，`mvn -B -o clean test` 一次就过。**
+>   - ⚠️ **必须带 `clean`，而且 `clean` 自己也可能偶发失败**（下面几种症状都出自 `target/`，别去改源码）：
+>     - **不带 `clean`** → `testCompile` 报「**找不到符号 X**」，**X 每次不同**（见过 `MrApprovalRecordRepository`、`AncestryProbeTest$Fixture`）：本质是 `target/` 里的半写/陈旧产物与源码不一致，**不是某棵树坏了**。
+>     - **`mvn clean` 本身报 `Failed to delete …\target\classes`**：Windows 上的瞬时句柄/杀软扫描，**不是文件被锁死**（判据：`mv target/classes x` 能改名就说明没锁），**重试一次即过**。
+>     - **另一个来源是并发**：同一 worktree 里两个 maven 进程会互相删中间产物，产出的也是这类"找不到符号"的假错——`backend/target/` 是独占资源，**跑之前在群里说一句**（详见 §六 第 2 条，那条记录了 65 个 error 的全假失败案例）。
+>     - **统一处置**：`mvn -B -o clean test` 一次就好；`clean` 失败就再敲一次。**任何"找不到符号"都先怀疑 `target/`，别先怀疑代码。**
 > - **前端契约脚本**（同一批逐个实跑）：`frontend/scripts/*.test.mjs` 共 **16 个、16/16 exit=0、合计 1194 条断言**。逐脚本条数见下方折叠表；**`spec-pre-review-contract` 一个脚本就 637 条（占 53%）**，写总量时最容易漏它。
->   - 旧格式「53+30+112+…=846 条断言」**已过期**（`codegen-template-contract` 现为 112→仍 112、`codegen-status-copy-contract` 现为 75，与那串数对不上），**不要沿用**。
+>   - 旧格式「53+30+112+…=846 条断言」**已过期，不要沿用**：实测 `codegen-status-copy-contract` 现为 **75**（旧串写 53）、合计现为 **1194**（旧串 846），**已不是同一批脚本的同一版本**。
 >   - 两种措辞：15 个脚本打印「合计 N 条，失败 0」，`report-ingest-contract` 打印「N/M 条通过」；`node scripts/x.test.mjs` 直接跑，别走 `npm`。
 >
 > <details><summary>前端 16 个契约脚本逐项条数（合计 1194）</summary>
