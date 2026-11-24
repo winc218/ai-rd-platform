@@ -102,8 +102,42 @@ class GitIdentityDomainSwitchOffTest {
         assertFalse(git.domainAllowed(), "事实层仍应如实反映「不在白名单」，判定层才受开关影响");
         // 但文案必须点明"这次没校验域"：OK 的默认文案是"邮箱域在白名单内且已验证"，
         // 域阀门关着时那句话是假话——不用一个通过的标记去覆盖一件没查过的事。
-        assertTrue(git.hint().contains("域校验已关闭"),
-                "关闭域校验时 hint 必须点明本次未校验邮箱域，实际：" + git.hint());
+        //
+        // 这里**故意用整句相等**而不是 contains：这段文案是默认配置下**所有**牵头人都看到的
+        // tooltip，它承载两条铁律——①本次没校验域 ②平台只校验配置、不验证提交人身份。
+        // 用 contains 只能守住其中被点名的半句；QA 实测过：把②整句删掉，全量仍然全绿。
+        // 整句相等会让"改词"也必须改测试，这正是用户可见契约该有的摩擦。
+        assertEquals("邮箱已填写并已验证。域校验已关闭（app.git-identity.enforce-domain=false），"
+                        + "本次未校验邮箱域 —— 平台只校验配置，不验证提交人身份。",
+                git.hint(),
+                "关闭态的 OK 文案是默认配置下唯一可见的那条，两条铁律缺一不可");
+        assertTrue(git.hint().contains("未校验邮箱域"), "半句也不能少：" + git.hint());
+        assertTrue(git.hint().contains("不验证提交人身份"), "铁律句不能省：" + git.hint());
+    }
+
+    // ---------- 判据 2b：关闭态的判定顺序（未验证仍要拦住） ----------
+
+    /**
+     * 关闭域校验只挪动「域」这一档，**不挪动其它三档的顺序**：
+     * 已填邮箱但未标记已验证 → {@code EMAIL_UNVERIFIED}，不是 {@code OK}。
+     *
+     * <p>这条防的是"顺序被改"：把 {@code !emailVerified} 这一支挪到 OK 之后（或删掉），
+     * 关闭态下"填了就算过"，而"Git 身份能不能用"这件事就从"配置是否齐备"退化成"填没填"。
+     * 现在代码是对的，但在此之前**没有任何断言**钉住这个顺序。</p>
+     */
+    @Test
+    void personalEmailUnverifiedStaysEmailUnverifiedWhenDomainCheckOff() {
+        User u = user("赵六");
+        u.setGitName("赵六");
+        u.setGitEmail(PERSONAL_EMAIL);
+        u.setGitEmailVerified(false);
+        userRepository.save(u);
+
+        var git = resolver.resolve(userRepository.findById(u.getId()).orElseThrow());
+
+        assertEquals(LeaderGitState.EMAIL_UNVERIFIED, git.state(),
+                "域校验关着 ≠ 验证也免了：邮箱未标记已验证就必须停在 EMAIL_UNVERIFIED");
+        assertFalse(git.domainAllowed(), "事实层仍如实反映不在白名单");
     }
 
     // ---------- 判据 4（关闭侧）：唯一性没被误关 ----------
