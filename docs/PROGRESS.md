@@ -13,23 +13,31 @@
 >
 > ---
 >
-> **2026-11-24 校准（基线 `788ba56`，干净工作树；测试数字由 QA 于 2026-11-25 01:45 实跑提供）**：距上一份校准（`72e6fc3`）又过了 9 天、约 50 个提交。本块只补"**现在是什么**"，**不改上头 846 / 516 / 307 那几组历史数字**——它们是各自 commit 上的事实。
+> **2026-11-24 校准（当前基线 `71f09e0`；测试数字由 QA 于 2026-11-25 02:15 / 02:17 两轮实跑提供，并已按对账法独立复核）**：距上一份校准（`72e6fc3`）又过了 9 天、约 50 个提交。本块只补"**现在是什么**"，**不改上头 846 / 516 / 307 那几组历史数字**——它们是各自 commit 上的事实。
 >
 > **① 当前基线（口径写清楚，别把两种数混起来）**
-> - **后端全量实跑**（QA 于 **2026-11-25 01:45** 本机跑，非转述）：`cd backend && mvn -B -o clean test` → **`Tests run: 1302, Failures: 0, Errors: 0, Skipped: 6` + `BUILD SUCCESS`（2 分 04 秒）**。surefire 聚合 **213 个 `TEST-*.xml` = 213 个测试类**。
+> - **后端全量实跑**（QA 于 **2026-11-25 02:15 与 02:17** 本机跑两轮，非转述）：`cd backend && mvn -B -o clean test` → **`Tests run: 1303, Failures: 0, Errors: 0, Skipped: 6` + `BUILD SUCCESS`（2 分 00 秒；另一轮 2 分 19 秒，同数）**。surefire 聚合 **213 个 `TEST-*.xml` = 213 个测试类**。
+>   - **这个数是按 §六 第 2 条对账法自核过的，不是转抄聚合行**：213 个报告逐份求和 `tests=1303 / failures=0 / errors=0 / skipped=6`，与聚合行**逐项相等** ⇒ 报告目录没有被跨轮污染。前值 `1302` 是 01:45 在 `788ba56` 上跑的；`1302 → 1303` 的 +1 来自 `71f09e0` 给 `GitIdentityDomainSwitchOnTest` 新增的那条用例，**测试类数不变，仍是 213**。
 >   - **本机跑之前先读 §六 第 2 条**：这台 Windows 开发机有三个坑（`JAVA_HOME` 形式看入口、Mockito 要挂 `-javaagent`、`TEMP` 要指到工作区），`run-tests-merge.sh` 封装了三条——**但那个脚本在工作区级（不在仓库里、未跟踪，新克隆没有）**，所以 §六 第 2 条同时记了一组**等价手工路径**（QA 实测跑通，含 `mvn -v` 期望输出），拿不到脚本就用那组。⚠️ 控制台是 **GBK**，中文会显示成乱码（`AI???̨`），**那不是环境坏了**。**别在裸环境里直接敲 `mvn`。**
->   - **跑的是 `788ba56`，工作树完全干净**（`git status --short` 为空）——所以这是"纯 commit 数"，不带任何"未提交文件"的尾巴。
->   - **两次实跑结论一致**：先在 `c71c237 + 2 个未提交文件` 上跑出 1302/0/0/6，再在干净的 `788ba56` 上复跑同样 1302/0/0/6（那 2 个文件就是被 `788ba56` 收口的）。**说明这个数不是偶然。**
->   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 788ba56..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1302 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`788ba56..HEAD` 只改了 `docs/PROGRESS.md`）。
->   - ⚠️ **上述自检只覆盖「已提交」的历史**。若 `git status --short` 非空（有人正在改代码），那 1302 **不代表那个未提交状态**——本仓常年有在途改动，看到脏树时别把这行当现状。
+>   - **跑的是 `71f09e0` 的代码**：实跑目录的 HEAD 其实是 `fc2c7c8`，但 `git diff --name-only 71f09e0..HEAD -- backend/ frontend/` **为空**——`71f09e0..HEAD` 的全部差异只有 `docs/PROGRESS.md`（`dddc460`/`fc2c7c8` 都是纯文档提交），**后端与前端源码与 `71f09e0` 逐字节一致**，所以这就是 `71f09e0` 的数。`git status --short` 为空 ⇒ 不带"未提交文件"的尾巴。
+>   - **多轮实跑结论一致，不是偶然**：01:45 在干净的 `788ba56` 上 1302/0/0/6（此前在 `c71c237 + 2 个未提交文件` 上同数），02:15 与 02:17 在 `71f09e0` 代码上**两轮均为 1303/0/0/6**，与工程师自报的 1303 也一致。
+>   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 71f09e0..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1303 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`71f09e0..HEAD` 只改了 `docs/PROGRESS.md`）。
+>   - ⚠️ **上述自检只覆盖「已提交」的历史**。若 `git status --short` 非空（有人正在改代码），那 1303 **不代表那个未提交状态**——本仓常年有在途改动，看到脏树时别把这行当现状。
+>   - ⚠️ **别把「跑在哪个目录」当成「跑在哪棵树上」**：HEAD 与源码内容可以不同（本例 HEAD 是 `fc2c7c8`、源码是 `71f09e0`），**判据是那条 `git diff --name-only <基线>..HEAD -- backend/ frontend/`，不是 `git log` 的头一行**。
 >   - **6 个 skipped 不是同一个原因，别混成一句**（逐条核过 surefire XML）：
 >     - **5 个是环境变量**：`AiLiveProbeTest` 4 条（`@EnabledIfEnvironmentVariable(AI_LIVE_PROBE)`，`:37`）+ `GitHubApiClientLiveProbeTest` 1 条（`GITHUB_LIVE_PROBE`，`:37`）。这类"没配 key 就整类不跑"是设计，不是失败。
 >     - **1 个是数据依赖，属覆盖盲区**：`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`:148`）用 `assumeTrue(req != null, …)`（`:153`）要一个 `SPEC_APPROVED` 状态的需求做合法起点，种子库里没有就静默跳过。⚠️ **这不是环境限制，是覆盖盲区**——"ASYNC 派发真的把任务推进状态"这条路径**当前没有自动化覆盖**（该用例要断言的正是"任务离开 PENDING"，作者刻意不看落库）。**补种子数据即可修好，但是否补由 lead/工程师定，测试本身先不动。**
->   - **静态方法数 1288**（`@Test` 1286 + `@ParameterizedTest` 2）与实跑 1302 **差 14**：类数完全一致（213），差异全在方法展开（参数化 / `@Nested` / `@TestFactory`）。**引用时以实跑 1302 为准，1288 只作静态附注。**
+>   - **静态方法数 1288**（`@Test` 1286 + `@ParameterizedTest` 2）与实跑 1303 **差 15**：类数完全一致（213），差异全在方法展开（参数化 / `@Nested` / `@TestFactory`）。**引用时以实跑 1303 为准，1288 只作静态附注。**
+>     - ⚠️ **静态数与实跑数必须取自同一棵树**，否则差值会被算错。判据（`git grep` 的 ref 与跑测试的 checkout 要对上）：
+>       ```bash
+>       git grep -E "^\s*@Test\b" <ref> -- backend/src/test | wc -l   # @Test 行数
+>       git grep -E "^\s*@ParameterizedTest\b" <ref> -- backend/src/test | wc -l
+>       ```
+>       `788ba56` → **1287**（1285+2）；`71f09e0` → **1288**（1286+2），对实跑 1302 / 1303 **差值都是 15**。先前那句"1288 vs 1302 差 14"就是这么错的：静态数取自**含在途文件**的工作树（`GitIdentityDomainSwitchOnTest` 的 +1 还没提交），实跑数取自干净的 `788ba56`。**差值本身不该变，变了就说明两边不是同一棵树。**
 >   - ⚠️ **必须带 `clean`，而且 `clean` 自己也可能偶发失败**（下面几种症状都出自 `target/`，别去改源码）：
 >     - **不带 `clean`** → `testCompile` 报「**找不到符号 X**」，**X 每次不同**（见过 `MrApprovalRecordRepository`、`AncestryProbeTest$Fixture`）：本质是 `target/` 里的半写/陈旧产物与源码不一致，**不是某棵树坏了**。
 >     - **`mvn clean` 本身报 `Failed to delete …\target\classes`**：Windows 上的瞬时句柄/杀软扫描，**不是文件被锁死**（判据：`mv target/classes x` 能改名就说明没锁），**重试一次即过**。
->     - **另一个来源是并发**：同一 worktree 里两个 maven 进程会互相删中间产物，产出的也是这类"找不到符号"的假错——`backend/target/` 是独占资源，**跑之前在群里说一句**（详见 §六 第 2 条，那条记录了 65 个 error 的全假失败案例）。
+>     - **另一个来源是并发，而且它不只毁编译、还毁整轮测试**：同一个 checkout 里两个 maven 进程会互相删中间产物。轻则报"找不到符号"；**重则 1 个 Spring 上下文加载失败连带 648 个 `errors`、只跑到 1131 条就中断**（2026-11-25 02:01–02:03 实测，见 §六 第 2 条）。**`backend/target/` 是独占资源，独占的单位是「目录」不是「worktree」**——两人落到同一个 checkout，隔离就是假的。**跑之前在群里说一句。**
 >     - **统一处置**：`mvn -B -o clean test` 一次就好；`clean` 失败就再敲一次。**任何"找不到符号"都先怀疑 `target/`，别先怀疑代码。**
 >     - **还有一层是"统计层"**：`target/surefire-reports/` 不清空时是**多次运行的叠加**，会把上一轮的（甚至别人正在跑的）算进来 → 数字虚高，或**把别人的失败算到自己头上**。**构建进行中不要从这个目录推任何数**（判据与对账法见 §六 第 2 条）。
 > - **前端契约脚本**（同一批逐个实跑）：`frontend/scripts/*.test.mjs` 共 **16 个、16/16 exit=0、合计 1194 条断言**。逐脚本条数见下方折叠表；**`spec-pre-review-contract` 一个脚本就 637 条（占 53%）**，写总量时最容易漏它。
@@ -60,7 +68,7 @@
 > | **回查内容对账（P3）** | `2458d72` | `matched` / `mismatched` / `missing` **三分类分开报**；改一个字节（含 CRLF/LF）即阻断并点名路径 |
 > | **对账差额 `unmatched`（P7）** | `0a0b4ed` / `752af90` | "本次提交相对基线的变更集合 − 包内路径集合" 单列成差额，落 `unmatched_state`/`unmatched_files`（V43）；**四态** `KNOWN`/`UNKNOWN`/`TRUNCATED`/`NOT_APPLICABLE`，**不许压成两态**（`UNKNOWN` 不得渲染成"0 个"）；**不判失败**；界面、回查理由、审计导出件**三处可见** |
 > | **P6/P8 一揽子修正** | `95cb2fb`/`8f0ef0b`/`63c7329`/`639ed63` | 读基线**三态**（`PRESENT`/`ABSENT`/`READ_FAILED`，读不到→整包 502，不再把"没读到"写成"文件不存在"）；`diffKind=absent`；二进制不再把任务锁死；README 补 `core.autocrlf=false`；端点补 `@PreAuthorize`；按钮按**权限 + 产物**渲染（不是按状态） |
-> | **Git 身份判定收口** | `3ff90aa` | 邮箱域校验改为**开关**、默认关闭（内网统一后缀部署）；`LeaderGitIdentityResolver` 补**黑名单闸**（白名单误配含个人邮箱域时不再误报 `OK`，`LeaderGitIdentityResolver.java:91-92`），并把判定结果真正接进列表 VO（`RepoLeaderController` → `VO.git.state()/stateLabel()/hint()`）；`RepoLeaderGitIdentityTest` **11 → 15 条**，新增两条正是"白名单误配仍阻断"与"列表 VO 真的带上了判定" |
+> | **Git 身份判定收口** | `3ff90aa` / `71f09e0` | 邮箱域校验改为**开关**、默认关闭（内网统一后缀部署）；`LeaderGitIdentityResolver` 补**黑名单闸**（白名单误配含个人邮箱域时不再误报 `OK`，`LeaderGitIdentityResolver.java:91-92`），并把判定结果真正接进列表 VO（`RepoLeaderController` → `VO.git.state()/stateLabel()/hint()`）；`RepoLeaderGitIdentityTest` **11 → 15 条**，新增两条正是"白名单误配仍阻断"与"列表 VO 真的带上了判定"。`71f09e0` 再补一刀：**关闭态的 `OK` hint 自己说明"本次未校验邮箱域"**，不再用"通过"的标记盖住"没查过"的事 |
 >
 > **同段必读的边界（优点与代价一起说）**：平台**不代 push**（60-3）、**不做自动 apply**、**二进制不进包**（整包 409 并点名路径）、**对账只覆盖包内这些文件**（包外变更已可查但仍不核内容）。**路径C 的任务终态是 `FAILED`**——失败的只是"平台代你 push"这一步，**生成本身成功、产物已落库**，所以该做的是导出补丁包，**不是点重试**（重试会按"整任务替换"覆盖这一版产物）。
 >
@@ -72,6 +80,8 @@
 > - **GitHub 仓库仍未支持邮箱注册校验**：`GitLabSyncService.java:551` 仍 `requireGitLab(repo, "GitHub 用户邮箱映射校验")` 直接拒绝。
 > - **Git 身份四态在默认配置下只有三档可达**（`3ff90aa`）：`app.git-identity.enforce-domain` **默认 `false`**，关闭时跳过黑名单与白名单两道闸，`LeaderGitIdentityResolver` **不再产出 `DOMAIN_NOT_ALLOWED`**，历史「域不合规」的数据会直接显示 `OK`（`domainAllowed` 字段仍如实为 `false`，只是不再据此判定）。**默认下实际可达 = `NOT_MAINTAINED` / `EMAIL_UNVERIFIED` / `OK` 三档**；`DOMAIN_NOT_ALLOWED` 只在开关打开时出现。**别把「四档默认都可达」写进任何材料**，也**别把那条映射当死代码删**——契约里留了断言要求它保留。同理：**平台从不验证提交人是谁**，邮箱域校验只是"配置写对了没有"（26 号文 §4.2，A1 仍是自述，不得升 A2）。
 >   - ⚠️ **但它不是"硬编码关闭"，是环境变量可覆盖**：`enforce-domain: ${GIT_IDENTITY_ENFORCE_DOMAIN:false}`（`application.yml:256`），**部署时置 `GIT_IDENTITY_ENFORCE_DOMAIN=true` 即可打开，无需改代码重新构建**。防线还在，只是默认关——安全评审看到"默认关闭"会紧张，请连同这句一起给。
+>   - **`71f09e0` 治的是"别拿一个『通过』的标记盖住一件『没查过』的事"**：关闭开关后，域不合规的历史用户回到 `OK`，而 `domainAllowed` 仍是 `false`——界面上就是「绿色 ✓ 一致」旁边挂着 `domainAllowed=false`，**人只会看那个 ✓**。默认 hint 原文「邮箱域在白名单内且已验证」在关闭态是**假话**（平台这次根本没看域）。现改为分支文案（`LeaderGitIdentityResolver.java:117`）：`邮箱已填写并已验证。域校验已关闭（app.git-identity.enforce-domain=false），本次未校验邮箱域`。**状态值没改**（仍是 `OK`），所以它**不能**当作"防线已开"的证据。
+>     - **两侧都钉住才算测到**：关闭态断 `state==OK` 且 hint 含「域校验已关闭」「未校验」；开启态（白名单内）断 hint **不得**出现「域校验已关闭」。**只测关闭侧是不够的**——那样"无条件拼上这句话"也能全绿，而开启态会同时说"验证过了"和"没校验"，两句互相抵消。变异验证：去掉 `&& !enforceDomain` → 开启侧用例立刻红。
 >
 > **④ 下一步候选（把已做掉的划掉，只留真待办）**
 > - ~~真实 AI 模型接入~~ **已完成**（v1.2）。
@@ -237,6 +247,17 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
      - **路径里有中文（`AI需求工作台`），必须加引号**，否则空格/编码会把 `JAVA_HOME` 切坏。
      - ⚠️ **`platform encoding: GBK` ⇒ surefire 控制台的中文会是乱码**（你会看到 `Maven home: C:\Users\...\AI???̨\...` 这种），**这不是环境坏了、也不是日志损坏**，只是控制台编码。**看到乱码别去查编码问题。**
    - **`backend/target/` 是独占资源**：同一时刻只允许一个 maven 进程。两个进程同时碰它（一个在 `clean`、一个在读 `target/classes`）会产生大批假失败——实测撞出过 `NoClassDefFoundError: CodeGenOutboxVO$ExpectedFileVO`、`PublishRecoveryJob$1`、`No qualifying bean of type 'GitLabApiClient'` 共 65 个 error，全是 `target/` 被半途删除导致的假象，代码一行没错。**跑之前先在群里说一句**，或者确认没有别的进程在用。
+     - ⚠️ **独占的单位是「目录」，不是「worktree」**：只要两个人落在**同一个 checkout**，隔离就是假的。实测两次都发生在主 worktree（`ai-rd-platform`）里——一个人 `clean`，把另一个正在跑测试的 JVM 的 classpath 抽掉。**判据**：`mvn` 命令行里的 `-Dmaven.multiModuleProjectDirectory`（或你自己的 `pwd`）必须是你打算跑的那个目录；在隔离 worktree 里跑，开跑 5 秒后该 worktree 的 `backend/target` 必须存在，否则说明跑错地方了。
+     - ⚠️ **它会毁掉整轮测试，不只是编译**：2026-11-25 02:01–02:03 实测，全量跑到一半被并发 `clean` 打断 → `Tests run: 1131, Failures: 13, Errors: 648`、`BUILD FAILURE`。648 个 error **全是 `ClassNotFoundException` 打在内部类/延迟加载类上**（`DataInitializer$1RepoDef`、`AiRunQueryService$1`、`ReviewOutput`），没有一个断言失败。**看起来像"代码大面积坏了"，实际代码一行没错。**
+     - **指纹（看数字就能判，不用读日志）**：`Errors` 巨大而 `Failures` 很小（13 fail / 648 error 就是这形状）⇒ **上下文/并发问题，不是缺陷**。真缺陷的形状通常反过来，且 error 有稳定异常栈、点得出具体类与断言。
+     - **`-Dtest=` 定向跑也不安全**：它照样执行 `clean` + 全量重编译，一样会抽掉别人的 classpath。「只跑三个类」不是豁免理由。
+     - **开跑前的判据（当场可验，别信任何人）**：
+       ```bash
+       n1=$(find backend/target/classes -name "*.class" | wc -l); sleep 2
+       n2=$(find backend/target/classes -name "*.class" | wc -l)
+       [ "$n1" = "$n2" ] || echo "有人在编译，别跑"
+       ```
+       两次不一致就等它结束；一致也不等于安全（别人可能刚开始），所以**仍要在群里占位**。
    - **`target/` 相关症状是同一个根因的两层，别当三件独立的事**：`target/` 是**跨次累积**的共享目录。
      - **编译层**（`target/classes` 半写）→ 报「找不到符号 X」，X 每次不同；`clean` 删不掉时也会出现。
      - **统计层**（`target/surefire-reports/` **不清空时是「多次运行的叠加」，不是「本次运行的记录」**）→ 数字虚高（266 实为 264），或**把别人的失败算到自己头上**。
@@ -246,7 +267,7 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
      grep -h -o 'tests="[0-9]*"' target/surefire-reports/TEST-*.xml | sed 's/[^0-9]//g' | awk '{s+=$1} END{print s}'
      ```
      结果必须等于 `[WARNING] Tests run: N, ...` 里的 **N**。**不等 = 报告目录被污染（跨次叠加），那个数不能用。**
-     （`1302` 之所以可信，三条证据：① 带 `clean`，整个 `target/` 被删后才跑；② **213 个报告 ↔ 1302 自洽**；③ 两次独立跑同数。**不要相信报告目录，让它自己跟聚合行对账。**）
+     （`1303` 之所以可信，三条证据：① 带 `clean`，整个 `target/` 被删后才跑；② **213 个报告逐份求和 = `tests 1303 / failures 0 / errors 0 / skipped 6`，与聚合行逐项相等**；③ 两轮独立跑同数，且与工程师自报一致。**不要相信报告目录，让它自己跟聚合行对账。**）
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
