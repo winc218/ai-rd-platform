@@ -82,6 +82,11 @@ public class IdentityPathSelector {
      * <p>三条都是 {@code true}：A/B 由平台 push；C 由平台把产物备好（生成 + 落库 + 导出补丁包）、
      * 由人在本机提交（形态1）。<b>"platform 不代 push" 是设计，不是"功能没做"</b>——
      * 两者混为一谈会让人以为这条路走不通，从而放弃 C 去绕路。</p>
+     *
+     * <p><b>它现在没有生产调用点</b>（只有 {@code IdentityPathSelectorTest} 在用）：这是一句
+     * <b>口径断言</b>，不是门禁。真正拦人的是 {@code GitIdentityResolver.resolve()} 的 fail-closed
+     * 分支与 {@link #assertImplementable}。别把它读成"有什么东西在这里把关"——
+     * 本仓最烦的就是看起来在把关、实际没人调的东西。</p>
      */
     public boolean isImplementable(IdentityPath path) {
         return path != null;

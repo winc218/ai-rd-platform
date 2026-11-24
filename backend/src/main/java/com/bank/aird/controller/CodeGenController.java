@@ -231,24 +231,18 @@ public class CodeGenController extends BaseController {
      * 于是任务停在阻断态，而产物原本只在内存里活一下——人拿不到任何东西，"在本地提交"无从谈起。
      * 这个端点把已落库的产物（V42）打成 zip，带上补丁、完整内容与"你该敲什么"的说明。</p>
      *
-     * <p><b>权限与任务详情一致</b>（不加新权限点）：能看到这个任务的人就是该提交它的人；
-     * 断言"只有某些角色能下载"会把真正干活的人挡在外面。</p>
+     * <p><b>权限：给的是源码全文，参照物不是任务详情</b>（详情只有元数据），而是同类的
+     * {@code /outbox}（也返回分支真实内容，带 {@code codegen:verify-branch}）。能发起生成的人必须
+     * 能把自己那次生成拿走（路径C 的牵头人就在这一类），能核对提交的人也要能看。</p>
      *
-     * <p><b>写一条审计</b>：导出是显式动作，写 {@code PATCH_BUNDLE_EXPORT}（任务 id、文件数/补丁数）。
-     * 除这一条之外不写任何业务表。</p>
-     */
-    /**
-     * 导出补丁包：<b>给的是源码全文</b>，不是元数据。
-     *
-     * <p>权限参照物不是「任务详情」（那是元数据），而是同类的 {@code /outbox}（也返回分支真实内容，
-     * 带 {@code codegen:verify-branch}）。能发起生成的人必须能把自己那次生成拿走（路径C 的牵头人
-     * 就在这一类），能核对提交的人也要能看。</p>
-     *
-     * <p><b>实际持有这两个权限点的角色</b>（V2 + V11 种子）：{@code DEVELOPER} 两个都有、
-     * {@code REQ_MANAGER} 有 {@code codegen:run}；{@code QA} / {@code BUSINESS_OWNER} 没有。
-     * <b>PLATFORM_ADMIN 也没有</b>——V2 里管理员是 `SELECT ... FROM menu` 一次性授予的，
-     * 而 menu 89/91 是 V11 才插入的，那条 SELECT 早跑过了。这与 {@code /outbox} 等既有端点的表现一致，
-     * 没有为了"让谁方便"而放宽。</p>
+     * <p><b>实际持有这两个权限点的角色</b>（<b>按 {@code role_menu} 实际数据核对，2026-11-24</b>）：
+     * {@code PLATFORM_ADMIN} 两个都有、{@code DEVELOPER} 两个都有、{@code REQ_MANAGER} 只有
+     * {@code codegen:run}、{@code QA} 与 {@code BUSINESS_OWNER} 都没有。
+     * 授予链在 {@code V11__repo_codegen_increment.sql}：菜单 89/91 插在同一文件，紧接着
+     * {@code INSERT INTO role_menu SELECT 6000+id, 1, id FROM menu WHERE id BETWEEN 80 AND 97;}
+     * 把 80~97 整段授给平台管理员（<b>先插入、后授予</b>，所以管理员拿得到）。
+     * 查库语句：{@code SELECT role_id, COUNT(*) FROM role_menu WHERE menu_id IN (89,91) GROUP BY role_id;}
+     * → {@code 1:2, 2:1, 3:2}。</p>
      */
     @PreAuthorize("hasAnyAuthority('codegen:run','codegen:verify-branch')")
     @PostMapping("/code-gen/tasks/{id}/patch-bundle")
