@@ -7,6 +7,7 @@ import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.User;
+import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.RepoType;
@@ -97,6 +98,11 @@ class GeneratedContentVerifierTest {
     void stubReadCredential() {
         doReturn("test-read-token").when(tokenResolver)
                 .requireToken(any(), any(), anyString());
+        // P8-2：回查/导出都要先能解析出被验/基线 commit（解析不出来 = 整次「无法判定」）。
+        // 本类验证的是对账逻辑，所以给一个"能解析"的桩；要验证解析失败的那条用例自己覆盖。
+        doReturn(new GitLabApiClient.CommitInfo(true, CODE, "张开发", "x@abc-bank.com",
+                "张开发", "x@abc-bank.com", "feat: x", 1, java.util.List.of()))
+                .when(gitLabSyncService).getCommit(any(), anyString(), any());
     }
 
     // ---------- 判据①：全一致 → 通过 ----------
@@ -288,6 +294,25 @@ class GeneratedContentVerifierTest {
         String pass = GeneratedContentVerifier.passReason(check);
         assertTrue(pass.contains("未比对"), "通过理由必须如实说没比过：" + pass);
         assertTrue(pass.contains("二进制"), pass);
+    }
+
+    @Test
+    @DisplayName("⑧ 凭据在、但被验提交读不到 → 502，绝不写成「缺失（没推上来）」（QA R15）")
+    void credentialPresentButCommitUnreadableIsNotMissing() {
+        Fixture f = fixture("r15");
+        // 凭据是有的（@BeforeEach 已给），但被验 commit 解析不出来：仓库读不到 / token 失效 / 提交不存在
+        doReturn(new GitLabApiClient.CommitInfo(false, CODE, null, null, null, null, null, null, List.of()))
+                .when(gitLabSyncService).getCommit(any(), anyString(), any());
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> verifier.verify(f.taskId(), f.repoId(), CODE, 7L),
+                "解析不出被验提交时，下面的 404 无法区分「文件没有」与「整个仓库读不了」");
+
+        assertEquals(502, e.getCode(), "这是「查不了」，不是「你没做」");
+        String msg = e.getMessage();
+        assertTrue(msg.contains("无法判定"), msg);
+        assertFalse(msg.contains("缺失"), "R15 那条就是把这个写成了「缺失（没推上来）」：" + msg);
+        assertFalse(msg.contains("没推上来"), msg);
     }
 
     // ==================== 脚手架 ====================

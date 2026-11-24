@@ -56,7 +56,12 @@ checkTrue('元断言：读到 codeGen api', apiRaw.length > 1500, `读到 ${apiR
 // ---------- 1. 下载出口与后果说明 ----------
 checkContains('小卡有「下载补丁包（路径C）」按钮', cardRaw, '下载补丁包（路径C）');
 checkContains('按钮旁写明平台会核对内容', cardRaw, '下载后在本地提交并 push，平台会核对内容是否与生成的一致');
-checkContains('模式B 面板仍按登记/阻断态渲染', panelRaw, "['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status)");
+// 【P8-1】旧断言钉的是「模式B 一定出按钮」，而那是必然 409 的行为（模式B 从来没有 code_gen_file 行）。
+// 断言对了、行为错了——这种断言必须改，不是加豁免。现在两条渲染点用同一个判据：产物在不在。
+checkContains('模式B 面板按 patchBundleAvailable 把关', panelRaw, 'task.patchBundleAvailable && (');
+checkTrue('模式B 面板不再按 status 决定是否出按钮',
+  !/\['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'\]\.includes\(status\)[\s\S]{0,160}<PatchBundleDownloadCard/.test(panelRaw),
+  '状态回答不了「有没有产物」：FAILED 有可能是生成失败、COMMIT_UNCONFIRMED 也可能有产物');
 checkContains('模式B 面板用的是这个小卡（没另抄一份）', panelRaw, '<PatchBundleDownloadCard task={task} />');
 
 // ---------- 1.5 可达性：模式A 的身份阻断态也必须渲染出下载入口 ----------
@@ -98,6 +103,14 @@ checkContains('说明二进制不为它们判失败', panelRaw, '也不为它们
 checkTrue('patchBundle 用 POST', /patchBundle:\s*async\s*\(id: number\)\s*=>\s*\{[\s\S]{0,700}client\.post\(/.test(apiRaw),
   'POST 才对：带上任务 id 是一次导出动作，不是取资源');
 checkContains('patchBundle 走 blob', apiRaw, "responseType: 'blob'");
+
+// ---------- 3.5 权限与「失败」那句话（P8-1 / P8-4） ----------
+checkContains('前端权限与后端逐字对齐（两个权限点任一）', cardRaw,
+  "usePermission('codegen:run') || usePermission('codegen:verify-branch')");
+checkContains('无权限时不渲染（不是看得到点不动）', cardRaw, 'if (!canDownload)');
+checkContains('卡片说明失败的是 push 那一步', cardRaw, '失败的是');
+checkContains('卡片明说生成本身成功', cardRaw, '生成本身是成功的');
+checkContains('卡片提醒重试会覆盖这一版产物', cardRaw, '覆盖这一版产物');
 
 // ---------- 4. 错误提示必须真的到得了人眼前 ----------
 // 端点是 blob：失败时 error.response.data 是 Blob，拦截器取 .data.message 恒 undefined，

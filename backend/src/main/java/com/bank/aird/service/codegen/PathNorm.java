@@ -31,6 +31,9 @@ public final class PathNorm {
     /**
      * 归一化：反斜杠转正斜杠、去首尾空白、反复去掉开头的 {@code ./}。
      *
+     * <p><b>去首尾空白是刻意为之</b>：git 里前后带空格的路径合法但极罕见，而产物路径里出现
+     * 首尾空格几乎一定是模型多吐了一个空格。这里按"去掉"处理，不是 bug，别改回去。</p>
+     *
      * <p><b>不做的事</b>：不折叠 {@code a/../b}（那需要判断语义，且折叠会把穿越路径洗白）、
      * 不改大小写（git 在大小写敏感文件系统上 {@code Foo.java} 与 {@code foo.java} 就是两个文件，
      * 猜错了会隐藏真实差异）。</p>
@@ -84,6 +87,20 @@ public final class PathNorm {
             return true;
         }
         List<String> segments = Arrays.asList(normalized.split("/", -1));
-        return segments.contains("..");
+        if (segments.contains("..")) {
+            return true;
+        }
+        // 任一段含冒号即不安全：一条判断同时盖住三种东西——
+        //   ① 盘符（C:/x/A.java，zip entry 会变成 files/C:/x/A.java）；
+        //   ② NTFS 备用流（a.txt::$DATA，解到 Windows 上不是普通文件）；
+        //   ③ Windows 解压器会拒绝、或会造出意外的其它名字。
+        // 上游 ModelFilePathGate 今天已经挡了盘符，但 checked() 是写进 zip 的最后一道闸，
+        // 它的正确性不该依赖"上游还记得挡"。
+        for (String segment : segments) {
+            if (segment.indexOf(':') >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -228,7 +228,9 @@ public class CodeGenController extends BaseController {
      * 40. 导出补丁包（路径C 形态1：平台生成、人在本地提交）。
      *
      * <p><b>为什么需要它</b>：路径C 下平台<b>不 push</b>（身份/凭据 fail-closed，这是设计不是缺陷），
-     * 于是任务停在阻断态，而产物原本只在内存里活一下——人拿不到任何东西，"在本地提交"无从谈起。
+     * 于是任务停在失败终态（{@code FAILED}，见 {@code PlatformGenCoordinator.markTaskFailed}——
+     * <b>失败的是"平台代你 push"这一步，生成本身成功、产物已落库</b>），
+     * 而产物原本只在内存里活一下——人拿不到任何东西，"在本地提交"无从谈起。
      * 这个端点把已落库的产物（V42）打成 zip，带上补丁、完整内容与"你该敲什么"的说明。</p>
      *
      * <p><b>权限：给的是源码全文，参照物不是任务详情</b>（详情只有元数据），而是同类的
@@ -263,7 +265,8 @@ public class CodeGenController extends BaseController {
         // 的第四种形态。查过但没有记录 → UNKNOWN；这与「没查」的 null 是两件事，见 CodeGenTaskVO。
         String retryableState = CodeGenRetryability.stateOf(publishOutboxService.findByTaskId(task.getId())
                 .map(CodegenPublishOutbox::getState).orElse(null));
-        // 有没有可导出的产物，必须在响应里说清楚：路径C 的任务停在 BLOCKED（身份阻断），
+        // 有没有可导出的产物，必须在响应里说清楚：路径C 的任务停在 FAILED（身份阻断）；
+        // 注意 FAILED 也可能是"生成失败"，所以状态回答不了这个问题，只能去查产物表。
         // 而 BLOCKED 同时是模式B 的阻断态。前端按状态猜就会画出「点了一定 409」的按钮，
         // 或者在真正该显示的渲染分支里根本没有它。判据只能是"库里到底有没有"。
         return CodeGenTaskVO.of(task, repoName, retryableState,

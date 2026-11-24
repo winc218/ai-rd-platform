@@ -42,11 +42,24 @@ public class RepoReadAccess {
      * @throws BusinessException 502：一把钥匙都没有
      */
     public void assertReadable(Repo repo, Long actorUserId, String purpose) {
+        requireToken(repo, actorUserId, purpose);
+    }
+
+    /**
+     * 同上，但把 token 交回来。
+     *
+     * <p><b>为什么需要拿在手上</b>：同一个流程里后续还要用<b>同一个凭据</b>去读基线 commit /
+     * 被验提交。若这里只做"检查"、后面交给 {@code resolveToken(repo)} 重新解析，
+     * 就会出现"检查用操作人的钥匙、读取用服务账号的钥匙"——私有库上表现为"检查过了却读不到"。</p>
+     *
+     * @return 非空 token
+     */
+    public String requireToken(Repo repo, Long actorUserId, String purpose) {
         if (repo == null) {
             throw new BusinessException(502, "没有指定仓库，无法读取内容（" + purpose + "）。");
         }
         try {
-            resolver.requireToken(repo, actorUserId, purpose);
+            return resolver.requireToken(repo, actorUserId, purpose);
         } catch (BusinessException e) {
             throw new BusinessException(502,
                     "读不到仓库「" + repo.getName() + "」的内容（" + purpose + "）：没有可用凭据。"

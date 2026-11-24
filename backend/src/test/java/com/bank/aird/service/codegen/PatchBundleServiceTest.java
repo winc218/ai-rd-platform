@@ -1,10 +1,12 @@
 package com.bank.aird.service.codegen;
 
+import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.dto.repo.RepoCreateRequest;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.Requirement;
+import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.RepoType;
@@ -41,6 +43,7 @@ import java.util.zip.ZipInputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,6 +51,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 
 /**
  * P2 导出补丁包：<b>包里的东西要么能被 git 用，要么就是在骗人</b>。
@@ -102,6 +106,11 @@ class PatchBundleServiceTest {
     @org.junit.jupiter.api.BeforeEach
     void stubReadCredential() {
         doReturn("test-read-token").when(tokenResolver).requireToken(any(), any(), anyString());
+        // P8-2：回查/导出都要先能解析出被验/基线 commit（解析不出来 = 整次「无法判定」）。
+        // 本类验证的是对账逻辑，所以给一个"能解析"的桩；要验证解析失败的那条用例自己覆盖。
+        doReturn(new GitLabApiClient.CommitInfo(true, BASE_SHA, "张开发", "x@abc-bank.com",
+                "张开发", "x@abc-bank.com", "feat: x", 1, java.util.List.of()))
+                .when(gitLabSyncService).getCommit(any(), anyString(), any());
     }
 
     // ---------- 判据①：五类文件齐全 ----------
@@ -281,6 +290,77 @@ class PatchBundleServiceTest {
         assertThrows(com.bank.aird.common.BusinessException.class,
                 () -> patchBundleService.export(f.taskId(), 7L, "张开发"),
                 "段等于 `..` 才是穿越，必须拒");
+    }
+
+    // ---------- 判据⑦：基线三态（P8-2 / P8-5） ----------
+
+    @Test
+    @DisplayName("⑦ 删除项 + 基线里确实没有它 → 导出照常，manifest 保留 diffKind=absent（不静默丢一项）")
+    void deleteRowWithAbsentBaselineKeepsManifestEntry() throws IOException {
+        Fixture f = fixture("absent");
+        String gone = "src/main/java/com/bank/gen/Gone.java";
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(PATH_NEW, "TransferController", NEW_FILE_CONTENT, false, "CREATE"),
+                new PlatformGenCoordinator.GenArtifact(gone, "Gone", null, false, "DELETE")));
+        doReturn(null).when(gitLabSyncService).getFileContent(anyLong(), anyString(), eq(gone), any());
+
+        Map<String, byte[]> zip = unzip(patchBundleService.export(f.taskId(), 7L, "张开发").zip());
+
+        JsonNode manifest = new ObjectMapper().readTree(zip.get("manifest.json"));
+        JsonNode absent = null;
+        for (JsonNode file : manifest.path("files")) {
+            if (gone.equals(file.path("path").asText())) {
+                absent = file;
+            }
+        }
+        assertNotNull(absent, "删除项必须在 manifest 里留一项——导出包少一项，人就少知道一件事");
+        assertEquals("absent", absent.path("diffKind").asText(),
+                "基线里没有这个文件 → diffKind=absent（不是 delete、也不是 new）");
+        assertEquals("delete", absent.path("changeHint").asText(),
+                "changeHint 仍记模型声明的 delete：回查侧就是按它判「不存在即 matched」，改词会让判据失配");
+        assertFalse(zip.containsKey("patches/" + gone + ".patch"), "absent 项不生成补丁（基线里没有可删的内容）");
+    }
+
+    @Test
+    @DisplayName("⑦' 删除项 + 基线读不到 → 整包 502，绝不静默丢掉这一项")
+    void deleteRowSurvivesUnreadableBaseline() {
+        Fixture f = fixture("unreadable");
+        String gone = "src/main/java/com/bank/gen/Gone.java";
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(PATH_NEW, "TransferController", NEW_FILE_CONTENT, false, "CREATE"),
+                new PlatformGenCoordinator.GenArtifact(gone, "Gone", null, false, "DELETE")));
+        // 基线 commit 解析不出来：这时单文件的 404 无法区分"文件没有"与"整个基线读不了"
+        doReturn(new GitLabApiClient.CommitInfo(false, BASE_SHA, null, null, null, null, null, null, List.of()))
+                .when(gitLabSyncService).getCommit(any(), eq(BASE_SHA), any());
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> patchBundleService.export(f.taskId(), 7L, "张开发"),
+                "解析不出基线时不许「跳过删除项」了事——那等于说「没有要删的文件」");
+
+        assertEquals(502, e.getCode(), "这是「查不了」，用 502");
+        assertTrue(e.getMessage().contains("读不到基线内容"), e.getMessage());
+        assertTrue(e.getMessage().contains(BASE_SHA), "要带上基线 ref，人才能去查：" + e.getMessage());
+    }
+
+    @Test
+    @DisplayName("⑦'' 读不到基线的诊断不许复用「没有可导出的差异」（P8-3，修法完全不同）")
+    void unreadableBaselineIsNotReportedAsNoDiff() {
+        Fixture f = fixture("reason");
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(PATH_NEW, "TransferController", NEW_FILE_CONTENT, false, "CREATE")));
+        doThrow(new BusinessException(500, "上游 500")).when(gitLabSyncService)
+                .getFileContent(anyLong(), anyString(), eq(PATH_NEW), any());
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> patchBundleService.export(f.taskId(), 7L, "张开发"));
+
+        assertEquals(502, e.getCode());
+        String msg = e.getMessage();
+        assertTrue(msg.contains("读不到基线内容"), msg);
+        assertTrue(msg.contains(PATH_NEW), "要指明是读哪个文件时失败的：" + msg);
+        assertTrue(msg.contains("不是「没有差异」"), "必须明说不等于没有差异：" + msg);
+        assertFalse(msg.contains("无需补丁包"),
+                "不能复用「没有差异/无需补丁包」——人会拿着这句话去查生成，而问题在读取：" + msg);
     }
 
     // ==================== 脚手架 ====================

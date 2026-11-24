@@ -76,6 +76,21 @@ class PathNormTest {
     }
 
     @Test
+    @DisplayName("⑦ 任一段含冒号即不安全：盘符、NTFS 备用流、Windows 解压器会拒绝的名字")
+    void colonAnywhereIsUnsafe() {
+        // 盘符：zip entry 会变成 files/C:/x/A.java
+        assertTrue(PathNorm.isUnsafe("C:/x/A.java"));
+        assertThrows(BusinessException.class, () -> PathNorm.checked("C:/x/A.java"),
+                "checked() 是写进 zip 的最后一道闸，不许依赖上游还记得挡盘符");
+        // NTFS 备用流：解到 Windows 上不是普通文件
+        assertTrue(PathNorm.isUnsafe("a.txt::$DATA"));
+        assertThrows(BusinessException.class, () -> PathNorm.checked("a.txt::$DATA"));
+        // 普通名字不受影响
+        assertFalse(PathNorm.isUnsafe("a/b/C.java"));
+        assertEquals("docs/v1..2/x.md", PathNorm.checked("docs/v1..2/x.md"));
+    }
+
+    @Test
     @DisplayName("⑥ 同一个输入，checked 与 of 的归一化结果一致（口径同源，不许分叉）")
     void checkedAndOfShareTheSameNormalization() {
         for (String raw : new String[] {"a/b/C.java", ".\\a\\b\\C.java", "  a//b/C.java  ", "docs/v1..2/x.md"}) {

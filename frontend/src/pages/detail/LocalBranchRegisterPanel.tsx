@@ -177,9 +177,12 @@ export default function LocalBranchRegisterPanel({
 
       {/* 路径C 形态1（半自动）：平台生成完了，但平台不 push（身份/凭据 fail-closed 是设计）。
           于是"人在本地提交"这件事需要一个出口——否则产物只活在库里，人拿不到。
-          下载能力抽在 components/PatchBundleDownloadCard 里：模式A 的身份阻断态也要用它，
-          而那一条渲染分支根本不经过本面板（那样按钮在唯一该出现的场景里会渲染不出来）。 */}
-      {['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status) && (
+
+          判据用 patchBundleAvailable，不用 status：状态回答不了「有没有产物」。
+          模式B 今天恒为 false，因为**没有任何写入路径**（产物只由 PlatformGenCoordinator 写），
+          不是"被 mode 挡住了"——所以将来若有别的路径给模式B 写了产物，这里就该出现按钮。
+          删掉这个渲染点等于让那条路悄悄没有出口，而且下次有人加回来时又会去按状态猜。 */}
+      {task.patchBundleAvailable && (
         <PatchBundleDownloadCard task={task} />
       )}
 

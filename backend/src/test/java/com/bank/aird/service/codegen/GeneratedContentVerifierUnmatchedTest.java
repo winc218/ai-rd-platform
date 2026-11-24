@@ -97,6 +97,11 @@ class GeneratedContentVerifierUnmatchedTest {
     void resetMock() {
         gitLabApiClient.resetMock();
         doReturn("test-read-token").when(tokenResolver).requireToken(any(), any(), anyString());
+        // 作者邮箱必须与 fixture 里的牵头人一致：本类的 AC1/AC2 走真实的 verifyBranchAndCommit，
+        // 它会用同一个 getCommit 读 author 做一致性校验（桩不能给一个"别人"的邮箱）。
+        doReturn(new GitLabApiClient.CommitInfo(true, CODE, "张开发", "unmatched-leader@abc-bank.com",
+                "张开发", "unmatched-leader@abc-bank.com", "feat: x", 1, java.util.List.of()))
+                .when(gitLabSyncService).getCommit(any(), anyString(), any());
     }
 
     // ---------- AC1 + AC9：端到端，多推 1 个文件仍然通过 ----------

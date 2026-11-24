@@ -3,6 +3,7 @@ package com.bank.aird.service.codegen;
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.entity.CodeGenFile;
 import com.bank.aird.entity.Repo;
+import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
@@ -182,7 +183,17 @@ public class GeneratedContentVerifier {
         // 而 404 会被下面解释成"分支上没有这个文件"→ 界面写「缺失（没推上来）」，
         // 把"我没有读权限"说成"你没做"。这里直接 502「查不了」，一个文件都不判。
         Repo repo = repoService.getOrThrow(repoId);
-        readAccess.assertReadable(repo, actorUserId, "回查内容对账");
+        String readToken = readAccess.requireToken(repo, actorUserId, "回查内容对账");
+        // 【P8-2 / QA R15】有凭据还不够：**被验 commit 本身能不能解析出来**才是那个更强的信号。
+        // 解析不出来（仓库读不到 / token 失效 / 提交不存在）时，下面每个文件的 404 都会被写成
+        // 「缺失（没推上来）」—— 把"平台查不了"说成"你没做"，是本项目反复在修的那类缺陷。
+        // 所以这一步失败就整次「无法判定」，一个文件都不判。
+        GitLabApiClient.CommitInfo probe = gitLabSyncService.getCommit(repo, commit, readToken);
+        if (probe == null || !probe.exists()) {
+            throw new BusinessException(502, "读不到被验提交的内容（回查内容对账）：提交 " + commit
+                    + " 无法解析（仓库读不到，或该提交不存在），本次无法判定提交内容是否与平台生成的一致。"
+                    + "这不代表提交有问题——请确认凭据对该仓库有效后重试。");
+        }
 
         List<String> matched = new ArrayList<>();
         List<String> mismatched = new ArrayList<>();

@@ -5,6 +5,7 @@ import com.bank.aird.common.JsonUtil;
 import com.bank.aird.entity.CodeGenFile;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.Repo;
+import com.bank.aird.infra.GitLabApiClient;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.RepoRepository;
@@ -156,8 +157,12 @@ public class PatchBundleService {
         // 而 404 在下面会被解释成"基线里没有这个文件"→ 所有修改项都按新增生成 →
         // git apply 报 `already exists in working directory`，人拿着一个打不上的包不知所措。
         // 这里 502「查不了」，一个文件都不猜。
-        readAccess.assertReadable(repo, actorUserId, "导出补丁包（读基线判断新增/修改）");
+        String readToken = readAccess.requireToken(repo, actorUserId, "导出补丁包（读基线判断新增/修改）");
         String baseRef = resolveBaseRef(task, repo);
+        // 【P8-2】进循环前先把**基线 commit 解析一次**。这是比"单文件 404"更强的信号：
+        // 基线解析得出来，才谈得上"这个文件在基线里存不存在"；解析不出来，下面每个文件的
+        // 404 都无法区分"文件没有"与"整个基线读不了"——那正是"静默丢掉删除项"的根因。
+        assertBaseResolved(task, repo, baseRef, readToken);
 
         List<ManifestFile> manifestFiles = new ArrayList<>();
         Map<String, byte[]> entries = new LinkedHashMap<>();
@@ -168,20 +173,23 @@ public class PatchBundleService {
 
         for (CodeGenFile file : files) {
             String path = safePath(file.getFilePath());
-            String oldContent = readBaseline(task, baseRef, path, actorUserId);
+            BaselineLookup baseline = readBaseline(task, baseRef, path, actorUserId);
+            String oldContent = baseline.content();
             boolean isDelete = "delete".equalsIgnoreCase(file.getChangeHint());
             String newContent = isDelete ? null : file.getContent();
 
-            if (isDelete && oldContent == null) {
-                // 基线里本来就没有这个文件：删除无意义，也会让补丁无法 apply。如实跳过并在 manifest 里不出现。
-                // 注意这里**不是**"读不到"：入口已经有凭据门禁（RepoReadAccess），且 404 只在有凭据时
-                // 才被解释成"文件不存在"，所以走到这里就真的是"基线里没有它"。
+            if (isDelete && baseline.kind() == BaselineKind.ABSENT) {
+                // 基线里确实没有这个文件（基线 commit 已解析成功，所以这个 404 是权威的）：
+                // 删除无意义，也会让补丁无法 apply。
+                // **但 manifest 里要保留这一项（diffKind=absent）**：导出包少一项，人就少知道一件事，
+                // 而"模型说要删、基线里本来就没有"本身是需要留痕的事实。
                 log.info("删除项在基线中不存在该文件，无需删除：taskId={} path={} baseRef={}", taskId, path, baseRef);
+                manifestFiles.add(new ManifestFile(path, file.getSha256(), file.getChangeHint(), ABSENT));
                 continue;
             }
             if (isDelete) {
                 deleted++;
-            } else if (oldContent == null) {
+            } else if (baseline.kind() == BaselineKind.ABSENT) {
                 newFiles++;
                 fileCount++;
             } else {
@@ -200,11 +208,14 @@ public class PatchBundleService {
             entries.put("patches/" + path + ".patch",
                     UnifiedDiff.build(path, oldContent, newContent).getBytes(StandardCharsets.UTF_8));
             manifestFiles.add(new ManifestFile(path, file.getSha256(), file.getChangeHint(),
-                    isDelete ? "delete" : (oldContent == null ? "new" : "modified")));
+                    isDelete ? "delete" : (baseline.kind() == BaselineKind.ABSENT ? "new" : "modified")));
         }
 
         if (manifestFiles.isEmpty()) {
-            throw BusinessException.conflict("该任务的产物在基线中没有可导出的差异（全部为空操作），无需补丁包。");
+            // P8-3：这句只在"确实没有可导出的差异"时出现。读不到基线是另一条路径（502，上面就抛了），
+            // 绝不共用这句话——否则人拿着"没有差异"去查生成，而问题其实在读取。
+            throw BusinessException.conflict("该任务的产物在基线里既没有差异、也没有需要说明的删除项（全部为空操作），"
+                    + "无需补丁包。");
         }
 
         Map<String, Object> manifest = new LinkedHashMap<>();
@@ -241,24 +252,98 @@ public class PatchBundleService {
     record ManifestFile(String path, String sha256, String changeHint, String diffKind) {
     }
 
+    /** 删除项在基线里本来就不存在时的 {@code diffKind}（P8-2）。 */
+    static final String ABSENT = "absent";
+
     /**
-     * 读基线内容。
+     * 基线读取的<b>三态</b>。
      *
-     * @return 基线里没有该文件 → {@code null}（= 新增）；读失败 → 抛（<b>不</b>降级成新增）
+     * <p>这一批缺陷的共同根因就是"一个 {@code null} 两个含义"：原来 {@code readBaseline} 返回
+     * {@code String null}，既表示"基线里没有这个文件"（权威结论），又表示"读不到"（未知）。
+     * 两者在下游被当成同一件事，于是删除项被静默丢掉、诊断文案还告诉人"没有可导出的差异"。</p>
      */
-    private String readBaseline(CodeGenTask task, String ref, String path, Long actorUserId) {
+    enum BaselineKind { FOUND, ABSENT, UNREADABLE }
+
+    /** 一次基线读取的结果。{@code UNREADABLE} 不会往下传（就地抛 502）。 */
+    record BaselineLookup(BaselineKind kind, String content) {
+        static BaselineLookup found(String content) {
+            return new BaselineLookup(BaselineKind.FOUND, content);
+        }
+
+        static BaselineLookup absent() {
+            return new BaselineLookup(BaselineKind.ABSENT, null);
+        }
+    }
+
+    /**
+     * 基线 commit 能否解析——进循环之前问一次。
+     *
+     * <p><b>为什么这一问能定性质</b>：基线解析得出来，说明凭据对该仓库有效、这个 ref 真实存在；
+     * 那么下面单文件的 404 就只可能是"基线里确实没有这个文件"。解析不出来时，单文件 404
+     * 无法区分"文件没有"和"整个基线读不了"，此时任何"跳过"都是在猜测。</p>
+     *
+     * @param task        任务
+     * @param repo        仓库（可空：空则无基线可比）
+     * @param baseRef     基线 ref（可空）
+     * @param readToken   读凭据（与逐文件读取用同一把钥匙，见 {@link RepoReadAccess#requireToken}）
+     * @throws BusinessException 502：基线解析不出来
+     */
+    private void assertBaseResolved(CodeGenTask task, Repo repo, String baseRef, String readToken) {
+        if (repo == null || baseRef == null || baseRef.isBlank()) {
+            // 没有记录基线：本就没有可比对象，全部按新增处理（README 里已如实写清这一条）
+            return;
+        }
+        GitLabApiClient.CommitInfo base;
+        try {
+            base = gitLabSyncService.getCommit(repo, baseRef, readToken);
+        } catch (RuntimeException e) {
+            throw new BusinessException(502, baselineUnreadableReason(task, baseRef, null, e.getMessage()));
+        }
+        if (base == null || !base.exists()) {
+            throw new BusinessException(502, baselineUnreadableReason(task, baseRef, null,
+                    "基线 " + baseRef + " 无法解析（仓库读不到，或该基线不存在）"));
+        }
+    }
+
+    /**
+     * 「读不到基线」的说明。
+     *
+     * <p><b>为什么单独成句（P8-3）</b>：原来这条路复用的是「没有可导出的差异」，于是人拿着
+     * "没有差异"去查生成，而真正的问题是读取失败——**修法完全不同**。这句话必须带上基线与被读的路径。</p>
+     */
+    private String baselineUnreadableReason(CodeGenTask task, String baseRef, String path, String cause) {
+        return "读不到基线内容（任务 " + task.getId() + "，基线 " + baseRef
+                + (path == null ? "" : "，文件 " + path) + "）：" + (cause == null ? "未知原因" : cause)
+                + "。无法判断这些文件是新增、修改还是删除，因此本次不导出补丁包——"
+                + "这不是「没有差异」，请确认凭据对该仓库有效、基线仍存在后重试。";
+    }
+
+    /**
+     * 读基线内容（<b>三态</b>）。
+     *
+     * @return {@link BaselineKind#FOUND}（拿到内容）/ {@link BaselineKind#ABSENT}（基线里确实没有）
+     * @throws BusinessException 502：读失败（{@link BaselineKind#UNREADABLE} 就地抛出，绝不降级成新增）
+     */
+    private BaselineLookup readBaseline(CodeGenTask task, String ref, String path, Long actorUserId) {
         if (task.getRepoId() == null || ref == null || ref.isBlank()) {
-            return null;
+            // 没有记录基线：无可比对象，按新增处理（与 README 的说明一致）
+            return BaselineLookup.absent();
         }
         try {
-            return gitLabSyncService.getFileContent(task.getRepoId(), ref, path, actorUserId);
+            String content = gitLabSyncService.getFileContent(task.getRepoId(), ref, path, actorUserId);
+            if (content == null) {
+                // 走到这里说明基线 commit 已经在 assertBaseResolved 里解析成功过，
+                // 所以这个 404 是权威的"基线里没有这个文件"
+                return BaselineLookup.absent();
+            }
+            return BaselineLookup.found(content);
         } catch (BusinessException e) {
             if (e.getCode() == 404) {
-                return null;
+                return BaselineLookup.absent();
             }
-            throw new BusinessException(502, "读取基线内容失败（" + path + "）：" + e.getMessage()
-                    + "。补丁包不能只按「新增文件」生成——那样打上去会失败"
-                    + "（git apply 会报 already exists in working directory），人拿到的就是一份打不上的包。");
+            throw new BusinessException(502, baselineUnreadableReason(task, ref, path, e.getMessage()));
+        } catch (RuntimeException e) {
+            throw new BusinessException(502, baselineUnreadableReason(task, ref, path, e.getMessage()));
         }
     }
 

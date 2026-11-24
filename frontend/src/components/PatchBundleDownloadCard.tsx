@@ -2,27 +2,37 @@ import React, { useState } from 'react';
 import { Alert, Button, Space, message } from 'antd';
 import { downloadBlob } from '../api';
 import { codeGenApi } from '../api/codeGen';
+import { usePermission } from '../stores/auth';
 
 /**
  * 路径C（半自动）形态1 —— 下载补丁包。
  *
- * <p><b>这是一个独立小卡，不是模式B 面板的一部分。</b>它必须在<b>两条渲染分支</b>里都能出现：</p>
- * <ol>
- *   <li>模式B 的登记/阻断态（原本就有的位置）；</li>
- *   <li><b>模式A 的身份阻断态</b>——路径C 的真实形状是「模式A 生成 → 身份 fail-closed 阻断 →
- *       任务 BLOCKED」。这是 PLATFORM 模式的任务，走的是 A 分支。</li>
- * </ol>
+ * <p>两条渲染分支都要能出现它：模式A 的身份阻断态（PLATFORM 任务，走 A 分支）与模式B 的登记链。</p>
  *
- * <p><b>为什么不能继续把它写在模式B 面板里</b>：那样按钮在它唯一该出现的场景里根本渲染不出来。
- * 后端不看状态、BLOCKED 可用（{@code PatchBundleService.export} 只判断有没有落库产物），
- * 前端却按"这个面板属于模式B"把它关在门外——门开在了另一侧，功能等于没做。</p>
+ * <h3>为什么按 patchBundleAvailable 判，而不是按状态</h3>
+ * <p>状态回答不了「有没有产物」这件事：{@code FAILED} 既可能是生成失败、也可能是身份阻断；
+ * {@code COMMIT_UNCONFIRMED} 也可能已经有产物；V42 之前的老任务甚至可能停在通过态却零产物。
+ * 唯一可靠的判据是后端的 {@code patchBundleAvailable}（按 {@code code_gen_file} 有没有行算）。</p>
  *
- * <p><b>是否渲染由调用方按 {@code task.patchBundleAvailable} 判断</b>（后端按产物表算），
- * 不按 {@code mode} 也不按 {@code status}：{@code BLOCKED} 在两条链上同名不同义，
- * 而 V42 之前的老任务没有任何产物，画出一个"点了一定 409"的按钮比不画更糟。</p>
+ * <h3>身份阻断的任务为什么会显示「失败」</h3>
+ * <p>{@code PlatformGenCoordinator.markTaskFailed} 把身份阻断落成 {@code FAILED}
+ * （除非 outbox 显示提交可能已落地，那时是 {@code COMMIT_UNCONFIRMED}）。所以：
+ * <b>失败的是"平台代你 push"这一步，生成本身是成功的、产物已经落库</b>。
+ * 卡片里必须把这句话说出来——否则人看到"失败"就去重试，而重试会重新生成、覆盖这一版产物。</p>
+ *
+ * <h3>没有下载权限时不渲染</h3>
+ * <p>端点要 {@code codegen:run} 或 {@code codegen:verify-branch}（源码全文，参照物是 {@code /outbox}）。
+ * 前端必须与后端逐字对齐：让按钮「看不到」，而不是「看得到但点不动」——
+ * 后者会让人以为是自己操作错了。</p>
  */
 export default function PatchBundleDownloadCard({ task }: { task: any }) {
+  // 与后端 @PreAuthorize("hasAnyAuthority('codegen:run','codegen:verify-branch')") 逐字对齐。
+  // 注意 usePermission 只收一个权限点，不能写成"任一权限"的单个调用。
+  const canDownload = usePermission('codegen:run') || usePermission('codegen:verify-branch');
   const [busy, setBusy] = useState(false);
+  if (!canDownload) {
+    return null;
+  }
 
   const doDownloadBundle = async () => {
     setBusy(true);
@@ -69,11 +79,20 @@ export default function PatchBundleDownloadCard({ task }: { task: any }) {
         </Space>
       }
       description={
-        <span style={{ fontSize: 12, color: '#595959' }}>
+        <div style={{ fontSize: 12, color: '#595959' }}>
+          {task?.status === 'FAILED' && (
+            <div style={{ marginBottom: 4, color: '#ad6800' }}>
+              任务状态是「失败」，但失败的是<b>平台代你 push</b> 这一步（提交身份未就绪，平台不代 push）；
+              <b>生成本身是成功的</b>，产物已在库里，可导出本包在本机提交。
+              直接重试会重新生成并覆盖这一版产物，建议先用这个包把活干完。
+            </div>
+          )}
+          <span>
           包内有 <code>README.md</code>（该敲的命令）、<code>patches/</code>（相对基线的补丁）、
           <code>files/</code>（完整内容）与 <code>manifest.json</code>。回查时会按 manifest
           逐文件比 sha256，改动一个字节都会被判不一致并点名路径。
-        </span>
+          </span>
+        </div>
       }
     />
   );
