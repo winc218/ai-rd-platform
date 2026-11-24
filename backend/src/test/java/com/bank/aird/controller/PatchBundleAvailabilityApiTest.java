@@ -60,12 +60,13 @@ class PatchBundleAvailabilityApiTest {
     @Autowired
     private IdGenerator idGenerator;
 
+    private Long requirementId;
     private Long withArtifactsId;
     private Long withoutArtifactsId;
 
     @BeforeEach
     void seedTasks() {
-        Long requirementId = jdbcTemplate.queryForObject(
+        requirementId = jdbcTemplate.queryForObject(
                 "select id from requirement order by id limit 1", Long.class);
         assertNotNull(requirementId, "种子数据里必须有需求，否则无法构造任务");
 
@@ -105,6 +106,45 @@ class PatchBundleAvailabilityApiTest {
         JsonNode no = detail(withoutArtifactsId);
         assertFalse(no.path("patchBundleAvailable").asBoolean(),
                 "没有产物行 → 不能画出一个点了一定 409 的按钮");
+    }
+
+    /**
+     * 列表端点也必须带上这个字段。
+     *
+     * <p><b>为什么单条详情不够</b>：详情和列表现在共用同一个私有 {@code toVO}，所以"字段没接线"
+     * 这类洞在详情上就能抓到。但真正会漂的是<b>将来有人给列表单独写一个装配方法</b>——
+     * 那时详情照样对、列表悄悄缺字段，页面上的按钮在列表入口里又消失一次。
+     * 多断言一次列表端点，才能在这种变异下变红。</p>
+     */
+    @Test
+    @DisplayName("列表端点同样带 patchBundleAvailable（防止列表另写一个装配方法）")
+    void patchBundleAvailabilityIsAlsoOnTheListEndpoint() throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(login("admin"));
+        ResponseEntity<byte[]> resp = restTemplate.exchange(
+                "/api/v1/requirements/" + requirementId + "/code-gen/tasks",
+                HttpMethod.GET, new HttpEntity<>(headers), byte[].class);
+        assertEquals(200, resp.getStatusCode().value(),
+                resp.getBody() == null ? "" : new String(resp.getBody(), StandardCharsets.UTF_8));
+
+        JsonNode rows = objectMapper.readTree(new String(resp.getBody(), StandardCharsets.UTF_8)).path("data");
+        JsonNode withArtifacts = null;
+        JsonNode withoutArtifacts = null;
+        for (JsonNode row : rows) {
+            if (row.path("id").asLong() == withArtifactsId) {
+                withArtifacts = row;
+            } else if (row.path("id").asLong() == withoutArtifactsId) {
+                withoutArtifacts = row;
+            }
+        }
+        assertNotNull(withArtifacts, "列表里必须能找到刚才种的那条任务");
+        assertNotNull(withoutArtifacts);
+        assertFalse(withArtifacts.path("patchBundleAvailable").isMissingNode(),
+                "列表响应里缺这个字段：详情页有按钮、列表入口没有，用户看到的是两套事实");
+        assertTrue(withArtifacts.path("patchBundleAvailable").asBoolean(),
+                "列表里这条任务有产物却没标出来：说明列表另写了一套装配，字段只在一处生效");
+        assertFalse(withoutArtifacts.path("patchBundleAvailable").asBoolean(),
+                "没有产物的任务在列表里也被标成可导出");
     }
 
     private JsonNode detail(Long taskId) throws Exception {
