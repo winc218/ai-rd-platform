@@ -17,7 +17,7 @@
 >
 > **① 当前基线（口径写清楚，别把两种数混起来）**
 > - **后端全量实跑**（QA 于 **2026-11-25 01:45** 本机跑，非转述）：`cd backend && mvn -B -o clean test` → **`Tests run: 1302, Failures: 0, Errors: 0, Skipped: 6` + `BUILD SUCCESS`（2 分 04 秒）**。surefire 聚合 **213 个 `TEST-*.xml` = 213 个测试类**。
->   - **本机跑之前先读 §六 第 2 条**：这台 Windows 开发机有三个坑（`JAVA_HOME` 要用 Windows 形式、Mockito 要挂 `-javaagent`、`TEMP` 要指到工作区），封装在 `tools/run-tests-merge.sh` 里。QA 这次是显式 `export JAVA_HOME=<jdk-17.0.2> && export PATH="$JAVA_HOME/bin:<maven>/bin:$PATH"` 后直接 `mvn -B -o clean test` 跑通的——**两条路都行，但别在裸环境里直接敲 `mvn`**。
+>   - **本机跑之前先读 §六 第 2 条**：这台 Windows 开发机有三个坑（`JAVA_HOME` 形式看入口、Mockito 要挂 `-javaagent`、`TEMP` 要指到工作区），`run-tests-merge.sh` 封装了三条——**但那个脚本在工作区级（不在仓库里、未跟踪，新克隆没有）**，所以 §六 第 2 条同时记了一组**等价手工路径**（QA 实测跑通，含 `mvn -v` 期望输出），拿不到脚本就用那组。⚠️ 控制台是 **GBK**，中文会显示成乱码（`AI???̨`），**那不是环境坏了**。**别在裸环境里直接敲 `mvn`。**
 >   - **跑的是 `788ba56`，工作树完全干净**（`git status --short` 为空）——所以这是"纯 commit 数"，不带任何"未提交文件"的尾巴。
 >   - **两次实跑结论一致**：先在 `c71c237 + 2 个未提交文件` 上跑出 1302/0/0/6，再在干净的 `788ba56` 上复跑同样 1302/0/0/6（那 2 个文件就是被 `788ba56` 收口的）。**说明这个数不是偶然。**
 >   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 788ba56..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1302 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`788ba56..HEAD` 只改了 `docs/PROGRESS.md`）。
@@ -222,7 +222,19 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
 
 1. **构建必须走 `./build-all.sh`**，不要只 `mvn package`——前者才会把前端产物打进 jar 并做自检。只改源码不重新打包，用户看到的还是旧界面。
 2. **测试计数必须用 `mvn clean test`**。`target/` 里残留的 surefire 报告会导致数字虚高（曾出现「266 全绿」实为 264 的情况）。
-   - **本机（这台 Windows 开发机）不能直接 `mvn clean test`**，三个坑必须一起绕：① `JAVA_HOME` 要用 Windows 形式（`tools\jdk-17.0.13+11`），`mvn.cmd` 不认 MSYS 路径；② 必须挂 `-DargLine=-javaagent:...byte-buddy-agent-1.14.13.jar`，否则 Mockito 的 MockMaker 初始化失败，两百多个用例全红；③ 系统 `TEMP` 不可写，要指到工作区 `tools/tmp/surefire`，否则 surefire 建临时目录抛 `IOException`。三条都封装在 **`tools/run-tests-merge.sh`**，直接用那个脚本，别手敲。
+   - **本机（这台 Windows 开发机）不能直接 `mvn clean test`**，三个坑必须一起绕：① `JAVA_HOME` 要用 Windows 形式（`tools\jdk-17.0.13+11`），`mvn.cmd` 不认 MSYS 路径；② 必须挂 `-DargLine=-javaagent:...byte-buddy-agent-1.14.13.jar`，否则 Mockito 的 MockMaker 初始化失败，两百多个用例全红；③ 系统 `TEMP` 不可写，要指到工作区 `tools/tmp/surefire`，否则 surefire 建临时目录抛 `IOException`。三条都封装在 `run-tests-merge.sh` 里。
+     - ⚠️ **那个脚本在「工作区」级、不在仓库里**：路径是 `<workspace>/tools/run-tests-merge.sh` 与 `<workspace>/tools/jdk-17.0.13+11`（本机即 `default-workspace/tools/…`），**未被 git 跟踪**——`ls ai-rd-platform/tools/` 只有 `tmp`。**新克隆/换机拿不到它**，别按文档里的相对路径去仓库里找，找不到不代表环境坏了。
+   - **等价手工路径（QA 实测跑通，两条路并存、结果一致，不是矛盾）**——想看清每一步时用这组：
+     ```bash
+     cd backend
+     export JAVA_HOME="/c/Users/winc2/WorkBuddy/AI需求工作台/toolchain/jdk-17.0.2"
+     export PATH="$JAVA_HOME/bin:/c/Users/winc2/WorkBuddy/AI需求工作台/toolchain/apache-maven-3.9.9/bin:$PATH"
+     mvn -v                 # 期望：Apache Maven 3.9.9 / Java version: 17.0.2
+     mvn -B -o clean test
+     ```
+     - **`JAVA_HOME` 的形式取决于你调哪个入口**：走 **`mvn`（Git Bash 的 shell 脚本）→ 用 `/c/...`**；走 **`mvn.cmd`（Windows 批处理）→ 用 `C:\...`**。上面第 ① 条说的"Windows 形式"针对的是 `mvn.cmd`，两者不冲突。
+     - **路径里有中文（`AI需求工作台`），必须加引号**，否则空格/编码会把 `JAVA_HOME` 切坏。
+     - ⚠️ **`platform encoding: GBK` ⇒ surefire 控制台的中文会是乱码**（你会看到 `Maven home: C:\Users\...\AI???̨\...` 这种），**这不是环境坏了、也不是日志损坏**，只是控制台编码。**看到乱码别去查编码问题。**
    - **`backend/target/` 是独占资源**：同一时刻只允许一个 maven 进程。两个进程同时碰它（一个在 `clean`、一个在读 `target/classes`）会产生大批假失败——实测撞出过 `NoClassDefFoundError: CodeGenOutboxVO$ExpectedFileVO`、`PublishRecoveryJob$1`、`No qualifying bean of type 'GitLabApiClient'` 共 65 个 error，全是 `target/` 被半途删除导致的假象，代码一行没错。**跑之前先在群里说一句**，或者确认没有别的进程在用。
 3. **界面缺陷必须在真实入口用浏览器验证**，单元测试抓不到「数字闪一下」这类瞬时问题。建议用 25ms 间隔采样 DOM。
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
