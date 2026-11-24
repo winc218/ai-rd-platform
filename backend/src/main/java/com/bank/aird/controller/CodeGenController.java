@@ -23,9 +23,13 @@ import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.CodeGenRetryability;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
+import com.bank.aird.service.codegen.PatchBundleService;
 import com.bank.aird.service.codegen.PlatformGenCoordinator;
 import com.bank.aird.service.codegen.PublishOutboxService;
 import com.bank.aird.service.codegen.PublishRecoveryJob;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +56,8 @@ public class CodeGenController extends BaseController {
     private final ArtifactRejectionService artifactRejectionService;
     /** 详情/重试/列表共用的一处「重试可不可行」判据来源（{@code codegen_publish_outbox.state}）。 */
     private final PublishOutboxService publishOutboxService;
+    /** 路径C 形态1：导出补丁包（平台生成、人在本地提交）。 */
+    private final PatchBundleService patchBundleService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -60,7 +66,8 @@ public class CodeGenController extends BaseController {
                              RepoRepository repoRepository,
                              PublishRecoveryJob publishRecoveryJob,
                              ArtifactRejectionService artifactRejectionService,
-                             PublishOutboxService publishOutboxService) {
+                             PublishOutboxService publishOutboxService,
+                             PatchBundleService patchBundleService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -69,6 +76,7 @@ public class CodeGenController extends BaseController {
         this.publishRecoveryJob = publishRecoveryJob;
         this.artifactRejectionService = artifactRejectionService;
         this.publishOutboxService = publishOutboxService;
+        this.patchBundleService = patchBundleService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -214,6 +222,29 @@ public class CodeGenController extends BaseController {
         User user = currentUser();
         CodeGenTask task = localAgentGenCoordinator.retry(id, user.getId(), user.getName());
         return ApiResponse.ok(toVO(task));
+    }
+
+    /**
+     * 40. 导出补丁包（路径C 形态1：平台生成、人在本地提交）。
+     *
+     * <p><b>为什么需要它</b>：路径C 下平台<b>不 push</b>（身份/凭据 fail-closed，这是设计不是缺陷），
+     * 于是任务停在阻断态，而产物原本只在内存里活一下——人拿不到任何东西，"在本地提交"无从谈起。
+     * 这个端点把已落库的产物（V42）打成 zip，带上补丁、完整内容与"你该敲什么"的说明。</p>
+     *
+     * <p><b>权限与任务详情一致</b>（不加新权限点）：能看到这个任务的人就是该提交它的人；
+     * 断言"只有某些角色能下载"会把真正干活的人挡在外面。</p>
+     *
+     * <p><b>写一条审计</b>：导出是显式动作，写 {@code PATCH_BUNDLE_EXPORT}（任务 id、文件数/补丁数）。
+     * 除这一条之外不写任何业务表。</p>
+     */
+    @PostMapping("/code-gen/tasks/{id}/patch-bundle")
+    public ResponseEntity<byte[]> patchBundle(@PathVariable Long id) {
+        User user = currentUser();
+        PatchBundleService.Bundle bundle = patchBundleService.export(id, user.getId(), user.getName());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + bundle.fileName())
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(bundle.zip());
     }
 
     private CodeGenTaskVO toVO(CodeGenTask task) {

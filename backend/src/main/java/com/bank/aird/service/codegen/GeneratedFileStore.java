@@ -52,6 +52,10 @@ import java.util.List;
  * <p>内容看起来像二进制时，<b>照实落一行</b> {@code change_hint=BINARY_UNSUPPORTED}、
  * {@code content=null}，而不是跳过。跳过会让导出包少一个文件却完全看不出来——
  * 那才是最坏的一种"成功"。</p>
+ *
+ * <p><b>导出时怎么处理这种行（口径以 PatchBundleService 为准）</b>：不是"把这个文件从包里挑掉"，
+ * 而是<b>整包拒绝导出</b>并点名路径。因为补丁包是一个整体：少一个文件的包 {@code git apply} 完
+ * 就是一棵缺文件的树，而回查（P3）随后会判"缺失"——那时人已经把 commit 推上去了。</p>
  */
 @Service
 public class GeneratedFileStore {
@@ -105,7 +109,7 @@ public class GeneratedFileStore {
             }
             String content = artifact.content();
             if (looksBinary(content)) {
-                log.warn("产物疑似二进制，拒绝保存内容（导出补丁包时会被明确排除）：taskId={} path={}",
+                log.warn("产物疑似二进制，拒绝保存内容（导出补丁包时整包拒绝并点名路径）：taskId={} path={}",
                         taskId, path);
                 rows.add(row(taskId, path, null, BINARY_UNSUPPORTED, now));
                 continue;

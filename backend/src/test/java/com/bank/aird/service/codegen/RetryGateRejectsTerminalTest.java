@@ -356,7 +356,8 @@ class RetryGateRejectsTerminalTest {
                         repoRepository,
                         org.mockito.Mockito.mock(PublishRecoveryJob.class),
                         org.mockito.Mockito.mock(ArtifactRejectionService.class),
-                        outboxService);
+                        outboxService,
+                        org.mockito.Mockito.mock(PatchBundleService.class));
         java.lang.reflect.Method toVo = com.bank.aird.controller.CodeGenController.class
                 .getDeclaredMethod("toVO", CodeGenTask.class);
         toVo.setAccessible(true);

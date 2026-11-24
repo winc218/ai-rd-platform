@@ -463,13 +463,30 @@ public class GitLabSyncService {
      * 把「读不了」当成「没有」会让恢复任务把一次其实成功的提交判成没提交。</p>
      */
     public String getFileContent(Long repoId, String branchName, String filePath) {
+        return getFileContent(repoId, branchName, filePath, null);
+    }
+
+    /**
+     * 读某个 ref 上某个文件的内容（<b>按操作人解析读凭据</b>）。
+     *
+     * <p><b>为什么要带 actorUserId</b>：私有仓库上，能不能读到这个文件取决于"用谁的钥匙"。
+     * 导出补丁包要读<b>基线</b>上的同名文件来判断"新增还是修改"，读不到会退化成"按新增生成"——
+     * 那样 {@code git apply} 会把仓库里的原文件整份覆盖掉且不报冲突。所以这里必须用操作人
+     * 本人的读凭据（与「代码索引」「回查」同一套 {@code RepoReadTokenResolver}）。</p>
+     *
+     * @param repoId      仓库
+     * @param ref         commit sha 或分支名
+     * @param filePath    仓库内相对路径
+     * @param actorUserId 操作人（可空：空则只有仓库绑定/全局 Token）
+     * @return 文件内容；该 ref 上没有这个文件时返回 {@code null}（与"读失败"区分开）
+     */
+    public String getFileContent(Long repoId, String ref, String filePath, Long actorUserId) {
         Repo repo = repoService.getOrThrow(repoId);
+        String token = readTokenResolver.resolve(repo, actorUserId).token();
         if (isGitHub(repo)) {
-            return gitHubApiClient.getFileContent(projectRef(repo), filePath, branchName,
-                    resolveToken(repo));
+            return gitHubApiClient.getFileContent(projectRef(repo), filePath, ref, token);
         }
-        return gitLabApiClient.getFileContent(projectRef(repo), filePath, branchName,
-                resolveToken(repo));
+        return gitLabApiClient.getFileContent(projectRef(repo), filePath, ref, token);
     }
 
     /**
