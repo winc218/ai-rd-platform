@@ -319,6 +319,11 @@ class PatchBundleServiceTest {
         assertEquals("delete", absent.path("changeHint").asText(),
                 "changeHint 仍记模型声明的 delete：回查侧就是按它判「不存在即 matched」，改词会让判据失配");
         assertFalse(zip.containsKey("patches/" + gone + ".patch"), "absent 项不生成补丁（基线里没有可删的内容）");
+        // 包内 README 必须交代这一项，否则人翻包时看不到它，会以为平台漏了
+        String readme = new String(zip.get("README.md"), StandardCharsets.UTF_8);
+        assertTrue(readme.contains("无需处理的删除项"), readme);
+        assertTrue(readme.contains(gone), readme);
+        assertTrue(readme.contains("该文件在基线中不存在，无需删除"), readme);
     }
 
     @Test

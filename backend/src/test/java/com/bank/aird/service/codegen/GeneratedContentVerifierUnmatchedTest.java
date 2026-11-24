@@ -297,6 +297,31 @@ class GeneratedContentVerifierUnmatchedTest {
         assertTrue(text.contains("等 200 个"), "截断也要说出真数：" + text.substring(Math.max(0, text.length() - 40)));
     }
 
+    // ---------- AC13：absent 项在回查里算 matched（判据必须是 changeHint，不是 diffKind） ----------
+
+    @Test
+    @DisplayName("AC13 absent 项（模型声明删、基线里也没有）在回查里算 matched")
+    void absentItemIsMatchedNotMismatched() {
+        Fixture f = fixture("absent-ac13");
+        String gone = "src/main/java/com/bank/gen/Gone.java";
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(PATH_A, "AService", CONTENT_A, false, "CREATE"),
+                new PlatformGenCoordinator.GenArtifact(gone, "Gone", null, false, "DELETE")));
+        doReturn(CONTENT_A).when(gitLabSyncService).getFileContent(anyLong(), anyString(), eq(PATH_A), any());
+        // 分支上没有这个文件；基线里也没有（导出侧会把它写成 diffKind=absent）
+        doReturn(null).when(gitLabSyncService).getFileContent(anyLong(), anyString(), eq(gone), any());
+
+        GeneratedContentVerifier.ContentCheck check =
+                verifier.verify(f.taskId(), f.repoId(), CODE, 7L, List.of(PATH_A), true, true);
+
+        assertTrue(check.matched().contains(gone),
+                "「模型说删、分支上确实没有」= 正确状态 → matched：" + check);
+        assertFalse(check.mismatched().contains(gone),
+                "若有人把判据从 changeHint 改成 diffKind，absent 会掉进「被改动」——这条就是那道护栏");
+        assertFalse(check.missing().contains(gone), "基线里没有、分支上也没有 ≠ 缺失");
+        assertFalse(check.failed());
+    }
+
     // ==================== 脚手架 ====================
 
     private record Fixture(Long taskId, Long repoId, Long leaderId, String repoKey) {

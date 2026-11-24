@@ -262,12 +262,12 @@ public class PatchBundleService {
      * {@code String null}，既表示"基线里没有这个文件"（权威结论），又表示"读不到"（未知）。
      * 两者在下游被当成同一件事，于是删除项被静默丢掉、诊断文案还告诉人"没有可导出的差异"。</p>
      */
-    enum BaselineKind { FOUND, ABSENT, UNREADABLE }
+    enum BaselineKind { PRESENT, ABSENT, READ_FAILED }
 
-    /** 一次基线读取的结果。{@code UNREADABLE} 不会往下传（就地抛 502）。 */
+    /** 一次基线读取的结果。{@code READ_FAILED} 不会往下传（就地抛 502）。 */
     record BaselineLookup(BaselineKind kind, String content) {
         static BaselineLookup found(String content) {
-            return new BaselineLookup(BaselineKind.FOUND, content);
+            return new BaselineLookup(BaselineKind.PRESENT, content);
         }
 
         static BaselineLookup absent() {
@@ -321,8 +321,8 @@ public class PatchBundleService {
     /**
      * 读基线内容（<b>三态</b>）。
      *
-     * @return {@link BaselineKind#FOUND}（拿到内容）/ {@link BaselineKind#ABSENT}（基线里确实没有）
-     * @throws BusinessException 502：读失败（{@link BaselineKind#UNREADABLE} 就地抛出，绝不降级成新增）
+     * @return {@link BaselineKind#PRESENT}（拿到内容）/ {@link BaselineKind#ABSENT}（基线里确实没有）
+     * @throws BusinessException 502：读失败（{@link BaselineKind#READ_FAILED} 就地抛出，绝不降级成新增）
      */
     private BaselineLookup readBaseline(CodeGenTask task, String ref, String path, Long actorUserId) {
         if (task.getRepoId() == null || ref == null || ref.isBlank()) {
@@ -431,6 +431,22 @@ public class PatchBundleService {
         sb.append("回到平台点「回查」。平台会按 `manifest.json` 逐文件核对分支上的内容 sha256：\n");
         sb.append("**改一个字节（包括行尾 CRLF/LF 差异）都会被判不一致**，并列出具体路径。\n");
         sb.append("请原样提交这份包里的内容，不要顺手格式化。\n\n");
+
+        // 「模型声明要删、基线里没有它」的条目：导出包里没有它的补丁，但必须说明白，
+        // 否则人翻包时看不到这一项，会以为平台漏了。
+        java.util.List<ManifestFile> absent = files.stream()
+                .filter(f -> ABSENT.equals(f.diffKind()))
+                .toList();
+        if (!absent.isEmpty()) {
+            sb.append("## 无需处理的删除项\n\n");
+            sb.append("以下文件**模型声明要删除，但平台在基线 ").append(base)
+                    .append(" 中没有找到它**——删除无动作可做，`patches/` 里也没有它们：\n\n");
+            for (ManifestFile f : absent) {
+                sb.append("- `").append(f.path()).append("`：该文件在基线中不存在，无需删除")
+                        .append("（模型声明要删，平台未在基线中找到）\n");
+            }
+            sb.append("\n");
+        }
 
         if (task.getBaseSha() == null || task.getBaseSha().isBlank()) {
             sb.append("> ⚠️ 本任务**没有记录基线 commit**，补丁是按 `").append(base)
