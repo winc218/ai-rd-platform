@@ -69,7 +69,8 @@ public class GitIdentityResolver {
         IdentityPath path = pathSelector.selectPath(hasCredential);
 
         // fail-closed：路径B（服务账号代提交）须通过「特例开关 + 授权留痕」双门禁，未满足即阻断（P0 / 60-3）；
-        // 路径A 为 no-op；路径C（半自动未实现）由下方分支 fail-closed 阻断。
+        // 路径A 为 no-op；路径C（半自动，形态1 已上线）由下方分支 fail-closed 阻断——
+        // 平台仍不代 push（60-3），阻断文案给出「绑凭据 / 导出补丁包」两条出路。
         pathSelector.assertImplementable(path);
 
         PushCredential pushCredential = null;
