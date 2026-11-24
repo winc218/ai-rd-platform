@@ -17,11 +17,14 @@
 >
 > **① 当前基线（口径写清楚，别把两种数混起来）**
 > - **后端全量实跑**（QA 于 **2026-11-25 01:45** 本机跑，非转述）：`cd backend && mvn -B -o clean test` → **`Tests run: 1302, Failures: 0, Errors: 0, Skipped: 6` + `BUILD SUCCESS`（2 分 04 秒）**。surefire 聚合 **213 个 `TEST-*.xml` = 213 个测试类**。
+>   - **本机跑之前先读 §六 第 2 条**：这台 Windows 开发机有三个坑（`JAVA_HOME` 要用 Windows 形式、Mockito 要挂 `-javaagent`、`TEMP` 要指到工作区），封装在 `tools/run-tests-merge.sh` 里。QA 这次是显式 `export JAVA_HOME=<jdk-17.0.2> && export PATH="$JAVA_HOME/bin:<maven>/bin:$PATH"` 后直接 `mvn -B -o clean test` 跑通的——**两条路都行，但别在裸环境里直接敲 `mvn`**。
 >   - **跑的是 `788ba56`，工作树完全干净**（`git status --short` 为空）——所以这是"纯 commit 数"，不带任何"未提交文件"的尾巴。
 >   - **两次实跑结论一致**：先在 `c71c237 + 2 个未提交文件` 上跑出 1302/0/0/6，再在干净的 `788ba56` 上复跑同样 1302/0/0/6（那 2 个文件就是被 `788ba56` 收口的）。**说明这个数不是偶然。**
 >   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 788ba56..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1302 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`788ba56..HEAD` 只改了 `docs/PROGRESS.md`）。
 >   - ⚠️ **上述自检只覆盖「已提交」的历史**。若 `git status --short` 非空（有人正在改代码），那 1302 **不代表那个未提交状态**——本仓常年有在途改动，看到脏树时别把这行当现状。
->   - 6 个 skipped 是 `AiLiveProbeTest` 等**需要外部环境变量**的用例，正常跳过，不是失败。
+>   - **6 个 skipped 不是同一个原因，别混成一句**（逐条核过 surefire XML）：
+>     - **5 个是环境变量**：`AiLiveProbeTest` 4 条（`@EnabledIfEnvironmentVariable(AI_LIVE_PROBE)`，`:37`）+ `GitHubApiClientLiveProbeTest` 1 条（`GITHUB_LIVE_PROBE`，`:37`）。这类"没配 key 就整类不跑"是设计，不是失败。
+>     - **1 个是数据依赖，属覆盖盲区**：`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`:148`）用 `assumeTrue(req != null, …)`（`:153`）要一个 `SPEC_APPROVED` 状态的需求做合法起点，种子库里没有就静默跳过。⚠️ **这不是环境限制，是覆盖盲区**——"ASYNC 派发真的把任务推进状态"这条路径**当前没有自动化覆盖**（该用例要断言的正是"任务离开 PENDING"，作者刻意不看落库）。**补种子数据即可修好，但是否补由 lead/工程师定，测试本身先不动。**
 >   - **静态方法数 1288**（`@Test` 1286 + `@ParameterizedTest` 2）与实跑 1302 **差 14**：类数完全一致（213），差异全在方法展开（参数化 / `@Nested` / `@TestFactory`）。**引用时以实跑 1302 为准，1288 只作静态附注。**
 >   - ⚠️ **必须带 `clean`**：不带时 `testCompile` 会假报「找不到符号 `MrApprovalRecord`」——实体与仓库都在且被 git 跟踪，纯属 `target/` 陈旧半写产物。**别把这类报错当成"树坏了"，`mvn -B -o clean test` 一次就过。**
 > - **前端契约脚本**（同一批逐个实跑）：`frontend/scripts/*.test.mjs` 共 **16 个、16/16 exit=0、合计 1194 条断言**。逐脚本条数见下方折叠表；**`spec-pre-review-contract` 一个脚本就 637 条（占 53%）**，写总量时最容易漏它。
@@ -63,6 +66,7 @@
 > - **审计导出仍封顶 5 万条**（`Constants.AUDIT_EXPORT_MAX_ROWS`）；`selectable-tree` L 档仍约 12 s；GoldenDB 真实库**未压测**。
 > - **GitHub 仓库仍未支持邮箱注册校验**：`GitLabSyncService.java:551` 仍 `requireGitLab(repo, "GitHub 用户邮箱映射校验")` 直接拒绝。
 > - **Git 身份四态在默认配置下只有三档可达**（`3ff90aa`）：`app.git-identity.enforce-domain` **默认 `false`**，关闭时跳过黑名单与白名单两道闸，`LeaderGitIdentityResolver` **不再产出 `DOMAIN_NOT_ALLOWED`**，历史「域不合规」的数据会直接显示 `OK`（`domainAllowed` 字段仍如实为 `false`，只是不再据此判定）。**默认下实际可达 = `NOT_MAINTAINED` / `EMAIL_UNVERIFIED` / `OK` 三档**；`DOMAIN_NOT_ALLOWED` 只在开关打开时出现。**别把「四档默认都可达」写进任何材料**，也**别把那条映射当死代码删**——契约里留了断言要求它保留。同理：**平台从不验证提交人是谁**，邮箱域校验只是"配置写对了没有"（26 号文 §4.2，A1 仍是自述，不得升 A2）。
+>   - ⚠️ **但它不是"硬编码关闭"，是环境变量可覆盖**：`enforce-domain: ${GIT_IDENTITY_ENFORCE_DOMAIN:false}`（`application.yml:256`），**部署时置 `GIT_IDENTITY_ENFORCE_DOMAIN=true` 即可打开，无需改代码重新构建**。防线还在，只是默认关——安全评审看到"默认关闭"会紧张，请连同这句一起给。
 >
 > **④ 下一步候选（把已做掉的划掉，只留真待办）**
 > - ~~真实 AI 模型接入~~ **已完成**（v1.2）。
@@ -220,6 +224,7 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
 4. **阶段确认权按 `MergedStageEnum.getConfirmRole()` 判定**，只改数据库授权不生效。
 5. **门禁类校验必须放在 `stateMachine.transition` 之前**，否则状态会先推进再报错。
 6. **每次代码更新后必须同步到 GitHub**（见本文件第七节末尾）。无论在哪台机器、哪个平台开发，改完就推，不要攒。同步命令：`./sync.sh "说明"`。
+7. **断言必须落在链路末端，不能停在"算值那一步"**。凡是「A 算 → B 组装 → C 展示」的链路，单测把 A 测成全绿也挡不住 B 里漏填一行——本仓已经栽过两次：`retryableState` 加了字段却没人填（恒 `null`）、`RepoLeaderVO.git` 判定算出来了但列表页没带出去。判据：**至少有一条用例经控制器/接口断言最终字段**（例：`controllerListFlowsResolverOutputIntoVO` 走 `RepoLeaderController.list()` 断 `VO.git.state()/stateLabel()/hint()`）。**这类缺陷的形态是"算得出来、没接上线"，而它单测永远抓不到。**
 
 ## 七、代码仓库与协作方式
 
