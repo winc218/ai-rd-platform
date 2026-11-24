@@ -76,6 +76,14 @@ public class LocalAgentGenCoordinator {
     /** 重试门禁要查发布失败分类：{@code FAILED_TERMINAL} 不许从人工入口绕过去重跑一遍。 */
     private final PublishOutboxService publishOutboxService;
 
+    /**
+     * 回查时的<b>内容对账</b>（P3）：证明「你推的就是平台给你的那份」，而不只是「有差异」。
+     *
+     * <p>没有落库产物的任务（V42 之前）返回 {@code applied=false}，此时保持原判定——
+     * 「没素材」不能变成「判失败」。</p>
+     */
+    private final GeneratedContentVerifier contentVerifier;
+
     @Value("${app.codegen.reject-rollback-node:AUTO_BY_DEFECT}")
     private String rejectRollbackNode;
 
@@ -91,7 +99,8 @@ public class LocalAgentGenCoordinator {
                                     RepoLeaderService repoLeaderService,
                                     AuditLogService auditLogService,
                                     IdGenerator idGenerator,
-                                    PublishOutboxService publishOutboxService) {
+                                    PublishOutboxService publishOutboxService,
+                                    GeneratedContentVerifier contentVerifier) {
         this.requirementRepository = requirementRepository;
         this.reqRepoLinkRepository = reqRepoLinkRepository;
         this.codeGenTaskRepository = codeGenTaskRepository;
@@ -105,6 +114,7 @@ public class LocalAgentGenCoordinator {
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
         this.publishOutboxService = publishOutboxService;
+        this.contentVerifier = contentVerifier;
     }
 
     // ---------- 启动（阻断） ----------
@@ -317,6 +327,24 @@ public class LocalAgentGenCoordinator {
             effectiveReason = result.reason();
         }
 
+        // ================= 内容对账（P3）=================
+        // 「有差异」不等于「是这份」。逐文件比 sha256，三类结论分开报：
+        // 被改动（要他把改动退回去或说明）与缺失（要他补推）是两条不同的路。
+        // 读取失败会抛（上层按「没取得结论」处理），绝不落成 mismatched——
+        // 把「查不了」写成「你改坏了」，会让人去改一份本来没问题的代码。
+        GeneratedContentVerifier.ContentCheck contentCheck =
+                contentVerifier.verify(task.getId(), task.getRepoId(), verifiedShaOf(task, result), operatorId);
+        if (contentCheck.failed()) {
+            finalPassed = false;
+            // 内容不一致是最直接的原因，放最前面；若身份也没过，接在后面，别把两条线索丢一条
+            effectiveReason = GeneratedContentVerifier.failureReason(contentCheck)
+                    + (identityOk ? "" : "；同时：" + nvl(effectiveReason));
+            log.warn("回查内容对账不通过：taskId={} mismatched={} missing={}",
+                    task.getId(), contentCheck.mismatched(), contentCheck.missing());
+        } else if (contentCheck.applied()) {
+            effectiveReason = nvl(effectiveReason) + "；" + GeneratedContentVerifier.passReason(contentCheck);
+        }
+
         CodeGenVerifyRecord record = new CodeGenVerifyRecord();
         record.setId(idGenerator.nextId());
         record.setCodeGenTaskId(task.getId());
@@ -352,6 +380,11 @@ public class LocalAgentGenCoordinator {
         if (shaDecision.note() != null) {
             detail.put("commitShaBackfill", shaDecision.note());
         }
+        // 内容对账的三类明细进快照：界面要显示「几个被改动、几个缺失、分别是哪些」
+        detail.put("contentCheckApplied", contentCheck.applied());
+        detail.put("contentMatched", contentCheck.matched());
+        detail.put("contentMismatched", contentCheck.mismatched());
+        detail.put("contentMissing", contentCheck.missing());
         task.setVerifyDetailJson(JsonUtil.toJson(detail));
         // 【V36】无论通过还是失败都落结论：通过时也有信息量（例如「变更文件数 6」）。
         // 与 lastVerifyAt 用同一时刻，避免「原因」与「时间」对不上。
