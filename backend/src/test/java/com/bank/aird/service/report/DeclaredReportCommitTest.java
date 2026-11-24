@@ -272,6 +272,6 @@ class DeclaredReportCommitTest {
                 // report_commit 与 codeCommit 分开，让 SAME_COMMIT 这条短路不抢在前面
                 REPORT, Boolean.TRUE, DIR + "/jacoco.xml", "VERIFIED：3 份文件与上传件 sha256 一致",
                 AncestryState.SAME_COMMIT, "同一个提交",
-                Boolean.TRUE, List.of());
+                Boolean.TRUE, List.of(), null, null);
     }
 }

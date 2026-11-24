@@ -226,7 +226,26 @@ public class EvidenceFactsCollector {
                 ingest == null ? null : ingest.getAncestryState(),
                 ingest == null ? null : ingest.getAncestryNote(),
                 product,
-                List.of());
+                List.of(),
+                // P7 差额：state 为 null 表示这一行产生于 P7 之前（没采集过），原样透传
+                vr == null ? null : vr.getUnmatchedState(),
+                vr == null ? null : countOf(vr.getUnmatchedFiles()));
+    }
+
+    /**
+     * 差额路径文本 → 条数。
+     *
+     * <p>{@code null}（未知/历史行）→ {@code null}；空串（查过了，确实没有包外文件）→ {@code 0}。
+     * 这两个必须分开：前者是"我不知道"，后者是"我查了，没有"。</p>
+     */
+    private static Integer countOf(String unmatchedFiles) {
+        if (unmatchedFiles == null) {
+            return null;
+        }
+        if (unmatchedFiles.isBlank()) {
+            return 0;
+        }
+        return unmatchedFiles.split("、", -1).length;
     }
 
     /** ⑧：把 ⑥⑦ 的评估挂进事实（等级由 resolver 取 min）。 */
@@ -241,7 +260,7 @@ public class EvidenceFactsCollector {
                 plain.declaredCommit(), plain.buildInfoCommit(), plain.ownership(), plain.ownershipBasis(),
                 plain.receiptState(), plain.reportCommit(), plain.reportTreeVerified(),
                 plain.reportTreePaths(), plain.reportTreeNote(), plain.ancestryState(), plain.ancestryReason(),
-                plain.productPresent(), dependencies);
+                plain.productPresent(), dependencies, plain.unmatchedState(), plain.unmatchedCount());
     }
 
     /** 该阶段是否已有"人写的或模型生成的"产物（E1 的唯一输入）。 */

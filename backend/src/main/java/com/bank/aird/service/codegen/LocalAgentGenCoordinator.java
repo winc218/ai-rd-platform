@@ -332,13 +332,21 @@ public class LocalAgentGenCoordinator {
         // 被改动（要他把改动退回去或说明）与缺失（要他补推）是两条不同的路。
         // 读取失败会抛（上层按「没取得结论」处理），绝不落成 mismatched——
         // 把「查不了」写成「你改坏了」，会让人去改一份本来没问题的代码。
-        GeneratedContentVerifier.ContentCheck contentCheck =
-                contentVerifier.verify(task.getId(), task.getRepoId(), verifiedShaOf(task, result), operatorId);
+        // 变更清单直接取回查那一次 compare 的结果：**不新增外部调用**（两次 compare 之间上游可能变，
+        // 会得出两份自相矛盾的结论）。无基线时它是 null，差额只能判 UNKNOWN。
+        GeneratedContentVerifier.ContentCheck contentCheck = contentVerifier.verify(
+                task.getId(), task.getRepoId(), verifiedShaOf(task, result), operatorId,
+                result.changedFiles(), result.changedFilesComplete(), result.comparedWithBase());
+        // 【P7】差额永不参与放行：下面只把它**追加成一句话**，一个字都不改 finalPassed 的判定。
+        String unmatchedSentence = GeneratedContentVerifier.unmatchedReason(contentCheck.unmatched());
         if (contentCheck.failed()) {
             finalPassed = false;
             // 内容不一致是最直接的原因，放最前面；若身份也没过，接在后面，别把两条线索丢一条
             effectiveReason = GeneratedContentVerifier.failureReason(contentCheck)
-                    + (identityOk ? "" : "；同时：" + nvl(effectiveReason));
+                    + (identityOk ? "" : "；同时：" + nvl(effectiveReason))
+                    // AC2：已经失败了也要把差额列出来——两条线都要留，
+                    // 不许因为"反正不通过"就把"平台没看哪些文件"这件事吞掉
+                    + (unmatchedSentence == null ? "" : "；" + unmatchedSentence);
             log.warn("回查内容对账不通过：taskId={} mismatched={} missing={}",
                     task.getId(), contentCheck.mismatched(), contentCheck.missing());
         } else if (contentCheck.applied()) {
@@ -365,6 +373,9 @@ public class LocalAgentGenCoordinator {
         record.setCommitterEmail(result.committerEmail());
         record.setIdentityMatched(result.identityMatched());
         record.setIdentityMismatchReason(result.identityMismatchReason());
+        // V43：差额单独成列（塞进 verify_reason 会被 VARCHAR(1000) 截成半句）
+        record.setUnmatchedState(contentCheck.unmatched().state().name());
+        record.setUnmatchedFiles(joinUnmatched(contentCheck.unmatched()));
         verifyRecordRepository.save(record);
 
         task.setLastVerifyAt(Instant.now());
@@ -387,6 +398,10 @@ public class LocalAgentGenCoordinator {
         detail.put("contentMissing", contentCheck.missing());
         // 二进制未比对：单独一档，别让它看起来像"已一致"（平台根本不保存它的内容）
         detail.put("contentBinarySkipped", contentCheck.binarySkipped());
+        // 差额四态进快照：界面要显示"不在对账范围 N 个"，且 UNKNOWN 不许渲染成 0 个
+        detail.put("unmatchedState", contentCheck.unmatched().state().name());
+        detail.put("unmatchedCount", contentCheck.unmatched().paths().size());
+        detail.put("unmatchedFiles", contentCheck.unmatched().paths());
         task.setVerifyDetailJson(JsonUtil.toJson(detail));
         // 【V36】无论通过还是失败都落结论：通过时也有信息量（例如「变更文件数 6」）。
         // 与 lastVerifyAt 用同一时刻，避免「原因」与「时间」对不上。
@@ -678,6 +693,41 @@ public class LocalAgentGenCoordinator {
             fromLinks.add(link.getRepoId());
         }
         return fromLinks;
+    }
+
+    /** 差额路径落库的文本上限（与 diffSummary 同风格；超了截断并写"等 N 个"）。 */
+    private static final int UNMATCHED_TEXT_MAX = 2000;
+
+    /**
+     * 差额路径 → 落库文本。
+     *
+     * <p>取值约定（与 V43 注释一致）：{@code null} = 没有清单可写（历史行 / 未知 / 不适用）；
+     * {@code ""} = 查过了，确实没有包外文件。</p>
+     *
+     * @param unmatched 差额
+     * @return 落库文本
+     */
+    static String joinUnmatched(GeneratedContentVerifier.UnmatchedSet unmatched) {
+        if (unmatched == null || unmatched.state() == GeneratedContentVerifier.UnmatchedState.UNKNOWN
+                || unmatched.state() == GeneratedContentVerifier.UnmatchedState.NOT_APPLICABLE) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        int written = 0;
+        for (String path : unmatched.paths()) {
+            String next = sb.length() == 0 ? path : "、" + path;
+            if (sb.length() + next.length() > UNMATCHED_TEXT_MAX) {
+                // 截断就要说出来：剩下的条数是一个**真数**，不是"大约"
+                sb.append("…等 ").append(unmatched.paths().size()).append(" 个");
+                return sb.toString();
+            }
+            sb.append(next);
+            written++;
+        }
+        if (written < unmatched.paths().size()) {
+            sb.append("…等 ").append(unmatched.paths().size()).append(" 个");
+        }
+        return sb.toString();
     }
 
     private Map<String, Object> verifyDetail(GitLabSyncService.VerifyResult r) {

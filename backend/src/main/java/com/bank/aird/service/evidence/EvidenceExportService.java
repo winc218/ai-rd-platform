@@ -197,7 +197,7 @@ public class EvidenceExportService {
         List<String> ordered = new ArrayList<>();
         for (String key : List.of("hasIngest", "changedFileCount", "changedCountSource", "branchExists",
                 "commitExists", "ownership", "ownershipBasis", "reportTreeVerified", "reportCommit",
-                "ancestryState")) {
+                "ancestryState", "unmatched")) {
             String value = facts.get(key);
             if (value != null && !value.isBlank()) {
                 ordered.add(key + "=" + value);

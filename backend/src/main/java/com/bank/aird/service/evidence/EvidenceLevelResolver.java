@@ -379,6 +379,10 @@ public class EvidenceLevelResolver {
         put(map, "reportCommit", facts.reportCommit());
         put(map, "ancestryState", facts.ancestryState());
         // 导出件（第 12/14/15/17 列）与界面都要读这四个，所以它们也是 facts 的一部分：
+        // 差额：**无值也要发射**（写"未采集"）。省略这个键等于告诉读者"没有差额"，
+        // 而"没采集"和"没有"是两件事——这条规矩本仓已经用四次代价学过。
+        map.put("unmatched", facts.unmatchedState() == null ? "未采集"
+                : facts.unmatchedState() + "/" + (facts.unmatchedCount() == null ? "—" : facts.unmatchedCount()));
         put(map, "codeCommit", facts.codeCommit());
         put(map, "branchName", facts.branchName());
         put(map, "authorEmail", facts.authorEmail());

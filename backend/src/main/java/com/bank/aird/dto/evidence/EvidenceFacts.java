@@ -93,7 +93,19 @@ public record EvidenceFacts(
         AncestryState ancestryState,
         String ancestryReason,
         Boolean productPresent,
-        List<EvidenceAssessment> dependsOn) {
+        List<EvidenceAssessment> dependsOn,
+        /**
+         * 对账差额的状态（P7 / V43）：{@code KNOWN} / {@code UNKNOWN} / {@code TRUNCATED} /
+         * {@code NOT_APPLICABLE}。
+         *
+         * <p><b>{@code null} = 没采集过</b>（P7 之前的历史行）。导出件必须把它写成"未采集"，
+         * <b>不得</b>省略这个键，也不得写成"全部在核对范围内"——省略等于让读者以为"没有差额"。</p>
+         *
+         * <p>追加在末位：本 record 是位置构造，插中间会静默打乱所有调用点的实参顺序。</p>
+         */
+        String unmatchedState,
+        /** 差额路径条数（{@code KNOWN}/{@code TRUNCATED} 时为真数；其余为 null）。 */
+        Integer unmatchedCount) {
 
     /**
      * 空事实（该阶段没有任何记录时使用，合成 E0）。
@@ -109,7 +121,7 @@ public record EvidenceFacts(
                 null, null, null, null, null, null, null, null,
                 null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, Boolean.FALSE, List.of());
+                null, null, null, null, null, null, Boolean.FALSE, List.of(), null, null);
     }
 
     /**

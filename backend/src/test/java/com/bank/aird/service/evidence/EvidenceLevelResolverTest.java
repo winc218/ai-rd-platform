@@ -107,7 +107,8 @@ class EvidenceLevelResolverTest {
                     changedFileCount, changedCountSource, passed, authorName, authorEmail, identityMatched,
                     identityMismatchReason, ingestId, ingestStage, ingestedAt, declaredCommit, buildInfoCommit,
                     ownership, ownershipBasis, receiptState, reportCommit, reportTreeVerified,
-                    null, reportTreeNote, ancestryState, null, productPresent, dependsOn);
+                    null, reportTreeNote, ancestryState, null, productPresent, dependsOn,
+                    null, null);
         }
     }
 

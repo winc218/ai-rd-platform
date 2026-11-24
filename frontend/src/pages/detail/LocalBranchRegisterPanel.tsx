@@ -89,6 +89,26 @@ export default function LocalBranchRegisterPanel({
     }
   }, [task?.verifyDetailJson]);
 
+  /**
+   * 对账差额（P7）：从 `verifyDetailJson` 读四态 + 真数。
+   *
+   * <p>解析失败当没有——但不能当成"没有差额"，所以返回 null，界面不渲染这一块。</p>
+   */
+  const unmatched = useMemo(() => {
+    try {
+      const d = task?.verifyDetailJson ? JSON.parse(task.verifyDetailJson) : null;
+      if (!d || !d.unmatchedState || d.unmatchedState === 'NOT_APPLICABLE') {
+        return null;
+      }
+      const paths: string[] = Array.isArray(d.unmatchedFiles) ? d.unmatchedFiles : [];
+      // 总数优先用后端给的 count：落库文本会被 2000 字符截断，paths.length 可能小于真数
+      const count = typeof d.unmatchedCount === 'number' ? d.unmatchedCount : paths.length;
+      return { state: String(d.unmatchedState), count, paths };
+    } catch {
+      return null;
+    }
+  }, [task?.verifyDetailJson]);
+
   return (
     <Card
       size="small"
@@ -200,6 +220,48 @@ export default function LocalBranchRegisterPanel({
         />
       )}
 
+      {/* 对账差额（P7）：中性色——红=出问题、绿=平台已核实，这一块两者都不是。
+          四态各有各的说法，UNKNOWN/TRUNCATED **绝不许**渲染成"0 个"或"全部在范围内"。 */}
+      {unmatched && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12, borderColor: '#d9d9d9', background: '#fafafa' }}
+          message={
+            <Space size={12} wrap>
+              <span style={{ color: '#595959' }}>
+                {unmatched.state === 'UNKNOWN'
+                  ? '差额：未能取得本次提交的变更清单（这不是「没有」）'
+                  : unmatched.state === 'TRUNCATED'
+                    ? `不在对账范围 ${unmatched.count} 个（清单不完整，可能还有遗漏）`
+                    : unmatched.count > 0
+                      ? `不在对账范围 ${unmatched.count} 个`
+                      : '本次提交的全部变更均在核对范围内'}
+              </span>
+              {unmatched.state === 'KNOWN' && unmatched.count > 0 && (
+                <span style={{ fontSize: 12, color: '#8c8c8c' }}>
+                  平台未核对它们的内容，但不会因此判失败
+                </span>
+              )}
+            </Space>
+          }
+          description={
+            unmatched.paths.length > 0 && (
+              <div style={{ fontSize: 12 }}>
+                <PathList label="包外文件" paths={unmatched.paths.slice(0, UNMATCHED_PREVIEW_LIMIT)}
+                  tone="#595959" />
+                {unmatched.count > UNMATCHED_PREVIEW_LIMIT && (
+                  // 这两个数都是真数：不写「上限加号」那种写法，那会让人以为只多了上限那么多个
+                  <div style={{ color: '#8c8c8c' }}>
+                    另有 {unmatched.count - UNMATCHED_PREVIEW_LIMIT} 个，见回查详情
+                  </div>
+                )}
+              </div>
+            )
+          }
+        />
+      )}
+
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>① 登记分支名</div>
       {status === 'BLOCKED' && (
         <Alert
@@ -282,6 +344,9 @@ export default function LocalBranchRegisterPanel({
     </Card>
   );
 }
+
+/** 差额列表的界面预览上限（AC11）：超出只显示这么多条，但标题里的总数是真数。 */
+const UNMATCHED_PREVIEW_LIMIT = 50;
 
 /**
  * 路径明细（长列表可折叠）。

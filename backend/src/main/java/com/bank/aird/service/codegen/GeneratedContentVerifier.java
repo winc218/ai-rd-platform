@@ -10,7 +10,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 回查时的<b>内容对账</b>（路径C 形态1 的价值所在，P3）。
@@ -59,6 +62,44 @@ public class GeneratedContentVerifier {
     }
 
     /**
+     * 差额结论的四态。<b>不许压成两态。</b>
+     *
+     * <p>本仓已经在同一类坑里栽过四次：{@code changedCount=null} vs {@code 0}、
+     * 覆盖率「未采集」vs {@code 0.0%}、{@code NOT_VERIFIED} vs {@code FAIL}、{@code applied=false} vs「一致」。
+     * 每一次都是把"我不知道"写成了"我查过，没事"。</p>
+     */
+    public enum UnmatchedState {
+        /** 列出来了，可信。 */
+        KNOWN,
+        /** 有变更但没读到清单（无基线 / compare 读失败）→ 不能写"0 个"。 */
+        UNKNOWN,
+        /** 上游截断（GitHub 300 条）→ 列出来的不全，必须说"不完整"。 */
+        TRUNCATED,
+        /** 该任务没有落库产物（applied=false）→ 差额无从谈起。 */
+        NOT_APPLICABLE
+    }
+
+    /**
+     * 对账差额：本次提交相对基线的变更集合 − 补丁包内路径集合。
+     *
+     * @param state 四态
+     * @param paths 差额路径（{@code KNOWN}/{@code TRUNCATED} 时有意义）
+     * @param note  为什么是这个状态（给人看的一句话，可空）
+     */
+    public record UnmatchedSet(UnmatchedState state, List<String> paths, String note) {
+
+        /** 空清单的 KNOWN（"查过了，确实没有包外文件"）。 */
+        public static UnmatchedSet known(List<String> paths) {
+            return new UnmatchedSet(UnmatchedState.KNOWN, paths == null ? List.of() : paths, null);
+        }
+
+        /** 未知（附原因）。 */
+        public static UnmatchedSet unknown(String note) {
+            return new UnmatchedSet(UnmatchedState.UNKNOWN, List.of(), note);
+        }
+    }
+
+    /**
      * 对账结论。
      *
      * @param applied      是否真的比过（false = 该任务没有落库产物，调用方保持原判定）
@@ -66,14 +107,23 @@ public class GeneratedContentVerifier {
      * @param mismatched   内容不一致的路径
      * @param missing      分支上缺失的路径
      * @param binarySkipped 平台不保存内容的二进制产物路径（<b>未比对</b>，不参与判定）
+     * @param unmatched     对账差额（P7）：<b>永不参与判定</b>，只是"平台没看哪些文件"的事实
      */
     public record ContentCheck(boolean applied, List<String> matched, List<String> mismatched,
-                               List<String> missing, List<String> binarySkipped) {
+                               List<String> missing, List<String> binarySkipped,
+                               UnmatchedSet unmatched) {
 
-        /** 兼容 4 参调用（没有二进制项）。 */
+        /** 兼容 4 参调用（没有二进制项、差额未知）。 */
         public ContentCheck(boolean applied, List<String> matched, List<String> mismatched,
                             List<String> missing) {
-            this(applied, matched, mismatched, missing, List.of());
+            this(applied, matched, mismatched, missing, List.of(),
+                    UnmatchedSet.unknown("未传入变更清单"));
+        }
+
+        /** 兼容 5 参调用（带二进制、差额未知）。 */
+        public ContentCheck(boolean applied, List<String> matched, List<String> mismatched,
+                            List<String> missing, List<String> binarySkipped) {
+            this(applied, matched, mismatched, missing, binarySkipped, UnmatchedSet.unknown("未传入变更清单"));
         }
 
         /**
@@ -85,6 +135,8 @@ public class GeneratedContentVerifier {
          * 那是"未比对"，不是"不一致"。</p>
          */
         public boolean failed() {
+            // 差额（unmatched）**不在这里**：人多推一个工具脚本、顺手修一处格式、别人合并进来的内容，
+            // 都不该让回查失败——判失败只会逼人把这些藏起来，而藏起来比多推几个文件危险得多。
             return applied && (!mismatched.isEmpty() || !missing.isEmpty());
         }
 
@@ -104,9 +156,27 @@ public class GeneratedContentVerifier {
      * @return 结论（永不为 null）
      */
     public ContentCheck verify(Long taskId, Long repoId, String commit, Long actorUserId) {
+        return verify(taskId, repoId, commit, actorUserId, null, false, false);
+    }
+
+    /**
+     * 逐文件对账（P7：带上回查那次 compare 已经取到的变更清单）。
+     *
+     * <p><b>为什么清单是入参而不是在这里再查一次</b>：两次 compare 之间上游可能变，
+     * 会得出两份自相矛盾的结论；而且那是"同一事实问两遍"——本仓已经踩过。
+     * 调用方把 {@code verifyBranchAndCommit} 里那一次的结果传进来即可（AC9 的 {@code times(1)}）。</p>
+     *
+     * @param changedFiles         本次提交相对基线的变更路径（{@code null} = 未知）
+     * @param changedFilesComplete {@code changedFiles} 是否完整（GitHub 300 条截断时为 false）
+     * @param baseRecorded         任务是否记录了基线（false → 差额只能判 UNKNOWN）
+     */
+    public ContentCheck verify(Long taskId, Long repoId, String commit, Long actorUserId,
+                               List<String> changedFiles, boolean changedFilesComplete, boolean baseRecorded) {
         List<CodeGenFile> files = taskId == null ? List.of() : fileStore.listByTask(taskId);
         if (files.isEmpty() || repoId == null || commit == null || commit.isBlank()) {
-            return new ContentCheck(false, List.of(), List.of(), List.of());
+            return new ContentCheck(false, List.of(), List.of(), List.of(), List.of(),
+                    new UnmatchedSet(UnmatchedState.NOT_APPLICABLE, List.of(),
+                            "该任务没有落库产物，不适用内容对账"));
         }
         // 【P6-2 入口门禁】先确认有凭据再读。没有凭据时发出去的是匿名请求，私有库一律 404，
         // 而 404 会被下面解释成"分支上没有这个文件"→ 界面写「缺失（没推上来）」，
@@ -166,7 +236,8 @@ public class GeneratedContentVerifier {
         }
         log.info("内容对账：taskId={} matched={} mismatched={} missing={} binarySkipped={}",
                 taskId, matched.size(), mismatched.size(), missing.size(), binarySkipped.size());
-        return new ContentCheck(true, matched, mismatched, missing, binarySkipped);
+        return new ContentCheck(true, matched, mismatched, missing, binarySkipped,
+                unmatchedOf(files, changedFiles, changedFilesComplete, baseRecorded));
     }
 
     /**
@@ -194,12 +265,88 @@ public class GeneratedContentVerifier {
      */
     public static String passReason(ContentCheck check) {
         String base = check.total() + " 个文件与平台生成内容一致";
+        // 差额：**只是在通过的结论后面补一句事实**，不改变放行（AC12）
+        String unmatched = unmatchedReason(check.unmatched());
+        if (unmatched != null) {
+            base = base + "；" + unmatched;
+        }
         if (check.binarySkipped().isEmpty()) {
             return base;
         }
         // 不能只说"一致"：二进制没比过，说成一致会让人以为平台核对过它的内容
         return base + "；另有 " + check.binarySkipped().size()
                 + " 个二进制文件未比对（平台不保存其内容，也不为其判失败）";
+    }
+
+    /**
+     * 差额 = 变更集合 − 包内路径集合。
+     *
+     * <p><b>删除项不算差额</b>：它在 manifest 里，分支上确实删掉了它，它<b>会</b>出现在变更清单里——
+     * 那是包内文件，不是"平台没看的文件"。</p>
+     *
+     * @param files       落库产物（包内路径集合 P）
+     * @param changedFiles 变更集合 C（null = 未知）
+     * @param complete     C 是否完整
+     * @param baseRecorded 是否记录了基线
+     * @return 差额四态
+     */
+    static UnmatchedSet unmatchedOf(List<CodeGenFile> files, List<String> changedFiles,
+                                    boolean complete, boolean baseRecorded) {
+        if (!baseRecorded) {
+            // 无基线时 C 是"这一个提交改了哪些文件"，与"分支相对基线改了什么"不是同一把尺子。
+            // 拿它算差额，分支起点就存在的文件会全部被算成"额外"（或全不算）——两种都错。
+            return UnmatchedSet.unknown("本任务未记录基线");
+        }
+        if (changedFiles == null) {
+            return UnmatchedSet.unknown("未能取得本次提交的变更清单");
+        }
+        Set<String> packed = new HashSet<>();
+        for (CodeGenFile f : files) {
+            String p = PathNorm.of(f.getFilePath());
+            if (p != null && !p.isBlank()) {
+                packed.add(p);
+            }
+        }
+        List<String> extra = new ArrayList<>();
+        for (String raw : changedFiles) {
+            String p = PathNorm.of(raw);
+            if (p == null || p.isBlank() || packed.contains(p)) {
+                continue;
+            }
+            extra.add(p);
+        }
+        Collections.sort(extra);
+        return new UnmatchedSet(complete ? UnmatchedState.KNOWN : UnmatchedState.TRUNCATED, extra,
+                complete ? null : "变更文件数超过上游返回上限，清单不完整");
+    }
+
+    /**
+     * 差额的一句话（<b>前后端共用这一份真值</b>，界面不得另写一套说法）。
+     *
+     * <p>硬规则：{@code UNKNOWN} / {@code TRUNCATED} <b>不得</b>渲染成「0 个」或「全部在核对范围内」。</p>
+     *
+     * @param unmatched 差额
+     * @return 人话；{@code NOT_APPLICABLE} 返回 {@code null}（不适用就不该多一句话）
+     */
+    public static String unmatchedReason(UnmatchedSet unmatched) {
+        if (unmatched == null || unmatched.state() == UnmatchedState.NOT_APPLICABLE) {
+            return null;
+        }
+        return switch (unmatched.state()) {
+            case KNOWN -> unmatched.paths().isEmpty()
+                    ? "本次提交的全部变更均在核对范围内"
+                    : "另有 " + unmatched.paths().size() + " 个文件不在核对范围（" + brief(unmatched.paths())
+                            + "）：平台未核对它们的内容";
+            case TRUNCATED -> "变更文件超过上游返回上限，差额清单不完整；已列出 "
+                    + unmatched.paths().size() + " 个（" + brief(unmatched.paths()) + "），可能还有遗漏";
+            case UNKNOWN -> "未能取得本次提交的变更清单（" + nvlNote(unmatched.note())
+                    + "），因此无法判断是否有核对范围之外的文件——这不是「没有」";
+            case NOT_APPLICABLE -> null;
+        };
+    }
+
+    private static String nvlNote(String note) {
+        return note == null || note.isBlank() ? "原因未知" : note;
     }
 
     /** 路径列表 → 简称（超过 {@value #MAX_PATHS_IN_REASON} 个就省略，避免理由被列宽截断成半句）。 */
