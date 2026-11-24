@@ -385,6 +385,8 @@ public class LocalAgentGenCoordinator {
         detail.put("contentMatched", contentCheck.matched());
         detail.put("contentMismatched", contentCheck.mismatched());
         detail.put("contentMissing", contentCheck.missing());
+        // 二进制未比对：单独一档，别让它看起来像"已一致"（平台根本不保存它的内容）
+        detail.put("contentBinarySkipped", contentCheck.binarySkipped());
         task.setVerifyDetailJson(JsonUtil.toJson(detail));
         // 【V36】无论通过还是失败都落结论：通过时也有信息量（例如「变更文件数 6」）。
         // 与 lastVerifyAt 用同一时刻，避免「原因」与「时间」对不上。

@@ -12,6 +12,7 @@ import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.repository.AuditLogRepository;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.service.identity.RepoReadTokenResolver;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.repo.RepoService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -92,6 +93,14 @@ class PatchBundleServiceTest {
 
     @SpyBean
     private GitLabSyncService gitLabSyncService;
+    /** P6-2：导出前先要读凭据；测试环境没有全局 Token，给个固定值（本类测的是包的内容）。 */
+    @SpyBean
+    private RepoReadTokenResolver tokenResolver;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubReadCredential() {
+        doReturn("test-read-token").when(tokenResolver).requireToken(any(), any(), anyString());
+    }
 
     // ---------- 判据①：五类文件齐全 ----------
 

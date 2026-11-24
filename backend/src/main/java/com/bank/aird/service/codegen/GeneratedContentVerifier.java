@@ -2,7 +2,9 @@ package com.bank.aird.service.codegen;
 
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.entity.CodeGenFile;
+import com.bank.aird.entity.Repo;
 import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -45,29 +47,48 @@ public class GeneratedContentVerifier {
 
     private final GeneratedFileStore fileStore;
     private final GitLabSyncService gitLabSyncService;
+    private final RepoService repoService;
+    private final RepoReadAccess readAccess;
 
-    public GeneratedContentVerifier(GeneratedFileStore fileStore, GitLabSyncService gitLabSyncService) {
+    public GeneratedContentVerifier(GeneratedFileStore fileStore, GitLabSyncService gitLabSyncService,
+                                    RepoService repoService, RepoReadAccess readAccess) {
         this.fileStore = fileStore;
         this.gitLabSyncService = gitLabSyncService;
+        this.repoService = repoService;
+        this.readAccess = readAccess;
     }
 
     /**
      * 对账结论。
      *
-     * @param applied    是否真的比过（false = 该任务没有落库产物，调用方保持原判定）
-     * @param matched    一致的路径
-     * @param mismatched 内容不一致的路径
-     * @param missing    分支上缺失的路径
+     * @param applied      是否真的比过（false = 该任务没有落库产物，调用方保持原判定）
+     * @param matched      一致的路径
+     * @param mismatched   内容不一致的路径
+     * @param missing      分支上缺失的路径
+     * @param binarySkipped 平台不保存内容的二进制产物路径（<b>未比对</b>，不参与判定）
      */
     public record ContentCheck(boolean applied, List<String> matched, List<String> mismatched,
-                               List<String> missing) {
+                               List<String> missing, List<String> binarySkipped) {
 
-        /** 内容对账是否判失败（只有真的比过才算）。 */
+        /** 兼容 4 参调用（没有二进制项）。 */
+        public ContentCheck(boolean applied, List<String> matched, List<String> mismatched,
+                            List<String> missing) {
+            this(applied, matched, mismatched, missing, List.of());
+        }
+
+        /**
+         * 内容对账是否判失败（只有真的比过、且真的比出差异才算）。
+         *
+         * <p><b>二进制不在其内</b>：平台本来就不保存它的内容（{@code content=null}），
+         * 拿它去比 sha256 是拿 null 比一个真值——恒不相等，于是任务永久卡在
+         * {@code BLOCKED_VERIFY_FAILED}，而导出侧又整包 409：人怎么做都过不了。
+         * 那是"未比对"，不是"不一致"。</p>
+         */
         public boolean failed() {
             return applied && (!mismatched.isEmpty() || !missing.isEmpty());
         }
 
-        /** 总数（含一致/不一致/缺失）。 */
+        /** 总数（一致 + 不一致 + 缺失；二进制未比对不计入，免得看起来像"已一致"）。 */
         public int total() {
             return matched.size() + mismatched.size() + missing.size();
         }
@@ -87,16 +108,32 @@ public class GeneratedContentVerifier {
         if (files.isEmpty() || repoId == null || commit == null || commit.isBlank()) {
             return new ContentCheck(false, List.of(), List.of(), List.of());
         }
+        // 【P6-2 入口门禁】先确认有凭据再读。没有凭据时发出去的是匿名请求，私有库一律 404，
+        // 而 404 会被下面解释成"分支上没有这个文件"→ 界面写「缺失（没推上来）」，
+        // 把"我没有读权限"说成"你没做"。这里直接 502「查不了」，一个文件都不判。
+        Repo repo = repoService.getOrThrow(repoId);
+        readAccess.assertReadable(repo, actorUserId, "回查内容对账");
+
         List<String> matched = new ArrayList<>();
         List<String> mismatched = new ArrayList<>();
         List<String> missing = new ArrayList<>();
+        List<String> binarySkipped = new ArrayList<>();
         for (CodeGenFile file : files) {
             String path = file.getFilePath();
+            // 【P6-3】二进制产物：平台不保存其内容（content=null / change_hint=BINARY_UNSUPPORTED），
+            // 拿它比 sha256 恒不相等 → 永久 BLOCKED_VERIFY_FAILED，而导出侧又整包 409，人怎么做都过不了。
+            // 归类为"未比对"，不参与 failed 判定；如实计数并在通过理由里说出来。
+            if (!file.hasContent() && !"delete".equalsIgnoreCase(file.getChangeHint())) {
+                binarySkipped.add(path);
+                continue;
+            }
             String actual;
             try {
                 actual = gitLabSyncService.getFileContent(repoId, commit, path, actorUserId);
             } catch (BusinessException e) {
                 if (e.getCode() == 404) {
+                    // 入口已经保证有凭据，所以这里的 404 只可能是"这个 ref 上确实没有这个文件"，
+                    // 不再是"匿名请求读不到私有库"——两义在这里已经合一。
                     actual = null;
                 } else {
                     // 读不到 ≠ 不一致：抛出去，让上层记「没取得结论」
@@ -127,9 +164,9 @@ public class GeneratedContentVerifier {
                 mismatched.add(path);
             }
         }
-        log.info("内容对账：taskId={} matched={} mismatched={} missing={}",
-                taskId, matched.size(), mismatched.size(), missing.size());
-        return new ContentCheck(true, matched, mismatched, missing);
+        log.info("内容对账：taskId={} matched={} mismatched={} missing={} binarySkipped={}",
+                taskId, matched.size(), mismatched.size(), missing.size(), binarySkipped.size());
+        return new ContentCheck(true, matched, mismatched, missing, binarySkipped);
     }
 
     /**
@@ -156,7 +193,13 @@ public class GeneratedContentVerifier {
      * @return 人话理由
      */
     public static String passReason(ContentCheck check) {
-        return check.total() + " 个文件与平台生成内容一致";
+        String base = check.total() + " 个文件与平台生成内容一致";
+        if (check.binarySkipped().isEmpty()) {
+            return base;
+        }
+        // 不能只说"一致"：二进制没比过，说成一致会让人以为平台核对过它的内容
+        return base + "；另有 " + check.binarySkipped().size()
+                + " 个二进制文件未比对（平台不保存其内容，也不为其判失败）";
     }
 
     /** 路径列表 → 简称（超过 {@value #MAX_PATHS_IN_REASON} 个就省略，避免理由被列宽截断成半句）。 */

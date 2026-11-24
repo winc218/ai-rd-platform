@@ -179,14 +179,21 @@ export default function LocalBranchRegisterPanel({
               <Tag color={(contentCheck.contentMissing?.length || 0) > 0 ? 'orange' : 'default'}>
                 缺失 {contentCheck.contentMissing?.length || 0}
               </Tag>
+              {/* 二进制单独一档：平台不保存它的内容，比不了。写进"一致"里等于宣称核对过它。 */}
+              {(contentCheck.contentBinarySkipped?.length || 0) > 0 && (
+                <Tag color="default">未比对（二进制） {contentCheck.contentBinarySkipped.length}</Tag>
+              )}
             </Space>
           }
           description={
             <div style={{ fontSize: 12 }}>
               <PathList label="被改动" paths={contentCheck.contentMismatched} tone="#cf1322" />
               <PathList label="缺失（没推上来）" paths={contentCheck.contentMissing} tone="#d46b08" />
+              <PathList label="未比对（二进制，平台不保存其内容）"
+                paths={contentCheck.contentBinarySkipped} tone="#8c8c8c" />
               <div style={{ color: '#8c8c8c', marginTop: 4 }}>
                 判定口径：与平台生成内容逐字节比 sha256（行尾差异也算不一致），不做「差不多」判断。
+                二进制产物平台不保存内容，因此<b>未比对</b>，也不为它们判失败。
               </div>
             </div>
           }

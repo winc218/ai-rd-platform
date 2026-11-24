@@ -84,19 +84,22 @@ public class PatchBundleService {
     private final GeneratedFileStore fileStore;
     private final GitLabSyncService gitLabSyncService;
     private final AuditLogService auditLogService;
+    private final RepoReadAccess readAccess;
 
     public PatchBundleService(CodeGenTaskRepository codeGenTaskRepository,
                               RequirementRepository requirementRepository,
                               RepoRepository repoRepository,
                               GeneratedFileStore fileStore,
                               GitLabSyncService gitLabSyncService,
-                              AuditLogService auditLogService) {
+                              AuditLogService auditLogService,
+                              RepoReadAccess readAccess) {
         this.codeGenTaskRepository = codeGenTaskRepository;
         this.requirementRepository = requirementRepository;
         this.repoRepository = repoRepository;
         this.fileStore = fileStore;
         this.gitLabSyncService = gitLabSyncService;
         this.auditLogService = auditLogService;
+        this.readAccess = readAccess;
     }
 
     /**
@@ -141,11 +144,17 @@ public class PatchBundleService {
         }
         if (!binaries.isEmpty()) {
             throw BusinessException.conflict("产物包含二进制文件，补丁包只支持文本：" + String.join("、", binaries)
-                    + "。请手工处理这些文件，或重新生成（不要用一个缺文件的补丁包提交）。");
+                    + "。这些文件无法进补丁包，回查也不会为它们判失败（平台不保存其内容，比不了）。"
+                    + "请手工处理这些文件后自行提交，其余文本文件可重新生成一次再导出。");
         }
 
         Requirement requirement = requirementRepository.findById(task.getRequirementId()).orElse(null);
         Repo repo = task.getRepoId() == null ? null : repoRepository.findById(task.getRepoId()).orElse(null);
+        // 【P6-2 入口门禁】读基线前先确认有凭据。没有凭据 = 匿名请求 = 私有库一律 404，
+        // 而 404 在下面会被解释成"基线里没有这个文件"→ 所有修改项都按新增生成 →
+        // git apply 报 `already exists in working directory`，人拿着一个打不上的包不知所措。
+        // 这里 502「查不了」，一个文件都不猜。
+        readAccess.assertReadable(repo, actorUserId, "导出补丁包（读基线判断新增/修改）");
         String baseRef = resolveBaseRef(task, repo);
 
         List<ManifestFile> manifestFiles = new ArrayList<>();
@@ -163,7 +172,9 @@ public class PatchBundleService {
 
             if (isDelete && oldContent == null) {
                 // 基线里本来就没有这个文件：删除无意义，也会让补丁无法 apply。如实跳过并在 manifest 里不出现。
-                log.info("删除项在基线中不存在，跳过：taskId={} path={}", taskId, path);
+                // 注意这里**不是**"读不到"：入口已经有凭据门禁（RepoReadAccess），且 404 只在有凭据时
+                // 才被解释成"文件不存在"，所以走到这里就真的是"基线里没有它"。
+                log.info("删除项在基线中不存在该文件，无需删除：taskId={} path={} baseRef={}", taskId, path, baseRef);
                 continue;
             }
             if (isDelete) {

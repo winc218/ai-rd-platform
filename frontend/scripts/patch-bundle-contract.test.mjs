@@ -88,6 +88,11 @@ checkContains('显示被改动计数', panelRaw, 'contentMismatched');
 checkContains('显示缺失计数', panelRaw, 'contentMissing');
 checkContains('缺失要写清是「没推上来」', panelRaw, '缺失（没推上来）');
 checkContains('不宣传「差不多」判断', panelRaw, '不做「差不多」判断');
+// 二进制是"未比对"，不是"一致"：写进一致里会让人以为平台核对过它的内容，
+// 而平台根本不保存它（content=null），也没法比。
+checkContains('界面单列「未比对（二进制）」一档', panelRaw, '未比对（二进制）');
+checkContains('未比对路径也会列出来', panelRaw, 'contentBinarySkipped');
+checkContains('说明二进制不为它们判失败', panelRaw, '也不为它们判失败');
 
 // ---------- 3. 端点形状 ----------
 checkTrue('patchBundle 用 POST', /patchBundle:\s*async\s*\(id: number\)\s*=>\s*\{[\s\S]{0,700}client\.post\(/.test(apiRaw),
