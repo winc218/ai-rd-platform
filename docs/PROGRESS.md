@@ -13,11 +13,32 @@
 >
 > ---
 >
-> **2026-11-24 校准（基线 `c71c237`）**：距上一份校准（`72e6fc3`）又过了 9 天、约 50 个提交。本块只补"**现在是什么**"，**不改上头 846 / 516 / 307 那几组历史数字**——它们是各自 commit 上的事实。
+> **2026-11-24 校准（基线 `c71c237`；测试数字由 QA 于 2026-11-25 01:42 实跑提供）**：距上一份校准（`72e6fc3`）又过了 9 天、约 50 个提交。本块只补"**现在是什么**"，**不改上头 846 / 516 / 307 那几组历史数字**——它们是各自 commit 上的事实。
 >
 > **① 当前基线（口径写清楚，别把两种数混起来）**
-> - **后端测试**：`backend/src/test/java` 共 **213 个测试类、1288 个测试方法**（`@Test` 1286 + `@ParameterizedTest` 2）。**这是静态统计，不是实跑结果**：撰写此块的环境**没有 maven**（`mvn: command not found`，PATH 与 `M2_HOME` 均无），跑不了全量。**实跑数以上一次 `mvn test` 的 `Tests run:` 为准**；上一份实跑是 846（v1.2 期，`72e6fc3`），此后新增约 440 个方法。
-> - **前端契约脚本**：`frontend/scripts/*.test.mjs` 共 **16 个，16/16 全绿**（本轮逐个实跑）。⚠️ **它们成功时不打印断言计数**（静默退出 0），所以旧格式那种"53+30+112+…=846 条断言"**无法复现**——本行只报脚本数与通过数，**不编条数**。
+> - **后端全量实跑**（QA 于 **2026-11-25 01:42** 本机跑，非转述）：`cd backend && mvn -B -o clean test` → **`Tests run: 1302, Failures: 0, Errors: 0, Skipped: 6` + `BUILD SUCCESS`（2 分 11 秒）**。surefire 聚合 **213 个 `TEST-*.xml` = 213 个测试类**。
+>   - **跑的是 `c71c237` + 2 个未提交文件**（`PatchBundleService.java` 及其测试，当时工程师正在改）；要"纯 commit"的数需先 stash 再跑。
+>   - 6 个 skipped 是 `AiLiveProbeTest` 等**需要外部环境变量**的用例，正常跳过，不是失败。
+>   - **静态方法数 1288**（`@Test` 1286 + `@ParameterizedTest` 2）与实跑 1302 **差 14**：类数完全一致（213），差异全在方法展开（参数化 / `@Nested` / `@TestFactory`）。**引用时以实跑 1302 为准，1288 只作静态附注。**
+>   - ⚠️ **必须带 `clean`**：不带时 `testCompile` 会假报「找不到符号 `MrApprovalRecord`」——实体与仓库都在且被 git 跟踪，纯属 `target/` 陈旧半写产物。**别把这类报错当成"树坏了"，`mvn -B -o clean test` 一次就过。**
+> - **前端契约脚本**（同一批逐个实跑）：`frontend/scripts/*.test.mjs` 共 **16 个、16/16 exit=0、合计 1194 条断言**。逐脚本条数见下方折叠表；**`spec-pre-review-contract` 一个脚本就 637 条（占 53%）**，写总量时最容易漏它。
+>   - 旧格式「53+30+112+…=846 条断言」**已过期**（`codegen-template-contract` 现为 112→仍 112、`codegen-status-copy-contract` 现为 75，与那串数对不上），**不要沿用**。
+>   - 两种措辞：15 个脚本打印「合计 N 条，失败 0」，`report-ingest-contract` 打印「N/M 条通过」；`node scripts/x.test.mjs` 直接跑，别走 `npm`。
+>
+> <details><summary>前端 16 个契约脚本逐项条数（合计 1194）</summary>
+>
+> | 脚本 | 条数 | 脚本 | 条数 |
+> |---|---|---|---|
+> | codegen-status-copy | 75 | patch-bundle | 38 |
+> | codegen-task-order | 30 | provider | 25 |
+> | codegen-template | 112 | real-call-guard | 20 |
+> | delivery-copy | 6 | report-ingest | 15 |
+> | evidence-copy | 32 | spec-pre-review | **637** |
+> | identity-claim | 45 | spec-pre-review-persisted | 17 |
+> | identity-domain-whitelist | 60 | unmatched-shown | 16 |
+> | leader-git-identity | 50 | verify-reason-display | 16 |
+>
+> </details>
 > - **迁移**：到 **V43**（以 `flyway_schema_history` 为准）。**真实 AI**：7 个技能阶段（见上方 11-15 校准，未变）。
 >
 > **② 这一轮新增的能力**
@@ -28,6 +49,7 @@
 > | **回查内容对账（P3）** | `2458d72` | `matched` / `mismatched` / `missing` **三分类分开报**；改一个字节（含 CRLF/LF）即阻断并点名路径 |
 > | **对账差额 `unmatched`（P7）** | `0a0b4ed` / `752af90` | "本次提交相对基线的变更集合 − 包内路径集合" 单列成差额，落 `unmatched_state`/`unmatched_files`（V43）；**四态** `KNOWN`/`UNKNOWN`/`TRUNCATED`/`NOT_APPLICABLE`，**不许压成两态**（`UNKNOWN` 不得渲染成"0 个"）；**不判失败**；界面、回查理由、审计导出件**三处可见** |
 > | **P6/P8 一揽子修正** | `95cb2fb`/`8f0ef0b`/`63c7329`/`639ed63` | 读基线**三态**（`PRESENT`/`ABSENT`/`READ_FAILED`，读不到→整包 502，不再把"没读到"写成"文件不存在"）；`diffKind=absent`；二进制不再把任务锁死；README 补 `core.autocrlf=false`；端点补 `@PreAuthorize`；按钮按**权限 + 产物**渲染（不是按状态） |
+> | **Git 身份判定收口** | `3ff90aa` | 邮箱域校验改为**开关**、默认关闭（内网统一后缀部署）；`LeaderGitIdentityResolver` 补**黑名单闸**（白名单误配含个人邮箱域时不再误报 `OK`，`LeaderGitIdentityResolver.java:91-92`），并把判定结果真正接进列表 VO（`RepoLeaderController` → `VO.git.state()/stateLabel()/hint()`）；`RepoLeaderGitIdentityTest` **11 → 15 条**，新增两条正是"白名单误配仍阻断"与"列表 VO 真的带上了判定" |
 >
 > **同段必读的边界（优点与代价一起说）**：平台**不代 push**（60-3）、**不做自动 apply**、**二进制不进包**（整包 409 并点名路径）、**对账只覆盖包内这些文件**（包外变更已可查但仍不核内容）。**路径C 的任务终态是 `FAILED`**——失败的只是"平台代你 push"这一步，**生成本身成功、产物已落库**，所以该做的是导出补丁包，**不是点重试**（重试会按"整任务替换"覆盖这一版产物）。
 >
@@ -37,6 +59,7 @@
 > - **「404 = 该文件不存在」依赖平台能力前提**：要求目标平台**无文件级权限**（GitLab/GitHub 读权限是仓库级，故成立）。**接入文件级鉴权平台或代理改写 404 时必须重审**。
 > - **审计导出仍封顶 5 万条**（`Constants.AUDIT_EXPORT_MAX_ROWS`）；`selectable-tree` L 档仍约 12 s；GoldenDB 真实库**未压测**。
 > - **GitHub 仓库仍未支持邮箱注册校验**：`GitLabSyncService.java:551` 仍 `requireGitLab(repo, "GitHub 用户邮箱映射校验")` 直接拒绝。
+> - **Git 身份四态在默认配置下只有三档可达**（`3ff90aa`）：`app.git-identity.enforce-domain` **默认 `false`**，关闭时跳过黑名单与白名单两道闸，`LeaderGitIdentityResolver` **不再产出 `DOMAIN_NOT_ALLOWED`**，历史「域不合规」的数据会直接显示 `OK`（`domainAllowed` 字段仍如实为 `false`，只是不再据此判定）。**默认下实际可达 = `NOT_MAINTAINED` / `EMAIL_UNVERIFIED` / `OK` 三档**；`DOMAIN_NOT_ALLOWED` 只在开关打开时出现。**别把「四档默认都可达」写进任何材料**，也**别把那条映射当死代码删**——契约里留了断言要求它保留。同理：**平台从不验证提交人是谁**，邮箱域校验只是"配置写对了没有"（26 号文 §4.2，A1 仍是自述，不得升 A2）。
 >
 > **④ 下一步候选（把已做掉的划掉，只留真待办）**
 > - ~~真实 AI 模型接入~~ **已完成**（v1.2）。
