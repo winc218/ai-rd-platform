@@ -255,6 +255,10 @@ public class CodeGenController extends BaseController {
         // 的第四种形态。查过但没有记录 → UNKNOWN；这与「没查」的 null 是两件事，见 CodeGenTaskVO。
         String retryableState = CodeGenRetryability.stateOf(publishOutboxService.findByTaskId(task.getId())
                 .map(CodegenPublishOutbox::getState).orElse(null));
-        return CodeGenTaskVO.of(task, repoName, retryableState);
+        // 有没有可导出的产物，必须在响应里说清楚：路径C 的任务停在 BLOCKED（身份阻断），
+        // 而 BLOCKED 同时是模式B 的阻断态。前端按状态猜就会画出「点了一定 409」的按钮，
+        // 或者在真正该显示的渲染分支里根本没有它。判据只能是"库里到底有没有"。
+        return CodeGenTaskVO.of(task, repoName, retryableState,
+                patchBundleService.hasArtifacts(task.getId()));
     }
 }

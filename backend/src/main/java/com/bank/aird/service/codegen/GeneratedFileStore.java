@@ -132,6 +132,16 @@ public class GeneratedFileStore {
         return repository.findByTaskIdOrderByFilePathAsc(taskId);
     }
 
+    /**
+     * 某任务有多少条产物（用于"这个任务能否导出补丁包"，见 {@code PatchBundleService.hasArtifacts}）。
+     *
+     * @param taskId 任务
+     * @return 行数；{@code null} → 0
+     */
+    public long countByTask(Long taskId) {
+        return taskId == null ? 0L : repository.countByTaskId(taskId);
+    }
+
     // ---------- 内部 ----------
 
     private CodeGenFile row(Long taskId, String path, String content, String hint, Instant now) {

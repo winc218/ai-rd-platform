@@ -39,18 +39,48 @@ function checkContains(name, haystack, needle) {
 }
 
 const PANEL = join(FRONTEND, 'src', 'pages', 'detail', 'LocalBranchRegisterPanel.tsx');
+const MODE_PANEL = join(FRONTEND, 'src', 'pages', 'detail', 'CodeGenModePanel.tsx');
+const CARD = join(FRONTEND, 'src', 'components', 'PatchBundleDownloadCard.tsx');
 const API = join(FRONTEND, 'src', 'api', 'codeGen.ts');
 
 const panelRaw = readFileSync(PANEL, 'utf8');
+const modePanelRaw = readFileSync(MODE_PANEL, 'utf8');
+const cardRaw = readFileSync(CARD, 'utf8');
 const apiRaw = readFileSync(API, 'utf8');
 
 checkTrue('元断言：读到模式B 面板', panelRaw.length > 1500, `读到 ${panelRaw.length} 字符`);
+checkTrue('元断言：读到模式选择面板', modePanelRaw.length > 1500, `读到 ${modePanelRaw.length} 字符`);
+checkTrue('元断言：读到下载小卡', cardRaw.length > 800, `读到 ${cardRaw.length} 字符`);
 checkTrue('元断言：读到 codeGen api', apiRaw.length > 1500, `读到 ${apiRaw.length} 字符`);
 
 // ---------- 1. 下载出口与后果说明 ----------
-checkContains('面板有「下载补丁包（路径C）」按钮', panelRaw, '下载补丁包（路径C）');
-checkContains('按钮旁写明平台会核对内容', panelRaw, '下载后在本地提交并 push，平台会核对内容是否与生成的一致');
-checkContains('只在待登记/阻断时出现', panelRaw, "['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status)");
+checkContains('小卡有「下载补丁包（路径C）」按钮', cardRaw, '下载补丁包（路径C）');
+checkContains('按钮旁写明平台会核对内容', cardRaw, '下载后在本地提交并 push，平台会核对内容是否与生成的一致');
+checkContains('模式B 面板仍按登记/阻断态渲染', panelRaw, "['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status)");
+checkContains('模式B 面板用的是这个小卡（没另抄一份）', panelRaw, '<PatchBundleDownloadCard task={task} />');
+
+// ---------- 1.5 可达性：模式A 的身份阻断态也必须渲染出下载入口 ----------
+// 这条是上一轮漏掉的判据。前面所有断言都在验"面板内部逻辑"，没有一条验
+// "这个面板在阻断态下会不会被渲染"——而路径C 的真实形状是模式A 生成 + 身份阻断，
+// 走的是 isA 分支，那个分支里原本根本没有这个面板。
+// 注意：断言"出现 <PatchBundleDownloadCard"而不是"文件里提到这个名字"——
+// 后者会被一行 import 满足，是个假绿（本轮变异验证时发现的）。
+checkTrue('模式A 分支真的渲染了下载小卡（不是只 import）',
+  (modePanelRaw.match(/<PatchBundleDownloadCard/g) || []).length > 0,
+  'import 了不等于渲染了');
+checkTrue('模式A 分支（isA ?）里就有它，不是只在 else（模式B）里',
+  /isA \? \([\s\S]*?<PatchBundleDownloadCard/.test(modePanelRaw),
+  '路径C 的阻断任务是 PLATFORM 模式，按钮必须出现在 A 分支');
+checkTrue('按 patchBundleAvailable 判断，不按 mode / status',
+  /t\.patchBundleAvailable && \([\s\S]{0,160}<PatchBundleDownloadCard/.test(modePanelRaw),
+  'BLOCKED 在两条链上同名不同义，按状态猜必然有一边是错的');
+// 每一处渲染都必须由 patchBundleAvailable 把关：无产物（V42 之前的老任务 / 生成未产出）时不画，
+// 否则那是一个"点了一定 409"的按钮，比不画更糟。
+const bundleUsages = [...modePanelRaw.matchAll(/<PatchBundleDownloadCard/g)].map((m) => m.index);
+checkTrue('无落库产物时不渲染（每一处都由 patchBundleAvailable 把关）',
+  bundleUsages.length > 0
+    && bundleUsages.every((i) => modePanelRaw.slice(Math.max(0, i - 200), i).includes('patchBundleAvailable')),
+  `共 ${bundleUsages.length} 处渲染点，必须全部有 patchBundleAvailable 前置条件`);
 
 // ---------- 2. 内容对账三类分开 ----------
 checkContains('显示一致计数', panelRaw, 'contentMatched');
@@ -77,13 +107,13 @@ checkTrue('blob 解码后仍然 throw（不能吞掉异常，否则拦截器收�
 // ---------- 5. 200 但不是 zip 的响应不许存盘 ----------
 // 反代 502 页、登录过期页都可能以 200 返回一段 HTML；存成 .zip 后用户双击打不开，
 // 会以为补丁包坏了，而真正的原因（被代理改写）一句都没说出来。
-checkContains('面板按 content-type 判断是不是 zip', panelRaw, "contentType.toLowerCase().includes('zip')");
-checkContains('非 zip 时明确说原因', panelRaw, '服务端未返回 zip（可能被代理改写），请重试');
+checkContains('小卡按 content-type 判断是不是 zip', cardRaw, "contentType.toLowerCase().includes('zip')");
+checkContains('非 zip 时明确说原因', cardRaw, '服务端未返回 zip（可能被代理改写），请重试');
 checkTrue('非 zip 时直接 return，不调用下载',
-  /includes\('zip'\)\)\s*\{[\s\S]{0,240}return;/.test(panelRaw),
+  /includes\('zip'\)\)\s*\{[\s\S]{0,240}return;/.test(cardRaw),
   '判断完必须 return：否则还是会走到 downloadBlob');
-checkContains('文件名优先取 Content-Disposition', panelRaw, "headers['content-disposition']");
-checkContains('取不到再回落固定名', panelRaw, 'patch-bundle-task-${task.id}.zip');
+checkContains('文件名优先取 Content-Disposition', cardRaw, "headers['content-disposition']");
+checkContains('取不到再回落固定名', cardRaw, 'patch-bundle-task-${task.id}.zip');
 
 // ---------- 6. 逆向元断言 ----------
 checkTrue('元断言：缺失的反向写法确实会被上面抓到',

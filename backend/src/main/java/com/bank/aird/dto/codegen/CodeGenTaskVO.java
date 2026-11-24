@@ -96,7 +96,19 @@ public record CodeGenTaskVO(
          */
         String verifyReason,
         /** {@link #verifyReason()} 那条结论的产出时间；与 {@code lastVerifyAt} 同一次回查。 */
-        Instant verifyAt) {
+        Instant verifyAt,
+        /**
+         * 这个任务<b>有没有可导出的生成产物</b>（V42 {@code code_gen_file} 里有行），即能否下补丁包。
+         *
+         * <p><b>为什么必须由后端算，而不能让前端按状态猜</b>：路径C 的任务停在 {@code BLOCKED}
+         * （身份阻断），而 {@code BLOCKED} 同时也是模式B 的阻断态——同名不同义。按状态决定是否渲染
+         * 下载入口，会在 V42 之前的老任务上画出一个<b>必然 409</b> 的按钮，又可能在真正该出现的场景里
+         * 恰好不出现（模式A 的阻断任务走的是另一条渲染分支，压根没有那个面板）。
+         * 判据只能是"库里到底有没有产物"。</p>
+         *
+         * <p>追加在末位：本 record 是位置构造，插在中间会静默打乱所有既有调用点的实参顺序。</p>
+         */
+        boolean patchBundleAvailable) {
 
     /**
      * 不查发布分类的工厂：{@link #retryableState()} 留 {@code null}。
@@ -113,10 +125,26 @@ public record CodeGenTaskVO(
     /**
      * 带发布分类的工厂。
      *
+     * <p>{@link #patchBundleAvailable()} 在这里恒 {@code false}——这个重载<b>不查</b>产物表。
+     * 只有真正的任务详情装配（{@code CodeGenController#toVO}）用 4 参重载把它算出来；
+     * 不需要这个事实的调用点（重试门禁等）用本重载。不要在没有产物的地方假装查过。</p>
+     *
      * @param retryableState {@link com.bank.aird.service.codegen.CodeGenRetryability} 的三个取值；
      *                       {@code null} = 调用方没查，<b>不会</b>被兜底成 {@code "UNKNOWN"}
      */
     public static CodeGenTaskVO of(CodeGenTask t, String repoName, String retryableState) {
+        return of(t, repoName, retryableState, false);
+    }
+
+    /**
+     * 带发布分类 + 产物可用性的工厂（控制器走这个）。
+     *
+     * @param retryableState        {@link com.bank.aird.service.codegen.CodeGenRetryability} 的三个取值；
+     *                              {@code null} = 调用方没查，<b>不会</b>被兜底成 {@code "UNKNOWN"}
+     * @param patchBundleAvailable  该任务有没有落库产物（{@code patchBundleService.hasArtifacts}）
+     */
+    public static CodeGenTaskVO of(CodeGenTask t, String repoName, String retryableState,
+                                   boolean patchBundleAvailable) {
         return new CodeGenTaskVO(
                 t.getId(), t.getRequirementId(), t.getPlanId(),
                 t.getMode() == null ? null : t.getMode().name(),
@@ -136,6 +164,6 @@ public record CodeGenTaskVO(
                 t.getStageGateBypassed(), t.getStageGateBypassFrom(),
                 retryableState,
                 t.getCreatedAt(), t.getUpdatedAt(),
-                t.getVerifyReason(), t.getVerifyAt());
+                t.getVerifyReason(), t.getVerifyAt(), patchBundleAvailable);
     }
 }

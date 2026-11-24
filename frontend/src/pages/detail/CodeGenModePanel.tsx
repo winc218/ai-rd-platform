@@ -11,6 +11,7 @@ import LocalBranchRegisterPanel from './LocalBranchRegisterPanel';
 import GitLabVerifyPanel from './GitLabVerifyPanel';
 import CodegenTemplateNotice from './CodegenTemplateNotice';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
+import PatchBundleDownloadCard from '../../components/PatchBundleDownloadCard';
 import { codegenBadgeText, codegenBadgeTooltip, codegenModeAToast, provenanceInputFromTask, resolveCodegenProvenance } from '../../utils/codegenTemplate';
 import { aiApi } from '../../api/ai';
 
@@ -345,6 +346,16 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
               由 scripts/codegen-template-contract.test.mjs 守着（两个方向都守）。 */}
           <CodegenTemplateNotice mode="PLATFORM" provenance={provenance} />
           {tasks[0] && <ConflictReportCard reportJson={tasks[0]?.conflictReportJson} />}
+          {/* 路径C 形态1 在这里出现——**这一行就是整个功能的可达性**。
+              路径C 的真实形状是「模式A 生成 → 身份 fail-closed 阻断（没绑个人凭据）→ 任务 BLOCKED」，
+              这是 PLATFORM 任务，走的就是上面那个 isA 分支；而 LocalBranchRegisterPanel 在 else
+              （模式B）分支里。把下载按钮只放在那个面板里，等于在它唯一该出现的场景里不渲染。
+              判据用 patchBundleAvailable（后端按 code_gen_file 有没有行算），不用 mode、不用 status：
+              BLOCKED 在模式A 的身份阻断和模式B 的阻断上同名不同义，按状态猜必然有一边是错的；
+              V42 之前的老任务没有产物，画出来就是一个"点了一定 409"的按钮。 */}
+          {tasks.map((t) => t.patchBundleAvailable && (
+            <PatchBundleDownloadCard key={`bundle-${t.id}`} task={t} />
+          ))}
         </>
       ) : (
         <>

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Input, Space, Tag, Typography, message } from 'antd';
-import { downloadBlob } from '../../api';
 import { codeGenApi, CODEGEN_STATUS_LABEL } from '../../api/codeGen';
 import { usePermission } from '../../stores/auth';
 import { suggestBranch } from '../../utils/branch';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
+import PatchBundleDownloadCard from '../../components/PatchBundleDownloadCard';
 
 /**
  * 模式B · 本地 Agent 生成：登记分支 → 手动确认 → 回查核验（对齐 08 增量 PRD §6.5、07 增量架构 §9.5）。
@@ -89,36 +89,6 @@ export default function LocalBranchRegisterPanel({
     }
   }, [task?.verifyDetailJson]);
 
-  /** 路径C 形态1：下载补丁包（平台生成、人本地提交）。 */
-  const doDownloadBundle = async () => {
-    setBusy(true);
-    try {
-      const resp: any = await codeGenApi.patchBundle(task.id);
-      const payload: any = resp?.data ?? resp;
-      const headers: any = resp?.headers ?? {};
-      const contentType: string = String(
-        headers['content-type'] ?? (payload instanceof Blob ? payload.type : '') ?? '',
-      );
-      // 反代 502 页、登录过期页都可能以 200 返回一段 HTML。存成 .zip 的后果是：用户双击打不开，
-      // 以为是"补丁包坏了"，于是回头找平台重下——而真正的原因（被代理改写）一句都没说出来。
-      // 所以"不是 zip 就不存"，并且明说原因。
-      if (!contentType.toLowerCase().includes('zip')) {
-        message.error('服务端未返回 zip（可能被代理改写），请重试');
-        return;
-      }
-      const fileName = fileNameFromDisposition(headers['content-disposition'])
-        || `patch-bundle-task-${task.id}.zip`;
-      downloadBlob(payload instanceof Blob ? payload : new Blob([payload], { type: 'application/zip' }),
-        fileName);
-      message.success('补丁包已下载：按包内 README 提交并 push，平台会核对内容');
-    } catch {
-      /* 全局错误提示已处理——但前提是 api/codeGen.ts 里先把 blob 解回了 JSON，否则这里只会
-         显示「Request failed with status code 409」，后端那几句中文一句都到不了人眼前。 */
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <Card
       size="small"
@@ -186,30 +156,11 @@ export default function LocalBranchRegisterPanel({
       <CodegenCommitStatusCard task={task} onChanged={onChanged} />
 
       {/* 路径C 形态1（半自动）：平台生成完了，但平台不 push（身份/凭据 fail-closed 是设计）。
-          于是"人在本地提交"这件事需要一个出口——否则产物只活在库里，人拿不到。 */}
+          于是"人在本地提交"这件事需要一个出口——否则产物只活在库里，人拿不到。
+          下载能力抽在 components/PatchBundleDownloadCard 里：模式A 的身份阻断态也要用它，
+          而那一条渲染分支根本不经过本面板（那样按钮在唯一该出现的场景里会渲染不出来）。 */}
       {['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status) && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message={
-            <Space size={10} wrap>
-              <Button size="small" loading={busy} onClick={doDownloadBundle}>
-                下载补丁包（路径C）
-              </Button>
-              <span style={{ fontSize: 12.5 }}>
-                下载后在本地提交并 push，平台会核对内容是否与生成的一致
-              </span>
-            </Space>
-          }
-          description={
-            <span style={{ fontSize: 12, color: '#595959' }}>
-              包内有 <code>README.md</code>（该敲的命令）、<code>patches/</code>（相对基线的补丁）、
-              <code>files/</code>（完整内容）与 <code>manifest.json</code>。回查时会按 manifest
-              逐文件比 sha256，改动一个字节都会被判不一致并点名路径。
-            </span>
-          }
-        />
+        <PatchBundleDownloadCard task={task} />
       )}
 
       {/* 内容对账结果（P3）：三类分开显示。只报「不一致」会让人不知道该补推还是该退回改动。 */}
@@ -323,29 +274,6 @@ export default function LocalBranchRegisterPanel({
       )}
     </Card>
   );
-}
-
-/**
- * 从 Content-Disposition 里取文件名。
- *
- * <p>优先 RFC 5987 的 `filename*=UTF-8''…`（后端将来若放中文名就走这条），取不到再回落 `filename=`。
- * 都取不到就返回 undefined，由调用方用 `patch-bundle-task-{id}.zip` 兜底——
- * 文件名不是这段代码的产线，拼不出来不该让下载失败。</p>
- */
-function fileNameFromDisposition(header?: string): string | undefined {
-  if (!header) {
-    return undefined;
-  }
-  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (star) {
-    try {
-      return decodeURIComponent(star[1].trim());
-    } catch {
-      /* 编码坏了就往下走，别为了文件名把下载搞失败 */
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(header);
-  return plain ? plain[1].trim() : undefined;
 }
 
 /**

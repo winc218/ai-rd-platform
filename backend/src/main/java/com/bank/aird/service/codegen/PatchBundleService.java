@@ -100,6 +100,23 @@ public class PatchBundleService {
     }
 
     /**
+     * 这个任务有没有可导出的素材（V42 里有没有行）。
+     *
+     * <p><b>为什么需要它，而不是让前端按状态猜</b>：路径C 的任务停在 <b>BLOCKED</b>（身份阻断），
+     * 而 BLOCKED 同时也是模式B 的「阻断」态——同名不同义。按状态决定"要不要显示下载按钮"，
+     * 会在 V42 之前的老任务上画出一个<b>必然 409</b> 的按钮，又在真正该显示的场景里看心情出现。
+     * 判据只能是"库里到底有没有产物"。</p>
+     *
+     * <p>任务数很少（一次生成一个仓库一条），这里多一次 count 换来的是界面不再说谎。</p>
+     *
+     * @param taskId 任务
+     * @return true = 有落库产物，可以导出补丁包
+     */
+    public boolean hasArtifacts(Long taskId) {
+        return taskId != null && fileStore.countByTask(taskId) > 0;
+    }
+
+    /**
      * 生成补丁包。
      *
      * @param taskId 任务
