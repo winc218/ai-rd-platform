@@ -127,6 +127,38 @@ export const codeGenApi = {
   verifyCommit: (id: number) => client.post(`/code-gen/tasks/${id}/verify-commit`),
   verifyRecords: (id: number) => client.get(`/code-gen/tasks/${id}/verify-records`),
 
+  /**
+   * 路径C 形态1：下载补丁包（zip：README / COMMIT_MSG / manifest / files / patches）。
+   *
+   * <p>平台生成、人本地提交。下载后请原样 `git apply` 并 push——回查会按 manifest 逐文件比 sha256，
+   * 改一个字节都会判不一致（理由里点名路径）。</p>
+   *
+   * <p><b>为什么这里要自己解 blob 错误</b>：本接口是 `responseType: 'blob'`，失败时
+   * `error.response.data` 是一个 <b>Blob</b> 而不是对象。全局拦截器取的是
+   * `error.response?.data?.message`（见 client.ts），对 Blob 取 `.message` 恒为 `undefined`，
+   * 于是界面只剩一句「Request failed with status code 409」。后端在 PatchBundleService 里写的那几句
+   * （「该任务没有落库的生成产物…」「读不到基线，无法判断新增还是修改…」「读不到内容，无法判定…」）
+   * 就一句也到不了人眼前——「值算得出来但没接上线」的又一例。
+   * 所以在 API 层把 Blob 解回 JSON 并<b>交回拦截器</b>，任何调用方都受益，而不是只修某一个面板。</p>
+   */
+  patchBundle: async (id: number) => {
+    try {
+      return await client.post(`/code-gen/tasks/${id}/patch-bundle`, {}, { responseType: 'blob' });
+    } catch (e: any) {
+      const data = e?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const j = JSON.parse(await data.text());
+          // 只有拿到 message 才交回去；否则（代理页/HTML）保留原样，别伪造一个空提示
+          if (j?.message) e.response.data = j;
+        } catch {
+          /* 非 JSON（反代错误页 / 登录页），保留原样 */
+        }
+      }
+      throw e;
+    }
+  },
+
   // ---- 终止 / 重试（接口 38~39） ----
   terminate: (id: number, reason?: string) =>
     client.post(`/code-gen/tasks/${id}/terminate`, { reason }),
