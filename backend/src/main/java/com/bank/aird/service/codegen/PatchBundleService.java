@@ -416,7 +416,43 @@ public class PatchBundleService {
         sb.append("仓库：").append(repo == null ? "-" : repo.getRepoKey())
                 .append("　分支：").append(branch)
                 .append("　基线：").append(base).append("\n\n");
-        sb.append("共 ").append(files.size()).append(" 个文件。\n\n");
+        // 计数必须分口径：absent 项算进"文件数"会让人以为有个文件要处理。
+        // 也不能只在总数后面加个括号了事——人读到"共 N 个文件"就停了，后面的括号不会再看。
+        long absentCount = files.stream().filter(f -> ABSENT.equals(f.diffKind())).count();
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        int newCount = (int) files.stream().filter(f -> "new".equals(f.diffKind())).count();
+        int modifiedCount = (int) files.stream().filter(f -> "modified".equals(f.diffKind())).count();
+        int deleteCount = (int) files.stream().filter(f -> "delete".equals(f.diffKind())).count();
+        if (newCount > 0) {
+            parts.add(newCount + " 个新增");
+        }
+        if (modifiedCount > 0) {
+            parts.add(modifiedCount + " 个修改");
+        }
+        if (deleteCount > 0) {
+            parts.add(deleteCount + " 个删除");
+        }
+        if (absentCount > 0) {
+            parts.add(absentCount + " 个在基线中不存在（diffKind=absent，**无需处理**）");
+        }
+        sb.append("共 ").append(files.size()).append(" 项")
+                .append(parts.isEmpty() ? "。" : "：" + String.join("、", parts) + "。").append("\n\n");
+
+        if (absentCount > 0) {
+            // 放在最前面：人打开 README 第一眼就该知道"有一项不用管"，
+            // 否则他会照着「做法二」去找一个根本不存在的文件删掉（这正是定 absent 这个值时要避免的动作）。
+            sb.append("## 先看这里：有 ").append(absentCount).append(" 项「无需处理」\n\n");
+            sb.append("`manifest.json` 里 `diffKind=absent` 的条目，是**模型声明要删除、")
+                    .append("但平台在基线 ").append(base).append(" 里没有找到**的文件。\n");
+            sb.append("**你什么都不用做，也不要在本机去找这个文件删**——它本来就不存在。\n\n");
+            for (ManifestFile f : files) {
+                if (ABSENT.equals(f.diffKind())) {
+                    sb.append("- `").append(f.path()).append("`：该文件在基线中不存在，无需删除")
+                            .append("（模型声明要删，平台未在基线中找到）\n");
+                }
+            }
+            sb.append("\n");
+        }
 
         sb.append("## 做法一（推荐）：打补丁\n\n");
         sb.append("```bash\n");
@@ -434,7 +470,8 @@ public class PatchBundleService {
 
         sb.append("## 做法二：直接拷文件\n\n");
         sb.append("把 `files/` 下的内容按相对路径覆盖到工作区，再提交。这条更省事，但**不会**帮你处理\n");
-        sb.append("删除项（`manifest.json` 里 `diffKind=delete` 的那些要自己 `git rm`）。\n\n");
+        sb.append("删除项（`manifest.json` 里 `diffKind=delete` 的那些要自己 `git rm`）。\n");
+        sb.append("`diffKind=absent` 的那些**不要动**：基线里本来就没有它们，删它等于删别人的东西。\n\n");
         sb.append("> 这条同样要留意行尾：如果你的编辑器/git 会把 LF 换成 CRLF，回查会判「被改动」。\n");
         sb.append("> 提交前可以用 `git -c core.autocrlf=false add -A` 保持一致。\n\n");
 
@@ -442,22 +479,6 @@ public class PatchBundleService {
         sb.append("回到平台点「回查」。平台会按 `manifest.json` 逐文件核对分支上的内容 sha256：\n");
         sb.append("**改一个字节（包括行尾 CRLF/LF 差异）都会被判不一致**，并列出具体路径。\n");
         sb.append("请原样提交这份包里的内容，不要顺手格式化。\n\n");
-
-        // 「模型声明要删、基线里没有它」的条目：导出包里没有它的补丁，但必须说明白，
-        // 否则人翻包时看不到这一项，会以为平台漏了。
-        java.util.List<ManifestFile> absent = files.stream()
-                .filter(f -> ABSENT.equals(f.diffKind()))
-                .toList();
-        if (!absent.isEmpty()) {
-            sb.append("## 无需处理的删除项\n\n");
-            sb.append("以下文件**模型声明要删除，但平台在基线 ").append(base)
-                    .append(" 中没有找到它**——删除无动作可做，`patches/` 里也没有它们：\n\n");
-            for (ManifestFile f : absent) {
-                sb.append("- `").append(f.path()).append("`：该文件在基线中不存在，无需删除")
-                        .append("（模型声明要删，平台未在基线中找到）\n");
-            }
-            sb.append("\n");
-        }
 
         if (task.getBaseSha() == null || task.getBaseSha().isBlank()) {
             sb.append("> ⚠️ 本任务**没有记录基线 commit**，补丁是按 `").append(base)

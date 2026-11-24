@@ -319,11 +319,17 @@ class PatchBundleServiceTest {
         assertEquals("delete", absent.path("changeHint").asText(),
                 "changeHint 仍记模型声明的 delete：回查侧就是按它判「不存在即 matched」，改词会让判据失配");
         assertFalse(zip.containsKey("patches/" + gone + ".patch"), "absent 项不生成补丁（基线里没有可删的内容）");
-        // 包内 README 必须交代这一项，否则人翻包时看不到它，会以为平台漏了
+        // 包内 README 必须交代这一项，否则人翻包时看不到它，会以为平台漏了；
+        // 更糟的是他会照着「做法二」去找一个不存在的文件删——那正是定 absent 这个值时要避免的动作。
         String readme = new String(zip.get("README.md"), StandardCharsets.UTF_8);
-        assertTrue(readme.contains("无需处理的删除项"), readme);
+        assertTrue(readme.contains("absent"), "必须点明 absent 这个词，否则人不知道这一档是什么：" + readme);
+        assertTrue(readme.contains("无需处理"), readme);
         assertTrue(readme.contains(gone), readme);
         assertTrue(readme.contains("该文件在基线中不存在，无需删除"), readme);
+        // 计数必须分口径：只写「共 2 个文件」会让人以为有两个文件要处理
+        assertTrue(readme.contains("共 2 项："), "计数要分类，不能只给总数：" + readme);
+        assertTrue(readme.contains("1 个在基线中不存在（diffKind=absent"), readme);
+        assertFalse(readme.contains("共 2 个文件。"), "总数的旧写法必须消失：" + readme);
     }
 
     @Test
