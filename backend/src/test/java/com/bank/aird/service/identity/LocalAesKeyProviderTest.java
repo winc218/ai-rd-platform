@@ -2,6 +2,7 @@ package com.bank.aird.service.identity;
 
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.CredentialConfig;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -9,17 +10,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * LocalAesKeyProvider 安全测试（对齐 QA 安全加固 P1 / P2-1）。
+ * 加密密钥的解析与 fail-closed。
  *
- * <p>覆盖：① dev/test 用默认/兜底密钥 → 可用（WARN）；② 非 dev/test 且未配置外部密钥 → fail-closed 抛异常；
- * ③ 已通过环境变量引用提供合法密钥 → 正常；④ 短/非法长度密钥 → 直接拒绝（不静默补零）。</p>
+ * <p><b>本类的核心断言只有一条：没有密钥就抛错，任何 profile 都一样。</b>
+ * 平台<b>不带任何内置密钥</b>——这一条比"用哪个密钥"重要得多：内置密钥会让真实 PAT
+ * 被一个写在仓库里的字符串加密，而所有健康检查都显示正常。</p>
  *
- * <p>纯单元测试：以 {@link MockEnvironment} 模拟 profile，{@link CredentialConfig} 具备字段默认值与 setter。</p>
+ * <p>纯单元测试：{@link MockEnvironment} 模拟 profile，{@link CredentialConfig} 有字段默认值与 setter。</p>
  */
 class LocalAesKeyProviderTest {
 
@@ -42,63 +44,56 @@ class LocalAesKeyProviderTest {
         return c;
     }
 
-    // ① dev/test profile 未配置任何密钥 → 使用内置开发兜底密钥，可用
+    // ---------- 判据：没有密钥 → 拒绝（且不许悄悄用内置密钥） ----------
+
     @Test
-    void devProfileUsesBuiltinFallbackKey() {
-        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", ""), env("dev"));
-        byte[] key = provider.aesKey();
-        assertNotNull(key);
-        assertEquals(32, key.length, "dev 兜底密钥为 32 字节（AES-256）");
-        assertArrayEquals(LocalAesKeyProvider.DEV_FALLBACK_KEY.getBytes(StandardCharsets.UTF_8), key);
-        assertEquals("LOCAL", provider.mode());
+    @DisplayName("没配密钥 → 任何 profile 都抛错，消息指向 CREDENTIAL_AES_KEY_REF")
+    void noKeyFailsClosedInEveryProfile() {
+        for (String[] profiles : new String[][]{{}, {"dev"}, {"test"}, {"local"}, {"prod"}}) {
+            LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", ""), env(profiles));
+            BusinessException e = assertThrows(BusinessException.class, provider::aesKey,
+                    "profile=" + String.join(",", profiles) + " 没配密钥却拿到了密钥——说明还有内置兜底");
+            assertNotNull(e.getMessage());
+            assertTrue(e.getMessage().contains("CREDENTIAL_AES_KEY_REF"),
+                    "错误信息必须写清去配哪个环境变量：" + e.getMessage());
+            assertTrue(e.getMessage().contains("fail-closed"), e.getMessage());
+        }
     }
 
-    // ①(变体) test profile + default-aes-key 已配置 → 可用
-    @Test
-    void testProfileUsesConfiguredDefaultKey() {
-        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", VALID_KEY_B64), env("test"));
-        assertEquals(32, provider.aesKey().length, "test 允许 default-aes-key");
-    }
+    // ---------- 密钥来源 ----------
 
-    // ② 非 dev/test + 未配置任何密钥 → fail-closed
     @Test
-    void prodWithoutAnyKeyFailsClosed() {
+    @DisplayName("没有密钥、也没有 dev/test profile → 同样拒绝（不再有 profile 分支兜底）")
+    void productionLikeProfileWithoutKeyFailsClosed() {
         LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", ""), env("prod"));
-        BusinessException e = assertThrows(BusinessException.class, provider::aesKey,
-                "生产未配置密钥 → 必须阻断（fail-closed）");
-        assertNotNull(e.getMessage());
-        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("AES_KEY_REF"),
-                "错误信息须明确提示 AES_KEY_REF 环境变量");
+        BusinessException e = assertThrows(BusinessException.class, provider::aesKey);
+        assertTrue(e.getMessage().contains("CREDENTIAL_AES_KEY_REF"), e.getMessage());
     }
 
-    // ②(变体) 无激活 profile（未显式声明 dev/test）→ 视为生产，fail-closed
     @Test
-    void noActiveProfileTreatedAsProductionAndFailsClosed() {
-        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", ""), env());
-        assertThrows(BusinessException.class, provider::aesKey,
-                "无 profile 视为生产 → 未配置密钥必须阻断");
-    }
-
-    // ②(变体) 非 dev/test + 仅配置 default-aes-key（占位来源）→ fail-closed（生产须走环境变量）
-    @Test
-    void prodWithOnlyDefaultKeyFailsClosed() {
-        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", VALID_KEY_B64), env("prod"));
-        BusinessException e = assertThrows(BusinessException.class, provider::aesKey,
-                "生产仅用 default-aes-key 占位 → 必须阻断");
-        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("AES_KEY_REF"));
-    }
-
-    // ③ 已通过环境变量引用提供合法密钥 → 正常（生产亦可）
-    @Test
-    void prodWithExternalKeyProvidedSucceeds() {
-        // aes-key-ref 直接给出 Base64 密钥本身（getenv 返回 null 时按 ref 取值）
+    @DisplayName("aes-key-ref 直接给出密钥 → 使用它（生产唯一来源）")
+    void externalKeyIsUsed() {
         LocalAesKeyProvider provider = new LocalAesKeyProvider(config(VALID_KEY_B64, ""), env("prod"));
-        byte[] key = provider.aesKey();
-        assertArrayEquals(Base64.getDecoder().decode(VALID_KEY_B64), key, "使用环境变量引用提供的密钥");
+        assertArrayEquals(Base64.getDecoder().decode(VALID_KEY_B64), provider.aesKey());
     }
 
-    // ③(变体) dev/test 下外部密钥优先于 default-aes-key
     @Test
+    @DisplayName("dev/test 可用配置内的 default-aes-key")
+    void devProfileMayUseConfiguredDefaultKey() {
+        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", VALID_KEY_B64), env("dev"));
+        assertArrayEquals(Base64.getDecoder().decode(VALID_KEY_B64), provider.aesKey());
+    }
+
+    @Test
+    @DisplayName("生产用配置内的 default-aes-key → 拒绝（必须走环境变量）")
+    void prodRejectsConfiguredDefaultKey() {
+        LocalAesKeyProvider provider = new LocalAesKeyProvider(config("", VALID_KEY_B64), env("prod"));
+        BusinessException e = assertThrows(BusinessException.class, provider::aesKey);
+        assertTrue(e.getMessage().contains("CREDENTIAL_AES_KEY_REF"), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("外部密钥优先于 default-aes-key")
     void externalKeyTakesPrecedenceOverDefault() {
         String another = Base64.getEncoder().encodeToString(
                 "abcdefghijklmnopqrstuvwxyz012345".getBytes(StandardCharsets.UTF_8));
@@ -106,20 +101,21 @@ class LocalAesKeyProviderTest {
         assertArrayEquals(Base64.getDecoder().decode(another), provider.aesKey());
     }
 
-    // ④ P2-1：长度不足（非 16/24/32）→ 直接拒绝，不静默补零
+    // ---------- 长度校验（不静默补零） ----------
+
     @Test
+    @DisplayName("长度不足（非 16/24/32）→ 直接拒绝，不静默补零")
     void shortKeyRejectedNotZeroPadded() {
-        // "ai-rd-platform-dev-key-001"（26 字节，即原公开弱占位）→ 非法长度，拒绝
         String weak = Base64.getEncoder().encodeToString(
                 "ai-rd-platform-dev-key-001".getBytes(StandardCharsets.UTF_8));
         LocalAesKeyProvider provider = new LocalAesKeyProvider(config(weak, ""), env("dev"));
         BusinessException e = assertThrows(BusinessException.class, provider::aesKey,
                 "长度不足的密钥必须直接拒绝，不得静默补零");
-        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("长度非法"));
+        assertTrue(e.getMessage().contains("长度非法"), e.getMessage());
     }
 
-    // ④(变体) 明文短密钥（非 Base64、不足 32 字节）→ 拒绝
     @Test
+    @DisplayName("明文短密钥（非 Base64、不足 32 字节）→ 拒绝")
     void shortPlaintextKeyRejected() {
         LocalAesKeyProvider provider = new LocalAesKeyProvider(config("short-secret", ""), env("test"));
         assertThrows(BusinessException.class, provider::aesKey);

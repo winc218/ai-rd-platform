@@ -87,9 +87,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
   const [requiredApprovals, setRequiredApprovals] = useState<number>(1);
 
   // 凭据加密
-  const [encryptionMode, setEncryptionMode] = useState<string>('LOCAL');
   const [aesKeyRef, setAesKeyRef] = useState<string>('');
-  const [kmsKeyId, setKmsKeyId] = useState<string>('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -120,9 +118,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
       }
       const cr = cred?.data?.data;
       if (cr) {
-        setEncryptionMode(cr.encryptionMode || 'LOCAL');
         setAesKeyRef(cr.aesKeyRef || '');
-        setKmsKeyId(cr.kmsKeyId || '');
       }
       const cl = clm?.data?.data;
       if (cl) {
@@ -225,7 +221,7 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
   const saveCredential = async () => {
     setSaving(true);
     try {
-      await credentialApi.updateConfig({ encryptionMode, aesKeyRef, kmsKeyId });
+      await credentialApi.updateConfig({ aesKeyRef });
       message.success('凭据加密配置已保存');
     } catch {
       /* 全局提示 */
@@ -558,31 +554,17 @@ export default function CodeGenConfigPage({ embedded = false }: CodeGenConfigPag
       </Card>
 
       {/* 凭据加密配置 */}
-      <Card size="small" title="凭据加密配置（app.credential.*，AES-GCM + KMS）" style={{ marginBottom: 12 }}>
+      <Card size="small" title="凭据加密配置（app.credential.*，AES-256-GCM）" style={{ marginBottom: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Form.Item label="加密模式 encryptionMode" style={{ marginBottom: 12 }}>
-            <Select
-              value={encryptionMode}
-              onChange={setEncryptionMode}
-              style={{ width: 200 }}
-              options={[
-                { value: 'LOCAL', label: 'LOCAL 本地密钥（环境变量注入）' },
-                { value: 'KMS', label: 'KMS 托管密钥' },
-              ]}
-            />
-          </Form.Item>
           <Form.Item label="密钥来源引用 aesKeyRef（环境变量名）" style={{ marginBottom: 12 }}>
             <Input value={aesKeyRef} onChange={(e) => setAesKeyRef(e.target.value)} placeholder="如：AES_KEY_REF（生产唯一合规来源）" />
-          </Form.Item>
-          <Form.Item label="KMS 主密钥 ID kmsKeyId" style={{ marginBottom: 12 }}>
-            <Input value={kmsKeyId} onChange={(e) => setKmsKeyId(e.target.value)} placeholder="KMS 模式时必填" />
           </Form.Item>
         </div>
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="密钥不得硬编码在代码中：本地模式密钥取自环境变量（aesKeyRef）；生产必须经环境变量注入强随机密钥；非 dev/test 且未提供外部密钥将 fail-closed。"
+          message="密钥只有一个来源：aesKeyRef 指向的环境变量；代码与配置里都没有内置密钥。未配置密钥时后端拒绝启动、也拒绝加解密（fail-closed），不会退回任何默认密钥。"
         />
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button type="primary" loading={saving} onClick={saveCredential}>保存凭据加密配置</Button>

@@ -263,18 +263,15 @@ app:
     # 邮箱已注册校验（调 GitLab GET /users?search={email}，Mock 模式返回模拟结果）
     verify-registered: ${GIT_IDENTITY_VERIFY_REGISTERED:true}
   credential:
-    # 加密模式：LOCAL（本地密钥，默认，开发/Mock 友好）| KMS（KMS 托管）
-    encryption-mode: ${CREDENTIAL_ENCRYPTION_MODE:LOCAL}
-    # 本地密钥来源：环境变量「名」（优先，生产唯一合规来源）。其值须为 Base64/明文 的 16/24/32 字节密钥。
-    # 【生产必配】例如：export CREDENTIAL_AES_KEY_REF=AES_KEY_REF; export AES_KEY_REF=<Base64 32 字节强随机密钥>
-    # 未配置时：非 dev/test profile 一律 fail-closed（启动失败）；仅 dev/test 允许回落到下方默认/内置兜底密钥（打 WARN）。
+    # 凭据加密密钥（AES-256-GCM）。密钥只有一个来源：这个引用指向的**环境变量**。
+    # 【必配】例如：export CREDENTIAL_AES_KEY_REF=AES_KEY_REF; export AES_KEY_REF=<Base64 32 字节强随机密钥>
+    # 未配置时后端**拒绝启动**（fail-closed）：平台不会在没有密钥时加密个人凭据，
+    # 也**没有**任何内置默认密钥可以回落（详见 LocalAesKeyProvider）。
     aes-key-ref: ${CREDENTIAL_AES_KEY_REF:}
-    # 本地默认密钥（Base64/明文，须 16/24/32 字节）。
-    # 【仅 dev/test 生效】默认留空；生产必须经环境变量 AES_KEY_REF 注入，否则启动失败（fail-closed）。
-    # 切勿在此填写真实密钥（会明文入库/入仓）；长度不足将直接拒绝（不再静默补零）。
+    # 配置内的开发密钥（Base64/明文，须 16/24/32 字节）。**仅 dev/test profile 生效**：
+    # 生产环境配了也会被拒绝，必须改走上面的环境变量。
+    # 切勿在此填写真实密钥（会明文入库/入仓）；长度不足将直接拒绝（不静默补零）。
     default-aes-key: ${CREDENTIAL_DEFAULT_AES_KEY:}
-    # KMS 主密钥 ID（encryption-mode=KMS 时使用；未接入 KMS 时给出明确阻断）
-    kms-key-id: ${CREDENTIAL_KMS_KEY_ID:}
     # 凭据到期预警阈值（天）
     expiry-warn-days: ${CREDENTIAL_EXPIRY_WARN_DAYS:7}
   claim:

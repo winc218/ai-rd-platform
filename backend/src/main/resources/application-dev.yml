@@ -13,3 +13,11 @@ spring:
       # 不要在对外入口（3000 反代 / 容器映射端口）上做任何控制台验证。
       enabled: false
       path: /h2-console
+
+app:
+  credential:
+    # 本机开发用的加密密钥（32 字节）。**只在这个 dev profile 里配**，生产必须走
+    # CREDENTIAL_AES_KEY_REF + AES_KEY_REF 注入；未注入密钥时后端会拒绝启动（fail-closed），
+    # 代码里没有任何内置密钥可以顶替。
+    # 想用自己那把：设环境变量 CREDENTIAL_DEFAULT_AES_KEY=<16/24/32 字节密钥> 即可覆盖本值。
+    default-aes-key: ${CREDENTIAL_DEFAULT_AES_KEY:dev-only-aes-key-32bytes-0000001}

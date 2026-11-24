@@ -657,7 +657,7 @@ if (needsHumanConfirm(...) && !confirmCheck) {
 | 对外 | 只回 `apiKeyConfigured` + `apiKeyMask`（`****` + 指纹后 4 位） |
 | 轮换 | 保存新 key 即覆盖；旧密文不保留历史 |
 
-**主密钥**：沿用 `app.credential.encryption-mode` / `aes-key-ref`。生产必须 `KMS` 或 `LOCAL` + 环境变量注入强随机密钥；`LocalAesKeyProvider` 非 dev/test 无外部密钥时已 fail-closed（现状），保持不变。
+**主密钥**：由 `aes-key-ref` 指向的环境变量注入强随机密钥。**未配置密钥时拒绝加解密并明确报错**（fail-closed，不静默降级、不使用内置默认密钥）。本项目为项目组内部工具、部署于自有虚机，不引入外部密钥托管服务。
 
 ---
 

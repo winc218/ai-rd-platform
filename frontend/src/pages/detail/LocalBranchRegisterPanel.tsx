@@ -37,11 +37,11 @@ export default function LocalBranchRegisterPanel({
   const canTriggerVerify = ['VERIFYING', 'WAIT_MANUAL_CONFIRM', 'BLOCKED_VERIFY_FAILED'].includes(status);
   const inputEnabled = ['BLOCKED', 'WAIT_REGISTER', 'BLOCKED_VERIFY_FAILED'].includes(status);
 
-  const run = async (fn: () => Promise<any>, okMsg: string) => {
+  const run = async (fn: () => Promise<any>, successMsg: string) => {
     setBusy(true);
     try {
       await fn();
-      message.success(okMsg);
+      message.success(successMsg);
       onChanged?.();
     } catch {
       /* 全局错误提示已处理 */

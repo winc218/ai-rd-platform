@@ -1,6 +1,6 @@
 package com.bank.aird.service.identity;
 
-import com.bank.aird.config.CredentialConfig;
+import com.bank.aird.common.BusinessException;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -15,7 +15,8 @@ import java.util.Base64;
  * 个人凭据加密服务（AES-256-GCM，对齐 07 §16.3.6）。
  *
  * <p>密文格式：{@code v1:Base64(iv(12) || ciphertext+tag)}；IV 每次随机（GCM 规范）。
- * 主密钥来源经可插拔 {@link AesKeyProvider}（LOCAL 默认 / KMS 待接入）。</p>
+ * 主密钥由 {@link LocalAesKeyProvider} 从环境变量解析；<b>没有密钥就直接抛错</b>，
+ * 不使用任何内置默认密钥（见该类的 fail-closed 说明）。</p>
  *
  * <p><b>指纹</b>：SHA-256 前 8 位十六进制，用于脱敏展示（如 {@code ****a1b2}），<b>永不回显明文</b>。</p>
  */
@@ -27,22 +28,11 @@ public class CredentialCryptoService {
     private static final int TAG_BITS = 128;
     private static final String PREFIX = "v1:";
 
-    private final CredentialConfig credentialConfig;
-    private final LocalAesKeyProvider localKeyProvider;
-    private final KmsAesKeyProvider kmsKeyProvider;
+    private final LocalAesKeyProvider keyProvider;
     private final SecureRandom random = new SecureRandom();
 
-    public CredentialCryptoService(CredentialConfig credentialConfig,
-                                   LocalAesKeyProvider localKeyProvider,
-                                   KmsAesKeyProvider kmsKeyProvider) {
-        this.credentialConfig = credentialConfig;
-        this.localKeyProvider = localKeyProvider;
-        this.kmsKeyProvider = kmsKeyProvider;
-    }
-
-    /** 当前生效的密钥提供者（按加密模式选择）。 */
-    public AesKeyProvider keyProvider() {
-        return credentialConfig.isKmsMode() ? kmsKeyProvider : localKeyProvider;
+    public CredentialCryptoService(LocalAesKeyProvider keyProvider) {
+        this.keyProvider = keyProvider;
     }
 
     /** 加密（返回 {@code v1:Base64(iv||cipher)}）。 */
@@ -51,7 +41,7 @@ public class CredentialCryptoService {
             throw new IllegalArgumentException("待加密明文不能为 null");
         }
         try {
-            byte[] key = keyProvider().aesKey();
+            byte[] key = keyProvider.aesKey();
             byte[] iv = new byte[IV_LENGTH];
             random.nextBytes(iv);
             Cipher cipher = Cipher.getInstance(CIPHER);
@@ -76,12 +66,19 @@ public class CredentialCryptoService {
         try {
             String body = encrypted.startsWith(PREFIX) ? encrypted.substring(PREFIX.length()) : encrypted;
             byte[] all = Base64.getDecoder().decode(body);
+            if (all.length <= IV_LENGTH) {
+                // 库里存了一段不可能是本服务产出的密文（被截断/被改过）：这是数据损坏，
+                // 不是"密钥不对"。给一句人话，别让 ArrayIndexOutOfBounds 冒到界面上。
+                throw new BusinessException(500,
+                        "凭据密文格式非法（长度 " + all.length + " 字节，至少应为 " + (IV_LENGTH + 1)
+                                + " 字节）：该行密文可能已损坏或被截断，请重新绑定该凭据。");
+            }
             byte[] iv = new byte[IV_LENGTH];
             System.arraycopy(all, 0, iv, 0, iv.length);
             byte[] cipherBytes = new byte[all.length - IV_LENGTH];
             System.arraycopy(all, IV_LENGTH, cipherBytes, 0, cipherBytes.length);
             Cipher cipher = Cipher.getInstance(CIPHER);
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keyProvider().aesKey(), "AES"),
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keyProvider.aesKey(), "AES"),
                     new GCMParameterSpec(TAG_BITS, iv));
             return new String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8);
         } catch (RuntimeException e) {

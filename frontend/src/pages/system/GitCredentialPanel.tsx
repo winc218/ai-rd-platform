@@ -11,7 +11,7 @@ import { credentialApi, CREDENTIAL_STATUS_LABEL, GitCredentialTypeValue } from '
  *
  * <p>对齐 08 增量 PRD §4L.5 / §6.7D、07 增量架构 §21.6 接口 65~67，原型 V5.0 新增页。
  * PAT / OAuth 绑定、密码框显隐切换、<b>脱敏指纹展示（绝不明文回显）</b>、状态（有效/即将过期/失效）、
- * <b>解绑二次确认</b>、有效期与说明（AES-GCM + KMS 加密托管）。</p>
+ * <b>解绑二次确认</b>、有效期与说明（AES-256-GCM 加密存储）。</p>
  */
 export default function GitCredentialPanel() {
   const [list, setList] = useState<any[]>([]);
@@ -157,7 +157,7 @@ export default function GitCredentialPanel() {
       <Card
         size="small"
         title={<Space><KeyOutlined />绑定 / 重新绑定凭据</Space>}
-        extra={<Tag color="blue">AES-GCM + KMS 加密存储</Tag>}
+        extra={<Tag color="blue">AES-256-GCM 加密存储</Tag>}
       >
         <div className="cred-type-tabs">
           <div className={`cred-type-card ${credType === 'PAT' ? 'selected' : ''}`} onClick={() => setCredType('PAT')}>
@@ -218,7 +218,7 @@ export default function GitCredentialPanel() {
           style={{ marginTop: 12 }}
           message={
             <span>
-              <b>说明：</b>凭据由平台加密存储（AES-GCM + KMS 托管密钥），<b>仅用于以本人身份推送代码</b>
+              <b>说明：</b>凭据由平台加密存储（AES-256-GCM，密钥由服务端持有、不入库也不下发），<b>仅用于以本人身份推送代码</b>
               （以及平台自身只读动作），<b>不用于其他用途</b>；接口与日志<b>绝不明文回显</b>。
             </span>
           }

@@ -35,3 +35,8 @@ app:
       # 测试上下文里必须默认关闭，否则它会在别的用例跑到一半时把行认领走，
       # 造成「同一行被处理两次」的幽灵失败。需要它的用例自己调 recover()。
       enabled: false
+  credential:
+    # 测试用加密密钥（32 字节）。**这里配了才会有**——代码里没有任何内置兜底密钥
+    # （见 LocalAesKeyProvider：没配密钥就拒绝加密/解密）。放在测试配置里而不是代码里，
+    # 是为了让「生产忘了配密钥」必然炸，而不是被一个仓库里的常量悄悄兜住。
+    default-aes-key: ${CREDENTIAL_DEFAULT_AES_KEY:test-only-aes-key-32bytes-000001}
