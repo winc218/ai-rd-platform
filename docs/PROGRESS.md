@@ -20,7 +20,7 @@
 >   - **这个数是按 §六 第 2 条对账法自核过的，不是转抄聚合行**：213 个报告逐份求和 `tests=1304 / failures=0 / errors=0 / skipped=6`，与聚合行**逐项相等** ⇒ 报告目录没有被跨轮污染。**三次数字演变**（类数**始终 213**，增量全在已有类里，没有新增测试类）：`788ba56` **1302**（基线）→ `71f09e0` **1303**（关闭态 `OK` 的 hint 换掉默认那句 + 两侧断言）→ `2c6e8e4` **1304**（关闭态文案改**整句断言** + 补 A5「未验证仍拦住」）。
 >   - **本机跑之前先读 §六 第 2 条**：这台 Windows 开发机有三个坑（`JAVA_HOME` 形式看入口、Mockito 要挂 `-javaagent`、`TEMP` 要指到工作区），`run-tests-merge.sh` 封装了三条——**但那个脚本在工作区级（不在仓库里、未跟踪，新克隆没有）**，所以 §六 第 2 条同时记了一组**等价手工路径**（QA 实测跑通，含 `mvn -v` 期望输出），拿不到脚本就用那组。⚠️ 控制台是 **GBK**，中文会显示成乱码（`AI???̨`），**那不是环境坏了**。**别在裸环境里直接敲 `mvn`。**
 >   - **这次是零附加条件**：实跑目录是**独立 worktree**（精确 checkout 到 `2c6e8e4`），有自己的 `target/`，`git status --short` 为空 ⇒ 既没有"未提交文件的尾巴"，也不受主工作区构建节奏影响。（早前那几轮是在**主工作区**跑的，只能靠 `git diff --name-only <锚点>..HEAD -- backend/ frontend/` 为空来**间接**证明"代码等于锚点"——能用，但那是退而求其次，见下一条。）
->   - **三个锚点各自独立跑过，且互相自洽**：`788ba56` → 1302/0/0/6；`71f09e0` → 1303/0/0/6（两轮同数）；`2c6e8e4` → **1304/0/0/6**。三者的"实跑数 − 静态用例数"**都是 15**（见下方静态附注）——**这个差值跨版本不变，是"三次测的是同一种口径、没有哪一次偷偷换了环境"的旁证。**
+>   - **三个锚点各自独立跑过，且互相自洽**：`788ba56` → 1302/0/0/6；`71f09e0` → 1303/0/0/6（两轮同数；后来在**隔离 worktree** `wt-baseline-71f09e0` 补跑一次仍是 1303，我在那份目录里复核到 213 份报告、逐份求和 1303/0/0/6）；`2c6e8e4` → **1304/0/0/6**。三者的"实跑数 − 静态用例数"**都是 15**（见下方静态附注）——**这个差值跨版本不变，是"三次测的是同一种口径、没有哪一次偷偷换了环境"的旁证。**
 >   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 2c6e8e4..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1304 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`2c6e8e4` 之后只有 `3612e01`/`941ac2f` 两个纯文档提交）。
 >   - ⚠️ **上述自检只覆盖「已提交」的历史**。若 `git status --short` 非空（有人正在改代码），那 1304 **不代表那个未提交状态**——本仓常年有在途改动，看到脏树时别把这行当现状。
 >   - ⚠️ **「跑在哪个目录」「HEAD 指向谁」「被测代码是哪版」是三件事，别混成一件**：HEAD 与源码内容可以不同（`2c6e8e4` 之后 HEAD 已走到纯文档提交，源码仍是 `2c6e8e4`）；而**目录决定的是"会不会被别人 `clean` 掉"**，与前两者都无关。**代码版的判据**是 `git diff --name-only <锚点>..HEAD -- backend/ frontend/` 判空（不是 `git log` 头一行）；**目录的判据**是 `pwd` / `-Dmaven.multiModuleProjectDirectory`，外加 `<worktree>/backend/target` 是否真的出现。
@@ -35,6 +35,8 @@
 >       git grep -E "^\s*@ParameterizedTest\b" <ref> -- backend/src/test | wc -l
 >       ```
 >       `788ba56` → **1287**（1285+2）/ 实跑 1302；`71f09e0` → **1288**（1286+2）/ 实跑 1303；`2c6e8e4` → **1289**（1287+2）/ 实跑 1304。**三对差值都是 15。** 先前那句"1288 vs 1302 差 14"就是这么错的：静态数取自**含在途文件**的工作树（那条 +1 还没提交），实跑数取自干净的 `788ba56`——**同一棵树上应分别是 1287/1302 或 1288/1303，差值都是 15。**
+>       - ⚠️ **必须带词边界（`\b` 或 `$`/`(`）**：朴素 `grep "@Test"` 会把 `@TestPropertySource` 当成一条用例——本仓实测多 1（`VerifyReasonPersistedTest.java:54` 的 `@TestPropertySource(properties = "app.gitlab.token=...")`），于是数出 **1288** 而不是 **1287**，下一个人复算就会以为文档写错了。（`@TestFactory` / `@TestTemplate` 本仓为 0 条，所以只差那 1。）
+>       - ⚠️ **「差值恒定 15」的适用条件写死**：三次静态数必须**用同一条命令、在同一批树上取**。换命令（朴素 `grep "@Test"`）或换树，差值就不可比——**它是警报，不是"随便算算就能校验"的许可证**；判同树仍然只认 `git diff --name-only <锚点>..HEAD -- backend/ frontend/` 判空。
 >   - ⚠️ **必须带 `clean`，而且 `clean` 自己也可能偶发失败**（下面几种症状都出自 `target/`，别去改源码）：
 >     - **不带 `clean`** → `testCompile` 报「**找不到符号 X**」，**X 每次不同**（见过 `MrApprovalRecordRepository`、`AncestryProbeTest$Fixture`）：本质是 `target/` 里的半写/陈旧产物与源码不一致，**不是某棵树坏了**。
 >     - **`mvn clean` 本身报 `Failed to delete …\target\classes`**：Windows 上的瞬时句柄/杀软扫描，**不是文件被锁死**（判据：`mv target/classes x` 能改名就说明没锁），**重试一次即过**。
@@ -251,7 +253,11 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
    - **`backend/target/` 是独占资源**：同一时刻只允许一个 maven 进程。两个进程同时碰它（一个在 `clean`、一个在读 `target/classes`）会产生大批假失败——实测撞出过 `NoClassDefFoundError: CodeGenOutboxVO$ExpectedFileVO`、`PublishRecoveryJob$1`、`No qualifying bean of type 'GitLabApiClient'` 共 65 个 error，全是 `target/` 被半途删除导致的假象，代码一行没错。**跑之前先在群里说一句**，或者确认没有别的进程在用。
      - ⚠️ **独占的单位是「目录」，不是「worktree」**：只要两个人落在**同一个 checkout**，隔离就是假的。实测两次都发生在主 worktree（`ai-rd-platform`）里——一个人 `clean`，把另一个正在跑测试的 JVM 的 classpath 抽掉。**判据**：`mvn` 命令行里的 `-Dmaven.multiModuleProjectDirectory`（或你自己的 `pwd`）必须是你打算跑的那个目录；在隔离 worktree 里跑，开跑 5 秒后该 worktree 的 `backend/target` 必须存在，否则说明跑错地方了。
      - ⚠️ **它会毁掉整轮测试，不只是编译**：2026-11-25 02:01–02:03 实测，全量跑到一半被并发 `clean` 打断 → `Tests run: 1131, Failures: 13, Errors: 648`、`BUILD FAILURE`。648 个 error **全是 `ClassNotFoundException` 打在内部类/延迟加载类上**（`DataInitializer$1RepoDef`、`AiRunQueryService$1`、`ReviewOutput`），没有一个断言失败。**看起来像"代码大面积坏了"，实际代码一行没错。**
-     - **指纹（看数字就能判，不用读日志）**：`Errors` 巨大而 `Failures` 很小（13 fail / 648 error 就是这形状）⇒ **上下文/并发问题，不是缺陷**。真缺陷的形状通常反过来，且 error 有稳定异常栈、点得出具体类与断言。
+     - **指纹：先看异常类型，再看重跑，别看 `Failures` 多寡。**
+       - **异常类型**：`ClassNotFoundException` / `NoClassDefFoundError`（尤其打在**内部类/延迟加载类**上，如 `Xxx$1`、`Xxx$Fixture`）或 `ApplicationContext failure threshold exceeded` ⇒ **先判环境，不是缺陷**。
+       - **报告覆盖度**：真缺陷时 213 个测试类都该有报告；上下文崩塌时后面整片类被跳过（本次只跑到 1131 条就中断）。
+       - **重跑一次**：消失 ⇒ 环境问题；稳定复现 ⇒ 才算缺陷。
+       - ⚠️ **不要用 `Failures` 的比例当判据**：实测 `Failures: 13 / Errors: 648`，那 13 个 failure 全是"上下文没起来、断言拿不到数据"，**一个真缺陷都没有**；但 `Failures: 80 / Errors: 200` 这种形状也不该按比例去猜。**"很小"这种词没法复算，异常类型和重跑可以。**
      - **`-Dtest=` 定向跑也不安全**：它照样执行 `clean` + 全量重编译，一样会抽掉别人的 classpath。「只跑三个类」不是豁免理由。
      - **开跑前的判据（当场可验，别信任何人）**：
        ```bash
