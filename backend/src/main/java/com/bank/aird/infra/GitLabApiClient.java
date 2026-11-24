@@ -1153,7 +1153,16 @@ public class GitLabApiClient {
      *                     要判定得再调 {@code merge_base}，那是本笔不做的新能力
      */
     public record CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha,
-                              AncestryState ancestry) {
+                              AncestryState ancestry,
+                              /**
+                               * 变更清单是否被上游截断（GitHub 的 {@code files[]} 超过 300 条时上游裁掉）。
+                               *
+                               * <p>{@code true} 表示 {@link #changedFiles()} <b>不完整</b>。回查判"有没有差异"
+                               * 时这不影响（{@code > 0} 照样成立），但 P7 的「对账差额」要的是<b>精确列表</b>：
+                               * 截断时算出的差额会偏少，所以必须把"不完整"这件事显式带出去，
+                               * 而不是给一个看起来完整的错误答案。</p>
+                               */
+                              boolean truncated) {
 
         /**
          * 四参兼容构造：<b>祖先关系未知</b>。
@@ -1163,7 +1172,13 @@ public class GitLabApiClient {
          * （默认成 DESCENDANT 会让「忘了播种」的用例测出一个假的 E4）。</p>
          */
         public CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha) {
-            this(changedFiles, error, baseSha, headSha, AncestryState.UNKNOWN);
+            this(changedFiles, error, baseSha, headSha, AncestryState.UNKNOWN, false);
+        }
+
+        /** 五参兼容构造：<b>未截断</b>（GitLab 的 compare 不截断）。 */
+        public CompareInfo(List<String> changedFiles, String error, String baseSha, String headSha,
+                           AncestryState ancestry) {
+            this(changedFiles, error, baseSha, headSha, ancestry, false);
         }
 
         /** 差异是否<b>已知</b>。未知不许当成 0，也不许当成通过。 */

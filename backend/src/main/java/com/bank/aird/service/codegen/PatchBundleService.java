@@ -273,22 +273,14 @@ public class PatchBundleService {
         return repo == null ? null : repo.getDefaultBranch();
     }
 
-    /** 路径清洗：统一正斜杠，拒绝绝对路径与 {@code ..}（zip 里被塞进 ../ 会写到工作目录外）。 */
+    /**
+     * 路径清洗：统一正斜杠，拒绝绝对路径与 {@code ..}（zip 里被塞进 ../ 会写到工作目录外）。
+     *
+     * <p><b>归一化不在这里实现</b>：交给 {@link PathNorm}（对账侧也用同一份）。这里只保留
+     * "会抛"这层语义——比对侧拿到一个诡异路径不该炸，而导出侧必须挡住。</p>
+     */
     static String safePath(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw BusinessException.conflict("产物路径为空，无法导出");
-        }
-        String p = raw.replace('\\', '/').trim();
-        while (p.startsWith("./")) {
-            p = p.substring(2);
-        }
-        // 按段判 `..`，不是子串：`docs/v1..2/readme.md`、`a..b/X.java` 是合法文件名，
-        // 子串判会把它们整包 409 并说"路径不可信"——那是在冤枉一个正常路径。
-        // 真正的穿越由「段等于 ..」+ 绝对路径两条一起挡住（前面还有 ModelFilePathGate）。
-        if (p.startsWith("/") || java.util.Arrays.asList(p.split("/", -1)).contains("..")) {
-            throw BusinessException.conflict("产物路径不可信（" + raw + "），拒绝写入补丁包");
-        }
-        return p;
+        return PathNorm.checked(raw);
     }
 
     private byte[] zip(Map<String, byte[]> entries) {

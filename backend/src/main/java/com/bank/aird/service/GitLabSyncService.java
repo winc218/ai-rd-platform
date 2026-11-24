@@ -15,6 +15,7 @@ import com.bank.aird.service.identity.CommitIdentity;
 import com.bank.aird.service.identity.PushCredential;
 import com.bank.aird.service.identity.RepoReadTokenResolver;
 import com.bank.aird.service.repo.RepoIndexService;
+import com.bank.aird.service.codegen.PathNorm;
 import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -641,6 +642,9 @@ public class GitLabSyncService {
         String authorName = null, authorEmail = null, committerName = null, committerEmail = null;
         boolean baseRecorded = baseSha != null && !baseSha.isBlank();
         String verifiedSha = null;
+        // null = 未知（不是"没有变更"）；只有真的按基线比较过才会被赋值
+        List<String> changedFiles = null;
+        boolean changedFilesComplete = false;
         if (branchExists) {
             String sha = (expectCommit != null && !expectCommit.isBlank()) ? expectCommit : head;
             verifiedSha = sha;
@@ -664,6 +668,16 @@ public class GitLabSyncService {
             if (cmp.known()) {
                 changedCountRaw = cmp.count();
                 diffError = null;
+                // 同一次 compare 的结果，顺手把清单带上去：不新增调用（AC9 的 times(1) 就靠这条）。
+                // 归一化在这里做一次（PathNorm），对账侧不需要再猜"平台给的路径是什么形状"。
+                changedFiles = new ArrayList<>();
+                for (String f : cmp.changedFiles()) {
+                    String norm = PathNorm.of(f);
+                    if (norm != null && !norm.isBlank()) {
+                        changedFiles.add(norm);
+                    }
+                }
+                changedFilesComplete = !cmp.truncated();
             } else {
                 // 读不出来：未知，不编 0（不通过由下面的 changedKnown 自然处理）
                 changedCountRaw = null;
@@ -736,7 +750,7 @@ public class GitLabSyncService {
                 authorName, authorEmail, committerName, committerEmail, identityMatched, mismatchReason, reason,
                 // 「未知」就传 null，不传 0：0 在 E2 里是「确实没变更」这个事实结论
                 changedKnown ? changedCount : null,
-                baseRef, baseSha);
+                baseRef, baseSha, changedFiles, changedFilesComplete);
     }
 
     /** sha 的前 7 位（文案里用；空则返回「空」而不是 "null"）。 */
@@ -887,7 +901,22 @@ public class GitLabSyncService {
              * （相对基线 vs 单个提交）。调用方（任务行、审计、界面）要能说清是哪一种，
              * 否则读的人会以为「基准」是同一件事。</p>
              */
-            String baseSha) {
+            String baseSha,
+            /**
+             * 本次回查读到的<b>变更文件路径</b>（P7 对账差额的原料，V43）。
+             *
+             * <p><b>{@code null} = 未知</b>（无基线 / compare 读失败 / 未走到比较那一步），
+             * 与"空列表 = 一个都没变"是两件完全不同的事。差额计算拿它减包内路径集合；
+             * 拿 {@code null} 当空列表，会得出"全部变更都在核对范围内"这句最强的保证——
+             * 而那正是本仓反复栽的坑（{@code changedCount=null} vs {@code 0}、
+             * 覆盖率"未采集" vs {@code 0.0%}、{@code NOT_VERIFIED} vs {@code FAIL}）。</p>
+             *
+             * <p>与 {@link #changedFileCount()} <b>同源</b>：都来自 {@code verifyBranchAndCommit} 里
+             * 那一次 {@code compare}，不新增任何外部调用。</p>
+             */
+            List<String> changedFiles,
+            /** {@link #changedFiles()} 是否完整（false = GitHub compare 的 300 条上限把它截断了）。 */
+            boolean changedFilesComplete) {
 
         /** 兼容构造：不关心基线的一次性构造点（Mock 播种/测试）保持原样。 */
         public VerifyResult(boolean branchExists, String headCommit, boolean commitExists, String diffSummary,
@@ -896,7 +925,18 @@ public class GitLabSyncService {
                             String identityMismatchReason, String reason) {
             this(branchExists, headCommit, commitExists, diffSummary, passed, authorName, authorEmail,
                     committerName, committerEmail, identityMatched, identityMismatchReason, reason,
-                    null, null, null);
+                    null, null, null, null, false);
+        }
+
+        /** 兼容构造：带变更数/基线、但没有变更清单（V39 时期的 15 参调用点）。 */
+        public VerifyResult(boolean branchExists, String headCommit, boolean commitExists, String diffSummary,
+                            boolean passed, String authorName, String authorEmail,
+                            String committerName, String committerEmail, Boolean identityMatched,
+                            String identityMismatchReason, String reason, Integer changedFileCount,
+                            String baseRef, String baseSha) {
+            this(branchExists, headCommit, commitExists, diffSummary, passed, authorName, authorEmail,
+                    committerName, committerEmail, identityMatched, identityMismatchReason, reason,
+                    changedFileCount, baseRef, baseSha, null, false);
         }
 
         public boolean hasIdentityCheck() {

@@ -81,6 +81,22 @@ public class GitHubApiClient {
     /** Mock：ref → (路径 → 内容)，供恢复任务核对内容哈希。 */
     private final Map<String, Map<String, String>> mockRefFiles = new ConcurrentHashMap<>();
     /** compare 结果（mock：键 compareKey），V37 起回查判「相对基线有没有交付」。 */
+    /** GitHub compare 的 {@code files[]} 上游上限：达到这个数就必须当作"可能被截断"。 */
+    private static final int GITHUB_COMPARE_FILE_CAP = 300;
+
+    /**
+     * compare 的 {@code files[]} 是否被上游截断。
+     *
+     * <p>GitHub 在 300 条处裁掉且不告诉你总数，所以恰好 300 时<b>无法区分</b>"正好 300"与"超过 300"——
+     * 按"可能被截断"处理。宁可说"不完整"，也不要给一个看起来完整的错误答案。</p>
+     *
+     * @param fileCount 上游返回的文件条数
+     * @return true = 可能不完整
+     */
+    public static boolean compareTruncated(int fileCount) {
+        return fileCount >= GITHUB_COMPARE_FILE_CAP;
+    }
+
     private final Map<String, GitLabApiClient.CompareInfo> mockCompares = new ConcurrentHashMap<>();
     /** compare 失败注入（mock：键 compareKey → 原因），用来验证「未知 ≠ 没有差异」。 */
     private final Map<String, String> mockCompareErrors = new ConcurrentHashMap<>();
@@ -667,8 +683,13 @@ public class GitHubApiClient {
             }
             // status 是 E4 的**唯一**合法依据：它由平台回答「head 相对 base 处在哪一侧」，
             // 而 files[] 只回答「两点之间有哪些差异」，与方向无关。
+            //
+            // 截断：GitHub 的 compare 在 files[] 超过 300 条时由上游裁掉，且不告诉你总数。
+            // 恰好 300 时无法区分"正好 300"与"超过 300"——所以按"可能被截断"处理，
+            // 把不完整这件事带出去（P7 的差额清单宁可不完整，也不能看起来完整却是错的）。
+            boolean truncated = compareTruncated(changed.size());
             return new GitLabApiClient.CompareInfo(changed, null, base, head,
-                    ancestryOfStatus(node == null ? null : node.path("status").asText(null)));
+                    ancestryOfStatus(node == null ? null : node.path("status").asText(null)), truncated);
         } catch (RuntimeException e) {
             log.warn("GitHub compare 失败（按未知处理，不当作 0）：{} {}", url, e.getMessage());
             return GitLabApiClient.CompareInfo.unknown(base, head, e.getMessage());
