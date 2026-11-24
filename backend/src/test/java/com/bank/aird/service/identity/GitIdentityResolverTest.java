@@ -167,12 +167,18 @@ class GitIdentityResolverTest {
         User leader = user("张三", "zhang.san@abc-bank.com", true);
         leader(repo.getId(), leader.getId());
 
-        // 默认路径A，无凭据且未获特例 → 路径C（半自动未实现）→ fail-closed 阻断，绝不回退服务账号代 push（60-3）
+        // 默认路径A，无凭据且未获特例 → 路径C（半自动，形态1 已上线）→ 仍 fail-closed 阻断
+        // （平台绝不代 push，60-3），但文案必须给出两条出路：绑凭据 / 导出补丁包
         IdentityUnresolvedException e = assertThrows(IdentityUnresolvedException.class,
                 () -> resolver.resolve(repo.getId(), null),
                 "未绑定个人凭据 → 必须阻断（不得静默回落为服务账号代 push）");
         assertEquals(com.bank.aird.enums.IdentityCheckResult.CREDENTIAL_MISSING, e.getCheckResult());
-        assertTrue(e.getMessage().contains("绑定"), "异常信息含绑定引导");
+        assertTrue(e.getMessage().contains("绑定"), "异常信息含绑定引导（出路①）");
+        // 出路②：不许再说"未实现"——那会把人赶去绕远路，而他此刻就能导出补丁包把活干完
+        assertTrue(e.getMessage().contains("导出补丁包"),
+                "必须同时给出「导出补丁包」这条路，否则等于宣称路径C 不存在：" + e.getMessage());
+        assertFalse(e.getMessage().contains("未实现"),
+                "形态1 已上线，阻断文案里不许再出现「未实现」：" + e.getMessage());
     }
 
     @Test

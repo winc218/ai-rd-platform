@@ -53,12 +53,18 @@ class IdentityPathSelectorTest {
         assertEquals(IdentityPath.FORCE_B, selector(IdentityPath.FORCE_B, true).selectPath(true));
     }
 
+    /**
+     * 形态1 上线后，路径C 也是"平台侧已落地"的：平台把产物备好（生成 + 落库 + 导出补丁包），
+     * 由人在本机提交。<b>"平台不代 push" 是设计，不是"功能没做"</b>——旧断言把它当成"未实现"，
+     * 于是阻断文案也跟着说"尚未实现"，把人往"只能去绑 PAT"这条路上赶。
+     */
     @Test
-    void implementablePathsAreAAndBPathCNotImplemented() {
+    void allThreePathsAreImplementedOnThePlatformSide() {
         IdentityPathSelector s = selector(IdentityPath.AUTO_PATH_A, false);
         assertTrue(s.isImplementable(IdentityPath.AUTO_PATH_A), "路径A 可实现（本人凭据 push）");
         assertTrue(s.isImplementable(IdentityPath.FORCE_B), "路径B 特例授权后可用（Commits API 实现）");
-        assertFalse(s.isImplementable(IdentityPath.FORCE_C), "路径C 半自动未实现 → 不可实现（fail-closed）");
+        assertTrue(s.isImplementable(IdentityPath.FORCE_C),
+                "路径C 形态1 已落地（平台生成 + 导出补丁包 + 人本机提交）；不代 push 是设计而非缺功能");
     }
 
     @Test

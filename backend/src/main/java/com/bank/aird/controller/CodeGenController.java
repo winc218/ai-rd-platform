@@ -237,6 +237,20 @@ public class CodeGenController extends BaseController {
      * <p><b>写一条审计</b>：导出是显式动作，写 {@code PATCH_BUNDLE_EXPORT}（任务 id、文件数/补丁数）。
      * 除这一条之外不写任何业务表。</p>
      */
+    /**
+     * 导出补丁包：<b>给的是源码全文</b>，不是元数据。
+     *
+     * <p>权限参照物不是「任务详情」（那是元数据），而是同类的 {@code /outbox}（也返回分支真实内容，
+     * 带 {@code codegen:verify-branch}）。能发起生成的人必须能把自己那次生成拿走（路径C 的牵头人
+     * 就在这一类），能核对提交的人也要能看。</p>
+     *
+     * <p><b>实际持有这两个权限点的角色</b>（V2 + V11 种子）：{@code DEVELOPER} 两个都有、
+     * {@code REQ_MANAGER} 有 {@code codegen:run}；{@code QA} / {@code BUSINESS_OWNER} 没有。
+     * <b>PLATFORM_ADMIN 也没有</b>——V2 里管理员是 `SELECT ... FROM menu` 一次性授予的，
+     * 而 menu 89/91 是 V11 才插入的，那条 SELECT 早跑过了。这与 {@code /outbox} 等既有端点的表现一致，
+     * 没有为了"让谁方便"而放宽。</p>
+     */
+    @PreAuthorize("hasAnyAuthority('codegen:run','codegen:verify-branch')")
     @PostMapping("/code-gen/tasks/{id}/patch-bundle")
     public ResponseEntity<byte[]> patchBundle(@PathVariable Long id) {
         User user = currentUser();

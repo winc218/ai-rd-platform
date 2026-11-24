@@ -19,8 +19,10 @@ import org.springframework.stereotype.Component;
  *       （默认 false）② 存在<b>特例授权留痕</b>（{@code service-account-authorization-ref}）。满足后以 GitLab
  *       Commits API 实现（{@code author} 注入为牵头人；{@code committer} 由服务账号如实承担），
  *       {@code injectedByPlatform=true}；<b>任一门禁不满足即阻断</b>（60-3 默认禁止）；</li>
- *   <li><b>路径C（半自动）</b>：牵头人本机提交、平台不代 push —— 完整流程<b>本批未实现</b>，命中即
- *       <b>fail-closed 阻断</b>并引导绑定个人凭据，<b>绝不「声称走 C、实际仍以服务账号代 push」</b>。</li>
+ *   <li><b>路径C（半自动）</b>：牵头人本机提交、平台不代 push —— <b>形态1 已上线</b>（平台生成 → 产物落库 →
+ *       导出补丁包 → 本机 apply/commit/push → 回来登记分支并回查）。平台这一侧<b>仍不 push</b>（60-3），
+ *       所以命中时依旧 fail-closed 阻断，但阻断理由要给出两条出路（绑凭据 / 导出补丁包），
+ *       绝不能再说"未实现"，也绝不「声称走 C、实际仍以服务账号代 push」。</li>
  * </ul>
  */
 @Component
@@ -74,18 +76,25 @@ public class IdentityPathSelector {
         };
     }
 
-    /** 路径本批是否可实现（A、B 可实现；C 半自动未实现 → 命中即由 {@code resolve()} 阻断）。 */
+    /**
+     * 该路径在平台侧是否已经落地。
+     *
+     * <p>三条都是 {@code true}：A/B 由平台 push；C 由平台把产物备好（生成 + 落库 + 导出补丁包）、
+     * 由人在本机提交（形态1）。<b>"platform 不代 push" 是设计，不是"功能没做"</b>——
+     * 两者混为一谈会让人以为这条路走不通，从而放弃 C 去绕路。</p>
+     */
     public boolean isImplementable(IdentityPath path) {
-        return path != IdentityPath.FORCE_C;
+        return path != null;
     }
 
     /**
-     * 断言路径可实现；不可实现则抛<b>明确阻断</b>（不静默降级）。
+     * 断言路径可执行；不可执行则抛<b>明确阻断</b>（不静默降级）。
      *
      * <p><b>路径B（服务账号代提交）双门禁（P0 / 60-3）</b>：① 特例开关
      * {@code app.codegen.allow-service-account-impersonation=true}（默认 false）；② 存在<b>特例授权留痕</b>
      * （{@code service-account-authorization-ref}：授权人/时间/范围）。<b>任一不满足即阻断</b>，绝不静默放行。
-     * 路径A 为 no-op；路径C 由 {@code resolve()} 单独做 fail-closed 阻断（半自动未实现）。</p>
+     * 路径A 为 no-op；路径C 的 fail-closed 阻断在 {@code GitIdentityResolver.resolve()} 里做（因为要给出
+     * "绑凭据 / 导出补丁包"两条出路，那里才知道任务上下文）。</p>
      *
      * @param path 目标路径
      */

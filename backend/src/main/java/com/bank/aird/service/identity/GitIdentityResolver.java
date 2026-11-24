@@ -16,8 +16,10 @@ import org.springframework.stereotype.Service;
  * {@link IdentityUnresolvedException} 阻断</b>（核心约束：绝不能放行未校验身份）。</p>
  *
  * <p><b>路径选择</b>（§16.3.2，P0 fail-closed）：默认路径A（牵头人本人凭据 push）；无本人凭据且特例获批 →
- * 路径B（需 JGit，本批未引入 → 阻断）；<b>无本人凭据且未获批 → 路径C —— 因半自动流程未实现，
- * 亦 fail-closed 阻断</b>，绝不「声称走 C、实际仍以服务账号代 push」（60-3）。</p>
+ * 路径B（服务账号代提交，需双门禁）；<b>无本人凭据且未获批 → 路径C（半自动）</b>——<b>形态1 已上线</b>：
+ * 平台生成 + 产物落库 + 导出补丁包，牵头人在本机 apply/commit/push 后回来登记分支并回查。
+ * 平台上仍<b>不代 push</b>（60-3），所以 resolve() 依旧 fail-closed 阻断，但阻断文案必须同时给出
+ * 「绑凭据」和「导出补丁包」两条出路——只说前者会把人赶去绕远路。</p>
  */
 @Service
 public class GitIdentityResolver {
@@ -85,12 +87,15 @@ public class GitIdentityResolver {
             // 如实承担（平台注入与 push 账号不同的 author → injectedByPlatform=true）。
             injectedByPlatform = true;
         } else {
-            // 【P0 核心 · fail-closed】路径C（半自动：牵头人本机提交、平台不代 push）完整流程未实现。
-            // 未绑定个人凭据时不得「声称走 C、实际仍用服务账号代 push」——直接阻断并引导绑定。
+            // 【P0 核心 · fail-closed】路径C（半自动：牵头人本机提交、平台不代 push）。
+            // 形态1 上线后**这条路是通的**：平台生成 → 产物落库 → 导出补丁包 → 人在本机 apply/commit/push
+            // → 回来登记分支并回查。所以绝不能说"尚未实现"——那会把人往"只能去绑 PAT"这一条路上赶，
+            // 而他此刻其实就能把活干完。仍然不变的是：绝不以服务账号代 push（60-3）。
             throw new IdentityUnresolvedException(IdentityCheckResult.CREDENTIAL_MISSING,
-                    "牵头人未绑定 Git 个人凭据，无法以本人身份提交；请先在『我的 Git 凭据』绑定 PAT/OAuth"
-                            + "（scope 含 write_repository）。路径C（半自动，牵头人本机提交、平台不代 push）尚未实现，"
-                            + "平台默认不以服务账号代 push（60-3），故阻断。");
+                    "牵头人未绑定 Git 个人凭据，平台不会以服务账号代 push（60-3）。有两条路："
+                            + "① 在『我的 Git 凭据』绑定 PAT/OAuth（scope 含 write_repository），平台直接代提交；"
+                            + "② 直接点本任务的「导出补丁包」，在本机 apply 后自行 commit/push，"
+                            + "再回来登记分支并回查。");
         }
 
         ResolvedIdentity resolved = new ResolvedIdentity(user.getId(), leader.source(), user.getName(),
@@ -126,11 +131,14 @@ public class GitIdentityResolver {
                         leader, user, email, domain, hasCredential);
             }
             IdentityPath path = pathSelector.selectPath(hasCredential);
-            // 【P0】未绑定凭据（且未获服务账号特例授权 → 路径C，其半自动流程未实现）→ 预览即阻断并引导绑定，
-            // 与 resolve() 的 fail-closed 一致（预览不抛异常，仅以提示形式返回）。
+            // 【P0】未绑定凭据（且未获服务账号特例授权 → 路径C）→ 预览即阻断，但**必须同时给出两条出路**：
+            // 绑凭据（路径A）或 导出补丁包本机提交（路径C 形态1）。只说"去绑凭据"会让人以为没别的办法。
             if (path == IdentityPath.FORCE_C) {
                 return IdentityPreview.blockedWithLeader(repoId,
-                        "牵头人未绑定 Git 个人凭据，无法以本人身份提交；请先在『我的 Git 凭据』绑定 PAT/OAuth",
+                        "牵头人未绑定 Git 个人凭据，平台不会以服务账号代 push（60-3）。有两条路："
+                                + "① 在『我的 Git 凭据』绑定 PAT/OAuth（scope 含 write_repository），平台直接代提交；"
+                                + "② 直接点本任务的「导出补丁包」，在本机 apply 后自行 commit/push，"
+                                + "再回来登记分支并回查。",
                         IdentityCheckResult.CREDENTIAL_MISSING, leader, user, email, domain, hasCredential);
             }
             String name = user.getGitName();
