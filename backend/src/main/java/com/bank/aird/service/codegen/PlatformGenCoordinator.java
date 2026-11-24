@@ -114,6 +114,12 @@ public class PlatformGenCoordinator {
     private final ArtifactRejectionService artifactRejectionService;
 
     /**
+     * 生成产物落库（V42）。写入点在<b>生成成功之后、任何外部调用之前</b>——
+     * 路径C（平台生成、人在本地提交）靠它拿到内容；push 之前不写，失败路径就永远没有素材。
+     */
+    private final GeneratedFileStore generatedFileStore;
+
+    /**
      * 失败留痕用的独立事务（{@code REQUIRES_NEW} 语义）。
      *
      * <p>用 {@link TransactionTemplate} 而不是在私有方法上加 {@code @Transactional}：
@@ -146,6 +152,7 @@ public class PlatformGenCoordinator {
                                   AuditLogService auditLogService,
                                   IdGenerator idGenerator,
                                   ArtifactRejectionService artifactRejectionService,
+                                  GeneratedFileStore generatedFileStore,
                                   PlatformTransactionManager transactionManager) {
         this.requirementRepository = requirementRepository;
         this.userStoryRepository = userStoryRepository;
@@ -171,6 +178,7 @@ public class PlatformGenCoordinator {
         this.auditLogService = auditLogService;
         this.idGenerator = idGenerator;
         this.artifactRejectionService = artifactRejectionService;
+        this.generatedFileStore = generatedFileStore;
         this.failureTx = new TransactionTemplate(transactionManager);
         // REQUIRES_NEW：调用方（CrossRepoCoordinator.submitCrossRepo）带着事务，
         // 用默认的 REQUIRED 会加入它的事务，然后随它的异常一起回滚掉——等于没留痕。
@@ -405,6 +413,12 @@ public class PlatformGenCoordinator {
         }
         task.setUpdatedAt(Instant.now());
         task = codeGenTaskRepository.save(task);
+
+        // ③.5 产物落库（V42）：**必须在任何外部调用之前**
+        // 为什么在这里而不是 push 之后：路径C 下 push 根本不会发生（身份/凭据 fail-closed 直接阻断），
+        // 而"人在本地提交"恰恰需要这些内容。写在 push 之后，最需要素材的那条路径反而是空的。
+        // 失败会抛（DB 写不进去就没法保证"平台给的"与"人提交的"可比），由外层统一收口。
+        generatedFileStore.saveForTask(task.getId(), artifacts);
 
         // ④ 建分支 → 提交产物 → 建 MR
         // T10 关键接线 + P0 修复：模式A 提交前先解析该仓库牵头人提交身份（3 级取值）
