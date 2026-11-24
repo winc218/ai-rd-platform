@@ -41,8 +41,10 @@ import java.util.zip.ZipOutputStream;
  * <ol>
  *   <li><b>新增还是修改，由"基线有没有这个文件"决定，不由 change_hint 决定</b>。
  *       {@code change_hint} 是模型说的，会在三处出错（模型把改文件说成 CREATE、索引不可用时
- *       只能按声明走、基线未记录）。若把已有文件当新增，{@code git apply} 会直接覆盖原文件
- *       而不报冲突——人以为打了补丁，其实原来的实现被抹掉了。</li>
+ *       只能按声明走、基线未记录）。若把已有文件当新增，{@code git apply} 会拒绝：
+ *       {@code error: <path>: already exists in working directory}——它<b>不会</b>覆盖原文件。
+ *       防护照做（判据不能靠"工具会拦"），但理由要说准：后果不是"沉默地丢数据"，
+ *       而是<b>打不上</b>；而人看到一条 git 报错，多半会以为补丁包坏了，转头来找平台重下。</li>
  *   <li><b>基线读不到（非 404）就失败，不降级成"按新增生成"</b>。5xx 与 401 都是"这次没读到"，
  *       不是"基线里没有"；按新增生成会产出一个人根本应用不上去的包，而错误信息是一条 5xx——
  *       两件事叠在一起，排查会一路跑到权限上去。</li>
@@ -187,7 +189,13 @@ public class PatchBundleService {
                 fileCount++;
             }
             if (!isDelete) {
-                entries.put("files/" + path, file.getContent().getBytes(StandardCharsets.UTF_8));
+                // 既不是删除项、内容又是 null：这是库里的一条不自洽的行（正常只可能是 BINARY_UNSUPPORTED，
+                // 而那种行在上面已经整包 409 了）。以前这里直接 NPE → 500，页面只说"服务器错误"。
+                if (newContent == null) {
+                    throw BusinessException.conflict("产物内容缺失（" + path + "）：既不是删除项，也没有内容，"
+                            + "无法生成补丁。请重新生成一次后再导出。");
+                }
+                entries.put("files/" + path, newContent.getBytes(StandardCharsets.UTF_8));
             }
             entries.put("patches/" + path + ".patch",
                     UnifiedDiff.build(path, oldContent, newContent).getBytes(StandardCharsets.UTF_8));
@@ -249,7 +257,8 @@ public class PatchBundleService {
                 return null;
             }
             throw new BusinessException(502, "读取基线内容失败（" + path + "）：" + e.getMessage()
-                    + "。补丁包不能只按「新增文件」生成——那会把仓库里的原文件整份覆盖掉。");
+                    + "。补丁包不能只按「新增文件」生成——那样打上去会失败"
+                    + "（git apply 会报 already exists in working directory），人拿到的就是一份打不上的包。");
         }
     }
 
@@ -273,7 +282,10 @@ public class PatchBundleService {
         while (p.startsWith("./")) {
             p = p.substring(2);
         }
-        if (p.startsWith("/") || p.contains("..")) {
+        // 按段判 `..`，不是子串：`docs/v1..2/readme.md`、`a..b/X.java` 是合法文件名，
+        // 子串判会把它们整包 409 并说"路径不可信"——那是在冤枉一个正常路径。
+        // 真正的穿越由「段等于 ..」+ 绝对路径两条一起挡住（前面还有 ModelFilePathGate）。
+        if (p.startsWith("/") || java.util.Arrays.asList(p.split("/", -1)).contains("..")) {
             throw BusinessException.conflict("产物路径不可信（" + raw + "），拒绝写入补丁包");
         }
         return p;
@@ -322,15 +334,21 @@ public class PatchBundleService {
         sb.append("```bash\n");
         sb.append("git fetch origin\n");
         sb.append("git checkout -b ").append(branch).append(' ').append(base).append('\n');
-        sb.append("git apply --check patches/*.patch   # 先干跑一遍，确认能打上\n");
-        sb.append("git apply patches/*.patch\n");
+        sb.append("git -c core.autocrlf=false apply --check patches/*.patch   # 先干跑一遍，确认能打上\n");
+        sb.append("git -c core.autocrlf=false apply patches/*.patch\n");
         sb.append("git add -A && git commit -F COMMIT_MSG.txt\n");
         sb.append("git push -u origin ").append(branch).append('\n');
         sb.append("```\n\n");
+        sb.append("> **`-c core.autocrlf=false` 不能省。** Windows 上 git 默认 `core.autocrlf=true`，\n");
+        sb.append("> 提交时会把行尾换成 CRLF（或反过来）——落进仓库的内容就与包里的不一致了，\n");
+        sb.append("> 回查会判「被改动」。那时你是完全照着说明做对的，卡在的是 git 的换行策略。\n");
+        sb.append("> 用 `-c` 只对这一次命令生效，**不要**去改全局配置（会影响你其它仓库）。\n\n");
 
         sb.append("## 做法二：直接拷文件\n\n");
         sb.append("把 `files/` 下的内容按相对路径覆盖到工作区，再提交。这条更省事，但**不会**帮你处理\n");
         sb.append("删除项（`manifest.json` 里 `diffKind=delete` 的那些要自己 `git rm`）。\n\n");
+        sb.append("> 这条同样要留意行尾：如果你的编辑器/git 会把 LF 换成 CRLF，回查会判「被改动」。\n");
+        sb.append("> 提交前可以用 `git -c core.autocrlf=false add -A` 保持一致。\n\n");
 
         sb.append("## 提交之后\n\n");
         sb.append("回到平台点「回查」。平台会按 `manifest.json` 逐文件核对分支上的内容 sha256：\n");

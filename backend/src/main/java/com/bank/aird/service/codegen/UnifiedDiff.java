@@ -18,7 +18,9 @@ import java.util.List;
  *       但那时人已经提交完了）。</li>
  * </ol>
  *
- * <p>空文件的新增/删除也照此处理：hunk 头用 {@code -0,0} / {@code +0,0}，与 git 自己的写法一致。</p>
+ * <p><b>零字节新文件是个例外：不出 hunk。</b>两侧都没有行时输出 {@code @@ -0,0 +0,0 @@} 后面接零行内容，
+ * git 会判 {@code corrupt patch} 并拒绝创建文件。git 自己给空文件的补丁也只有 {@code new file mode}，
+ * 没有 hunk。</p>
  */
 final class UnifiedDiff {
 
@@ -48,6 +50,14 @@ final class UnifiedDiff {
         }
         sb.append(isNew ? "--- /dev/null\n" : "--- a/" + path + "\n");
         sb.append(isDelete ? "+++ /dev/null\n" : "+++ b/" + path + "\n");
+        // 【零字节新文件】两侧都没有行时**不出 hunk**。
+        // 出了就是 `@@ -0,0 +0,0 @@` 后面一行内容都没有，git apply 直接判
+        // `error: corrupt patch at line N`，文件根本不会创建（而且是 apply 序列里
+        // 半途失败——p1 打上了、p2 没打上，人看到的是一棵打了一半的树）。
+        // git 自己给空文件生成的补丁也只有 `new file mode` + `index`，没有 hunk。
+        if (oldSide.lines.isEmpty() && newSide.lines.isEmpty()) {
+            return sb.toString();
+        }
         // 全量替换：旧文件整体删、新文件整体加
         sb.append("@@ -").append(oldSide.lines.isEmpty() ? "0,0" : "1," + oldSide.lines.size())
                 .append(' ')

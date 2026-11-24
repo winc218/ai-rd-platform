@@ -39,7 +39,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -120,7 +122,10 @@ class PatchBundleServiceTest {
         assertTrue(zip.containsKey("patches/" + PATH_NEW + ".patch"));
 
         String readme = new String(zip.get("README.md"), StandardCharsets.UTF_8);
-        assertTrue(readme.contains("git apply patches/*.patch"), "做法一必须要给出可复制的命令：" + readme);
+        assertTrue(readme.contains("git -c core.autocrlf=false apply patches/*.patch"),
+                "做法一要给出可复制的命令，且必须带 core.autocrlf=false：" + readme);
+        assertTrue(readme.contains("core.autocrlf=true"),
+                "要写清为什么：Windows 默认 autocrlf=true 会把行尾换掉，人照做也会被判不一致");
         assertTrue(readme.contains("git commit -F COMMIT_MSG.txt"));
         assertTrue(readme.contains("做法二"), "两条路都要给：补丁打不上时还有拷贝这条路");
         assertTrue(readme.contains("sha256"), "要写明平台会核对内容，别让人顺手格式化：" + readme);
@@ -226,6 +231,56 @@ class PatchBundleServiceTest {
 
         assertEquals(before + 1, auditLogRepository.countByRequirementId(f.requirementId()),
                 "导出是显式动作，必须留痕");
+    }
+
+    // ---------- 判据⑤：零字节新文件（P6-4） ----------
+
+    @Test
+    @DisplayName("⑤ 零字节新文件不出 hunk，且真 git 能打上并建出 0 字节文件")
+    void emptyNewFilePatchAppliesWithRealGit() throws Exception {
+        assertGitAvailable();
+        Fixture f = fixture("empty");
+        String path = "src/main/java/com/bank/gen/Empty.java";
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(path, "Empty", "", false, "CREATE")));
+        doReturn(null).when(gitLabSyncService).getFileContent(anyLong(), anyString(), eq(path), any());
+
+        Map<String, byte[]> zip = unzip(patchBundleService.export(f.taskId(), 7L, "张开发").zip());
+        String patch = new String(zip.get("patches/" + path + ".patch"), StandardCharsets.UTF_8);
+        assertFalse(patch.contains("@@"),
+                "零字节新文件不许出 hunk：`@@ -0,0 +0,0 @@` 后面零行内容，git 判 corrupt patch：\n" + patch);
+
+        Path work = Files.createTempDirectory("bundle-empty");
+        run(work, "git", "init", "-q");
+        run(work, "git", "config", "core.autocrlf", "false");
+        run(work, "git", "apply", writePatch(work, path, zip).toAbsolutePath().toString());
+
+        Path created = work.resolve(path);
+        assertTrue(Files.exists(created), "git apply 返回 0 却没建出文件");
+        assertEquals(0, Files.size(created), "应该是 0 字节文件");
+    }
+
+    // ---------- 判据⑥：`..` 只在成段时才拒（P6-6） ----------
+
+    @Test
+    @DisplayName("⑥ 段内含 `..` 子串（a..b/X.java）是合法路径，不许整包 409；真正的穿越照旧拒")
+    void pathWithDoubleDotInsideSegmentIsNotRejected() throws IOException {
+        Fixture f = fixture("dots");
+        String legal = "docs/v1..2/readme.md";
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact(legal, "Doc", "hello\n", false, "CREATE")));
+        doReturn(null).when(gitLabSyncService).getFileContent(anyLong(), anyString(), eq(legal), any());
+
+        Map<String, byte[]> zip = unzip(patchBundleService.export(f.taskId(), 7L, "张开发").zip());
+        assertTrue(zip.containsKey("patches/" + legal + ".patch"),
+                "`docs/v1..2/readme.md` 是合法文件名，被子串判成穿越就是在冤枉正常路径：" + zip.keySet());
+
+        // 反向：真正的穿越必须照旧拒绝（别把守卫一起放掉了）
+        fileStore.saveForTask(f.taskId(), List.of(
+                new PlatformGenCoordinator.GenArtifact("../evil.txt", "Evil", "x\n", false, "CREATE")));
+        assertThrows(com.bank.aird.common.BusinessException.class,
+                () -> patchBundleService.export(f.taskId(), 7L, "张开发"),
+                "段等于 `..` 才是穿越，必须拒");
     }
 
     // ==================== 脚手架 ====================
