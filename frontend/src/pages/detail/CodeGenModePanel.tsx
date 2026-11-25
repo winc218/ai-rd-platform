@@ -140,10 +140,15 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
     try {
       await codeGenApi.create({ requirementId: reqId, mode: m });
       message.success(m === 'PLATFORM' ? codegenModeAToast(provenance) : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
+    } catch {
+      /* 错误提示由全局拦截器统一弹，这里不重复弹 */
+    } finally {
+      // 【失败也要重取】409 不等于"什么都没发生"：路径C 下平台先生成、产物落库、再因提交身份
+      // 阻断而返回 409，那时任务行已经是 FAILED 且带得出补丁包。不刷新的话页面仍停在"还没选模式"，
+      // 用户既看不到这条任务、也看不到补丁包入口——看起来像"点了没反应"，库里其实已经有东西了。
+      // 需求状态也可能已经变了（进入「代码生成评审中」），所以父级数据一并重取。
       await load();
       reload();
-    } catch {
-      /* 全局错误提示已处理 */
     }
   };
 
