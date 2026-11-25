@@ -28,6 +28,26 @@ BACKEND_DIR="$ROOT_DIR/backend"
 info()  { printf '\033[32m[INFO]\033[0m  %s\n' "$*"; }
 warn()  { printf '\033[33m[WARN]\033[0m  %s\n' "$*"; }
 fail()  { printf '\033[31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# 自检⓪：本脚本自身必须能被 bash 无告警地完整解析。
+# 背景 2026-11-25：`done <<EOF` 的终止符未被识别时，bash 只在 stderr 给一句 warning、退出码仍为 0，
+#   226 行起的整段代码不执行，构建却照常打印「已自检通过」。产物自检 ①②③ 都在那之后，一条都跑不到。
+# 这一条必须放在最前面：它检查的是「后面的代码会不会根本不执行」，其余自检只能检查「执行到之后对不对」。
+# 判据是两条，方向不同、不能互相替代：
+#   ① 退出码必须为 0（语法错误时是 2）—— 覆盖「脚本根本跑不到底」；
+#   ② stderr 里不允许有 here-document 告警 —— 这一类的退出码恰好是 0，只有第 ① 条会漏掉它。
+SELF_SYNTAX_RC=0
+SELF_SYNTAX_MSG="$(bash -n "${BASH_SOURCE[0]}" 2>&1)" || SELF_SYNTAX_RC=$?
+if [ "$SELF_SYNTAX_RC" -ne 0 ]; then
+  fail "自检失败⓪：脚本自身语法检查不通过（bash -n 退出码 $SELF_SYNTAX_RC），构建不能继续。
+       bash -n 输出：$SELF_SYNTAX_MSG"
+fi
+case "$SELF_SYNTAX_MSG" in
+  *here-document*)
+    fail "自检失败⓪：脚本存在未闭合的 here-document（bash 只给 warning、退出码仍为 0，其后整段代码不会执行）。
+       排查：bash -n build-all.sh 2>&1 | grep here-document 看具体行号；确认 <<EOF / <<RUNBOOK 终止符顶格且拼写一致。" ;;
+esac
+
 # 打印本脚本头部注释（shebang 之后、到收尾分隔线之前），避免写死行号导致维护漂移
 usage() { sed -n '2,/^# =\{10,\}$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '$d'; }
 
@@ -226,7 +246,13 @@ while IFS= read -r asset_ref; do
 done < <(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$FRONTEND_DIR/dist/index.html" | sort -u)
 
 if [ "$ASSET_COUNT" -eq 0 ]; then
-  warn "自检②：index.html 中未解析到 assets/*.js|*.css 引用，已跳过 hash 一致性校验（请人工确认前端产物形态）。"
+  # 2026-11-25 改为 fail：这里原来是 warn + 继续（fail-open）。
+  # 后果实测：index.html 里零个 assets 引用时，自检② 跳过、自检③ 的分子分母都「有 1 个 js」而判通过，
+  # 构建照常打印「已自检通过」、EXIT=0 —— 而这样的页面加载时一行 JS 都不会执行。
+  # 自检② 的语义是「引用必须在 jar 内」，前件为空时它不可能成立，所以这里不能算通过。
+  fail "自检失败②：index.html 中没有解析到任何 assets/*.js|*.css 引用，hash 一致性无从校验（判据前置条件缺失，不是通过）。
+       处理：确认 frontend/dist/index.html 是真实的 vite 产物（应含 <script type=\"module\" src=\"/assets/index-*.js\">）；
+             若前端采用了内联脚本等其它形态，请改本判据，不要让它静默跳过。"
 elif [ "$ASSET_MISSING" -gt 0 ]; then
   fail "自检失败②：index.html 引用的 $ASSET_MISSING 个资源在 jar 内不存在（hash 不匹配会导致白屏）。
        处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
@@ -274,7 +300,7 @@ JAR_REL="${JAR_PATH#"$ROOT_DIR"/}"
 cat <<RUNBOOK
 
 ----------------------------------------------------------------------------
-构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（已自检通过）
+构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（自检 ⓪①②③ 全过）
 
 【运行】java -jar $JAR_REL
        （零配置直跑：未指定 profile 时默认按 dev 运行；生产须显式 SPRING_PROFILES_ACTIVE=prod 并注入 AES_KEY_REF）
