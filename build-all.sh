@@ -29,6 +29,13 @@ info()  { printf '\033[32m[INFO]\033[0m  %s\n' "$*"; }
 warn()  { printf '\033[33m[WARN]\033[0m  %s\n' "$*"; }
 fail()  { printf '\033[31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
 
+# 自检结果累加器：RUNBOOK 里那句「全部通过」必须是跑出来的，不是写死的。
+# 2026-11-25 反例：把自检②③ 整段删掉，bash -n rc=0、自检⓪ 也不报，
+#   而 RUNBOOK 仍打印「自检 ⓪①②③ 全过」——文案在替没跑的判据背书。
+# 所以：① 每个通过分支登记一枚；② 打印 RUNBOOK 之前断言集合恰好等于 EXPECTED_SELFCHECKS。
+SELFCHECK_PASSED=""
+EXPECTED_SELFCHECKS="⓪①②③"
+
 # 自检⓪：本脚本自身必须能被 bash 无告警地完整解析。
 # 背景 2026-11-25：`done <<EOF` 的终止符未被识别时，bash 只在 stderr 给一句 warning、退出码仍为 0，
 #   226 行起的整段代码不执行，构建却照常打印「已自检通过」。产物自检 ①②③ 都在那之后，一条都跑不到。
@@ -47,6 +54,7 @@ case "$SELF_SYNTAX_MSG" in
     fail "自检失败⓪：脚本存在未闭合的 here-document（bash 只给 warning、退出码仍为 0，其后整段代码不会执行）。
        排查：bash -n build-all.sh 2>&1 | grep here-document 看具体行号；确认 <<EOF / <<RUNBOOK 终止符顶格且拼写一致。" ;;
 esac
+SELFCHECK_PASSED="${SELFCHECK_PASSED}⓪"
 
 # 打印本脚本头部注释（shebang 之后、到收尾分隔线之前），避免写死行号导致维护漂移
 usage() { sed -n '2,/^# =\{10,\}$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '$d'; }
@@ -225,6 +233,7 @@ jar tf "$JAR_PATH" | tr -d '\r' > "$JAR_ENTRIES"
 # 自检①：前端首页是否进了 jar
 if grep -q 'BOOT-INF/classes/static/index.html' "$JAR_ENTRIES"; then
   info "自检通过①：jar 内已包含 BOOT-INF/classes/static/index.html"
+  SELFCHECK_PASSED="${SELFCHECK_PASSED}①"
 else
   fail "自检失败①：前端产物未进入 jar，请检查 frontend/dist 是否构建成功。
        排查：① 确认 $FRONTEND_DIR/dist/index.html 存在；
@@ -258,6 +267,7 @@ elif [ "$ASSET_MISSING" -gt 0 ]; then
        处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
 else
   info "自检通过②：index.html 引用的 $ASSET_COUNT 个 assets 资源均已在 jar 内（hash 一致）"
+  SELFCHECK_PASSED="${SELFCHECK_PASSED}②"
 fi
 
 # 自检③：jar 内 assets 的数量是否与 frontend/dist 一致（查「多余」与「缺失」两个方向）。
@@ -290,6 +300,15 @@ if [ "$ASSET_EXTRA" -gt 0 ]; then
        处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
 else
   info "自检通过③：jar 内 assets 的 js/css 数量与 frontend/dist 一致（无多余、无缺失）"
+  SELFCHECK_PASSED="${SELFCHECK_PASSED}③"
+fi
+
+# 自检④：执行过的自检集合必须恰好等于 EXPECTED_SELFCHECKS。
+# 前件为空 → fail；少一条 → fail；将来加了新判据却没登记 → fail。
+# 这一条管的是「RUNBOOK 那句全过」是不是真的，而不是再多验一次产物。
+if [ "$SELFCHECK_PASSED" != "$EXPECTED_SELFCHECKS" ]; then
+  fail "自检失败④：实际通过的自检集合与预期不符（已登记：'$SELFCHECK_PASSED'，预期：'$EXPECTED_SELFCHECKS'）。
+       处理：要么有判据没跑到/被判失败，要么新增了判据但忘了登记 EXPECTED_SELFCHECKS。"
 fi
 
 # ---------------------------------------------------------------------------
@@ -300,7 +319,7 @@ JAR_REL="${JAR_PATH#"$ROOT_DIR"/}"
 cat <<RUNBOOK
 
 ----------------------------------------------------------------------------
-构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（自检 ⓪①②③ 全过）
+构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（自检 ${SELFCHECK_PASSED} 全过）
 
 【运行】java -jar $JAR_REL
        （零配置直跑：未指定 profile 时默认按 dev 运行；生产须显式 SPRING_PROFILES_ACTIVE=prod 并注入 AES_KEY_REF）
