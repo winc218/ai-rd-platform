@@ -223,9 +223,7 @@ while IFS= read -r asset_ref; do
     ASSET_MISSING=$((ASSET_MISSING + 1))
     warn "jar 内缺少 index.html 引用的资源：$asset_ref"
   fi
-done <<EOF
-$(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$FRONTEND_DIR/dist/index.html" | sort -u)
-EOF
+done < <(grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' "$FRONTEND_DIR/dist/index.html" | sort -u)
 
 if [ "$ASSET_COUNT" -eq 0 ]; then
   warn "自检②：index.html 中未解析到 assets/*.js|*.css 引用，已跳过 hash 一致性校验（请人工确认前端产物形态）。"
