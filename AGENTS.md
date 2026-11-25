@@ -38,6 +38,8 @@ Java 17 / Spring Boot 3.2.5 / JPA / Flyway / H2，前端 React 18 + Vite + TS + 
 
 前者才会把前端 `dist` 打进 jar 的 `BOOT-INF/classes/static` 并做自检。只改源码不重新打包，用户访问到的还是旧界面——这个坑踩过，用户看到的是两天前的页面。
 
+**前端产物形态若变（如改用内联脚本），改 `build-all.sh` 自检② 的判据，不要改回 `warn`**——fail-open 的后果是整页无 JS 却打印「自检通过」。判据认的是 `build-all.sh` 里那句 `自检失败②：index.html 中没有解析到任何 assets` 的分支（用文案做锚，别记行号，这个文件常因插入而移位）。同理，自检⓪ 与自检② 的前件都不能空转：前件为空时判据不是「通过」，是「不成立」。
+
 ### 3. 测试计数必须用 `mvn clean test`
 
 `backend/target/` 里残留的 surefire 报告会让总数虚高（曾报「266 全绿」实为 264）。看到数字先怀疑是不是没 clean。
