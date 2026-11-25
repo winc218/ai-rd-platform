@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# verify-worktree-check.sh —— build-all.sh「1.5 工作树校验」的回归夹具
+# ------------------------------------------------------------------------------
+# 为什么要有这个脚本（2026-11-25）：那段判据在一天内被改了三次，每一次都是
+#   「看起来对、但在某个方向上静默放行」。已知的失效外形恰好三种，都是**放行**方向：
+#
+#     外形 A  带空格的路径 —— `status --porcelain` 会给 `?? "frontend/src/a b.tsx"`
+#             加双引号，`${st_line:3}` 取到带前引号的串，`case` 前缀匹配不上。
+#             （修法：改 `-z`；`core.quotePath=false` 去不掉这对引号，实测过）
+#     外形 B  整目录未跟踪 —— 默认 `-unormal` 把 `?? frontend/src/a.tsx` 折叠成
+#             `?? frontend/`，前缀匹配不上。（修法：加 `-uall`）
+#     外形 C  重命名移出源码区 —— `-z` 下 R/C 后面跟一条**没有状态前缀**的裸路径。
+#             直接 `${st_line:3}` 直切会把它切成 `kend/src/Old.java`，两条都坏；
+#             而「移出 src」等于删掉一个类，编译会缺类，是最该拦的一档。
+#             （修法：把 `-z` 流解析成中间表，R/C 成对消费，两条路径都过 case）
+#
+#   这三档是这个解析的**失效边界**。谁再改那段代码，改完照这四档复跑。
+#
+# 关键设计：**判据段从 build-all.sh 现场抽取**，不复制一份到这里。
+#   复制会漂移 —— 脚本里存的是旧判据、build-all.sh 里是新判据，跑绿了什么也没证明。
+#   这正是本仓今天在清的「判据盯的是它记忆里的写法，不是真实代码」。
+#
+# 用法：
+#   bash verify-worktree-check.sh          # 跑，全过 exit=0，任一档不符 exit=1
+# ==============================================================================
+
+set -uo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_ALL="$ROOT_DIR/build-all.sh"
+TMP_ROOT="$(mktemp -d 2>/dev/null || echo "${TMPDIR:-/tmp}/wtcheck.$$")"
+mkdir -p "$TMP_ROOT"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+RED=''; GREEN=''; YELLOW=''; RESET=''
+if [ -t 1 ]; then RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RESET=$'\033[0m'; fi
+
+PASS=0; FAIL=0
+ok()   { printf '%sPASS%s  %s\n' "$GREEN" "$RESET" "$*"; PASS=$((PASS + 1)); }
+bad()  { printf '%sFAIL%s  %s\n' "$RED" "$RESET" "$*"; FAIL=$((FAIL + 1)); }
+note() { printf '%sNOTE%s  %s\n' "$YELLOW" "$RESET" "$*"; }
+
+# ---------- 前置：从 build-all.sh 现场抽取判据段 ----------
+[ -f "$BUILD_ALL" ] || { printf 'ERROR 找不到 %s\n' "$BUILD_ALL" >&2; exit 2; }
+
+BLOCK="$TMP_ROOT/block.sh"
+sed -n '/^if git -C "\$ROOT_DIR" rev-parse --git-dir/,/^fi$/p' "$BUILD_ALL" > "$BLOCK"
+BLOCK_LINES=$(wc -l < "$BLOCK" | tr -d ' ')
+if [ "$BLOCK_LINES" -lt 20 ]; then
+  printf 'ERROR 从 build-all.sh 抽判据段只抽到 %s 行，抽取锚点失效 —— 先修本脚本的锚点\n' "$BLOCK_LINES" >&2
+  exit 2
+fi
+# 元断言：抽出来的段必须真的包含两条关键实现，否则说明抽错了段（不是判据坏了）
+if ! grep -q 'status --porcelain' "$BLOCK"; then
+  printf 'ERROR 抽到的判据段里没有 git status —— 抽取锚点失效\n' >&2; exit 2
+fi
+note "判据段：$BLOCK_LINES 行（从 build-all.sh 现场抽取）"
+
+# 把判据段包成可执行：补 info/warn/fail 三个壳和 ROOT_DIR
+RUNNER="$TMP_ROOT/runner.sh"
+{
+  printf '#!/usr/bin/env bash\nset -euo pipefail\n'
+  printf 'ROOT_DIR="$1"\n'
+  printf 'info(){ printf "[INFO] %%s\\n" "$*"; }; warn(){ printf "[WARN] %%s\\n" "$*"; }; fail(){ printf "[ERROR] %%s\\n" "$*" >&2; exit 1; }\n'
+  cat "$BLOCK"
+} > "$RUNNER"
+chmod +x "$RUNNER"
+
+# ---------- 夹具：每档一个干净的临时仓库 ----------
+# 源码区按真实仓结构铺：backend/src、frontend/src、frontend/scripts、backend/pom.xml
+mk_fixture() {
+  local d="$1"
+  rm -rf "$d"; mkdir -p "$d"
+  (
+    cd "$d" || exit 1
+    git init -q .
+    git config user.email t@example.com
+    git config user.name t
+    mkdir -p backend/src/main frontend/src/pages frontend/scripts docs
+    printf 'class App {}\n'                > backend/src/main/App.java
+    printf 'export const a = 1;\n'         > frontend/src/pages/a.tsx
+    printf 'export const k = 1;\n'         > frontend/scripts/contract.mjs
+    printf '<project/>\n'                  > backend/pom.xml
+    printf '# readme\n'                    > docs/readme.md
+    git add -A && git commit -qm init
+  )
+}
+run_case() { ( cd "$1" && bash "$RUNNER" . >"$TMP_ROOT/out" 2>&1 ); }
+
+# ---------- 档 0：干净树必须放行（否则判据变成"一律拦"，等于没有判据） ----------
+D="$TMP_ROOT/c0"; mk_fixture "$D"
+if run_case "$D"; then ok "档0 干净树 → 放行"; else bad "档0 干净树 → 被拦了（判据过严，会逼人绕过）"; sed 's/^/       /' "$TMP_ROOT/out"; fi
+
+# ---------- 档 0b：只有 docs 脏必须放行（warn 不阻断） ----------
+printf 'change\n' >> "$D/docs/readme.md"
+if run_case "$D"; then ok "档0b 只有 docs 脏 → 放行（warn）"; else bad "档0b only-docs 脏 → 被拦了（docs 脏是常态，会逼人绕过）"; sed 's/^/       /' "$TMP_ROOT/out"; fi
+
+# ---------- 档 A：带空格的未跟踪源码 ----------
+D="$TMP_ROOT/cA"; mk_fixture "$D"
+printf 'export const b = 2;\n' > "$D/frontend/src/pages/a b.tsx"
+if run_case "$D"; then bad "档A 带空格未跟踪源码 → 放行了（外形 A 复发）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档A ?? \"frontend/src/...a b.tsx\" → 拦"; fi
+
+# ---------- 档 B：整个顶层目录未跟踪 → 默认 -unormal 会折叠成 "?? 顶层目录/" ----------
+# 注意（2026-11-25 实测，这里我第一版写错过）：折叠只在【该顶层目录在仓库里从未出现过】时发生。
+#   已跟踪目录（本仓的 frontend/、backend/）下面的新子目录**不会**折叠 —— 因为父目录已跟踪，
+#   git 会走到子目录那一层。所以这一档必须造一个「从未出现过的新顶层目录」，否则测不到外形 B。
+#   这也意味着：真仓常态下 -uall 与 -unormal 等价；-uall 是给「新增模块目录」这类边缘情况兜底的。
+D="$TMP_ROOT/cB"; mk_fixture "$D"
+mkdir -p "$D/newmodule/src/main/java"
+printf '<project/>\n'                          > "$D/newmodule/pom.xml"
+printf 'class N {}\n'                          > "$D/newmodule/src/main/java/N.java"
+if run_case "$D"; then bad "档B 全新顶层目录（含 pom.xml）→ 放行了（外形 B 复发：目录被折叠成 ?? newmodule/）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档B ?? newmodule/（全新顶层目录含 pom.xml，会折叠）→ 拦"; fi
+
+# ---------- 档 C1：重命名移出源码区（等于删掉一个类） ----------
+D="$TMP_ROOT/cC1"; mk_fixture "$D"
+( cd "$D" && git mv backend/src/main/App.java docs/App.java ) >/dev/null 2>&1
+if run_case "$D"; then bad "档C1 重命名移出源码区 → 放行了（外形 C 复发：裸路径被直切）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档C1 R backend/src/... -> docs/... （移出，等于删类）→ 拦"; fi
+
+# ---------- 档 C2：重命名移入源码区 ----------
+D="$TMP_ROOT/cC2"; mk_fixture "$D"
+( cd "$D" && git mv docs/readme.md frontend/src/moved.md ) >/dev/null 2>&1
+if run_case "$D"; then bad "档C2 重命名移入源码区 → 放行了"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档C2 R docs/... -> frontend/src/... （移入）→ 拦"; fi
+
+# ---------- 档 C3：源码区内改名 ----------
+D="$TMP_ROOT/cC3"; mk_fixture "$D"
+( cd "$D" && git mv frontend/src/pages/a.tsx frontend/src/pages/b.tsx ) >/dev/null 2>&1
+if run_case "$D"; then bad "档C3 源码区内改名 → 放行了"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档C3 R frontend/src/pages/a.tsx -> b.tsx（区内）→ 拦"; fi
+
+# ---------- 档 D：已跟踪源码被改（最基本的一档，防止改坏成"一律放行"） ----------
+D="$TMP_ROOT/cD"; mk_fixture "$D"
+printf '// changed\n' >> "$D/frontend/src/pages/a.tsx"
+if run_case "$D"; then bad "档D 已跟踪源码被改 → 放行了（判据整个失效）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档D M frontend/src/... （已跟踪源码被改）→ 拦"; fi
+
+# ---------- 汇总 ----------
+printf '\n------------------------------------------------------------\n'
+if [ "$FAIL" -eq 0 ]; then
+  printf '%s结论：PASS —— %s 档全部符合预期%s\n' "$GREEN" "$PASS" "$RESET"
+  printf -- '------------------------------------------------------------\n'
+  exit 0
+else
+  printf '%s结论：FAIL —— %s 档不符（PASS %s）%s\n' "$RED" "$FAIL" "$PASS" "$RESET"
+  printf -- '------------------------------------------------------------\n'
+  exit 1
+fi
