@@ -126,6 +126,21 @@ fi
 #   脏树产物本来就不该走这条路。只想本地试跑请直接用 mvn 打包，不要用 build-all.sh。
 # 本校验**不**登记进 EXPECTED_SELFCHECKS（自检④）：④ 守的是 RUNBOOK 那句「自检 ⓪①②③ 全过」，
 #   而本条不产出「通过」字样进那句话，它只有「拦住」与「放行」两种结果。
+#
+# 构建基线（2026-11-25 产品经理拍板，三条缺一不可）：
+#   ① HEAD + 工作树状态 —— 说清「这次构建跑在什么代码上」；
+#   ② 产物 sha256 进 RUNBOOK —— 说清「交付出去的是哪一份字节」（中间那屏会被滚掉，
+#      只有 RUNBOOK 是别人会复制的东西）；
+#   ③ 整包 md5/sha256 只标识「这一份」，**不能**当「两次构建是否等价」的判据 ——
+#      同一 commit 打三次 md5 全不同（fb58c1b3… / 22c25d38… / de2ced59…，字节数都是
+#      99,326,262，entry 级 CRC 差异 0），差异只来自 zip 条目的时间戳。
+#   为什么「HEAD + 干净」还不够：2026-11-25 实测 8080 那个 jar（构建时 PRE_HEAD=a3044f9、
+#      PRE_STATUS=[ ] 即干净），jar 内 BOOT-INF/classes 下 46 个非 .class entry 里，
+#      2 个字节不等于 HEAD（application.yml 19683B/307 个 CRLF、V34.sql 1948B/27 个 CRLF，
+#      HEAD 侧分别是 19376B/0 与 1921B/0），归一化后逐字节相同。
+#      功能等价、字节不等价 —— 所以「干净」这句话必须配产物指纹才完整。
+BUILD_HEAD="(非 git 仓库)"
+BUILD_STATUS="(无法判断)"
 if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   # 必须用 -z：`status --porcelain` 对带空格/非 ASCII 的路径会加双引号并转义
   #   （实测 `?? "frontend/src/a b.tsx"`），那样 `case frontend/src/*` 匹配不上，
@@ -226,6 +241,19 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
     fi
     info "  不阻断的依据：.class 字节完全相同；Flyway 9.22.3 的 checksum 对 CRLF 不敏感（V34 两种换行均 549374678）"
   fi
+
+  # 构建基线①：把「这次构建跑在什么代码上」打出来。
+  # 用 -C "$ROOT_DIR" 而不是依赖当前目录：本脚本中途会 cd 进 frontend/、backend/。
+  # git rev-parse 在非 git 目录 rc=128 且往 stderr 打 fatal: —— 这里在已经确认是
+  #   git 仓库的分支内，所以不会出现；外面那层 else 已把 BUILD_HEAD 置成占位文案。
+  BUILD_HEAD="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo '(未知)')"
+  DIRTY_COUNT="$(git -C "$ROOT_DIR" status --porcelain -uall 2>/dev/null | wc -l | tr -d ' ')"
+  if [ "$DIRTY_COUNT" = "0" ]; then
+    BUILD_STATUS="干净"
+  else
+    BUILD_STATUS="有 $DIRTY_COUNT 处未提交改动（源码类见上；本构建仅用于本地试跑，不可作为交付物）"
+  fi
+  info "构建基线：HEAD ${BUILD_HEAD} / 工作树 ${BUILD_STATUS}"
 else
   warn "工作树校验：$ROOT_DIR 不是 git 仓库，跳过（无法判断产物对应哪次提交）"
 fi
@@ -335,6 +363,10 @@ JAR_PATH="$(ls -1 "$BACKEND_DIR"/target/*.jar 2>/dev/null | grep -v '\.original$
 
 JAR_SIZE_BYTES="$(wc -c < "$JAR_PATH" | tr -d ' ')"
 JAR_SIZE_HUMAN="$(du -h "$JAR_PATH" | cut -f1)"
+# 产物指纹：sha256 只标识「这一份字节」，不能用于「两次构建是否等价」（见 1.5 段注释③）。
+# sha256sum 在 Git for Windows / MSYS 里都有；万一没有就降级为「(不可用)」而不是让构建失败。
+JAR_SHA256="$(sha256sum "$JAR_PATH" 2>/dev/null | awk '{print $1}')"
+[ -n "$JAR_SHA256" ] || JAR_SHA256="(sha256sum 不可用)"
 
 info "打包完成 ✔"
 info "产物路径：$JAR_PATH"
@@ -437,6 +469,12 @@ cat <<RUNBOOK
 
 ----------------------------------------------------------------------------
 构建完成：前端 dist + 后端 fat jar → 单个可运行 jar（自检 ${SELFCHECK_PASSED} 全过）
+
+【构建基线】HEAD ${BUILD_HEAD} / 工作树 ${BUILD_STATUS}
+【产物指纹】sha256 ${JAR_SHA256}
+            （${JAR_SIZE_HUMAN} / ${JAR_SIZE_BYTES} 字节）
+            仅标识「这一份字节」；同一 commit 反复构建 sha256 会变（zip 条目时间戳），
+            不能拿它判断两次构建是否等价。
 
 【运行】java -jar $JAR_REL
        （零配置直跑：未指定 profile 时默认按 dev 运行；生产须显式 SPRING_PROFILES_ACTIVE=prod 并注入 AES_KEY_REF）
