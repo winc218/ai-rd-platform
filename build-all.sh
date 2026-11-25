@@ -127,31 +127,55 @@ fi
 # 本校验**不**登记进 EXPECTED_SELFCHECKS（自检④）：④ 守的是 RUNBOOK 那句「自检 ⓪①②③ 全过」，
 #   而本条不产出「通过」字样进那句话，它只有「拦住」与「放行」两种结果。
 if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-  DIRTY_ALL="$(git -c core.quotePath=false -C "$ROOT_DIR" status --porcelain 2>/dev/null || true)"
+  # 必须用 -z：`status --porcelain` 对带空格/非 ASCII 的路径会加双引号并转义
+  #   （实测 `?? "frontend/src/a b.tsx"`），那样 `case frontend/src/*` 匹配不上，
+  #   源码文件会被归进「非源码」而**静默放行**，还报「源码类路径干净」——比不报更糟。
+  #   -z 下 git 不加引号，路径原样输出。
+  # -z 的格式与普通模式差一处：重命名/复制（R/C）会紧跟一条**只有原路径、没有状态前缀**的记录，
+  #   必须成对消费，否则那条原路径会被当成一条畸形状态行。
+  DIRTY_RAW="$(git -C "$ROOT_DIR" status --porcelain -z 2>/dev/null | tr '\0' '\n' || true)"
+  DIRTY_ROWS=""   # 每行：<状态码> TAB <路径> [TAB <原路径>]
   DIRTY_SRC=""
   DIRTY_REST=""
-  if [ -n "$DIRTY_ALL" ]; then
+  if [ -n "$DIRTY_RAW" ]; then
+    st_want_old=0
+    st_pend_status=""
+    st_pend_to=""
     while IFS= read -r st_line; do
       [ -z "$st_line" ] && continue
+      if [ "$st_want_old" = "1" ]; then
+        DIRTY_ROWS="${DIRTY_ROWS}${st_pend_status}"$'\t'"${st_pend_to}"$'\t'"${st_line}"$'\n'
+        st_want_old=0
+        continue
+      fi
+      st_status="${st_line:0:2}"
       st_path="${st_line:3}"
-      st_path2=""
-      case "$st_path" in
-        *" -> "*) st_path2="${st_path##* -> }"; st_path="${st_path%% -> *}" ;;
+      case "$st_status" in
+        R*|?R|C*|?C)
+          st_pend_status="$st_status"; st_pend_to="$st_path"; st_want_old=1 ;;
+        *)
+          DIRTY_ROWS="${DIRTY_ROWS}${st_status}"$'\t'"${st_path}"$'\n' ;;
       esac
+    done <<< "$DIRTY_RAW"
+
+    while IFS=$'\t' read -r st_status st_p1 st_p2; do
+      [ -z "$st_status" ] && continue
       is_src=0
-      for st_p in "$st_path" "$st_path2"; do
+      for st_p in "$st_p1" "$st_p2"; do
         [ -z "$st_p" ] && continue
         case "$st_p" in
           backend/src/*|frontend/src/*|frontend/scripts/*) is_src=1 ;;
           pom.xml|*/pom.xml|package.json|*/package.json) is_src=1 ;;
         esac
       done
+      st_disp="${st_status} ${st_p1}"
+      [ -n "$st_p2" ] && st_disp="${st_status} ${st_p1}  <-  ${st_p2}"
       if [ "$is_src" = "1" ]; then
-        DIRTY_SRC="${DIRTY_SRC}  ${st_line}"$'\n'
+        DIRTY_SRC="${DIRTY_SRC}  ${st_disp}"$'\n'
       else
-        DIRTY_REST="${DIRTY_REST}  ${st_line}"$'\n'
+        DIRTY_REST="${DIRTY_REST}  ${st_disp}"$'\n'
       fi
-    done <<< "$DIRTY_ALL"
+    done <<< "$DIRTY_ROWS"
   fi
 
   if [ -n "$DIRTY_SRC" ]; then
