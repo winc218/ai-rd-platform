@@ -4,16 +4,16 @@ import com.bank.aird.entity.GenerationTask;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.enums.GenerationState;
 import com.bank.aird.enums.MergedStageEnum;
+import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.repository.GenerationTaskRepository;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.concurrent.Callable;
 
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,8 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 不重复生成）全压在这一层。没有它，真实模型下一次确认就冲破前端 60s，后端可能已落库——
  * 用户看到失败、数据却变了，这是产品明确判"不通过"的最坏情形。</p>
  *
- * <p><b>测试 profile 是 {@code dispatch=SYNC}</b>：所以 ASYNC 分支要靠反射临时改字段来覆盖，
- * 并用 Awaitility 轮询确认"任务真的被建出来、真的被派发"。SYNC 分支必须保持内联语义。</p>
+ * <p><b>测试 profile 是 {@code dispatch=SYNC}</b>：所以 ASYNC 分支要靠反射临时改字段来覆盖。
+ * 派发链用「自造起点 + 录播派发器」断言，<b>不依赖种子库里正好有某条状态的需求</b>：
+ * 原用例靠 {@code assumeTrue} 在种子不匹配时静默跳过，实测已跳过（遗留 #1），
+ * 等于这条链路零覆盖而报告仍全绿。</p>
  */
 @SpringBootTest
 @Transactional
@@ -38,6 +40,12 @@ class AiOrchestrationDispatcherTest {
     private GenerationTaskRepository generationTaskRepository;
     @Autowired
     private com.bank.aird.repository.RequirementRepository requirementRepository;
+    @Autowired
+    private PipelineService pipelineService;
+    @Autowired
+    private StateMachineService stateMachine;
+    @Autowired
+    private com.bank.aird.common.IdGenerator idGenerator;
 
     private static void setDispatchMode(AiOrchestrationDispatcher d, String mode) {
         try {
@@ -55,18 +63,10 @@ class AiOrchestrationDispatcherTest {
     }
 
     /**
-     * 找一个当前状态允许 `fromStage 确认 → target 生成` 的需求。
-     *
-     * <p>ASYNC 分支会真的执行生成（测试 profile 是 SYNC 派发，事务内联跑），状态机不允许
-     * 非法流转——这是<b>正确行为</b>，不是缺陷。所以测试要挑状态匹配的需求，
-     * 而不是随便拿一条断言"任务被建出来"。</p>
+     * 为什么不再按状态筛需求：ASYNC 分支会真的执行生成，状态机对非法流转会正确拒绝，
+     * 于是老写法只能"挑一条状态匹配的需求，挑不到就跳过"。挑不到就等于没测——
+     * 起点现在由用例自己造（{@code setStatus(SPEC_APPROVED)}，事务内回滚，不污染种子）。
      */
-    private Requirement requirementInStatus(com.bank.aird.enums.RequirementStatus status) {
-        return requirementRepository.findAll().stream()
-                .filter(r -> r.getStatus() == status)
-                .findFirst()
-                .orElse(null);
-    }
 
     // ---------- 用例 1：SYNC 是默认模式 ----------
 
@@ -142,34 +142,73 @@ class AiOrchestrationDispatcherTest {
                 "同阶段已有未结束任务时必须复用（否则连点确认会重复生成）");
     }
 
-    // ---------- 用例 6：ASYNC 派发真的把任务送进执行器（不只看落库） ----------
+    // ---------- 用例 6：ASYNC 派发真的把任务交给派发器（不只看落库） ----------
 
-    @Test
-    void asyncDispatchAdvancesTaskState() {
-        // 需要一个处于「③ 已确认（SPEC_APPROVED）」的需求：afterSpecReviewConfirmed 会把
-        // SPEC_APPROVED → FEATURE_STORY_GENERATING。状态不匹配时状态机会正确拒绝，
-        // 那样断言就失真了，所以先确认起点合法，否则跳过。
-        Requirement req = requirementInStatus(com.bank.aird.enums.RequirementStatus.SPEC_APPROVED);
-        org.junit.jupiter.api.Assumptions.assumeTrue(req != null,
-                "种子库无「需规已确认」需求，跳过该用例（合法状态起点不可造）");
-        setDispatchMode(dispatcher, "ASYNC");
-        try {
-            dispatcher.dispatchAutoAdvance(req, MergedStageEnum.SPEC_REVIEW, 1L);
+    /**
+     * 记录派发调用的替身。
+     *
+     * <p>为什么不直接用真的 {@link GenerationDispatcher}：测试 profile 是 SYNC，真派发会在
+     * 本事务内联跑完整条生成（要真模型、要产物、要几秒到几十秒），断言会变成"生成跑完没"，
+     * 而不是"派发这一步有没有发生"。这里要钉死的唯一一环是：
+     * <b>{@code dispatchAutoAdvance} 把刚落的 taskId 交给了派发器</b>。
+     * 漏掉这一步，任务会永远停在 PENDING 且没有任何报错——正是最难发现的一类缺陷。</p>
+     */
+    private static final class RecordingDispatcher extends GenerationDispatcher {
+        private final List<Long> taskIds = new java.util.ArrayList<>();
+        private final List<GenerationContext> contexts = new java.util.ArrayList<>();
+        /** 派发那一刻需求的状态——用来钉"先置生成中、再派发"的顺序。 */
+        private final List<RequirementStatus> requirementStatusAtDispatch = new java.util.ArrayList<>();
+        private java.util.function.Supplier<Requirement> statusSource = () -> null;
 
-            // 关键：不能只看"任务被建出来"，要看它真的离开 PENDING（被 aiExecutor 执行到）
-            await().atMost(java.time.Duration.ofSeconds(20))
-                    .pollInterval(java.time.Duration.ofMillis(200))
-                    .until(beyondPending(req.getId(), MergedStageEnum.FEATURE_STORY));
-        } finally {
-            setDispatchMode(dispatcher, "SYNC");
+        RecordingDispatcher() {
+            super(null);
+        }
+
+        @Override
+        public void dispatch(Long taskId, GenerationContext ctx) {
+            taskIds.add(taskId);
+            contexts.add(ctx);
+            Requirement r = statusSource.get();
+            requirementStatusAtDispatch.add(r == null ? null : r.getStatus());
         }
     }
 
-    private Callable<Boolean> beyondPending(Long requirementId, MergedStageEnum stage) {
-        return () -> generationTaskRepository
-                .findByRequirementIdAndStageOrderByCreatedAtDesc(requirementId, stage).stream()
-                .anyMatch(t -> t.getState() != GenerationState.PENDING
-                        || t.getStartedAt() != null || t.isFinished());
+    @Test
+    @DisplayName("ASYNC：确认后必须把 taskId 交给派发器，且需求先进「生成中」")
+    void asyncDispatchHandsTaskToDispatcher() {
+        // 起点自己造：原用例依赖"种子库里正好有一条 SPEC_APPROVED"，种子变了就 assumeTrue
+        // 静默跳过（2026-11-25 遗留 #1），等于这条链没有覆盖。自造起点后判据不再依赖种子。
+        Requirement req = someRequirement();
+        req.setStatus(RequirementStatus.SPEC_APPROVED);
+        requirementRepository.save(req);
+
+        RecordingDispatcher recorder = new RecordingDispatcher();
+        recorder.statusSource = () -> req;
+        AiOrchestrationDispatcher asyncDispatcher = new AiOrchestrationDispatcher(
+                pipelineService, recorder, generationTaskRepository, stateMachine,
+                requirementRepository, idGenerator);
+        setDispatchMode(asyncDispatcher, "ASYNC");
+
+        asyncDispatcher.dispatchAutoAdvance(req, MergedStageEnum.SPEC_REVIEW, 1L);
+
+        assertEquals(1, recorder.taskIds.size(),
+                "ASYNC 必须且只能派发一次（漏派发 → 任务永远 PENDING；派两次 → 重复生成）");
+        Long taskId = recorder.taskIds.get(0);
+        assertNotNull(taskId, "派发必须带 taskId，不能只传上下文");
+
+        GenerationTask task = generationTaskRepository.findById(taskId)
+                .orElseThrow(() -> new AssertionError("派发的 taskId 必须已落库，否则执行器查不到任务"));
+        assertEquals(MergedStageEnum.FEATURE_STORY, task.getStage(), "③ 确认后目标阶段是 ④ 特性故事");
+        assertEquals(GenerationState.PENDING, task.getState(), "派发时任务必须是 PENDING（执行器负责改成 RUNNING）");
+        assertEquals(taskId, recorder.contexts.get(0).generationTaskId(),
+                "上下文里的任务 ID 必须与派发的 taskId 一致（不一致会让执行器更新错行）");
+        assertEquals(MergedStageEnum.FEATURE_STORY, recorder.contexts.get(0).stage());
+
+        // 顺序铁律：先置「生成中」再派发（否则异步任务会以非法状态流转失败）。
+        // 断言打在"派发那一刻"，不是"跑完之后"——否则把两行的顺序调换，测试照样绿。
+        assertEquals(RequirementStatus.FEATURE_STORY_GENERATING,
+                recorder.requirementStatusAtDispatch.get(0),
+                "派发那一刻需求必须已是「特性故事生成中」；若为「需规已确认」说明先派发后改状态，顺序反了");
     }
 
     // ---------- 用例 7：⑧ 终态无目标阶段 ----------
