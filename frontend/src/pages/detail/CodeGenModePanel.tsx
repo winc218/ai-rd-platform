@@ -129,8 +129,7 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
   // 再说清"如果还要重新发起生成才需要关联仓库"这个前提，用户才知道下一步。
   const stageDoneNoLinkNote = stageDoneNoLink ? (
     <div style={{ fontSize: 12.5, color: '#8a9bb0', lineHeight: 1.8, margin: '8px 0' }}>
-      ⑤ 代码生成已完成（阶段节点为 DONE 且已有产物），本次记录里没有关联仓库
-      ——这是历史事实，不影响已完成的结果。如需重新发起代码生成，请先去「仓库与交付设定」关联仓库。
+      ⑤ 代码生成已完成（阶段节点为 DONE 且已有产物），本次记录里没有关联仓库——这是历史事实，不影响已完成的结果。如需重新发起代码生成，请先去「仓库与交付设定」关联仓库。
     </div>
   ) : null;
 

@@ -218,6 +218,35 @@ checkTrue('⑤ 已完成的中性说明里不出现「阻断」',
   neutralBlock !== null && !neutralBlock.includes('阻断'),
   neutralBlock === null ? '切不到' : neutralBlock.replace(/\s+/g, ' ').slice(0, 200));
 
+// 5.5g 渲染可读性：破折号必须紧贴前一个汉字，中间不能有空格。
+//
+// 为什么需要这条（2026-11-25，PM 从真实入口看出）：源码 :132 结尾是「…没有关联仓库」
+// （无标点），:133 行首是「——这是历史事实…」。JSX 把这两行之间的换行折叠成一个空格，
+// 用户实际看到的是「没有关联仓库 ——这是…」，破折号前后多出一个空格。
+//
+// 关键：断言必须做**空白归一化**再比。直接 grep『没有关联仓库 ——』在源码里是 0 命中
+// （中间是换行，不是空格），那种写法永远绿、结构上不可能失败——正是今天在清的第七种外形。
+//
+// flat 同时被下一条通用断言复用。
+const flat = neutralBlock === null ? null : neutralBlock.replace(/\s+/g, ' ');
+const aroundDash = (s) => {
+  if (s === null) return '切不到';
+  const i = s.indexOf('没有关联仓库');
+  return i === -1 ? s.slice(0, 220) : s.slice(Math.max(0, i - 24), i + 72);
+};
+checkTrue('⑤ 已完成的中性说明里，破折号紧贴「没有关联仓库」（归一化后不许出现空格）',
+  neutralBlock !== null && !flat.includes('没有关联仓库 ——'),
+  aroundDash(flat));
+
+// 通用版：归一化后不许出现「空白紧跟破折号」。它比上一条更抗改词——
+// 上面那条钉的是「没有关联仓库」这个具体词，文案一改就失效；这条钉的是形态。
+// 已确认不误伤：这一段里只有 :133 一个破折号，改完后 flat 是「没有关联仓库——这是历史事实」，
+// 破折号前无空白，`/\s——/` 不命中。（SystemManage.tsx:651 那种同一行内显式带空格的写法
+// 不在 neutralBlock 切片范围内，不受影响。）
+checkTrue('⑤ 已完成的中性说明里，任何位置都不许出现「空白 + 破折号」',
+  neutralBlock !== null && !/\s——/.test(flat),
+  aroundDash(flat));
+
 // ---------- 5.6 正向控制：上面这套读法必须先证明有牙齿 ----------
 // 不拿真实代码当活性证据（那就是「改坏了也不红」的老路）。
 const G5_SYNTH = {
