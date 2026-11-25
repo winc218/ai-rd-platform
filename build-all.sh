@@ -114,6 +114,63 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 1.5 工作树校验（分层：源码类硬 fail，其余只 warn）
+# ---------------------------------------------------------------------------
+# 背景 2026-11-25：两次「脏树进构建」。11:31 那次把未提交的 CodeGenModePanel.tsx 等 3 个源码文件
+#   打进了 dist 和 jar —— 构建报绿，产物却是「任何一次提交里都不存在的东西」，还覆盖了干净产物。
+#   而它自己查不出来：自检 ①②③ 验的是「jar 与 frontend/dist 一致」，两边都脏时它们一致地错。
+# 分层理由（产品经理 2026-11-25 拍板）：源码类路径一脏，产物就不再对应任何一次提交，必须拦住；
+#   而 docs/ 脏是常态（多个会话同时改文档），一刀切硬 fail 会逼人绕过 —— 判据一旦逼人绕过，比没有更糟。
+# 用全量 --porcelain 而不是 -uno：未跟踪的新源码文件也必须被看见，漏掉它们比现在更糟。
+# 不设 --allow-dirty 之类的口子：本脚本是交付路径（它做产物自检、打印可交付的 RUNBOOK 说明），
+#   脏树产物本来就不该走这条路。只想本地试跑请直接用 mvn 打包，不要用 build-all.sh。
+# 本校验**不**登记进 EXPECTED_SELFCHECKS（自检④）：④ 守的是 RUNBOOK 那句「自检 ⓪①②③ 全过」，
+#   而本条不产出「通过」字样进那句话，它只有「拦住」与「放行」两种结果。
+if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+  DIRTY_ALL="$(git -c core.quotePath=false -C "$ROOT_DIR" status --porcelain 2>/dev/null || true)"
+  DIRTY_SRC=""
+  DIRTY_REST=""
+  if [ -n "$DIRTY_ALL" ]; then
+    while IFS= read -r st_line; do
+      [ -z "$st_line" ] && continue
+      st_path="${st_line:3}"
+      st_path2=""
+      case "$st_path" in
+        *" -> "*) st_path2="${st_path##* -> }"; st_path="${st_path%% -> *}" ;;
+      esac
+      is_src=0
+      for st_p in "$st_path" "$st_path2"; do
+        [ -z "$st_p" ] && continue
+        case "$st_p" in
+          backend/src/*|frontend/src/*|frontend/scripts/*) is_src=1 ;;
+          pom.xml|*/pom.xml|package.json|*/package.json) is_src=1 ;;
+        esac
+      done
+      if [ "$is_src" = "1" ]; then
+        DIRTY_SRC="${DIRTY_SRC}  ${st_line}"$'\n'
+      else
+        DIRTY_REST="${DIRTY_REST}  ${st_line}"$'\n'
+      fi
+    done <<< "$DIRTY_ALL"
+  fi
+
+  if [ -n "$DIRTY_SRC" ]; then
+    printf '工作树校验：被拦下的源码类路径（逐条）：\n%s' "$DIRTY_SRC" >&2
+    fail "工作树校验失败：源码类路径有未提交改动，产物将不对应任何一次提交，不能交付。
+       处理：先提交或 stash 这些改动再构建；只想本地试跑请直接用 mvn 打包。
+       注：自检 ①②③ 抓不到这一类 —— 它们验的是「jar 与 frontend/dist 一致」，两边都脏时会一致地错。"
+  elif [ -n "$DIRTY_REST" ]; then
+    warn "工作树校验：源码类路径干净；以下非源码改动只提醒、不阻断（docs/ 脏是常态）："
+    printf '%s' "$DIRTY_REST"
+    info "工作树校验通过：源码类路径（backend/src、frontend/src、frontend/scripts、pom.xml、package.json）无未提交改动"
+  else
+    info "工作树校验通过：工作树干净"
+  fi
+else
+  warn "工作树校验：$ROOT_DIR 不是 git 仓库，跳过（无法判断产物对应哪次提交）"
+fi
+
+# ---------------------------------------------------------------------------
 # 2. 构建前端 → frontend/dist
 # ---------------------------------------------------------------------------
 if [ "$SKIP_FRONTEND" = "1" ]; then
