@@ -7,6 +7,7 @@ import com.bank.aird.dto.identity.GitIdentityUpdateRequest;
 import com.bank.aird.entity.User;
 import com.bank.aird.enums.LeaderGitState;
 import com.bank.aird.repository.UserRepository;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -64,6 +65,7 @@ class GitIdentityDomainSwitchOffTest {
     // ---------- 判据 1：黑名单域能存进去，且存成功即 verified ----------
 
     @Test
+    @DisplayName("判据：关闭态个人邮箱可保存且保存即 verified；空邮箱仍必填")
     void personalEmailCanBeSavedAndCheckPassesWhenDomainCheckOff() {
         // 两处默认值都要钉：Spring Bean（来自 application.yml 的 ${GIT_IDENTITY_ENFORCE_DOMAIN:false}）
         // 与字段初始值（不走 Spring 的纯单元场景）。任一处漂成 true，这里先红。
@@ -87,6 +89,7 @@ class GitIdentityDomainSwitchOffTest {
     // ---------- 判据 2：界面上不该出现「域不合规」 ----------
 
     @Test
+    @DisplayName("判据：关闭态界面回到 OK，但文案必须自陈「本次未校验邮箱域」并守住两条铁律")
     void leaderGitIdentityShowsOkForPersonalEmailWhenDomainCheckOff() {
         User u = user("王五");
         u.setGitName("王五");
@@ -107,10 +110,15 @@ class GitIdentityDomainSwitchOffTest {
         // tooltip，它承载两条铁律——①本次没校验域 ②平台只校验配置、不验证提交人身份。
         // 用 contains 只能守住其中被点名的半句；QA 实测过：把②整句删掉，全量仍然全绿。
         // 整句相等会让"改词"也必须改测试，这正是用户可见契约该有的摩擦。
+        // 整句相等守"是不是这一句"；assertReadable 守"这是不是一句话"（字符集层面）。
+        // 两者缺一：只相等 → 两边一起被编码成乱码时仍绿；只可读 → 用词被改也不报。
+        com.bank.aird.support.TextInvariants.assertReadableSentence(git.hint(), "关闭态 OK hint");
         assertEquals("邮箱已填写并已验证。域校验已关闭（app.git-identity.enforce-domain=false），"
                         + "本次未校验邮箱域 —— 平台只校验配置，不验证提交人身份。",
                 git.hint(),
                 "关闭态的 OK 文案是默认配置下唯一可见的那条，两条铁律缺一不可");
+        // 下面两条 contains 是**诊断**（失败时告诉你少了哪半句），不是判据——
+        // 判据是上面的 assertEquals：改一个字也必须改测试。
         assertTrue(git.hint().contains("未校验邮箱域"), "半句也不能少：" + git.hint());
         assertTrue(git.hint().contains("不验证提交人身份"), "铁律句不能省：" + git.hint());
     }
@@ -126,6 +134,7 @@ class GitIdentityDomainSwitchOffTest {
      * 现在代码是对的，但在此之前**没有任何断言**钉住这个顺序。</p>
      */
     @Test
+    @DisplayName("判据：关闭域校验 ≠ 免验证，未标记已验证仍停在 EMAIL_UNVERIFIED")
     void personalEmailUnverifiedStaysEmailUnverifiedWhenDomainCheckOff() {
         User u = user("赵六");
         u.setGitName("赵六");
@@ -143,6 +152,7 @@ class GitIdentityDomainSwitchOffTest {
     // ---------- 判据 4（关闭侧）：唯一性没被误关 ----------
 
     @Test
+    @DisplayName("判据：全局唯一与开关无关，关闭态照样拦（诊断用 contains：文案可能改词）")
     void duplicateEmailStillRejectedWhenDomainCheckOff() {
         User first = user("甲");
         gitIdentityService.update(first.getId(), new GitIdentityUpdateRequest("甲", PERSONAL_EMAIL, null), null);
@@ -158,6 +168,7 @@ class GitIdentityDomainSwitchOffTest {
     // ---------- 判据 5（关闭侧）：必填没被误关 ----------
 
     @Test
+    @DisplayName("判据：必填与开关无关，空邮箱仍不可用于代码生成")
     void blankEmailStillNotUsableWhenDomainCheckOff() {
         User u = user("丙");
         u.setGitName("丙");

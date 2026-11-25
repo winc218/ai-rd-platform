@@ -297,6 +297,8 @@ class EvidenceExportContractTest {
         EvidenceExportRow unitTest = rowOf(rows, MergedStageEnum.UNIT_TEST_VERIFY);
 
         assertEquals("E2", unitTest.evidenceLevel(), "历史报告只能到 E2（没做过树对账）");
+        // 第 18 列是导出给客户看的整句文案：equals 守"逐字一致"，assertReadable 守"不是乱码"。
+        com.bank.aird.support.TextInvariants.assertReadable(unitTest.dataIntegrity(), "第 18 列 dataIntegrity");
         assertEquals("历史数据（接收时未做代码树对账，报告无法升级至 E3）", unitTest.dataIntegrity(),
                 "第 18 列的文案是设计 §6.4 逐字规定的");
         assertEquals(EvidenceExportService.NOT_COLLECTED, unitTest.ancestryState());

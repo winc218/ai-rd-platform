@@ -75,6 +75,9 @@ class AiRunQueryServiceErrorMessageTest {
         AiExecutionVO vo = page.records().get(0);
 
         assertEquals("AI_UPSTREAM_5XX", vo.errorCode(), "枚举名保持不变，机器判据不能动");
+        // 整句相等只证明「两边一样」；这条再判「这是不是一句能读的话」——
+        // 种子字面量与期望字面量在同一个文件里，一起被编码坏掉时 equals 仍绿。
+        com.bank.aird.support.TextInvariants.assertReadable(vo.errorMessage(), "失败行的 errorMessage");
         assertEquals("模型服务异常（HTTP 503），已自动重试仍失败", vo.errorMessage(),
                 "人话原因必须透出，否则运维只能翻日志");
     }

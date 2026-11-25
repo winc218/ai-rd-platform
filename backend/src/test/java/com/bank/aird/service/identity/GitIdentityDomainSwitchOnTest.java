@@ -9,6 +9,7 @@ import com.bank.aird.enums.LeaderGitState;
 import com.bank.aird.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -84,6 +85,7 @@ class GitIdentityDomainSwitchOnTest {
      * 而开启态就会变成「验证过了，同时又说没校验」，两句话互相抵消。</p>
      */
     @Test
+    @DisplayName("反向控制：开关打开时不得出现「域校验已关闭」（否则两句互相抵消）")
     void okHintDoesNotClaimDomainCheckIsOffWhenSwitchOn() {
         User u = user("李四");
         u.setGitName("李四");
@@ -105,6 +107,7 @@ class GitIdentityDomainSwitchOnTest {
     // ---------- 判据 3：保存被拒 400 / check 抛 / 界面显示域不合规 ----------
 
     @Test
+    @DisplayName("判据：开启态个人邮箱保存被拒 400，且不落库")
     void personalEmailSaveIsRejectedWith400WhenDomainCheckOn() {
         User u = user("张三");
 
@@ -119,6 +122,7 @@ class GitIdentityDomainSwitchOnTest {
     }
 
     @Test
+    @DisplayName("判据：开启态 check 抛 IdentityUnresolved、界面显示「域不合规」")
     void checkThrowsAndLeaderShowsDomainNotAllowedWhenDomainCheckOn() {
         User u = user("李四");
         u.setGitName("李四");
@@ -136,6 +140,7 @@ class GitIdentityDomainSwitchOnTest {
     // ---------- 判据 4（开启侧）：唯一性照旧 ----------
 
     @Test
+    @DisplayName("判据：唯一性在开启态照旧（诊断用 contains）")
     void duplicateEmailStillRejectedWhenDomainCheckOn() {
         User first = user("甲");
         first.setGitName("甲");
@@ -154,6 +159,7 @@ class GitIdentityDomainSwitchOnTest {
     // ---------- 判据 5（开启侧）：必填照旧 ----------
 
     @Test
+    @DisplayName("判据：必填在开启态照旧")
     void blankEmailStillNotUsableWhenDomainCheckOn() {
         User u = user("丙");
         u.setGitName("丙");
