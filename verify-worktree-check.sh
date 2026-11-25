@@ -81,6 +81,7 @@ mk_fixture() {
     printf 'class App {}\n'                > backend/src/main/App.java
     printf 'export const a = 1;\n'         > frontend/src/pages/a.tsx
     printf 'export const k = 1;\n'         > frontend/scripts/contract.mjs
+    printf '{"name":"fixture"}\n'          > frontend/package.json
     printf '<project/>\n'                  > backend/pom.xml
     printf '# readme\n'                    > docs/readme.md
     git add -A && git commit -qm init
@@ -131,6 +132,31 @@ if run_case "$D"; then bad "档C3 源码区内改名 → 放行了"; sed 's/^/  
 D="$TMP_ROOT/cD"; mk_fixture "$D"
 printf '// changed\n' >> "$D/frontend/src/pages/a.tsx"
 if run_case "$D"; then bad "档D 已跟踪源码被改 → 放行了（判据整个失效）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档D M frontend/src/... （已跟踪源码被改）→ 拦"; fi
+
+# ---------- 档 E：frontend/scripts 下的文件被改 ----------
+# 判据里 `frontend/scripts/*` 这一支没有别的档覆盖：把这一支整个删掉，A~D 全绿。
+#   契约脚本本身是构建产物的一部分（它决定 dist 对不对），改它和改 src 一样会让产物
+#   不对应任何一次提交。（2026-11-25 PM 报，我复核确认为真漏）
+D="$TMP_ROOT/cE"; mk_fixture "$D"
+printf 'export const k = 2;\n' > "$D/frontend/scripts/contract.mjs"
+if run_case "$D"; then bad "档E frontend/scripts 下的文件被改 → 放行了（判据漏了这一支）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档E M frontend/scripts/... → 拦"; fi
+
+# ---------- 档 F1：frontend/package.json 被改（依赖变了就可能换构建产物） ----------
+# `package.json|*/package.json` 这一半同样没有档覆盖：删掉它 A~E 全绿。
+D="$TMP_ROOT/cF1"; mk_fixture "$D"
+printf '{"name":"fixture","dependencies":{"x":"1"}}\n' > "$D/frontend/package.json"
+if run_case "$D"; then bad "档F1 frontend/package.json 被改 → 放行了（判据漏了 package.json 这一支）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档F1 M frontend/package.json → 拦"; fi
+
+# ---------- 档 F2：仓库根 package.json（判据里那一支的裸名形态） ----------
+# `package.json` 不带前缀那一半，只有「根上有这个文件」才区分得出来；夹具原本没有根 package.json。
+D="$TMP_ROOT/cF2"; mk_fixture "$D"
+printf '{"name":"root","workspaces":["frontend"]}\n' > "$D/package.json"
+if run_case "$D"; then bad "档F2 根 package.json 新增 → 放行了（裸名那一支失效）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档F2 ?? package.json（未跟踪，根上）→ 拦"; fi
+
+# ---------- 档 G：根 pom.xml（同理，裸 `pom.xml` 那一半） ----------
+D="$TMP_ROOT/cG"; mk_fixture "$D"
+printf '<project/>\n' > "$D/pom.xml"
+if run_case "$D"; then bad "档G 根 pom.xml 新增 → 放行了（裸名 pom.xml 那一支失效）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档G ?? pom.xml（未跟踪，根上）→ 拦"; fi
 
 # ---------- 汇总 ----------
 printf '\n------------------------------------------------------------\n'
