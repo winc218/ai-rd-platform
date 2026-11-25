@@ -133,6 +133,227 @@ checkTrue('非 zip 时直接 return，不调用下载',
 checkContains('文件名优先取 Content-Disposition', cardRaw, "headers['content-disposition']");
 checkContains('取不到再回落固定名', cardRaw, 'patch-bundle-task-${task.id}.zip');
 
+// ---------- 5.5 ⑤ 已完成时不许再出「暂不能进入 ⑤」的阻断告警 ----------
+//
+// 真实入口点出来的缺陷（2026-11-25）：同一屏上两个互斥结论并存——
+// 左轨 ⑤ = DONE、右栏「当前阶段」= DONE，而阶段内容面板却是
+// 「本需求当前还没有关联仓库，暂不能进入 ⑤」。
+//
+// 根因两处并列，缺一处都不修：
+//   (1) CodeGenStagePanel 算出了 stageCompleted，却只传给了 CommitIdentityPreview，没传给本面板；
+//   (2) 本面板的 gateBlocked 只看 linkCount === 0，不看「⑤ 是否已经完成」。
+//
+// 种子数据里 DONE+linkCount=0 是合法的：DataInitializer 的 seedDemoRepoLinks 只给 r1..r4
+// 补链，r7/r8 走 passAllAutoLoopStages() 把 ⑤~⑧ 跑完，从没经过 ④ 门禁。
+// 所以这不是脏数据，是界面没考虑这种合法组合。
+//
+// 判据全部落在**接线**上，不钉文案：文案会改，接线断了才是缺陷本体。
+const STAGE_PANEL = join(FRONTEND, 'src', 'pages', 'detail', 'CodeGenStagePanel.tsx');
+const stagePanelRaw = readFileSync(STAGE_PANEL, 'utf8');
+
+checkTrue('元断言：读到阶段容器面板', stagePanelRaw.length > 800, `读到 ${stagePanelRaw.length} 字符`);
+
+// 5.5a props 里必须有 stageCompleted（否则调用方无从传、面板无从判）
+// 锚在函数签名上，不锚在形参的收尾大括号上——实现可以写 `stageCompleted = false`
+// 这种默认值（本实现就是这么写的），要求「紧跟 }」会把正确实现判红。
+const propsSig = (modePanelRaw.match(/export\s+default\s+function\s+CodeGenModePanel\(([^)]*)\)/) || [])[1] || '';
+checkTrue('模式面板的 props 里有 stageCompleted',
+  /\bstageCompleted\b/.test(propsSig),
+  `实际签名：(${propsSig.trim() || '（找不到函数签名）'})`);
+
+// 5.5b gateBlocked 的定义里必须出现 !stageCompleted（承重条件，不是摆设的 prop）
+const gateBlockedDef = (modePanelRaw.match(/const\s+gateBlocked\s*=\s*([^;]+);/) || [])[1] || '';
+checkTrue('gateBlocked 的定义里出现 !stageCompleted',
+  /!\s*stageCompleted/.test(gateBlockedDef),
+  `实际定义：${gateBlockedDef.trim() || '（找不到 const gateBlocked = ...）'}`);
+
+// 5.5c 调用处必须真的把它传下去（prop 有、定义对、但没传 = 静默失效，
+// 这正是本次缺陷的形态之一：CodeGenStagePanel 明明算出了 stageCompleted）
+checkTrue('阶段容器调用处真的把 stageCompleted 传下去了',
+  /<CodeGenModePanel[^>]*stageCompleted=\{stageCompleted\}/.test(stagePanelRaw),
+  '调用处没传 —— 面板里 stageCompleted 恒为 undefined，等于没修');
+
+// 5.5d 阻断分支的原文案必须保留给「⑤ 未完成且 linkCount = 0」这一种情况。
+// 别整段删掉：那种场景下这句话是对的。
+checkTrue('阻断分支的原文案仍保留（⑤ 未完成时才该出现）',
+  modePanelRaw.includes('本需求当前还没有关联仓库，暂不能进入 ⑤'),
+  '整段删掉了 —— 「⑤ 未完成且无仓库」时用户就没有指路了');
+
+// 5.5e 但这句话不许出现在「⑤ 已完成」的中性说明里。
+// 做法：把中性说明那一段切出来，断言里面没有「暂不能进入」。
+//
+// 切法不锚在**某一种条件写法**上——第一版写死 `stageCompleted && linkCount === 0`，
+// 而实现把这个条件提成了具名变量 `stageDoneNoLink`，于是判据因为正确的实现而红。
+// （这正是本仓反复踩的那个坑：判据钉的是它想得到的写法，不是语义。）
+// 现在两级锚：先找具名变量 `stageDoneNoLinkNote`（推荐写法），
+// 找不到再退到内联条件（任何含 stageCompleted 与 linkCount === 0 的三元整段）。
+const neutralBlock = (() => {
+  const i = modePanelRaw.indexOf('stageDoneNoLinkNote');
+  if (i !== -1) {
+    // 具名变量：从声明处切到该三元表达式的收尾 `;`
+    const declStart = modePanelRaw.lastIndexOf('const ', i);
+    const end = modePanelRaw.indexOf(';', i);
+    if (declStart !== -1 && end > declStart) return modePanelRaw.slice(declStart, end + 1);
+  }
+  // 退路：内联条件写法
+  const inline = modePanelRaw.search(/stageCompleted\s*&&[^;]{0,120}linkCount\s*===\s*0/);
+  if (inline !== -1) {
+    const end = modePanelRaw.indexOf(';', inline);
+    if (end > inline) return modePanelRaw.slice(inline, end + 1);
+  }
+  return null;
+})();
+checkTrue('元断言：⑤ 已完成的中性说明段必须切得到（切不到时下几条是空判）',
+  neutralBlock !== null,
+  '既找不到具名变量 stageDoneNoLinkNote，也找不到内联的 stageCompleted && linkCount === 0');
+checkTrue('⑤ 已完成时那段说明里不许出现「暂不能进入」',
+  neutralBlock !== null && !neutralBlock.includes('暂不能进入'),
+  neutralBlock === null ? '切不到' : neutralBlock.replace(/\s+/g, ' ').slice(0, 200));
+
+// 5.5f 中性说明必须走灰色、且不出现「阻断」字样（语义对齐 CommitIdentityPreview）
+checkTrue('⑤ 已完成的中性说明用灰字（#8a9bb0，与 CommitIdentityPreview 同一支）',
+  neutralBlock !== null && /#8a9bb0/.test(neutralBlock),
+  neutralBlock === null ? '切不到' : neutralBlock.replace(/\s+/g, ' ').slice(0, 200));
+checkTrue('⑤ 已完成的中性说明里不出现「阻断」',
+  neutralBlock !== null && !neutralBlock.includes('阻断'),
+  neutralBlock === null ? '切不到' : neutralBlock.replace(/\s+/g, ' ').slice(0, 200));
+
+// ---------- 5.6 正向控制：上面这套读法必须先证明有牙齿 ----------
+// 不拿真实代码当活性证据（那就是「改坏了也不红」的老路）。
+const G5_SYNTH = {
+  goodProps: 'export default function CodeGenModePanel({ ctx, stageCompleted }: { ctx: DetailContext; stageCompleted?: boolean })',
+  badProps: 'export default function CodeGenModePanel({ ctx }: { ctx: DetailContext })',
+  goodGate: 'const gateBlocked = !scopeUnknown && linkCount === 0 && !stageCompleted;',
+  badGate: 'const gateBlocked = !scopeUnknown && linkCount === 0;',
+  goodCall: '<CodeGenModePanel ctx={ctx} stageCompleted={stageCompleted} />',
+  badCall: '<CodeGenModePanel ctx={ctx} />',
+};
+checkTrue('正向控制：合法的 props 写法能被认出',
+  /\{\s*ctx\s*,\s*stageCompleted\s*\}/.test(G5_SYNTH.goodProps), G5_SYNTH.goodProps);
+checkTrue('正向控制：缺 stageCompleted 的 props 会被判红',
+  !/\{\s*ctx\s*,\s*stageCompleted\s*\}/.test(G5_SYNTH.badProps)
+    && !/\{\s*stageCompleted\s*,\s*ctx\s*\}/.test(G5_SYNTH.badProps), G5_SYNTH.badProps);
+checkTrue('正向控制：带 !stageCompleted 的 gateBlocked 能通过',
+  /!\s*stageCompleted/.test((G5_SYNTH.goodGate.match(/const\s+gateBlocked\s*=\s*([^;]+);/) || [])[1] || ''),
+  G5_SYNTH.goodGate);
+checkTrue('正向控制：不带 !stageCompleted 的 gateBlocked 会被判红',
+  !/!\s*stageCompleted/.test((G5_SYNTH.badGate.match(/const\s+gateBlocked\s*=\s*([^;]+);/) || [])[1] || ''),
+  G5_SYNTH.badGate);
+checkTrue('正向控制：传了 stageCompleted 的调用处能通过',
+  /<CodeGenModePanel[^>]*stageCompleted=\{stageCompleted\}/.test(G5_SYNTH.goodCall), G5_SYNTH.goodCall);
+checkTrue('正向控制：没传的调用处会被判红',
+  !/<CodeGenModePanel[^>]*stageCompleted=\{stageCompleted\}/.test(G5_SYNTH.badCall), G5_SYNTH.badCall);
+
+// ---------- 5.7 行为级：把父子的真实算式串起来求值，跑真值表 ----------
+//
+// 为什么还要这一段（5.5a–5.5f 不够）：
+// 前六条只守「接线的形状」——props 有名字、定义里有 `!stageCompleted`、调用处传了。
+// 形状对不代表条件对。实测（第一次反向控制）：把父组件里 `stageCompleted` 常置 `false`
+// （等价于「永远当作⑤未完成」），62 条依旧全绿，而那 4 条 DONE+linkCount=0 的真实需求
+// 会全部退回阻断告警——条件不承重，等于没修。
+//
+// 第一次写这段时我只对子组件的 gateBlocked 做了抽象求值，枚举的是 stageCompleted 的开方值，
+// 所以父组件写死 false 照样绿。**枚举输入而不走真实算式，等于把被测逻辑绕过去了。**
+// 现在的做法是两段真求值：
+//   ① 从 CodeGenStagePanel 真实源码取 `const stageCompleted = ...;`，用 (codeGenNode.status, hasArtifact) 求值；
+//   ② 把①的结果代进 CodeGenModePanel 真实源码的 gateBlocked / stageDoneNoLink。
+// 任何一段被写死，真值表就会红。取不到表达式一律 red（元断言），不静默空判。
+const pickExprIn = (raw, name) => {
+  const m = raw.match(new RegExp('const\\s+' + name + '\\s*=\\s*([^;]+);'));
+  return m ? m[1] : null;
+};
+const stageCompletedExpr = pickExprIn(stagePanelRaw, 'stageCompleted');
+const gateExpr = pickExprIn(modePanelRaw, 'gateBlocked');
+const stageNoteExpr = pickExprIn(modePanelRaw, 'stageDoneNoLink');
+
+checkTrue('元断言：能切到父组件 stageCompleted 的真实表达式',
+  stageCompletedExpr !== null, '找不到 const stageCompleted = ...;');
+checkTrue('元断言：能切到 gateBlocked 的真实表达式',
+  gateExpr !== null, '找不到 const gateBlocked = ...;');
+checkTrue('元断言：能切到 stageDoneNoLink 的真实表达式',
+  stageNoteExpr !== null, '找不到 const stageDoneNoLink = ...;');
+
+// 求值器：只把表达式当 5 个入参的函数体，不碰任何外部标识符。
+const evalWith = (expr, argNames, args) => {
+  // eslint-disable-next-line no-new-func
+  return new Function(...argNames, 'return (' + expr + ');')(...args);
+};
+const computeStageCompleted = ({ nodeStatus, hasArtifact }) =>
+  evalWith(stageCompletedExpr, ['codeGenNode', 'hasArtifact'],
+    [nodeStatus === null ? null : { status: nodeStatus }, hasArtifact]);
+
+// 真实数据（Chief 2026-11-25 10:58 在 8080 上现跑，8 条需求里 4 条命中 DONE+0）：
+//   374812602548225 / 374812601974784 / 374812600967168 / 374812600250368
+// 四条形态一致：⑤ 阶段节点 DONE、有产物、linkCount=0、repo-scope 已读到。
+const SCEN = {
+  doneNoLink: { nodeStatus: 'DONE', hasArtifact: true, scopeUnknown: false, linkCount: 0 },
+  notDoneNoLink: { nodeStatus: 'RUNNING', hasArtifact: true, scopeUnknown: false, linkCount: 0 },
+  doneWithLink: { nodeStatus: 'DONE', hasArtifact: true, scopeUnknown: false, linkCount: 2 },
+  doneNoArtifact: { nodeStatus: 'DONE', hasArtifact: false, scopeUnknown: false, linkCount: 0 },
+  scopeUnknownDone: { nodeStatus: 'DONE', hasArtifact: true, scopeUnknown: true, linkCount: 0 },
+};
+const verdict = (s) => {
+  const stageCompleted = computeStageCompleted(s);
+  const vars = ['stageCompleted', 'scopeUnknown', 'linkCount'];
+  const args = [stageCompleted, s.scopeUnknown, s.linkCount];
+  return {
+    stageCompleted,
+    gateBlocked: gateExpr === null ? null : evalWith(gateExpr, vars, args),
+    stageDoneNoLink: stageNoteExpr === null ? null : evalWith(stageNoteExpr, vars, args),
+  };
+};
+const fmt = (s) => JSON.stringify(s);
+
+// 断言 1（承重条件）：⑤ 已完成 + 无仓库，就**不许**阻断。
+// 「stageCompleted 常置 false」的变异下这条必然红——那正是 Chief 要的行为级证明。
+checkTrue('行为：⑤完成且linkCount=0 时不许阻断（DONE+产物+0 → gateBlocked 必须为 false）',
+  gateExpr !== null && verdict(SCEN.doneNoLink).gateBlocked === false,
+  `实际 ${JSON.stringify(verdict(SCEN.doneNoLink))}，场景 ${fmt(SCEN.doneNoLink)}`);
+
+// 断言 2：⑤ 已完成 + 无仓库，中性说明必须出现。
+checkTrue('行为：⑤完成且linkCount=0 时必须出中性说明（stageDoneNoLink 必须为 true）',
+  stageNoteExpr !== null && verdict(SCEN.doneNoLink).stageDoneNoLink === true,
+  `实际 ${JSON.stringify(verdict(SCEN.doneNoLink))}，场景 ${fmt(SCEN.doneNoLink)}`);
+
+// 断言 3（不误伤）：⑤ 未完成 + 无仓库，阻断必须还在——原文案要留的理由。
+checkTrue('行为：⑤未完成且linkCount=0 时阻断必须保留（gateBlocked 必须为 true）',
+  gateExpr !== null && verdict(SCEN.notDoneNoLink).gateBlocked === true,
+  `实际 ${JSON.stringify(verdict(SCEN.notDoneNoLink))}，场景 ${fmt(SCEN.notDoneNoLink)}`);
+
+// 断言 4（不误伤）：⑤ 已完成 + 有仓库，中性说明不许出现（有仓库就谈不上"没有关联仓库"）。
+checkTrue('行为：⑤完成且linkCount>0 时中性说明不出现（stageDoneNoLink 必须为 false）',
+  stageNoteExpr !== null && verdict(SCEN.doneWithLink).stageDoneNoLink === false,
+  `实际 ${JSON.stringify(verdict(SCEN.doneWithLink))}，场景 ${fmt(SCEN.doneWithLink)}`);
+
+// 断言 5（承重条件的另一半）：节点 DONE 但**没有产物**不算完成，仍要阻断。
+// 这条证明 hasArtifact 也在判据里，不是只看 status。
+checkTrue('行为：节点DONE但无产物时仍算未完成、必须阻断（hasArtifact 承重）',
+  gateExpr !== null && verdict(SCEN.doneNoArtifact).gateBlocked === true,
+  `实际 ${JSON.stringify(verdict(SCEN.doneNoArtifact))}，场景 ${fmt(SCEN.doneNoArtifact)}`);
+
+// 断言 6（不误伤）：scope 未知（接口失败）时不阻断，也不出"没有关联仓库"的说明。
+checkTrue('行为：仓库范围未知时不阻断（scopeUnknown=true → gateBlocked 必须为 false）',
+  gateExpr !== null && verdict(SCEN.scopeUnknownDone).gateBlocked === false,
+  `实际 ${JSON.stringify(verdict(SCEN.scopeUnknownDone))}，场景 ${fmt(SCEN.scopeUnknownDone)}`);
+checkTrue('行为：仓库范围未知时不出"没有关联仓库"的说明（stageDoneNoLink 必须为 false）',
+  stageNoteExpr !== null && verdict(SCEN.scopeUnknownDone).stageDoneNoLink === false,
+  `实际 ${JSON.stringify(verdict(SCEN.scopeUnknownDone))}，场景 ${fmt(SCEN.scopeUnknownDone)}`);
+
+// 断言 7（正向控制的内建版，证明求值器不是恒真）：
+// 手工构造"旧写法"（gateBlocked 不看 stageCompleted）在 DONE+0 下必须为 true。
+// 它红了才说明断言 1 的取值依赖表达式内容，不是求值器恒返回 false。
+const OLD_GATE = '!scopeUnknown && linkCount === 0';
+checkTrue('反向控制（内建）：旧写法 gateBlocked 在 DONE+0 下为 true，会被断言 1 抓住',
+  evalWith(OLD_GATE, ['scopeUnknown', 'linkCount'], [SCEN.doneNoLink.scopeUnknown, SCEN.doneNoLink.linkCount]) === true,
+  '旧写法在 DONE+0 下竟然不是 true —— 求值器可疑');
+
+// 断言 8（元断言，防"表达式退化成字面量"）：
+// 父组件的 stageCompleted 必须真的引用了阶段节点状态与产物两个事实。
+// 这条与断言 1 是两种不同的抓法：断言 1 抓行为，这条抓"算式里还有没有真事实"。
+checkTrue('父组件算式引用阶段节点状态与产物（不是写死的常量）',
+  stageCompletedExpr !== null && /status/.test(stageCompletedExpr) && /hasArtifact/.test(stageCompletedExpr),
+  `实际表达式：${(stageCompletedExpr || '（切不到）').trim()}`);
+
 // ---------- 6. 逆向元断言 ----------
 checkTrue('元断言：缺失的反向写法确实会被上面抓到',
   !'下载后在本地提交'.includes('平台会核对不存在的句子'),

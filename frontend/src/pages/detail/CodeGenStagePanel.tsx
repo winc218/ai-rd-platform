@@ -59,8 +59,10 @@ export default function CodeGenStagePanel({ ctx }: { ctx: DetailContext }) {
         style={{ marginBottom: 12 }}
       />
 
-      {/* ② 双模式面板 + 模式B 登记/回查 */}
-      <CodeGenModePanel ctx={ctx} />
+      {/* ② 双模式面板 + 模式B 登记/回查
+          ⑤ 已完成但无关联仓库时，面板要能降级成中性说明而不是出阻断告警——
+          stageCompleted 与①同一支判据，两处必须用同一个值，不能各算一套。 */}
+      <CodeGenModePanel ctx={ctx} stageCompleted={stageCompleted} />
 
       {/* ③ commit 元数据（Trailer 8 字段）预览 */}
       {primaryTaskId && <CommitMetaPreview taskId={primaryTaskId} />}

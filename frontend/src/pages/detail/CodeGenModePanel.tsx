@@ -20,8 +20,17 @@ import { aiApi } from '../../api/ai';
  *
  * <p>前置门禁（PRD §4H.5）：需求涉及仓库清单未确认 → 阻断，不展示模式选择。
  * 已确认则由用户在 <b>平台自动 PLATFORM / 本地 Agent LOCAL</b> 中<b>显式二选一</b>（无默认预选）。</p>
+ *
+ * <p><b>缺陷 B（展示层，2026-11-25）</b>：⑤ 已经完成（阶段节点 DONE 且已有产物）但涉及仓库为 0 时，
+ * 旧实现仍按"无仓库就阻断"出「暂不能进入 ⑤」的告警——而 ⑤ 早就跑完了，同一屏上左轨写着 DONE、
+ * 这里写着进不去，两个互斥结论并存。种子数据里 DONE + linkCount=0 是合法组合：r7/r8 走
+ * {@code passAllAutoLoopStages()} 把 ⑤~⑧ 跑完，从没经过 ④ 门禁。</p>
+ *
+ * <p>判据取真实事实 {@code stageCompleted}（由 {@link CodeGenStagePanel} 算出并传入），
+ * 与 {@link CommitIdentityPreview} 同一支判据：完成即降级为中性说明，不再拦人。
+ * 阻断分支保留给"⑤ 未完成且无仓库"这一种情况。</p>
  */
-export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
+export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx: DetailContext; stageCompleted?: boolean }) {
   const { requirement, reload } = ctx;
   const navigate = useNavigate();
   const reqId = requirement.id;
@@ -104,11 +113,24 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
   // 真正拦截由后端 ④ 确认时返回 409 决定。接口失败 → 状态未知，不阻断。
   const linkCount = scope ? Number(scope.linkCount || 0) : links.length;
   const scopeUnknown = !scope;
-  const gateBlocked = !scopeUnknown && linkCount === 0;
+  // ⑤ 已完成时不再阻断：那时「有没有仓库」只是历史事实，不是进入条件。
+  // 判据与 CommitIdentityPreview 同源（阶段节点 DONE + 已有产物），不另算一套。
+  const stageDoneNoLink = stageCompleted && !scopeUnknown && linkCount === 0;
+  const gateBlocked = !scopeUnknown && linkCount === 0 && !stageCompleted;
   const pendingConfirm = !scopeUnknown && linkCount > 0 && !scope.confirmed;
   const pendingNote = pendingConfirm ? (
     <div style={{ fontSize: 12, color: '#5a6b7f', margin: '8px 0' }}>
       涉及仓库待确认（不阻断操作）。④ 确认时后端会校验人工确认，可先去「交付设定」确认。
+    </div>
+  ) : null;
+
+  // ⑤ 已完成但涉及仓库为 0：中性灰字说明，不出现「阻断」、不用红色。
+  // 措辞对齐 CommitIdentityPreview 的那一段：先说清"已经完成"这个事实，
+  // 再说清"如果还要重新发起生成才需要关联仓库"这个前提，用户才知道下一步。
+  const stageDoneNoLinkNote = stageDoneNoLink ? (
+    <div style={{ fontSize: 12.5, color: '#8a9bb0', lineHeight: 1.8, margin: '8px 0' }}>
+      ⑤ 代码生成已完成（阶段节点为 DONE 且已有产物），本次记录里没有关联仓库
+      ——这是历史事实，不影响已完成的结果。如需重新发起代码生成，请先去「仓库与交付设定」关联仓库。
     </div>
   ) : null;
 
@@ -167,6 +189,7 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           }
         />
         {pendingNote}
+        {stageDoneNoLinkNote}
         {/* 选择之前就要知道模式A 的产出是什么——等选完再提示，用户已经按下去了。
             说法按后端运行时状态走：真实 / 演示 / 未确认三种，不写死。 */}
         <CodegenTemplateNotice mode="PLATFORM" provenance={provenance} />
@@ -263,6 +286,8 @@ export default function CodeGenModePanel({ ctx }: { ctx: DetailContext }) {
           )}
         </Space>
       </Card>
+
+      {stageDoneNoLinkNote}
 
       {pendingNote}
 
