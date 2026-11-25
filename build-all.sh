@@ -204,11 +204,16 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   #   而工作区仍是 CRLF。`git checkout --` 与 `checkout --force` 都还原不回来
   #   （实测：只有 rm 再 checkout 才回 LF）。所以「status 干净」≠「字节等于 HEAD」。
   # 判据用 ls-files --eol：它真的读工作区文件，不信 stat 缓存。
+  # 必须加 -z：普通输出会按 core.quotePath 把非 ASCII 路径转义成八进制串
+  #   （本仓 .git/config 恰好设了 core.quotePath=false，别的克隆不一定），
+  #   转义后的路径打印出来不可读、也没法直接拿去 rm/checkout。
+  #   -z 只换记录分隔符，记录内部仍是 TAB 分列。
   # 为什么只提醒不阻断（2026-11-25 实测，同一 commit 两种检出对比）：
   #   .java 编译出的 .class 字节完全相同；Flyway 9.22.3 的 ChecksumCalculator 逐行
   #   readLine() 后算 CRC32，对 CRLF 不敏感（V34 CRLF 1948B 与 LF 1921B 都得 549374678）。
   #   它不改变交付物行为，只是让「干净」这句话与「字节等于 HEAD」不一致。
-  EOL_DRIFT="$(git -C "$ROOT_DIR" ls-files --eol 2>/dev/null \
+  EOL_DRIFT="$(git -C "$ROOT_DIR" ls-files --eol -z 2>/dev/null \
+    | tr '\0' '\n' \
     | awk -F'\t' '$1 ~ /i\/lf/ && $1 ~ /w\/(crlf|mixed)/ && $1 !~ /eol=crlf/ { print $2 }')"
   if [ -n "$EOL_DRIFT" ]; then
     EOL_TOTAL="$(printf '%s\n' "$EOL_DRIFT" | wc -l | tr -d ' ')"

@@ -42,7 +42,13 @@ if ! git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   exit 2
 fi
 
-git -C "$ROOT_DIR" ls-files --eol \
+# 用 -z 而不是普通输出：普通输出会按 core.quotePath 把非 ASCII 路径转义成
+#   "docs/\344\270\255..." 这样的八进制串（本仓 .git/config 里恰好设了
+#   core.quotePath=false，别的克隆/worktree 不一定），一旦被转义，打印出来的
+#   路径既不可读、也没法直接拿去 rm/checkout。-z 下路径原样输出。
+#   -z 只把记录分隔符从换行换成 NUL，记录内部的 TAB 分隔符不变，故仍按 TAB 切列。
+git -C "$ROOT_DIR" ls-files --eol -z \
+  | tr '\0' '\n' \
   | awk -F'\t' '$1 ~ /i\/lf/ && $1 ~ /w\/(crlf|mixed)/ && $1 !~ /eol=crlf/ { print $2 }'
 
 exit 0
