@@ -200,7 +200,7 @@ command -v jar >/dev/null 2>&1 || fail "未找到 jar 命令（JDK 自带），�
 # 一次性把 jar 条目列表落到临时文件，避免后续多次读 jar（大 jar 反复解压索引很慢）
 JAR_ENTRIES="$(mktemp)"
 trap 'rm -f "$JAR_ENTRIES"' EXIT
-jar tf "$JAR_PATH" > "$JAR_ENTRIES"
+jar tf "$JAR_PATH" | tr -d '\r' > "$JAR_ENTRIES"
 
 # 自检①：前端首页是否进了 jar
 if grep -q 'BOOT-INF/classes/static/index.html' "$JAR_ENTRIES"; then
@@ -232,6 +232,38 @@ elif [ "$ASSET_MISSING" -gt 0 ]; then
        处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
 else
   info "自检通过②：index.html 引用的 $ASSET_COUNT 个 assets 资源均已在 jar 内（hash 一致）"
+fi
+
+# 自检③：jar 内 assets 的数量是否与 frontend/dist 一致（查「多余」与「缺失」两个方向）。
+# 作用：自检②只查「index.html 引用的那几个在不在」，查不出「jar 里还躺着上一版的旧 bundle」。
+# 新旧并存时 index.html 引用的是新的、文件也在，自检②全绿；但多的那个旧文件永远不会被人发现，
+# 而它一旦被某处按旧名引用就是 404。只有数量对账能发现这一类。
+# 前件：dist/assets 必须存在。缺了就是「读不到」，不是「真的是 0 个」——
+# 没有这一条时 find 报错被 2>/dev/null 吃掉、wc -l 给 0，脚本会反过来指控 jar「多了一个」。
+if [ ! -d "$FRONTEND_DIR/dist/assets" ]; then
+  fail "自检失败③：$FRONTEND_DIR/dist/assets 不存在，无法做数量对账（这是判据前置条件缺失，不是通过）。
+       处理：先确认前端构建产物存在，再重新打包。"
+fi
+
+ASSET_EXTRA=0
+for asset_ext in js css; do
+  DIST_ASSET_N="$(find "$FRONTEND_DIR/dist/assets" -maxdepth 1 -type f -name "*.$asset_ext" 2>/dev/null | wc -l | tr -d ' ')"
+  JAR_ASSET_N="$(grep -c "BOOT-INF/classes/static/assets/[^/]*\.$asset_ext$" "$JAR_ENTRIES" || true)"
+  JAR_ASSET_N="${JAR_ASSET_N:-0}"
+  if [ "$JAR_ASSET_N" -gt "$DIST_ASSET_N" ]; then
+    warn "jar 内 $asset_ext 资源比 frontend/dist 多 $((JAR_ASSET_N - DIST_ASSET_N)) 个（新旧 bundle 并存）"
+    ASSET_EXTRA=$((ASSET_EXTRA + JAR_ASSET_N - DIST_ASSET_N))
+  elif [ "$JAR_ASSET_N" -lt "$DIST_ASSET_N" ]; then
+    warn "jar 内 $asset_ext 资源比 frontend/dist 少 $((DIST_ASSET_N - JAR_ASSET_N)) 个（有文件没进 jar）"
+    ASSET_EXTRA=$((ASSET_EXTRA + DIST_ASSET_N - JAR_ASSET_N))
+  fi
+done
+
+if [ "$ASSET_EXTRA" -gt 0 ]; then
+  fail "自检失败③：jar 内 assets 数量与 frontend/dist 不一致（合计差 $ASSET_EXTRA 个）。
+       处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧的 target/classes。"
+else
+  info "自检通过③：jar 内 assets 的 js/css 数量与 frontend/dist 一致（无多余、无缺失）"
 fi
 
 # ---------------------------------------------------------------------------
