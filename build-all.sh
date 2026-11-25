@@ -133,7 +133,13 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   #   -z 下 git 不加引号，路径原样输出。
   # -z 的格式与普通模式差一处：重命名/复制（R/C）会紧跟一条**只有原路径、没有状态前缀**的记录，
   #   必须成对消费，否则那条原路径会被当成一条畸形状态行。
-  DIRTY_RAW="$(git -C "$ROOT_DIR" status --porcelain -z 2>/dev/null | tr '\0' '\n' || true)"
+  # 必须再加 -uall：默认的 `-unormal` 会把「整目录都未跟踪」折叠成一行目录名
+  #   （实测 `?? frontend/` 而不是 `?? frontend/src/a.tsx`），于是 `frontend/src/*` 匹配不上、
+  #   又是一次静默放行。同一个洞的第二种外形（2026-11-25 12:33 实测复现）：
+  #     仓库里 frontend/ 从未被跟踪 + 新建 frontend/src/a.tsx → 默认判据 RC=0「工作树干净」，
+  #     -uall 下变成 `?? frontend/src/a.tsx` → 拦住；新增 Maven 模块目录 `newmodule/pom.xml` 同理。
+  #   -uall 会列到文件级，代价实测可忽略（真仓库 3 轮：plain 0.05s / -uall -z 0.05–0.06s）。
+  DIRTY_RAW="$(git -C "$ROOT_DIR" status --porcelain -uall -z 2>/dev/null | tr '\0' '\n' || true)"
   DIRTY_ROWS=""   # 每行：<状态码> TAB <路径> [TAB <原路径>]
   DIRTY_SRC=""
   DIRTY_REST=""
