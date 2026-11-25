@@ -196,6 +196,31 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   else
     info "工作树校验通过：工作树干净"
   fi
+
+  # ── 1.5b 换行符漂移（只提醒、不阻断）──────────────────────────────────────
+  # 这是 git status 结构性看不见的一类「工作区与 index 字节不一致」：
+  #   文件被写成 CRLF 时 status 一开始会报 ` M`；但一旦有人 `git add` 过，
+  #   index 的 stat size 就被记成 CRLF 的字节数，此后 status / diff 都认为没变，
+  #   而工作区仍是 CRLF。`git checkout --` 与 `checkout --force` 都还原不回来
+  #   （实测：只有 rm 再 checkout 才回 LF）。所以「status 干净」≠「字节等于 HEAD」。
+  # 判据用 ls-files --eol：它真的读工作区文件，不信 stat 缓存。
+  # 为什么只提醒不阻断（2026-11-25 实测，同一 commit 两种检出对比）：
+  #   .java 编译出的 .class 字节完全相同；Flyway 9.22.3 的 ChecksumCalculator 逐行
+  #   readLine() 后算 CRC32，对 CRLF 不敏感（V34 CRLF 1948B 与 LF 1921B 都得 549374678）。
+  #   它不改变交付物行为，只是让「干净」这句话与「字节等于 HEAD」不一致。
+  EOL_DRIFT="$(git -C "$ROOT_DIR" ls-files --eol 2>/dev/null \
+    | awk -F'\t' '$1 ~ /i\/lf/ && $1 ~ /w\/(crlf|mixed)/ && $1 !~ /eol=crlf/ { print $2 }')"
+  if [ -n "$EOL_DRIFT" ]; then
+    EOL_TOTAL="$(printf '%s\n' "$EOL_DRIFT" | wc -l | tr -d ' ')"
+    # 会进产物的子集单独计数：真正影响交付物的只有这几处，其余（docs/）与产物无关。
+    EOL_PROD="$(printf '%s\n' "$EOL_DRIFT" | grep -cE '^(backend/src/main/|frontend/src/|frontend/scripts/|pom\.xml|package\.json)' || true)"
+    warn "工作树校验：另有 $EOL_TOTAL 个工作区文件是 CRLF/混合换行，而仓库里存的是 LF（只提醒、不阻断；其中会进产物的 $EOL_PROD 个）"
+    printf '%s\n' "$EOL_DRIFT" | awk 'NR<=10 { print "      " $0 }'
+    if [ "$EOL_TOTAL" -gt 10 ]; then
+      info "  …其余 $((EOL_TOTAL - 10)) 条用 bash check-eol-drift.sh 列全（该脚本只报不拦，退出码恒 0）"
+    fi
+    info "  不阻断的依据：.class 字节完全相同；Flyway 9.22.3 的 checksum 对 CRLF 不敏感（V34 两种换行均 549374678）"
+  fi
 else
   warn "工作树校验：$ROOT_DIR 不是 git 仓库，跳过（无法判断产物对应哪次提交）"
 fi
