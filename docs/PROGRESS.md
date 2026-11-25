@@ -24,9 +24,9 @@
 >   - **这个数什么时候还成立？自己跑一句就知道**：`git diff --name-only 2c6e8e4..HEAD -- backend/ frontend/` **输出为空**即表示基线之后没碰过代码，1304 仍然有效；**一旦有输出（说明代码动了），必须重跑本行**。撰写此刻该命令为空（`2c6e8e4` 之后只有 `3612e01`/`941ac2f` 两个纯文档提交）。
 >   - ⚠️ **上述自检只覆盖「已提交」的历史**。若 `git status --short` 非空（有人正在改代码），那 1304 **不代表那个未提交状态**——本仓常年有在途改动，看到脏树时别把这行当现状。
 >   - ⚠️ **「跑在哪个目录」「HEAD 指向谁」「被测代码是哪版」是三件事，别混成一件**：HEAD 与源码内容可以不同（`2c6e8e4` 之后 HEAD 已走到纯文档提交，源码仍是 `2c6e8e4`）；而**目录决定的是"会不会被别人 `clean` 掉"**，与前两者都无关。**代码版的判据**是 `git diff --name-only <锚点>..HEAD -- backend/ frontend/` 判空（不是 `git log` 头一行）；**目录的判据**是 `pwd` / `-Dmaven.multiModuleProjectDirectory`，外加 `<worktree>/backend/target` 是否真的出现。
->   - **6 个 skipped 不是同一个原因，别混成一句**（逐条核过 surefire XML）：
+>   - **6 个 skipped 不是同一个原因，别混成一句**（逐条核过 surefire XML；⚠️ **2026-11-25 已变为 5 条**，见下方校准块）**：
 >     - **5 个是环境变量**：`AiLiveProbeTest` 4 条（`@EnabledIfEnvironmentVariable(AI_LIVE_PROBE)`，`:37`）+ `GitHubApiClientLiveProbeTest` 1 条（`GITHUB_LIVE_PROBE`，`:37`）。这类"没配 key 就整类不跑"是设计，不是失败。
->     - **1 个是数据依赖，属覆盖盲区**：`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`:148`）用 `assumeTrue(req != null, …)`（`:153`）要一个 `SPEC_APPROVED` 状态的需求做合法起点，种子库里没有就静默跳过。⚠️ **这不是环境限制，是覆盖盲区**——"ASYNC 派发真的把任务推进状态"这条路径**当前没有自动化覆盖**（该用例要断言的正是"任务离开 PENDING"，作者刻意不看落库）。**补种子数据即可修好，但是否补由 lead/工程师定，测试本身先不动。**
+>     - **1 个是数据依赖，属覆盖盲区**：`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`:148`）用 `assumeTrue(req != null, …)`（`:153`）要一个 `SPEC_APPROVED` 状态的需求做合法起点，种子库里没有就静默跳过。⚠️ **这不是环境限制，是覆盖盲区**——"ASYNC 派发真的把任务推进状态"这条路径**当前没有自动化覆盖**（该用例要断言的正是"任务离开 PENDING"，作者刻意不看落库）。**补种子数据即可修好，但是否补由 lead/工程师定，测试本身先不动。**（**已闭合**：`673b3f2` 改为自造起点 + 录播派发器，不再依赖种子。）
 >   - **静态数只作量级参考，别拿「实跑 − 静态」的差值当同树判据**：当前（`2c6e8e4`）= `@Test` **1287** + `@ParameterizedTest` 2 = **1289**，实跑 1304，差 15。**差值会随参数化展开、`@Nested`、`@TestFactory` 变化，它只是旁证不是判据**——判「两个数是不是同一棵树」唯一可靠的是 `git diff --name-only <基线>..HEAD -- backend/ frontend/` 判空，不是算术。
 >     - **但「差值突变」是个有用的警报**：三个锚点 `788ba56` / `71f09e0` / `2c6e8e4` 的静态数是 1287 / 1288 / 1289，实跑是 1302 / 1303 / 1304，**三对差值都是 15**——因为三次都是"在已有类里 +1 条普通 `@Test`"，静态与实跑同步 +1，所以差值不动。**哪天它变了，说明新增的不是"一条普通用例"**（动态用例 / 参数化展开 / 或者两边根本不是同一棵树），值得停下来核一遍。
 >     - ⚠️ **静态数与实跑数必须取自同一棵树**，否则差值会被算错。判据（`git grep` 的 ref 与跑测试的 checkout 要对上）：
@@ -91,6 +91,21 @@
 > - ~~真实 AI 模型接入~~ **已完成**（v1.2）。
 > - 仍在：`selectable-tree` 懒加载 / 审计导出分批解除 5 万上限 / GoldenDB 真实库压测 + 批量 `IN` 分片 / v1.1 第二批 P2（提测二次确认、Git 身份标红收敛、技术黑话、QA 文案、重置密码裁切）。
 > - **新增候选**：**B4** `IdentityCheckResult` 拆分——现有 5 个值（`OK`/`MISMATCH`/`NOT_MAINTAINED`/`CREDENTIAL_MISSING`/`CREDENTIAL_INVALID`）把「**身份是否一致**」与「**凭据是否可用**」两类问题混在一个枚举里，调用方要自己记住哪些值该读成"人不对"、哪些该读成"没法比"；**A2** GitHub 邮箱映射（同上面那条 `:551` 的拒绝）；**P7 差额进审计导出件**（现在只有界面与回查理由）；**GitLab 侧 E4**（`merge_base`，GitHub 已可达、GitLab 如实不可达）。
+>
+>> **2026-11-25 10:15 校准（锚点 `df16dc2`）**：只补"现在是什么"，不改上面任何历史数字。
+>
+> **① 基线**
+> - 后端全量：`cd backend && mvn -B test` → **`Tests run: 1304, Failures: 0, Errors: 0, Skipped: 5` + `BUILD SUCCESS`（1 分 45 秒）**，surefire **213 个类**。
+> - ⚠️ **这一轮没带 `clean`**：主树的 `backend/target` 被一个在跑的实例（`127.0.0.1:8080`，09:27 启动）占着，`clean` 会抽掉它的 classpath——正是 §六 第 2 条记过的那类事故。所以**用对账法补足**：213 个报告逐份求和 `tests=1304 / failures=0 / errors=0 / skipped=5`，与聚合行**逐项相等** ⇒ 目录没有被跨轮污染。**这条证据比带 `clean` 弱一档**（对账只能证明"目录与聚合行自洽"，不能证明"没有旧文件恰好抵消"），正式基线仍应在隔离 worktree 里 `clean` 重跑一次。
+> - **判据**（不变）：`git diff --name-only df16dc2..HEAD -- backend/ frontend/` 判空。
+>
+> **② `Skipped` 6 → 5：那条"数据依赖型跳过"已闭合**
+> - 剩下 5 条**全是环境变量型**：`AiLiveProbeTest` 4 条（`AI_LIVE_PROBE`）+ `GitHubApiClientLiveProbeTest` 1 条（`GITHUB_LIVE_PROBE`）——没配 key 就整类不跑，这是设计。
+> - 原来第 6 条 `AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`（`assumeTrue(req != null)` 要一条 `SPEC_APPROVED` 种子）**已删除该跳过**（`673b3f2`）：改为用例内自造起点 + 录播派发器，断言"派发一次 / taskId 已落库为 PENDING / 上下文任务 ID 一致 / **派发那一刻**需求已是 `FEATURE_STORY_GENERATING`"。两处变异各自变红（去掉 `dispatch` → 派发次数 0；把 `markGenerating` 挪到派发之后 → 派发那一刻状态仍是 `SPEC_APPROVED`）。方法论见 §六 第 10 条。
+>
+> **③ 期望值与被测值同源时的 `equals` 盲区已补**（`a7bf8e0`）：新增字符集判据 `support/TextInvariants`，落在关闭态 OK hint、失败行 `errorMessage`、导出第 18 列三处；同时给两个域开关测试类补 `@DisplayName`，写清哪条是判据、哪条只是诊断。变异证明：两边同步把「本次」写成「æœ¬」→ `equals` 绿、字符集判据红。见 §六 第 11 条。
+>
+> **④ 409 后列表不刷新已修**（`df16dc2`，前端）：`selectMode` 的 `catch` 什么都不做，页面停在"还没选模式"，用户看不到那条 `FAILED` 任务与补丁包入口，而库里已有产物。改为 `finally` 里重取（成功失败都刷）。**证据边界：前端无测试框架，只有 `tsc --noEmit` 通过 + 代码级说明，没有 DOM 证据。**
 >
 > 详细历史见 `docs/session-logs/`，功能设计见 `README.md`、`docs/system_design.md`。
 > **产品全貌（PRD、架构设计、交互原型、设计校验与开发验证报告）见 [`docs/product/`](product/README.md)**，内含阅读路径与已知偏差说明。
@@ -294,6 +309,16 @@ java -jar backend/target/ai-rd-platform-1.0.0.jar   # 源码 pom 版本仍为 1.
    | `Failures` 很小 | 上下文崩塌 | 13 个 failure 也算"小"，80 就不算 |
 
    代理指标的共同点：**便宜、通常对、但没有契约**。所以写文档时除了结论，必须写"**这个指标在什么情况下会骗你**"——**有契约的才配叫判据**（例：`git diff --name-only <锚点>..HEAD -- backend/ frontend/` 判空、异常类型、重跑是否复现、把行为改坏能否变红）。**这条是第 7、8 条的上位规则**：那两条讲的都是"某个便宜指标（全绿 / 一份副本）代替了真判据（能变红 / 全部副本都有断言）"。
+10. **`assumeTrue` 不是一个测试特性，是一个缺陷出口——它让"没测"和"测过且通过"在报告里长得一模一样。**
+    - 实例（2026-11-25，`AiOrchestrationDispatcherTest.asyncDispatchAdvancesTaskState`）：用例的前提是"种子库里正好有一条 `SPEC_APPROVED` 需求"，种子变了 → `assumeTrue` 跳过 → 聚合行只体现为 `Skipped +1`。**ASYNC 派发链（确认后任务真的交给执行器）因此零覆盖，而报告全绿。**
+    - **判据不是"看着像会跑到"，而是 `Skipped` 数**：基线 `1304 / 0 / 0 / 6` 里的那个 6 就藏着它。**每个 skip 都要能说出"它为什么可以不在本机跑"，说不出来就是缺口。**
+    - **修法是造起点，不是补种子**：本用例改成自己把需求置 `SPEC_APPROVED`（`@Transactional` 回滚，不污染种子），再用**录播派发器**断言"派发一次、taskId 已落库为 PENDING、上下文任务 ID 一致、**派发那一刻**需求已是 `FEATURE_STORY_GENERATING`"。最后一条必须打在"派发那一刻"（在替身里读状态），打在"跑完之后"则把两行顺序调换也照样绿。
+    - **不要把所有 `assumeTrue` 一刀切成 `fail`**：`AiSkillContractDriftTest` 那几处是在找 `docs/.../SKILL.md`，换台机器/换检出目录就找不到，切成 `fail` 会造出成片假失败——**判据一旦开始误报，就会被下一个人删掉**。判别标准是：**这个前提在本仓库里是否必然成立**（种子数据：不必然 → 自造；仓库内文件：成立 → 缺失就该红）。
+11. **期望值与被测值同源时，`equals` 只能证明"两边一样"，不能证明"这句话是句话"。**
+    - 同源包括：同一个文件里的两个字面量、同一次编码转换、同一个常量。最典型的失效是**源文件编码被改成 GBK 后按 UTF-8 编译**——生产文案与测试期望值一起变成乱码，`assertEquals` 仍然绿，用户看到的是 `æœ¬æ¬¡`。
+    - **补法必须是"不依赖期望值"的判据**，不是再写一遍期望值。本仓落的是一条字符集判据（`support/TextInvariants`）：正常中文提示的非 ASCII 字符只会落在中文/中文标点/全角/通用标点/圈号/箭头这几个区块，乱码字符落不进去，与"期望值写的是什么"无关。**变异证明**：生产与测试字面量同步把「本次」写成「æœ¬」→ `equals` 绿、`assertReadable` 红（报"第 56 位是「æ」(U+E6)"）。
+    - **它拦不住什么要一起写**：用词被改成另一个正常的词、整句换成语义相反的句子——那些仍靠 `equals` 与评审。**`equals` 守"是不是这一句"，字符集判据守"这是不是一句话"，两者不可互相替代。**
+    - 顺带一条：句末终止符那种检查**只给契约上的整句用**（tooltip、导出列），别套在短消息上——「模型服务异常（HTTP 503），已自动重试仍失败」本来就不带句号，强加会造假失败。
 
 ## 七、代码仓库与协作方式
 
