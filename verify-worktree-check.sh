@@ -241,6 +241,22 @@ else
   bad "档J 抽取失效：1.5b 段里没有 EOL_RC 降级分支（锚点或实现变了，先修本脚本）"
 fi
 
+# ---------- 档 K：`git rm` 源码（D 已暂存） ----------
+# 这是 9 种 git 状态里最后一个没档钉住的（2026-11-26 PM 复查 15 档时指出，
+#   我当天补上）。删除已跟踪源码 = 删掉一个类，编译会缺类，比「改了」更该拦。
+# 两种删除形态必须**分开两档**，因为 porcelain 的状态码位置不同：
+#   git rm          → `D  path`（暂存区删，第 1 列是 D）
+#   rm（工作区删）  → ` D path`（工作区删，第 2 列是 D）
+# 判据用的 case 是 `*D*` 形态还是只认第 1 列，只有分开测才分得出来。
+D="$TMP_ROOT/cK"; mk_fixture "$D"
+( cd "$D" && git rm -q backend/src/main/App.java ) >/dev/null 2>&1
+if run_case "$D"; then bad "档K git rm 源码（D 已暂存）→ 放行了（删除类没拦）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档K git rm backend/src/main/App.java → 拦"; fi
+
+# ---------- 档 L：直接删工作区里的源码（ D 未暂存） ----------
+D="$TMP_ROOT/cL"; mk_fixture "$D"
+rm -f "$D/frontend/src/pages/a.tsx"
+if run_case "$D"; then bad "档L 删工作区源码（ D 未暂存）→ 放行了（删除类没拦）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档L rm frontend/src/pages/a.tsx → 拦"; fi
+
 # ---------- 汇总 ----------
 printf '\n------------------------------------------------------------\n'
 if [ "$FAIL" -eq 0 ]; then

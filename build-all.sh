@@ -34,7 +34,7 @@ fail()  { printf '\033[31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
 #   而 RUNBOOK 仍打印「自检 ⓪①②③ 全过」——文案在替没跑的判据背书。
 # 所以：① 每个通过分支登记一枚；② 打印 RUNBOOK 之前断言集合恰好等于 EXPECTED_SELFCHECKS。
 SELFCHECK_PASSED=""
-EXPECTED_SELFCHECKS="⓪①②③"
+EXPECTED_SELFCHECKS="⓪①②③⑤"
 
 # 自检⓪：本脚本自身必须能被 bash 无告警地完整解析。
 # 背景 2026-11-25：`done <<EOF` 的终止符未被识别时，bash 只在 stderr 给一句 warning、退出码仍为 0，
@@ -493,6 +493,61 @@ if [ "$ASSET_EXTRA" -gt 0 ]; then
 else
   info "自检通过③：jar 内 assets 的 js/css 数量与 frontend/dist 一致（无多余、无缺失）"
   SELFCHECK_PASSED="${SELFCHECK_PASSED}③"
+fi
+
+# 自检⑤：jar 内的 index.html 必须与 frontend/dist/index.html **逐字节相同**。
+# 为什么 ①②③ 抓不到这一格：
+#   ① 只问「jar 里有没有 index.html」——上一个版本的 index.html 也「有」；
+#   ② 用 **dist/**index.html 去查 jar 里的 assets 引用在不在，两边不同源时：
+#      若 jar 的 index.html 是旧的、引用的旧 assets 也还在 jar 里（③ 没查出来之前），② 照样绿；
+#   ③ 只对账 assets 的**个数**，不看内容，也不覆盖 index.html 本身（它是 static/ 根下，不在 assets/）。
+#   所以「dist 换了、jar 里的 index.html 是旧的」这一类只有逐字节比能抓到。
+# 2026-11-25 实测过一次真实后果：那次构建把未提交的 3 个前端文件打进了 dist 和 jar，
+#   构建报绿、产物却是「源码里没有的东西」；同一天还出现过 dist 与 jar 不同源。
+#
+# 实现说明（本机限制，别改成 unzip -p，也别用 mktemp -d）：
+#   ① 本机既没有 unzip 也没有 7z；`jar xf` 在**目录条目不存在**时会报
+#      `java.io.IOException: BOOT-INF\classes\static: 无法创建目录`（退出码 1），
+#      所以必须先自己 mkdir -p 出父目录再抽。
+#   ② **不能用 `mktemp -d`**：本机它落在 `C:\Users\<u>\AppData\Local\Temp\tmp.XXXX`，
+#      而 java.exe 往那里写会被拒（`BOOT-INF\classes\static\index.html (拒绝访问)`，
+#      实测 bash 的 mkdir 能建、java 的 FileOutputStream 打不开）。这一步在本机踩过，
+#      后果是自检⑤ 恒报「抽不出来」，把一个正确的产物判成不可交付。
+#      所以临时目录开在 backend/target/ 下（与 jar 同卷、可写、且已被 .gitignore 覆盖）。
+INDEX_TMP="$BACKEND_DIR/target/selfcheck5.d"
+rm -rf "$INDEX_TMP"
+mkdir -p "$INDEX_TMP/BOOT-INF/classes/static"
+if ! ( cd "$INDEX_TMP" && jar xf "$JAR_PATH" BOOT-INF/classes/static/index.html ) >/dev/null 2>&1; then
+  rm -rf "$INDEX_TMP"
+  fail "自检失败⑤：无法从 jar 中取出 BOOT-INF/classes/static/index.html（jar xf 失败）。
+       这是判据执行不了，不是通过 —— 「取不到」和「一致」必须分开报。
+       若 jar 内确实没有该文件，自检① 会先报它；这里报的是抽不出来。"
+fi
+# 必须显式确认抽出来了：实测 `jar xf` 在**条目不存在**时**退出码仍是 0**（什么都不解出来）。
+# 只看退出码的话，这一档会一路走到下面 cmp 失败，然后被报成「jar 与 dist 不同源」——
+# 理由完全错，人就会去重新打包，而真正的原因是 jar 里根本没有这个文件。
+if [ ! -f "$INDEX_TMP/BOOT-INF/classes/static/index.html" ]; then
+  rm -rf "$INDEX_TMP"
+  fail "自检失败⑤：jar xf 退出码为 0，但 BOOT-INF/classes/static/index.html 并未被解出。
+       实测 `jar xf` 对不存在的条目返回 0 且不解出任何文件，所以这里不能只信退出码。
+       「取不到」与「不一致」必须分开报：这一条是取不到。"
+fi
+if [ ! -f "$FRONTEND_DIR/dist/index.html" ]; then
+  rm -rf "$INDEX_TMP"
+  fail "自检失败⑤：$FRONTEND_DIR/dist/index.html 不存在，无法与 jar 内的比对（前置条件缺失，不是通过）。"
+fi
+if cmp -s "$FRONTEND_DIR/dist/index.html" "$INDEX_TMP/BOOT-INF/classes/static/index.html"; then
+  rm -rf "$INDEX_TMP"
+  info "自检通过⑤：jar 内的 index.html 与 frontend/dist/index.html 逐字节相同"
+  SELFCHECK_PASSED="${SELFCHECK_PASSED}⑤"
+else
+  _dist_sha="$(sha256sum "$FRONTEND_DIR/dist/index.html" 2>/dev/null | awk '{print $1}')"
+  _jar_sha="$(sha256sum "$INDEX_TMP/BOOT-INF/classes/static/index.html" 2>/dev/null | awk '{print $1}')"
+  rm -rf "$INDEX_TMP"
+  fail "自检失败⑤：jar 内的 index.html 与 frontend/dist/index.html 不是同一份字节（dist 与 jar 不同源）。
+       dist sha256：${_dist_sha:-取不到}
+       jar  sha256：${_jar_sha:-取不到}
+       处理：执行 mvn clean 后重新完整打包（./build-all.sh），不要复用旧 target/classes。"
 fi
 
 # 自检④：执行过的自检集合必须恰好等于 EXPECTED_SELFCHECKS。
