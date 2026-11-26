@@ -164,28 +164,39 @@ if run_case "$D"; then bad "档G 根 pom.xml 新增 → 放行了（裸名 pom.x
 #   → 打印「工作树校验通过：工作树干净」。而工作区里可能正躺着没提交的源码。
 #   触发条件不是人为造：.git/index 损坏（`index file smaller than expected`）在多会话
 #   同时动 git 时会发生；本机今天就有三个会话在同一个仓里。
-#   这一档造「脏源码 + 损坏 index」，正确行为是拦（rc!=0 且不能打印「工作树干净」）。
+#   这一档造「脏源码 + 损坏 index」，正确行为是拦 —— 但**只看 rc 不够**：
+#   实测（2026-11-26）修复前的 b25c334 在这一档也是 rc=128，因为它先打印了
+#   「工作树校验通过：工作树干净」，然后被 1.5b 换行段的裸命令替换崩掉。
+#   也就是说：rc!=0 但理由完全错，两个缺陷互相掩盖，夹具若只看 rc 会把这一档判成 PASS。
+#   所以必须同时断言「输出里不许出现『工作树干净』」——拦必须拦对理由。
+assert_fail_for_git_error() {
+  local tag="$1" d="$2"
+  if run_case "$d"; then
+    bad "$tag → 放行了（外形 D：git 失败被当成「没有改动」）"
+    sed 's/^/       /' "$TMP_ROOT/out"; return
+  fi
+  if grep -q '工作树校验通过' "$TMP_ROOT/out"; then
+    bad "$tag → rc!=0 但理由错：它先说「工作树校验通过」，是被别处的崩溃带死的（两缺陷互相掩盖）"
+    sed 's/^/       /' "$TMP_ROOT/out"; return
+  fi
+  if ! grep -q 'git status 本身失败' "$TMP_ROOT/out"; then
+    bad "$tag → 拦了但没说是 git 失败（人看不懂该修 index 还是修代码）"
+    sed 's/^/       /' "$TMP_ROOT/out"; return
+  fi
+  ok "$tag → 拦（fail-closed，且理由是 git 失败）"
+}
+
 D="$TMP_ROOT/cH"; mk_fixture "$D"
 printf '// changed\n' >> "$D/backend/src/main/App.java"
 printf 'GARBAGE' > "$D/.git/index"
-if run_case "$D"; then
-  bad "档H 脏源码 + 损坏 index → 放行了（外形 D：git 失败被当成「没有改动」）"
-  sed 's/^/       /' "$TMP_ROOT/out"
-else
-  ok "档H 脏源码 + 损坏 index → 拦（fail-closed）"
-fi
+assert_fail_for_git_error "档H 脏源码 + 损坏 index" "$D"
 
 # ---------- 档 I：index 损坏但工作树干净 → 仍然要拦（不许「猜干净」） ----------
 # 与档H成对：如果只在「有输出」时才拦，档H会被「输出非空」蒙混过关。
 #   index 损坏时任何结论都不可信 —— 干净与否都拦，人修好 index 再构建。
 D="$TMP_ROOT/cI"; mk_fixture "$D"
 printf 'GARBAGE' > "$D/.git/index"
-if run_case "$D"; then
-  bad "档I 干净工作区 + 损坏 index → 放行了（判据在「查不到」时猜了结论）"
-  sed 's/^/       /' "$TMP_ROOT/out"
-else
-  ok "档I 干净工作区 + 损坏 index → 仍拦（查不到就不下结论）"
-fi
+assert_fail_for_git_error "档I 干净工作区 + 损坏 index" "$D"
 
 # ---------- 档 J：换行漂移检查失败时，构建不许被它拖死（该段语义是「只提醒」） ----------
 # 这一档和 H/I 是一对反例：H/I 要求工作树校验 fail-closed，
