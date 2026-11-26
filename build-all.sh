@@ -154,7 +154,26 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   #     仓库里 frontend/ 从未被跟踪 + 新建 frontend/src/a.tsx → 默认判据 RC=0「工作树干净」，
   #     -uall 下变成 `?? frontend/src/a.tsx` → 拦住；新增 Maven 模块目录 `newmodule/pom.xml` 同理。
   #   -uall 会列到文件级，代价实测可忽略（真仓库 3 轮：plain 0.05s / -uall -z 0.05–0.06s）。
-  DIRTY_RAW="$(git -C "$ROOT_DIR" status --porcelain -uall -z 2>/dev/null | tr '\0' '\n' || true)"
+  # 关键：原来这里写的是 `... | tr '\0' '\n' || true`，那个 || true 挂在**整条管道**上，
+  #   把 git 自己的失败一并吞掉，于是「查不到」和「没有改动」在下面长得一模一样（都是空串）
+  #   → 判「工作树干净」。这是 fail-open：.git/index 损坏（`index file smaller than expected`，
+  #   多会话同时动 git 时常发生）时 git status rc=128、输出为空，而工作区可能正躺着没提交的源码。
+  #   实测（2026-11-26 夹具）：脏源码 + 正常 index → 拦住 rc=1；
+  #   同一夹具只把 index 弄坏 → 打印「工作树校验通过：工作树干净」并按干净放行。
+  #   修法：把 git 的退出码单独取出来（不能简单删掉 || true，那样 set -e 会直接终止，
+  #   报的是 git 的原始 fatal、看不出是哪一步），先判 rc 再决定信不信这次输出。
+  if DIRTY_RAW="$(git -C "$ROOT_DIR" status --porcelain -uall -z 2>/dev/null | tr '\0' '\n')"; then
+    DIRTY_RC=0
+  else
+    DIRTY_RC=$?
+  fi
+  if [ "$DIRTY_RC" != "0" ]; then
+    fail "工作树校验失败：git status 本身失败（退出码 $DIRTY_RC），无法判断工作区是否干净。
+       常见原因：.git/index 损坏（报 index file smaller than expected）、index.lock 残留、
+       或两个会话同时动 git。多会话并行是这台机器的常态，所以这条必须 fail-closed：
+       先跑 git status 看原始报错，修复（必要时删 .git/index 再 git reset）后重跑构建。
+       为什么不能当成「干净」放过：查不到 ≠ 没有改动，实测脏源码会被这样静默打进 jar。"
+  fi
   DIRTY_ROWS=""   # 每行：<状态码> TAB <路径> [TAB <原路径>]
   DIRTY_SRC=""
   DIRTY_REST=""
@@ -227,9 +246,22 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   #   .java 编译出的 .class 字节完全相同；Flyway 9.22.3 的 ChecksumCalculator 逐行
   #   readLine() 后算 CRC32，对 CRLF 不敏感（V34 CRLF 1948B 与 LF 1921B 都得 549374678）。
   #   它不改变交付物行为，只是让「干净」这句话与「字节等于 HEAD」不一致。
-  EOL_DRIFT="$(git -C "$ROOT_DIR" ls-files --eol -z 2>/dev/null \
+  # 注意：这一段自己的语义是「只提醒、不阻断」，所以它**不能**因为 git 失败就终止构建
+  #   （set -e 下，赋值里的命令替换失败会直接退出 —— 那等于把「只提醒」变成「硬阻断」，
+  #   而且死在一个与本段无关的 index 损坏上，报错还看不出是谁的问题）。
+  #   但也不能把失败当成「没有漂移」——那是另一种 fail-open，只是没人看得见。
+  #   做法：取 rc，失败时明确打一句 warn 说这次没查成，然后继续构建。
+  if EOL_DRIFT="$(git -C "$ROOT_DIR" ls-files --eol -z 2>/dev/null \
     | tr '\0' '\n' \
-    | awk -F'\t' '$1 ~ /i\/lf/ && $1 ~ /w\/(crlf|mixed)/ && $1 !~ /eol=crlf/ { print $2 }')"
+    | awk -F'\t' '$1 ~ /i\/lf/ && $1 ~ /w\/(crlf|mixed)/ && $1 !~ /eol=crlf/ { print $2 }')"; then
+    EOL_RC=0
+  else
+    EOL_RC=$?
+  fi
+  if [ "$EOL_RC" != "0" ]; then
+    warn "工作树校验：换行符漂移检查未完成（git ls-files 退出码 $EOL_RC），本项跳过、不阻断构建。"
+    EOL_DRIFT=""
+  fi
   if [ -n "$EOL_DRIFT" ]; then
     EOL_TOTAL="$(printf '%s\n' "$EOL_DRIFT" | wc -l | tr -d ' ')"
     # 会进产物的子集单独计数：真正影响交付物的只有这几处，其余（docs/）与产物无关。
@@ -247,7 +279,15 @@ if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   # git rev-parse 在非 git 目录 rc=128 且往 stderr 打 fatal: —— 这里在已经确认是
   #   git 仓库的分支内，所以不会出现；外面那层 else 已把 BUILD_HEAD 置成占位文案。
   BUILD_HEAD="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo '(未知)')"
-  DIRTY_COUNT="$(git -C "$ROOT_DIR" status --porcelain -uall 2>/dev/null | wc -l | tr -d ' ')"
+  # 这里只做「打一句给人看的状态」，不承担拦截职责（拦截在 1.5 段已经做过、且是 fail-closed）。
+  # 但它在 set -e 下同样不能裸奔：git status 失败会让赋值以 128 终止整个构建，
+  #   而这一步的位置已经在构建基线打印之前，报错会看不出是哪一段出的问题。
+  if DIRTY_COUNT="$(git -C "$ROOT_DIR" status --porcelain -uall 2>/dev/null | wc -l | tr -d ' ')"; then
+    :
+  else
+    DIRTY_COUNT="?"
+    warn "构建基线：git status 无法执行，工作树状态未知（1.5 段的拦截已独立判定过）。"
+  fi
   if [ "$DIRTY_COUNT" = "0" ]; then
     BUILD_STATUS="干净"
   else

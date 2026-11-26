@@ -158,6 +158,78 @@ D="$TMP_ROOT/cG"; mk_fixture "$D"
 printf '<project/>\n' > "$D/pom.xml"
 if run_case "$D"; then bad "档G 根 pom.xml 新增 → 放行了（裸名 pom.xml 那一支失效）"; sed 's/^/       /' "$TMP_ROOT/out"; else ok "档G ?? pom.xml（未跟踪，根上）→ 拦"; fi
 
+# ---------- 档 H：git status 本身失败（index 损坏）→ 必须 fail-closed ----------
+# 外形 D（2026-11-26 Chief 报，我复核成立）：`git status ... | tr ... || true` 那个 || true
+#   挂在整条管道上，把 git 的失败一并吞成空输出，于是「查不到」「没有改动」长得一样
+#   → 打印「工作树校验通过：工作树干净」。而工作区里可能正躺着没提交的源码。
+#   触发条件不是人为造：.git/index 损坏（`index file smaller than expected`）在多会话
+#   同时动 git 时会发生；本机今天就有三个会话在同一个仓里。
+#   这一档造「脏源码 + 损坏 index」，正确行为是拦（rc!=0 且不能打印「工作树干净」）。
+D="$TMP_ROOT/cH"; mk_fixture "$D"
+printf '// changed\n' >> "$D/backend/src/main/App.java"
+printf 'GARBAGE' > "$D/.git/index"
+if run_case "$D"; then
+  bad "档H 脏源码 + 损坏 index → 放行了（外形 D：git 失败被当成「没有改动」）"
+  sed 's/^/       /' "$TMP_ROOT/out"
+else
+  ok "档H 脏源码 + 损坏 index → 拦（fail-closed）"
+fi
+
+# ---------- 档 I：index 损坏但工作树干净 → 仍然要拦（不许「猜干净」） ----------
+# 与档H成对：如果只在「有输出」时才拦，档H会被「输出非空」蒙混过关。
+#   index 损坏时任何结论都不可信 —— 干净与否都拦，人修好 index 再构建。
+D="$TMP_ROOT/cI"; mk_fixture "$D"
+printf 'GARBAGE' > "$D/.git/index"
+if run_case "$D"; then
+  bad "档I 干净工作区 + 损坏 index → 放行了（判据在「查不到」时猜了结论）"
+  sed 's/^/       /' "$TMP_ROOT/out"
+else
+  ok "档I 干净工作区 + 损坏 index → 仍拦（查不到就不下结论）"
+fi
+
+# ---------- 档 J：换行漂移检查失败时，构建不许被它拖死（该段语义是「只提醒」） ----------
+# 这一档和 H/I 是一对反例：H/I 要求工作树校验 fail-closed，
+#   而 1.5b 换行段声明的是「只提醒、不阻断」，所以它自己失败时必须降级为 warn 继续。
+#   （2026-11-26 实测：无 || true 时 git ls-files 失败 = 赋值以 128 终止整个构建，
+#    等于把「只提醒」变成「硬阻断」，且报错看不出是哪一段。）
+#   做法：单独抽出 1.5b 段的 EOL 赋值与降级分支来跑，不跑整段（整段会先被 H 那类拦住）。
+EOL_BLOCK="$TMP_ROOT/eol.sh"
+# 抽到「降级分支的 fi 关闭」为止。不能用 sed 的范围匹配收尾：降级块后半截是个 fi，
+#   而 `EOL_DRIFT=""` 与那个 fi 之间没有可作锚点的唯一行；用 awk 走状态机更稳。
+awk '
+  /^  if EOL_DRIFT="\$\(git -C "\$ROOT_DIR" ls-files --eol/ { on = 1 }
+  on { print }
+  on && /^    EOL_DRIFT=""$/ { seen_empty = 1; next }
+  on && seen_empty && /^  fi$/ { exit }
+' "$BUILD_ALL" > "$EOL_BLOCK"
+# 元断言：抽出来必须是完整的 if/else/fi 结构（数 fi 是否够），否则 runner 会语法错、
+#   那一档就变成「抽取失败」而不是「判据失败」—— 两种红必须分得开。
+EOL_IFS=$(grep -c '^  *if ' "$EOL_BLOCK" || true)
+EOL_FIS=$(grep -c '^  *fi$' "$EOL_BLOCK" || true)
+if grep -q 'EOL_RC' "$EOL_BLOCK" && [ "$EOL_IFS" -ge 2 ] && [ "$EOL_FIS" -ge 2 ]; then
+  D="$TMP_ROOT/cJ"; mk_fixture "$D"
+  printf 'GARBAGE' > "$D/.git/index"
+  {
+    printf '#!/usr/bin/env bash\nset -euo pipefail\nROOT_DIR="$1"\n'
+    printf 'info(){ :; }; warn(){ printf "[WARN] %%s\\n" "$*"; }; fail(){ printf "[ERROR] %%s\\n" "$*" >&2; exit 1; }\n'
+    cat "$EOL_BLOCK"
+    printf 'printf "REACHED_END\\n"\n'
+  } > "$TMP_ROOT/eolrun.sh"
+  if ( cd "$D" && bash "$TMP_ROOT/eolrun.sh" . >"$TMP_ROOT/out" 2>&1 ); then
+    if grep -q 'REACHED_END' "$TMP_ROOT/out" && grep -q '未完成' "$TMP_ROOT/out"; then
+      ok "档J 漂移检查失败 → warn 后继续（没把「只提醒」变成硬阻断）"
+    else
+      bad "档J 漂移检查失败 → 跑完了但没说清楚（缺「未完成」提示，人会以为真没漂移）"
+      sed 's/^/       /' "$TMP_ROOT/out"
+    fi
+  else
+    bad "档J 漂移检查失败 → 直接把构建终止了（该段声明的是「只提醒、不阻断」）"
+    sed 's/^/       /' "$TMP_ROOT/out"
+  fi
+else
+  bad "档J 抽取失效：1.5b 段里没有 EOL_RC 降级分支（锚点或实现变了，先修本脚本）"
+fi
+
 # ---------- 汇总 ----------
 printf '\n------------------------------------------------------------\n'
 if [ "$FAIL" -eq 0 ]; then
