@@ -365,7 +365,10 @@ JAR_SIZE_BYTES="$(wc -c < "$JAR_PATH" | tr -d ' ')"
 JAR_SIZE_HUMAN="$(du -h "$JAR_PATH" | cut -f1)"
 # 产物指纹：sha256 只标识「这一份字节」，不能用于「两次构建是否等价」（见 1.5 段注释③）。
 # sha256sum 在 Git for Windows / MSYS 里都有；万一没有就降级为「(不可用)」而不是让构建失败。
-JAR_SHA256="$(sha256sum "$JAR_PATH" 2>/dev/null | awk '{print $1}')"
+# 注意：本脚本开头是 set -euo pipefail，赋值里的命令替换一旦失败会直接终止脚本，
+# 走不到下一行的兜底。所以必须在这里就地 || true，否则「降级」是死代码：
+# 包已经打好、RUNBOOK 还没打印就死掉，是最坏的一种死法。
+JAR_SHA256="$(sha256sum "$JAR_PATH" 2>/dev/null | awk '{print $1}' || true)"
 [ -n "$JAR_SHA256" ] || JAR_SHA256="(sha256sum 不可用)"
 
 info "打包完成 ✔"
