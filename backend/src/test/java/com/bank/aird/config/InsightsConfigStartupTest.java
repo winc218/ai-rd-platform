@@ -9,6 +9,7 @@ import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -67,21 +68,44 @@ class InsightsConfigStartupTest {
         return String.join(" || ", messages);
     }
 
+    /**
+     * 配置键清单是<b>封闭集合</b>：加键必须先想清楚「谁读它、那条分支走不走得到」。
+     *
+     * <p><b>它守什么</b>：反射取 {@link InsightsConfig} 上所有 {@code @Value} 字段的键名，
+     * 断言集合恰好等于这 9 个。加键会立刻红，逼作者回答两个问题：
+     * ① 生产代码哪一行读它（getter 调用点）；② 那个读取点会不会被执行（分支可达吗）。</p>
+     *
+     * <p><b>它守不住什么（四条，全部静默通过）</b>：</p>
+     * <ol>
+     *   <li><b>嵌套 {@code @Value} 的内层键</b>：{@code "${app.a:${app.b:1}}"} 只会被认出
+     *       {@code app.a}，内层 {@code app.b} 完全不可见。解析见 {@link #keyOf(String)}，
+     *       行为由 {@link #keyParsingIsPinnedForNestedDefaults()} 钉住；</li>
+     *   <li><b>{@code @ConfigurationProperties(prefix="app.insights")} 类</b>：本闸门只反射
+     *       {@code @Value} 注解，前缀绑定写法加的字段一个字都看不见；</li>
+     *   <li><b>只扫 {@link InsightsConfig} 一个类</b>：将来新增第二个 {@code @Value} 配置类
+     *       （例如把巡检阈值拆成 {@code InsightsPatrolConfig}）时，<b>本闸门不会自动覆盖它</b>，
+     *       必须同时把它加进来（按裁决本轮不做扫包：扫包要处理"有些类的 {@code @Value}
+     *       是给别的功能用的"，代价大于收益）；</li>
+     *   <li><b>继承字段</b>：用的是 {@code getDeclaredFields()}，不含父类字段。当前
+     *       {@link InsightsConfig} 无父类，由 {@link #configKeySetIsClosed()} 里那条
+     *       {@code getSuperclass()} 断言钉住；真要继承必须先把闸门改成遍历 superclass 链。</li>
+     * </ol>
+     *
+     * <p><b>为什么把边界写得这么细</b>：一条护栏如果没写清守不住什么，下一个人会以为它守住了全部。
+     * 本轮已经栽过同类的坑——{@code InsightsSqlPortabilityTest} 用字符串匹配判断"有没有写时间函数"，
+     * 它能证明"代码里没出现那个名字"，证明不了"运行时不会生成方言相关的 SQL"。</p>
+     */
     @Test
     @DisplayName("配置键清单是封闭集合：加键必须先想清楚「谁读它、那条分支走不走得到」")
     void configKeySetIsClosed() throws IllegalAccessException {
-        Set<String> keys = new TreeSet<>();
+        Set<String> expressions = new TreeSet<>();
         for (Field field : InsightsConfig.class.getDeclaredFields()) {
             Value value = field.getAnnotation(Value.class);
-            if (value == null) {
-                continue;
+            if (value != null) {
+                expressions.add(value.value());
             }
-            // "${app.insights.patrol.stall-days:3}" → app.insights.patrol.stall-days
-            String expression = value.value();
-            String withoutWrapper = expression.substring(2, expression.length() - 1);
-            int colon = withoutWrapper.indexOf(':');
-            keys.add(colon < 0 ? withoutWrapper : withoutWrapper.substring(0, colon));
         }
+        Set<String> keys = keysOf(expressions);
 
         Set<String> expected = new TreeSet<>(List.of(
                 "app.insights.enabled",
@@ -104,6 +128,69 @@ class InsightsConfigStartupTest {
         assertFalse(keys.contains("app.insights.window-default-days"),
                 "这个键已按裁决删除（半死键）：前端必然显式传 windowDays，缺省分支不可达。"
                         + "若确要恢复，必须同时让前端从接口取默认值，否则运维改了配置不会有任何反应。");
+
+        assertEquals(Object.class, InsightsConfig.class.getSuperclass(),
+                "本闸门用 getDeclaredFields()，不含父类字段。给 InsightsConfig 加父类会让父类的 @Value 全部漏检；"
+                        + "真的要继承，必须同时把闸门改成遍历 superclass 链。");
+    }
+
+    /**
+     * {@code @Value} 表达式 → 键名：取外层 {@code ${}} 内、第一个 {@code ':'} 之前的部分。
+     *
+     * <p><b>这是测试侧对 Spring 行为的<b>假设</b>，不是 Spring 本身。</b>
+     * 若将来 Spring 改变解析方式（例如支持嵌套占位符求值），本方法不会跟着变，
+     * 闸门给出的结论就会与真实行为脱节 —— 那时必须重写本方法，而不是改断言。</p>
+     *
+     * <p>同一个盲区已经出现过一次：{@code InsightsSqlPortabilityTest} 用字符串匹配
+     * 判断"有没有写时间函数"，它能证明"代码里没出现那个名字"，证明不了"运行时不会生成方言相关的 SQL"。
+     * <b>字符串层面的检查永远无法证明运行时的行为</b>，本方法只是把这个盲区缩到最小，不是消除。</p>
+     *
+     * <p><b>为什么不收 {@code Value} 注解而是收字符串</b>：{@code @Value} 的实例在测试里造不出来
+     * （注解要么由代理生成、要么由 {@link Field} 持有），收字符串才能拿合成输入做正向控制。
+     * 字段扫描那半仍然反射取 {@code value()} 再喂进来。</p>
+     *
+     * @param expression 形如 {@code ${app.x:3}} / {@code ${app.x}} / {@code ${app.url:http://a.b}}
+     * @return 键名；输入不是 {@code ${...}} 形式时原样返回（让它去撞预期集合而不是被静默丢掉）
+     */
+    static String keyOf(String expression) {
+        if (expression == null || expression.length() < 3
+                || !expression.startsWith("${") || !expression.endsWith("}")) {
+            return String.valueOf(expression);
+        }
+        String withoutWrapper = expression.substring(2, expression.length() - 1);
+        int colon = withoutWrapper.indexOf(':');
+        return colon < 0 ? withoutWrapper : withoutWrapper.substring(0, colon);
+    }
+
+    /**
+     * 批量版 {@link #keyOf(String)}。
+     *
+     * @param expressions 表达式集合
+     * @return 键名集合
+     */
+    static Set<String> keysOf(Collection<String> expressions) {
+        Set<String> keys = new TreeSet<>();
+        if (expressions == null) {
+            return keys;
+        }
+        for (String expression : expressions) {
+            keys.add(keyOf(expression));
+        }
+        return keys;
+    }
+
+    @Test
+    @DisplayName("正向控制：嵌套默认值只认出外层键，「内层静默不可见」这条边界被钉住")
+    void keyParsingIsPinnedForNestedDefaults() {
+        assertEquals("app.x", keyOf("${app.x:3}"));
+        assertEquals("app.x", keyOf("${app.x}"));
+        assertEquals("app.url", keyOf("${app.url:http://a.b}"),
+                "默认值里含冒号时按第一个 ':' 切，否则 app.url 会被切成 http");
+        assertEquals("app.a", keyOf("${app.a:${app.b:1}}"),
+                "嵌套：外层 app.a 认对，内层 app.b 静默不可见 —— 这是本闸门守不住的第一类边界");
+        assertEquals(Set.of("app.a"), keysOf(List.of("${app.a:${app.b:1}}")),
+                "整批解析时内层键同样不会出现；若哪天它出现了，说明有人改了 keyOf —— "
+                        + "那时要么同步更新 configKeySetIsClosed 的边界表，要么说明 Spring 语义变了");
     }
 
     @Test
