@@ -228,19 +228,25 @@ public class AcService {
     }
 
     /**
-     * 补挂依据（{@code PUT /acs/{id}/basis}）：只追加到<b>当前轮</b>，不允许改既有行。
+     * 补挂依据（{@code PUT /acs/{id}/bases}）：只追加到<b>当前轮</b>，不允许改既有行。
      *
-     * <p>两道前置（比设计的 §4.4 多第二道）：</p>
+     * <p><b>守卫顺序是语义，不是风格：最外层的原因先说</b>（lead 裁决）。</p>
      * <ol>
+     *   <li><b>门禁关闭 → 400（第一道）</b>：关闭态下这套数据在本部署里根本不存在
+     *       （{@code GET /acs/{id}/bases} 404、{@code /acceptance-summary} 404）。
+     *       对一个不存在的资源做写入，正确答案是"不适用"，<b>与该 AC 是什么状态无关</b>。
+     *       若让"未验收"排在前面，用户会先被告知"未验收的 AC 没有依据可挂"→ 去验收一遍 →
+     *       再点补挂 → 才被告知"门禁未启用"：<b>试两次才知道根因是配置</b>。
+     *       一个错误答案只该有一个原因，而且应该是最外层的原因。</li>
      *   <li>AC 已验收，否则 409；</li>
-     *   <li><b>门禁必须开启且该次验收发生在开启状态</b>（{@code gate_at_accept == GATE_ON}），否则拒绝。</li>
+     *   <li><b>该次验收必须发生在开启状态</b>（{@code gate_at_accept == GATE_ON}），否则 409。</li>
      * </ol>
      *
-     * <p><b>第二道不是"防误操作"，是"防绕过门禁"</b>：{@code classify} 的数据里，关闭期完成的验收是 E 态
+     * <p><b>第三道不是"防误操作"，是"防绕过门禁"</b>：{@code classify} 的数据里，关闭期完成的验收是 E 态
      * （不满足门禁）。若允许给它补挂依据，"有依据 → C 态"就会成立，一次补挂把历史验收洗白、
      * 让 §5.5 要求的"必须重新验收"失效。这是两层防线的<b>第一层</b>（写入口）；
-     * 第二层在 {@code AcAcceptanceStates.classify} 里——即使数据被绕过写路径改出来，
-     * 判定顺序也会先看 {@code gate_at_accept}、E 仍是 E。</p>
+     * 第二层在 {@code AcAcceptanceStates.classify} 里——它先按 {@code gate_at_accept} 分流，
+     * 即使数据被绕过写路径改出来，E 仍是 E。</p>
      *
      * @param acId       AC 主键
      * @param operatorId 操作人
@@ -249,13 +255,14 @@ public class AcService {
      */
     @Transactional
     public AcceptanceCriteria appendBasis(Long acId, Long operatorId, List<BasisInput> inputs) {
+        if (!acceptanceConfig.isGateEnabled()) {
+            // 第一道：关闭态这套数据不存在，写入一律"不适用"。不看 AC 状态（见方法注释）
+            throw BusinessException.badRequest("门禁未启用时不采集验收依据"
+                    + "（app.acceptance.gate.enabled=false）；如需采集请先开启");
+        }
         AcceptanceCriteria ac = getOrThrow(acId);
         if (ac.getAcceptedAt() == null) {
             throw BusinessException.conflict("未验收的 AC 没有依据可挂");
-        }
-        if (!acceptanceConfig.isGateEnabled()) {
-            throw BusinessException.badRequest("门禁未启用时不采集验收依据"
-                    + "（app.acceptance.gate.enabled=false）；如需采集请先开启");
         }
         if (ac.getGateAtAccept() != AcceptGateState.GATE_ON) {
             throw BusinessException.conflict("该次验收不是在本核验启用期间完成的（gateAtAccept="

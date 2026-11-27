@@ -123,7 +123,7 @@ class AcceptanceApiTest {
         assertEquals(200, put(token, "/api/v1/acs/" + ac.getId() + "/accept",
                 "{\"basis\":[{\"kind\":\"MANUAL\",\"statement\":\"第一次的依据\"}]}").getStatusCode().value());
 
-        ResponseEntity<byte[]> resp = put(token, "/api/v1/acs/" + ac.getId() + "/basis",
+        ResponseEntity<byte[]> resp = put(token, "/api/v1/acs/" + ac.getId() + "/bases",
                 "{\"basis\":[{\"kind\":\"MANUAL\",\"statement\":\"补挂的依据\"}]}");
         assertEquals(200, resp.getStatusCode().value(), text(resp));
         assertEquals(2, json(text(resp)).path("data").path("basisCount").asInt(),

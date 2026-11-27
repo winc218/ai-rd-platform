@@ -121,6 +121,24 @@ class AcceptanceGateOffZeroDriftTest {
     }
 
     @Test
+    @DisplayName("判据 4-c-2 守卫顺序：关闭态 + 未验收 → 400（不是 409），最外层的原因先说")
+    void gateOffGuardPrecedesNotAcceptedGuard() {
+        // 注意：这里刻意**不**先验收。若把「未验收 → 409」挪到「门禁关闭 → 400」前面，
+        // 用户会先被告知「去验收」，验收完再点补挂，才被告知「门禁未启用」——试两次才知道根因是配置。
+        BusinessException e = assertThrows(BusinessException.class, () -> acService.appendBasis(
+                ac.getId(), operatorId, List.of(new BasisInput("MANUAL", null, "关闭态补挂", null))));
+
+        assertEquals(400, e.getCode(),
+                "关闭态下这套数据在本部署里根本不存在（GET /bases 404、/acceptance-summary 404），"
+                        + "对不存在的资源做写入，正确答案是「不适用」400，与该 AC 是什么状态无关。"
+                        + "实际：" + e.getCode() + " / " + e.getMessage());
+        assertTrue(e.getMessage().contains("app.acceptance.gate.enabled"),
+                "文案必须点名配置键（这才是根因）；实际：" + e.getMessage());
+        assertFalse(e.getMessage().contains("未验收的 AC"),
+                "不能先报「未验收」：那会把用户引向错误的方向；实际：" + e.getMessage());
+    }
+
+    @Test
     @DisplayName("判据 4-d 关闭态撤销：清 acceptedBy/acceptedAt/gate 标记，acceptRound 保留并递增")
     void closedGateUnacceptClearsAcceptanceButKeepsRound() {
         acService.accept(ac.getId(), operatorId);

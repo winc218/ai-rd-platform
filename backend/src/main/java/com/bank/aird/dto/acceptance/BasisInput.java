@@ -2,7 +2,7 @@ package com.bank.aird.dto.acceptance;
 
 /**
  * 一条验收依据的入参（{@code PUT /acs/{id}/accept} 的 {@code basis[]} 元素，
- * 与 {@code PUT /acs/{id}/basis} 的 {@code basis[]} 元素同型）。设计 §4.3 / §4.5。
+ * 与 {@code PUT /acs/{id}/bases} 的 {@code basis[]} 元素同型）。设计 §4.3 / §4.5。
  *
  * <p><b>字段按 kind 互斥</b>：</p>
  * <ul>

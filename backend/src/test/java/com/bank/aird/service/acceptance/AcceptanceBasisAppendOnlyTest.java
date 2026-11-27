@@ -199,7 +199,7 @@ class AcceptanceBasisAppendOnlyTest {
         Method appendEndpoint = Arrays.stream(FeatureStoryController.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(PutMapping.class))
                 .filter(method -> Arrays.asList(method.getAnnotation(PutMapping.class).value())
-                        .contains("/acs/{id}/basis"))
+                        .contains("/acs/{id}/bases"))
                 .findFirst().orElseThrow(() -> new AssertionError("找不到补挂依据的端点"));
         assertEquals(List.of(Long.class, AcDeclaration.class),
                 Arrays.stream(appendEndpoint.getParameterTypes()).toList(),

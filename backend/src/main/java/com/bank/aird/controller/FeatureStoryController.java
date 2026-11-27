@@ -245,8 +245,11 @@ public class FeatureStoryController extends BaseController {
 
     /**
      * 补挂验收依据（只追加，写当前轮；不允许改既有行——本接口没有 basisId 入参）。见设计 §4.4。
+     *
+     * <p>路径用复数 {@code /bases}，与 {@code GET /acs/{id}/bases} 一致：同一个资源不该有两种拼法，
+     * 而"一堆依据"本来就是复数语义。</p>
      */
-    @PutMapping("/acs/{id}/basis")
+    @PutMapping("/acs/{id}/bases")
     @PreAuthorize("hasAuthority('ac:accept')")
     public ApiResponse<Object> appendBasis(@PathVariable Long id,
                                            @RequestBody(required = false) AcDeclaration body) {
