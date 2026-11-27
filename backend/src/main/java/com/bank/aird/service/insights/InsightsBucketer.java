@@ -5,14 +5,12 @@ import com.bank.aird.repository.insights.ApprRow;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * 看板分桶与比率的<b>纯函数</b>集合：无 Spring 依赖、无状态、可纯单测。
@@ -294,31 +292,5 @@ public final class InsightsBucketer {
         List<T> sorted = new ArrayList<>(items);
         sorted.sort(ranking.reversed());
         return sorted.size() <= limit ? List.copyOf(sorted) : List.copyOf(sorted.subList(0, limit));
-    }
-
-    /**
-     * 按<b>北京时间</b>自然日分桶计数。
-     *
-     * <p><b>本轮没有消费者</b>：趋势图已被裁决裁掉（设计 §5.4 / §9.4 #3），此函数保持可用但未接线。
-     * 保留它的理由是它承载了"日界按北京时间"这条口径的唯一可执行示例——
-     * 以后要加趋势图时，照它做就不会退回 {@code LocalDate.now()}。
-     * 若下一轮确认不做趋势图，应连同本方法与 {@code bucketByDay} 的单测一起删掉，不要留成死代码。</p>
-     *
-     * @param instants 时刻集合（null 元素忽略）
-     * @return 北京时间日期 → 条数（按日期升序）
-     */
-    public static Map<LocalDate, Long> bucketByDay(Collection<Instant> instants) {
-        Map<LocalDate, Long> out = new TreeMap<>();
-        if (instants == null) {
-            return out;
-        }
-        for (Instant instant : instants) {
-            if (instant == null) {
-                continue;
-            }
-            LocalDate day = LocalDate.ofInstant(instant, InsightsWindow.INSIGHTS_ZONE);
-            out.merge(day, 1L, Long::sum);
-        }
-        return out;
     }
 }

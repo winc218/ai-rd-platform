@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -206,20 +205,5 @@ class InsightsBucketerTest {
                         + "页面上「已等待最久 Top5」会变成「已等待最短 Top5」");
         assertEquals(4, InsightsBucketer.topN(values, Integer::compareTo, 10).size());
         assertTrue(InsightsBucketer.topN(List.of(), Integer::compareTo, 2).isEmpty());
-    }
-
-    // ==================== 日桶（北京时间） ====================
-
-    @Test
-    @DisplayName("bucketByDay 按北京时间切日：UTC 11-26 16:30 属于北京 11-27")
-    void bucketByDayUsesBeijingDayBoundary() {
-        Map<LocalDate, Long> buckets = InsightsBucketer.bucketByDay(List.of(
-                Instant.parse("2026-11-26T15:59:59Z"),  // 北京 11-26 23:59:59
-                Instant.parse("2026-11-26T16:30:00Z"),  // 北京 11-27 00:30
-                Instant.parse("2026-11-27T01:00:00Z"))); // 北京 11-27 09:00
-
-        assertEquals(1L, buckets.get(LocalDate.of(2026, 11, 26)));
-        assertEquals(2L, buckets.get(LocalDate.of(2026, 11, 27)),
-                "UTC 16:00 之后要落到下一个北京日；若两条都算到 11-26 说明用的是 UTC 日界");
     }
 }
