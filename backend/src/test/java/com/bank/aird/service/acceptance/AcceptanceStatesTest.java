@@ -37,35 +37,47 @@ class AcceptanceStatesTest {
     /**
      * A1：七态各一条，少一行就是少一态。
      *
-     * <p>列序：clarify 状态 / 是否已验收 / 当前轮有效依据数 / 是否有免证 / gate_at_accept / 期望态。</p>
+     * <p>列序：澄清状态 / 是否已验收 / 验收轮次 / 当前轮有效依据数 / 是否有免证 / gate_at_accept / 期望态。
+     * 轮次为 {@code -} 表示 null（机制启用前的验收既没有轮次也没有开关标记）。</p>
      */
-    @ParameterizedTest(name = "[{index}] {0} accepted={1} basis={2} exempt={3} gate={4} → {5}")
+    @ParameterizedTest(name = "[{index}] {0} accepted={1} round={2} basis={3} exempt={4} gate={5} → {6}")
     @CsvSource({
             // 未验收：只看澄清态
-            "NOT_CLARIFIED,   false, 0, false, -,      A_NOT_CLARIFIED",
-            "CLARIFIED,       false, 0, false, -,      B_CLARIFIED_NOT_ACCEPTED",
+            "NOT_CLARIFIED,   false, -, 0, false, -,      A_NOT_CLARIFIED",
+            "CLARIFIED,       false, -, 0, false, -,      B_CLARIFIED_NOT_ACCEPTED",
             // 已验收 + 有依据（开关标记无关：写路径只会在 GATE_ON 下产出依据）
-            "CLARIFIED,       true,  2, false, GATE_ON, C_ACCEPTED_WITH_BASIS",
+            "CLARIFIED,       true,  1, 2, false, GATE_ON, C_ACCEPTED_WITH_BASIS",
             // 已验收 + 免证
-            "CLARIFIED,       true,  0, true,  GATE_ON, D_ACCEPTED_EXEMPT",
+            "CLARIFIED,       true,  1, 0, true,  GATE_ON, D_ACCEPTED_EXEMPT",
             // 已验收 + 关闭期间完成
-            "CLARIFIED,       true,  0, false, GATE_OFF, E_ACCEPTED_GATE_OFF",
-            // 已验收 + 机制启用前完成
-            "CLARIFIED,       true,  0, false, -,       F_ACCEPTED_BEFORE_MECHANISM",
+            "CLARIFIED,       true,  1, 0, false, GATE_OFF, E_ACCEPTED_GATE_OFF",
+            // 已验收 + 机制启用前完成（当时连轮次都没有）
+            "CLARIFIED,       true,  -, 0, false, -,       F_ACCEPTED_BEFORE_MECHANISM",
             // 护栏态：GATE_ON 却既无依据也无免证
-            "CLARIFIED,       true,  0, false, GATE_ON, INCONSISTENT"
+            "CLARIFIED,       true,  1, 0, false, GATE_ON, INCONSISTENT"
     })
     @DisplayName("A1 七态逐条判定（含两个护栏态）")
-    void classifiesAllSevenStates(String status, boolean accepted, int basisCount,
+    void classifiesAllSevenStates(String status, boolean accepted, String roundRaw, int basisCount,
                                   boolean exempt, String gateRaw, String expected) {
         AcAcceptanceState actual = AcAcceptanceStates.classify(
                 AcStatus.valueOf(status),
                 accepted ? NOW : null,
-                accepted ? 1 : null,
+                "-".equals(roundRaw) ? null : Integer.valueOf(roundRaw),
                 basisCount,
                 exempt ? NOW : null,
                 gate(gateRaw));
         assertEquals(AcAcceptanceState.valueOf(expected), actual);
+    }
+
+    @Test
+    @DisplayName("A1b 有轮次却没有开关标记 → INCONSISTENT，不得当成 F（可解释的历史）")
+    void roundWithoutGateMarkIsInconsistentNotF() {
+        AcAcceptanceState state = AcAcceptanceStates.classify(
+                AcStatus.CLARIFIED, NOW, 1, 0, null, null);
+        assertEquals(AcAcceptanceState.INCONSISTENT, state,
+                "V45 之后轮次与开关标记一起写：有轮次却无标记只能说明数据被绕过写路径改过，"
+                        + "而 F 是一个可以解释的历史事实（当时机制还不存在）。"
+                        + "把这种行当 F 相当于替它编了一段不存在的历史");
     }
 
     @Test
@@ -84,10 +96,11 @@ class AcceptanceStatesTest {
     }
 
     @Test
-    @DisplayName("A3 gate_at_accept=null → F，且必须与 E 区分（PRD A5：不得无标记推断开关状态）")
+    @DisplayName("A3 gate_at_accept=null 且无轮次 → F，且必须与 E 区分（PRD A5：不得无标记推断开关状态）")
     void nullGateMarkIsFNotE() {
+        // 机制启用前的验收：连轮次都没有（accept_round 是 V45 才有的列）
         AcAcceptanceState state = AcAcceptanceStates.classify(
-                AcStatus.CLARIFIED, NOW, 1, 0, null, null);
+                AcStatus.CLARIFIED, NOW, null, 0, null, null);
 
         assertEquals(AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM, state);
         assertNotEquals(AcAcceptanceState.E_ACCEPTED_GATE_OFF, state,

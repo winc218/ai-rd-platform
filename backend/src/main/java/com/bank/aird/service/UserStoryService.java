@@ -31,13 +31,15 @@ public class UserStoryService {
     private final CodeGenerator codeGenerator;
     private final UserService userService;
     private final IdGenerator idGenerator;
+    private final com.bank.aird.service.acceptance.AcBasisService acBasisService;
 
     public UserStoryService(UserStoryRepository userStoryRepository,
                             AcceptanceCriteriaRepository acRepository,
                             FeatureRepository featureRepository,
                             SprintRepository sprintRepository,
                             CodeGenerator codeGenerator, UserService userService,
-                            IdGenerator idGenerator) {
+                            IdGenerator idGenerator,
+                            com.bank.aird.service.acceptance.AcBasisService acBasisService) {
         this.userStoryRepository = userStoryRepository;
         this.acRepository = acRepository;
         this.featureRepository = featureRepository;
@@ -45,6 +47,7 @@ public class UserStoryService {
         this.codeGenerator = codeGenerator;
         this.userService = userService;
         this.idGenerator = idGenerator;
+        this.acBasisService = acBasisService;
     }
 
     @Transactional
@@ -63,10 +66,21 @@ public class UserStoryService {
         return userStoryRepository.save(s);
     }
 
-    /** 编辑故事（故事点/任务模板 ID/牵头人/标题/描述/优先级/所属特性）。 */
+    /**
+     * 编辑故事（故事点/任务模板 ID/牵头人/标题/描述/优先级/所属特性）。
+     *
+     * <p><b>leaderPresent 是「有没有这个键」，不是「值是不是 null」</b>：显式 {@code "leaderId": null}
+     * 是「清空牵头人」的表态，必须真的写 null；请求里不带这个键则是「不表态」，必须原值保留。
+     * 旧实现 {@code if (leader != null)} 把两者压成一路，于是 {@code PUT {"leaderId": null}}
+     * 返回 200 success 而库里没变——接口说成功、事情没做。</p>
+     *
+     * @param leaderPresent 请求体里是否出现了 {@code leaderId} 键
+     * @param leader        {@code leaderPresent=true} 时生效的值（可为 null = 清空）
+     */
     @Transactional
     public UserStory update(Long id, String title, String description, Integer storyPoint,
-                            Integer taskTemplateId, Integer priority, Long leader, Long featureId) {
+                            Integer taskTemplateId, Integer priority, Long leader, boolean leaderPresent,
+                            Long featureId) {
         UserStory s = getOrThrow(id);
         if (taskTemplateId != null && !TaskTemplateEnum.isValid(taskTemplateId)) {
             throw new BusinessException(400, "非法任务模板 ID：" + taskTemplateId
@@ -80,7 +94,10 @@ public class UserStoryService {
         }
         if (taskTemplateId != null) s.setTaskTemplateId(taskTemplateId);
         if (priority != null) s.setPriority(priority);
-        if (leader != null) s.setLeader(leader);
+        if (leaderPresent) {
+            // 显式传了 → 写下去，哪怕值是 null（这就是「清空」）
+            s.setLeader(leader);
+        }
         if (featureId != null) s.setFeatureId(featureId);
         s.setSource(SourceEnum.MANUAL_EDITED);
         s.setUpdatedAt(Instant.now());
@@ -90,6 +107,11 @@ public class UserStoryService {
     @Transactional
     public void delete(Long id) {
         UserStory s = getOrThrow(id);
+        // V45：先按 AC 清理验收依据，否则删完故事后依据行成孤儿（PRD A8 同精神）。
+        // 顺序不能反：AC 删掉之后就拿不到 acId 集合了。
+        List<Long> acIds = acRepository.findByUserStoryIdOrderByCodeAsc(id).stream()
+                .map(com.bank.aird.entity.AcceptanceCriteria::getId).toList();
+        acBasisService.deleteByAcIds(acIds);
         acRepository.deleteByUserStoryId(id);
         userStoryRepository.delete(s);
     }

@@ -33,6 +33,9 @@ public interface AcceptanceBasisRepository extends JpaRepository<AcceptanceBasis
      */
     List<AcceptanceBasis> findByAcIdOrderBySeqAsc(Long acId);
 
+    /** 一批 AC 的全部依据行（含作废），供 {@code ?includeVoided=true} 的审计对照视图使用。 */
+    List<AcceptanceBasis> findByAcIdInOrderByAcIdAscSeqAsc(Collection<Long> acIds);
+
     /** 下一个 seq 的取号依据（= 历史最大 seq + 1；作废行也占号，不重用）。 */
     Optional<AcceptanceBasis> findFirstByAcIdOrderBySeqDesc(Long acId);
 
@@ -45,8 +48,13 @@ public interface AcceptanceBasisRepository extends JpaRepository<AcceptanceBasis
      * <p><b>{@code accept_round} 条件不能去掉</b>：写成"作废该 AC 全部未作废行"在当前调用顺序下
      * 结果相同，但那是靠巧合，不是靠约束——先补挂再撤销、或并发 accept 时立刻错。
      * 返回受影响行数，供审计的 {@code voidedBasisCount} 使用。</p>
+     *
+     * <p><b>为什么必须 {@code clearAutomatically = true}</b>（实测踩到）：批量 UPDATE 绕过一级缓存，
+     * 同一事务里<b>之前已经装载</b>的依据实体仍是旧值。症状是「撤销成功、库里已置 TRUE，
+     * 但紧接着 toVO 返回的依据仍显示未失效」——而撤销接口正好在同一个事务里回组装 VO。
+     * {@code flushAutomatically} 保证先把待写变更刷出去，避免"先清缓存再丢写"。</p>
      */
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update AcceptanceBasis b set b.voidedByUnaccept = true, b.voidedAt = :at "
             + "where b.acId = :acId and b.acceptRound = :round and b.voidedByUnaccept = false")
     int voidRound(@Param("acId") Long acId, @Param("round") Integer round, @Param("at") Instant at);

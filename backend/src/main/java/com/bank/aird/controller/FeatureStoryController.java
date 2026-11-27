@@ -1,6 +1,7 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.dto.acceptance.AcDeclaration;
 import com.bank.aird.entity.Feature;
 import com.bank.aird.entity.User;
 import com.bank.aird.entity.UserStory;
@@ -58,8 +59,11 @@ public class FeatureStoryController extends BaseController {
     @PutMapping("/features/{id}")
     @PreAuthorize("hasAuthority('feature:edit')")
     public ApiResponse<Object> updateFeature(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        // containsKey 而不是「值是不是 null」：{"leaderId": null} 是「清空牵头人」的明确表态，
+        // 不带这个键才是不表态。两者压成一路会让接口 200 而库里没变（30 号文 §6.3）。
         Feature f = featureService.update(id, (String) body.get("name"),
-                (String) body.get("description"), toLong(body.get("leaderId")));
+                (String) body.get("description"), toLong(body.get("leaderId")),
+                body.containsKey("leaderId"));
         return ApiResponse.ok(featureService.toVO(f));
     }
 
@@ -86,10 +90,12 @@ public class FeatureStoryController extends BaseController {
     @PutMapping("/user-stories/{id}")
     @PreAuthorize("hasAuthority('feature:edit')")
     public ApiResponse<Object> updateStory(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        // 同上：leaderPresent 从报文里取，不在 service 层猜
         UserStory s = userStoryService.update(id,
                 (String) body.get("title"), (String) body.get("description"),
                 toInt(body.get("storyPoint")), toInt(body.get("taskTemplateId")),
-                toInt(body.get("priority")), toLong(body.get("leaderId")), toLong(body.get("featureId")));
+                toInt(body.get("priority")), toLong(body.get("leaderId")),
+                body.containsKey("leaderId"), toLong(body.get("featureId")));
         return ApiResponse.ok(userStoryService.toVO(s));
     }
 
@@ -194,8 +200,11 @@ public class FeatureStoryController extends BaseController {
     // ---------- AC ----------
 
     @GetMapping("/user-stories/{id}/acs")
-    public ApiResponse<Object> listAcs(@PathVariable Long id) {
-        return ApiResponse.ok(acService.listByStory(id).stream().map(acService::toVO).toList());
+    public ApiResponse<Object> listAcs(@PathVariable Long id,
+                                       @RequestParam(name = "includeVoided", required = false,
+                                               defaultValue = "false") boolean includeVoided) {
+        // 默认只返回当前轮未作废的依据；includeVoided=true 供审计对照（含 voidedByUnaccept=true）
+        return ApiResponse.ok(acService.toVOs(acService.listByStory(id), includeVoided));
     }
 
     /** AC 澄清确认（计划会，需求详情内）。 */
@@ -213,18 +222,38 @@ public class FeatureStoryController extends BaseController {
         return ApiResponse.ok(acService.toVO(acService.updateContent(id, body.get("content"))));
     }
 
-    /** AC 验收确认（演示会，迭代故事清单内；独立记录，不改澄清态）。 */
+    /**
+     * AC 验收确认（演示会，迭代故事清单内；独立记录，不改澄清态）。
+     *
+     * <p>body 承载"表态"：{@code {"basis":[...]}} 或 {@code {"exempt":{"reason":"..."}}}；
+     * 门禁关闭时两者都不许带（空 body 合法，兼容既有调用）。见设计 §4.3。</p>
+     */
     @PutMapping("/acs/{id}/accept")
     @PreAuthorize("hasAuthority('ac:accept')")
-    public ApiResponse<Object> accept(@PathVariable Long id) {
-        return ApiResponse.ok(acService.toVO(acService.accept(id, currentUserId())));
+    public ApiResponse<Object> accept(@PathVariable Long id,
+                                      @RequestBody(required = false) AcDeclaration body) {
+        return ApiResponse.ok(acService.toVO(acService.accept(id, currentUserId(), body)));
     }
 
-    /** 取消验收确认。 */
+    /**
+     * 补挂验收依据（只追加，写当前轮；不允许改既有行——本接口没有 basisId 入参）。见设计 §4.4。
+     */
+    @PutMapping("/acs/{id}/basis")
+    @PreAuthorize("hasAuthority('ac:accept')")
+    public ApiResponse<Object> appendBasis(@PathVariable Long id,
+                                           @RequestBody(required = false) AcDeclaration body) {
+        if (body == null || body.basis() == null) {
+            throw com.bank.aird.common.BusinessException.badRequest("请提供 basis[]");
+        }
+        return ApiResponse.ok(acService.toVO(
+                acService.appendBasis(id, currentUserId(), body.basis())));
+    }
+
+    /** 取消验收确认（只作废该轮依据，行数不减）。 */
     @PutMapping("/acs/{id}/unaccept")
     @PreAuthorize("hasAuthority('ac:accept')")
     public ApiResponse<Object> unaccept(@PathVariable Long id) {
-        return ApiResponse.ok(acService.toVO(acService.unaccept(id)));
+        return ApiResponse.ok(acService.toVO(acService.unaccept(id, currentUserId())));
     }
 
     private Long toLong(Object obj) {

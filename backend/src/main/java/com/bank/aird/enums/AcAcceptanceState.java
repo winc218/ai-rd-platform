@@ -40,8 +40,10 @@ public enum AcAcceptanceState {
     F_ACCEPTED_BEFORE_MECHANISM("已验收、核验机制启用前完成", false,
             "那次验收发生在核验机制启用之前，当时没有采集依据，需要在核验启用后重新验收"),
 
-    /** GATE_ON 却既无依据也无免证声明：写路径本不该产出，出现即为数据异常。 */
-    INCONSISTENT("数据异常", false, "核验已启用却既无依据也无免证声明，属于数据异常，请人工核查");
+    /** 数据自相矛盾：核验已启用却无依据无免证，或有轮次却没有开关标记。 */
+    INCONSISTENT("数据异常", false,
+            "该次验收的数据自相矛盾（核验已启用却既无依据也无免证声明，或缺少开关标记），"
+                    + "属于数据异常，请人工核查");
 
     private final String label;
     private final boolean gateSatisfied;
