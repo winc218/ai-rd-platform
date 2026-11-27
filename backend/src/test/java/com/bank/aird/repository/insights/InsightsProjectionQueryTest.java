@@ -356,7 +356,9 @@ class InsightsProjectionQueryTest {
         int smallerIdx = orderedIds.indexOf(smaller.getId());
         int oldIdx = orderedIds.indexOf(old.getId());
         assertTrue(biggerIdx >= 0 && smallerIdx >= 0 && oldIdx >= 0,
-                "刚写入的三条审计不在返回页里（页大小不够？），无法判定顺序");
+                "自己造的三条审计不在前 2000 条里，无法判定顺序 —— 先查造数（id 是否被别的用例占掉）"
+                        + "或表膨胀（audit_log 是否已超 2000 行），不要直接去改断言。"
+                        + "实测下标：" + biggerIdx + "/" + smallerIdx + "/" + oldIdx);
         assertTrue(biggerIdx < smallerIdx,
                 "同毫秒必须由 id 倒序兜底：id 大的排前面。若顺序反了，横幅会随机闪（设计 §0.3）");
         assertTrue(smallerIdx < oldIdx,

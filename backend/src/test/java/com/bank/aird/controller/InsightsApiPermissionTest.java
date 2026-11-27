@@ -40,6 +40,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>判据 6：dev 直接请求 {@code /summary} → 403；</li>
  *   <li>判据 11：匿名请求 {@code /status} → 401（不能让匿名探测到配置）。</li>
  * </ul>
+ *
+ * <p><b>造数纪律（本类也给下一个加用例的人看）</b>：测试库是
+ * {@code jdbc:h2:mem:aird;...;DB_CLOSE_DELAY=-1}（{@code application-test.yml}），
+ * 同 JVM 内所有 {@code @SpringBootTest} <b>共享同一个库</b>，而 {@code DataInitializer}
+ * 没有 {@code @Profile}/{@code @ConditionalOn}（唯一跳过条件是
+ * {@code if (userRepository.count() > 0) return;}）——<b>任何集成测试拿到的都是"被种子填满的库"，
+ * 空基线造不出来</b>。</p>
+ *
+ * <p>所以本类这 4 条碰 V44 表的断言（flyway 历史 / menu 106 / role_menu / 四个索引）全部
+ * <b>按主键或按版本号精确查找</b>（{@code where version='44'}、{@code where id=106}），
+ * 没有一条写"全库只有 N 行"。以后加用例请照这个形状写：
+ * <b>空的不是数据库，是断言的范围</b>。写成"全库计数"的断言会单跑绿、全量跑红，
+ * 而且红的时候完全指错方向（看起来像自己的代码坏了）。</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class InsightsApiPermissionTest {
