@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 后者在共享内存库 + 种子的环境里永远不成立（设计 §9.1 约束 1）。</p>
  */
 @SpringBootTest
+@org.springframework.transaction.annotation.Transactional
 class AcceptanceSchemaTest {
 
     private static final String BASIS = "acceptance_basis";
@@ -94,18 +95,23 @@ class AcceptanceSchemaTest {
     }
 
     @Test
-    @DisplayName("B2-④ 轮次一致：basis.accept_round ≤ ac.accept_round，且同轮不得部分作废")
+    @DisplayName("B2-④ 轮次一致性：basis.accept_round ≤ ac.accept_round，且未作废的依据必须属于当前轮")
     void roundConsistency() {
         long ahead = violations("SELECT COUNT(*) FROM acceptance_basis b "
                 + "JOIN acceptance_criteria a ON a.id = b.ac_id "
                 + "WHERE b.accept_round > COALESCE(a.accept_round, 0)");
         assertEquals(0L, ahead, "依据的轮次不得超前于 AC 的最近验收轮次（写路径写错了轮次）");
 
-        long mixed = violations("SELECT COUNT(*) FROM ("
-                + "SELECT ac_id, accept_round FROM acceptance_basis "
-                + "GROUP BY ac_id, accept_round HAVING COUNT(DISTINCT voided_by_unaccept) > 1) t");
-        assertEquals(0L, mixed, "同一 AC 的同一轮必须整轮有效或整轮作废："
-                + "部分作废只能说明有人按行作废，而不是按轮作废");
+        // 收紧后的不变量：**未作废的依据必须正好属于该 AC 的当前轮**。
+        // 这是跨轮的存在性约束，能抓住"上一轮漏了作废"——那种行既未失效、也不属于当前轮，
+        // 于是审计问"这条依据到底算不算"时没人答得出，而按轮内约束（整轮同状态）是查不出来的。
+        // ac.accept_round 为 null 却有未作废依据，同样算违例（没有任何一轮可以认领它）。
+        long orphanRound = violations("SELECT COUNT(*) FROM acceptance_basis b "
+                + "JOIN acceptance_criteria a ON a.id = b.ac_id "
+                + "WHERE b.voided_by_unaccept = FALSE "
+                + "AND (a.accept_round IS NULL OR b.accept_round <> a.accept_round)");
+        assertEquals(0L, orphanRound, "未作废的依据必须属于该 AC 的当前轮："
+                + "否则它既没失效、也不生效（撤销时漏了作废，或验收时轮次没跟着加）");
     }
 
     @Test
@@ -130,6 +136,35 @@ class AcceptanceSchemaTest {
                 + "+ CASE WHEN exempt_by IS NULL THEN 0 ELSE 1 END "
                 + "+ CASE WHEN exempt_at IS NULL THEN 0 ELSE 1 END) NOT IN (0, 3)");
         assertEquals(0L, bad, "免证声明三列要么全空、要么全有：半截的免证声明无法审计是谁在什么时候声明的");
+    }
+
+    /**
+     * B2-④ 的<b>反向控制</b>：真的造一行「未作废但不属于当前轮」，同一条 SQL 必须能数出它。
+     *
+     * <p><b>为什么必须有这条</b>：{@code assertEquals(0, violations)} 这类断言有一个天然的失效形态——
+     * SQL 写错（列名拼错、JOIN 条件反了）时它<b>永远返回 0</b>，于是"零违例"是空跑而不是通过。
+     * 造一行必然违例的数据、证明判据能数出来，才能说明前面那条 0 违例是真的。
+     * 本方法的数据随事务回滚，不会污染全表扫描的断言。</p>
+     */
+    @Test
+    @DisplayName("B2-④ 反向控制：造一行「未作废但属于上一轮」→ 判据必须数得出来（防 0 违例空跑）")
+    void roundConsistencyCheckHasTeeth() {
+        long acId = 9_600_000_777L;
+        jdbc.update("INSERT INTO acceptance_criteria "
+                + "(id, user_story_id, code, content, status, created_at, updated_at, accept_round, gate_at_accept) "
+                + "VALUES (?, ?, ?, ?, 'CLARIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 2, 'GATE_ON')",
+                acId, 9_600_000_778L, "AC-TEETH-01", "反向控制用 AC");
+        jdbc.update("INSERT INTO acceptance_basis "
+                + "(id, ac_id, accept_round, seq, kind, statement, recorded_by, recorded_at, voided_by_unaccept) "
+                + "VALUES (?, ?, 1, 1, 'MANUAL', '上一轮漏了作废的依据', ?, CURRENT_TIMESTAMP, FALSE)",
+                9_600_000_779L, acId, 9_600_000_780L);
+
+        long caught = violations("SELECT COUNT(*) FROM acceptance_basis b "
+                + "JOIN acceptance_criteria a ON a.id = b.ac_id "
+                + "WHERE b.voided_by_unaccept = FALSE "
+                + "AND (a.accept_round IS NULL OR b.accept_round <> a.accept_round)");
+        assertEquals(1L, caught, "判据数不出「未作废但属于上一轮」的行："
+                + "那么 roundConsistency 的 0 违例就是空跑，不是通过");
     }
 
     // ---------------- B3 / B4：可空性 ----------------

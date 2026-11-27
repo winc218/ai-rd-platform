@@ -70,14 +70,42 @@ class AcceptanceStatesTest {
     }
 
     @Test
-    @DisplayName("A1b 有轮次却没有开关标记 → INCONSISTENT，不得当成 F（可解释的历史）")
-    void roundWithoutGateMarkIsInconsistentNotF() {
-        AcAcceptanceState state = AcAcceptanceStates.classify(
-                AcStatus.CLARIFIED, NOW, 1, 0, null, null);
-        assertEquals(AcAcceptanceState.INCONSISTENT, state,
-                "V45 之后轮次与开关标记一起写：有轮次却无标记只能说明数据被绕过写路径改过，"
-                        + "而 F 是一个可以解释的历史事实（当时机制还不存在）。"
-                        + "把这种行当 F 相当于替它编了一段不存在的历史");
+    @DisplayName("A1b 穷举 (开关标记 × 轮次) 四种组合：不存在第五种未定义组合")
+    void allGateAndRoundCombinationsAreClassified() {
+        // ① (无标记, 无轮次) → F：机制启用前的验收，两个列都还没有
+        assertEquals(AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM, classify(null, 0, null, null));
+
+        // ② (无标记, 有轮次) → INCONSISTENT：写路径不可达
+        assertEquals(AcAcceptanceState.INCONSISTENT, classify(1, 0, null, null),
+                "有轮次却没有开关标记：两列同一版引入，只可能是绕过写路径改库");
+
+        // ③ (有标记, 无轮次) → INCONSISTENT：写路径不可达（与有没有依据无关）
+        assertEquals(AcAcceptanceState.INCONSISTENT, classify(null, 2, null, AcceptGateState.GATE_ON));
+        assertEquals(AcAcceptanceState.INCONSISTENT, classify(null, 0, null, AcceptGateState.GATE_OFF));
+
+        // ④ (有标记, 有轮次) → 按标记值分 C/D/E
+        assertEquals(AcAcceptanceState.C_ACCEPTED_WITH_BASIS, classify(1, 1, null, AcceptGateState.GATE_ON));
+        assertEquals(AcAcceptanceState.D_ACCEPTED_EXEMPT, classify(1, 0, NOW, AcceptGateState.GATE_ON));
+        assertEquals(AcAcceptanceState.E_ACCEPTED_GATE_OFF, classify(1, 0, null, AcceptGateState.GATE_OFF));
+        assertEquals(AcAcceptanceState.INCONSISTENT, classify(1, 0, null, AcceptGateState.GATE_ON),
+                "GATE_ON 却既无依据也无免证 → 护栏态");
+    }
+
+    @Test
+    @DisplayName("A1c 判定顺序：GATE_OFF 的验收即使有有效依据也仍是 E（补挂不能洗白历史验收）")
+    void gateOffStaysEWithBasis() {
+        AcAcceptanceState state = classify(1, 3, null, AcceptGateState.GATE_OFF);
+        assertEquals(AcAcceptanceState.E_ACCEPTED_GATE_OFF, state,
+                "先看依据、后看开关的顺序会留后门：关闭期验收的 AC 只要事后补挂一条依据，"
+                        + "就会先命中 C 变成达标——一次补挂把历史验收洗白");
+        assertFalse(AcAcceptanceStates.gateSatisfied(state), "E 永不满足门禁");
+        assertNotEquals(AcAcceptanceState.C_ACCEPTED_WITH_BASIS, state);
+    }
+
+    /** 便捷入口：本轮次/依据数/开关组合。 */
+    private static AcAcceptanceState classify(Integer round, int basisCount, java.time.Instant exemptAt,
+                                              AcceptGateState gate) {
+        return AcAcceptanceStates.classify(AcStatus.CLARIFIED, NOW, round, basisCount, exemptAt, gate);
     }
 
     @Test

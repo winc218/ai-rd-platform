@@ -156,6 +156,20 @@ class AcceptanceGateOffZeroDriftTest {
         }
     }
 
+    @Test
+    @DisplayName("判据 4-f（C13c）关闭态连续两次 accept 必须成功：重复验收 409 只作用于开启态")
+    void closedGateAcceptIsIdempotent() {
+        acService.accept(ac.getId(), operatorId);
+        AcceptanceCriteria second = acService.accept(ac.getId(), operatorId);
+
+        // 改造前的 accept 是幂等的（再点一次只刷新 acceptedBy/acceptedAt）。
+        // 若把开启态的「重复验收 → 409」挪出作用域，这条会红——这正是它存在的意义。
+        assertEquals(operatorId, second.getAcceptedBy(), "关闭态重复验收必须照旧成功");
+        assertEquals(AcceptGateState.GATE_OFF, second.getGateAtAccept());
+        assertEquals(2, second.getAcceptRound(), "每验收一次轮次加一（关闭态也一样，只是不采集依据）");
+        assertEquals(0L, basisRepository.countByAcId(ac.getId()), "关闭态始终不产生依据");
+    }
+
     /** 改造前那 12 个键（顺序即 LinkedHashMap 的插入序，前端与快照对比都依赖它）。 */
     private static final java.util.LinkedHashSet<String> LEGACY_KEYS = new java.util.LinkedHashSet<>(List.of(
             "id", "userStoryId", "code", "content", "status", "statusLabel",

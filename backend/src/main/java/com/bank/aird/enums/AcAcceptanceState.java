@@ -13,6 +13,11 @@ package com.bank.aird.enums;
  * </ul>
  * <p>两态都<b>不满足</b>门禁，所以它们的存在不会放松任何东西，只会让提示更准。</p>
  *
+ * <p><b>文案里用顿号而不是中点</b>：原设计（设计 §3.1）写的是「已澄清·未验收」这类 U+00B7 中点，
+ * 但仓库级文案闸门 {@code support/TextInvariants.assertReadable} 的允许字符区块里没有 U+00B7
+ * （只有 CJK／中文标点／全角／通用标点／圈号／箭头），照抄会让 T05 的文案断言必然红。
+ * 为 6 个标签去放宽一条全仓共享的闸门不划算，所以统一改成顿号「、」。语义零变化。</p>
+ *
  * <p><b>{@link #gateSatisfied} 是门禁的唯一判据</b>（lead 发现 1 / 设计 §5.5）：
  * 只有 {@link #C_ACCEPTED_WITH_BASIS} 与 {@link #D_ACCEPTED_EXEMPT} 为 true。
  * <b>E、F 两态不满足</b>——这与 PRD §4.0 原表最后一列（"是（豁免）"）相反，

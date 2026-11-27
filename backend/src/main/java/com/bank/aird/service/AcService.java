@@ -173,6 +173,15 @@ public class AcService {
 
         boolean hasBasis = declaration != null && declaration.basis() != null && !declaration.basis().isEmpty();
         boolean hasExempt = declaration != null && declaration.exempt() != null;
+
+        // 已验收的 AC 不允许直接再验收：否则 accept_round 加一，而上一轮的依据既没作废、
+        // 也不属于当前轮 —— 变成一批"既未失效也不生效"的孤儿行，审计时没人答得出它算不算。
+        // ★ 作用域只在这一段（门禁开启）：关闭态的 accept 改造前就是幂等的（再点一次只刷新
+        //   acceptedBy/acceptedAt），加 409 就是行为变更，「关掉就是老系统」当场破。
+        //   而且关闭态没有依据行，不存在孤儿问题。
+        if (ac.getAcceptedAt() != null) {
+            throw BusinessException.conflict("该验收条件已验收，如需重新验收请先取消验收");
+        }
         if (hasBasis && hasExempt) {
             throw BusinessException.badRequest("挂依据与声明免证只能二选一");
         }
@@ -221,14 +230,17 @@ public class AcService {
     /**
      * 补挂依据（{@code PUT /acs/{id}/basis}）：只追加到<b>当前轮</b>，不允许改既有行。
      *
-     * <p>两道前置（比设计的 §4.4 多第二道，理由是它挡的是一个真实的口子）：</p>
+     * <p>两道前置（比设计的 §4.4 多第二道）：</p>
      * <ol>
      *   <li>AC 已验收，否则 409；</li>
-     *   <li><b>门禁必须开启且该次验收发生在开启状态</b>（{@code gate_at_accept == GATE_ON}），否则拒绝。
-     *       若不拦，就可以给"核验未启用期间完成的验收"（E 态）补挂依据，把它变成 C 态，
-     *       于是 §5.5 要求的"必须重新验收"被绕过——依据本来是给那一轮验收留的证据，
-     *       而那一轮验收发生时机制还不存在。</li>
+     *   <li><b>门禁必须开启且该次验收发生在开启状态</b>（{@code gate_at_accept == GATE_ON}），否则拒绝。</li>
      * </ol>
+     *
+     * <p><b>第二道不是"防误操作"，是"防绕过门禁"</b>：{@code classify} 的数据里，关闭期完成的验收是 E 态
+     * （不满足门禁）。若允许给它补挂依据，"有依据 → C 态"就会成立，一次补挂把历史验收洗白、
+     * 让 §5.5 要求的"必须重新验收"失效。这是两层防线的<b>第一层</b>（写入口）；
+     * 第二层在 {@code AcAcceptanceStates.classify} 里——即使数据被绕过写路径改出来，
+     * 判定顺序也会先看 {@code gate_at_accept}、E 仍是 E。</p>
      *
      * @param acId       AC 主键
      * @param operatorId 操作人

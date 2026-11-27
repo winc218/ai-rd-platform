@@ -12,6 +12,10 @@ package com.bank.aird.enums;
  * <p><b>文案纪律</b>：{@link #getStatement()} 是<b>唯一真值</b>，前端零字面量。
  * 四句一律不含「通过」「达标」「已验证」「已核验」——本平台不判断依据是否为真
  * （{@link #FACT_MATCHED} 里的"平台已核实"说的是"记录存在且属于本需求"，不是"结论达标"）。</p>
+ *
+ * <p><b>标签用顿号而不是中点</b>：原设计（设计 §3.2）是「平台已核实·结论未变」的 U+00B7 中点，
+ * 而 {@code TextInvariants.assertReadable} 的允许区块里没有 U+00B7，照抄会让文案断言必然红。
+ * 为 6 个标签放宽全仓闸门不划算，统一改顿号「、」，语义零变化。</p>
  */
 public enum BasisState {
 
