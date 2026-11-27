@@ -28,10 +28,17 @@ public class InsightsConfig {
     @Value("${app.insights.enabled:true}")
     private boolean enabled = true;
 
-    /** 默认窗口天数。只接受 7 / 30 / 90（见 InsightsWindow）。 */
-    @Value("${app.insights.window-default-days:30}")
-    private int windowDefaultDays = 30;
-
+    /*
+     * 【已删除】app.insights.window-default-days
+     *
+     * 它曾经是"半死键"：代码确实读了它（InsightsController 的 windowDays==null 分支），
+     * 所以"没有任何代码读它"的说法是错的；但那个分支**永远走不到**——前端是
+     * 「近 7 / 30 / 90 天」三个固定按钮，必然显式传 windowDays。
+     * 于是"改了没反应"，比没有这个键更糟：运维会以为调了它就能改默认窗口。
+     *
+     * 判据不能停在"grep 得到读取点"，要再问一句"这个读取点会不会被执行"。
+     * 现在默认值写在 InsightsController.DEFAULT_WINDOW_DAYS（常量 30），不读配置。
+     */
     /**
      * P1 阈值（天）。<b>必须 ≥ {@code app.claim.remind-days}</b>，否则会出现"催办已经发了，巡检却说没超时"。
      *

@@ -2,14 +2,19 @@ package com.bank.aird.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,15 +68,54 @@ class InsightsConfigStartupTest {
     }
 
     @Test
-    @DisplayName("默认值下正常启动：enabled=true、windowDefaultDays=30、P1=2、P6=30")
+    @DisplayName("配置键清单是封闭集合：加键必须先想清楚「谁读它、那条分支走不走得到」")
+    void configKeySetIsClosed() throws IllegalAccessException {
+        Set<String> keys = new TreeSet<>();
+        for (Field field : InsightsConfig.class.getDeclaredFields()) {
+            Value value = field.getAnnotation(Value.class);
+            if (value == null) {
+                continue;
+            }
+            // "${app.insights.patrol.stall-days:3}" → app.insights.patrol.stall-days
+            String expression = value.value();
+            String withoutWrapper = expression.substring(2, expression.length() - 1);
+            int colon = withoutWrapper.indexOf(':');
+            keys.add(colon < 0 ? withoutWrapper : withoutWrapper.substring(0, colon));
+        }
+
+        Set<String> expected = new TreeSet<>(List.of(
+                "app.insights.enabled",
+                "app.insights.patrol.claim-timeout-days",
+                "app.insights.patrol.block-stall-days",
+                "app.insights.patrol.stall-days",
+                "app.insights.patrol.escalation-days",
+                "app.insights.patrol.running-timeout-minutes",
+                "app.insights.dwell-lookback-days",
+                "app.insights.stall-lookback-days",
+                "app.generation.stale-minutes"));
+
+        assertEquals(expected, keys,
+                "配置键集合变了。加键之前先回答两个问题：① 生产代码哪一行读它（getter 调用点）；"
+                        + "② 那个读取点会不会被执行（分支可达吗）。"
+                        + "app.insights.window-default-days 就是被第②条淘汰的：它确实有一个读取点，"
+                        + "但那条分支要求 windowDays==null，而前端是三个固定按钮必然显式传值 → 读了永不生效。"
+                        + "删掉它正是这条断言的来历。");
+
+        assertFalse(keys.contains("app.insights.window-default-days"),
+                "这个键已按裁决删除（半死键）：前端必然显式传 windowDays，缺省分支不可达。"
+                        + "若确要恢复，必须同时让前端从接口取默认值，否则运维改了配置不会有任何反应。");
+    }
+
+    @Test
+    @DisplayName("默认值下正常启动：enabled=true、P1=2、P6=30、dwell/stall 回溯 90、stale-minutes 10")
     void startsWithDefaults() {
         try (AnnotationConfigApplicationContext ctx = refreshWith()) {
             InsightsConfig config = ctx.getBean(InsightsConfig.class);
             assertTrue(config.isEnabled(), "默认必须开启：纯只读接口，开着不会带来风险");
-            assertEquals(30, config.getWindowDefaultDays());
             assertEquals(2, config.getClaimTimeoutDays());
             assertEquals(30, config.getRunningTimeoutMinutes());
             assertEquals(90, config.getDwellLookbackDays());
+            assertEquals(90, config.getStallLookbackDays());
             assertEquals(10L, config.getGenerationStaleMinutes());
         }
     }

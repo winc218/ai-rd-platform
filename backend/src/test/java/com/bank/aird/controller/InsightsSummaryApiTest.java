@@ -57,7 +57,8 @@ class InsightsSummaryApiTest {
         assertEquals(0, resp.code(), "业务响应码 0 表示成功");
         InsightsSummaryVO data = resp.data();
         assertNotNull(data);
-        assertEquals(30, data.window().windowDays(), "缺省窗口取 app.insights.window-default-days");
+        assertEquals(30, data.window().windowDays(),
+                "缺省窗口 = 常量 30（不读配置：那条分支实际不可达，键已删）");
         assertEquals("8 阶段 · 需求级", data.stageQuality().dimensionLabel());
         assertEquals("11 Skill 阶段 · 调用级", data.aiExecution().dimensionLabel());
         assertNotNull(data.banners(), "banners 不能缺，前端按它渲染横幅");

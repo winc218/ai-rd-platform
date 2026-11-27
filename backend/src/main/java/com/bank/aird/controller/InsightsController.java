@@ -106,7 +106,7 @@ public class InsightsController extends BaseController {
      * <p><b>T01 阶段状态</b>：本方法已完成开关判定与全部入参校验，聚合逻辑由 T03 接入
      * {@code InsightsSummaryService}；未接入前返回 {@code data=null}（不伪造统计值）。</p>
      *
-     * @param windowDays 窗口天数，仅 7 / 30 / 90；缺省取 {@code app.insights.window-default-days}
+     * @param windowDays 窗口天数，仅 7 / 30 / 90；缺省 30（常量，不读配置）
      * @param planId     计划筛选（只影响一区/二区/三区的取数范围）
      * @param stage      8 阶段名（{@link MergedStageEnum}），只影响二区
      * @param skillStage 11 Skill 阶段名（{@link SkillStageEnum}），只影响三区
@@ -178,13 +178,26 @@ public class InsightsController extends BaseController {
     }
 
     /**
+     * 缺省窗口天数（<b>常量，不读配置</b>）。
+     *
+     * <p>为什么不是配置项：前端是「近 7 / 30 / 90 天」三个固定按钮，用户一进页面必然显式传
+     * {@code windowDays}，所以 {@code windowDays == null} 这条分支<b>实际不可达</b>。
+     * 曾经有一个 {@code app.insights.window-default-days} 键读它——那是"半死键"：
+     * grep 得到读取点，但读取点永远不执行，改了配置没任何反应。
+     * <b>留一个"改了永远不生效"的键，比没有这个键更糟</b>：运维会以为调了它就能改默认窗口。</p>
+     *
+     * <p>真要让它可配，得先让前端不写死默认值（从接口取），那是另一个改动，不在本轮。</p>
+     */
+    private static final int DEFAULT_WINDOW_DAYS = 30;
+
+    /**
      * 归一窗口天数并断言取值合法。
      *
-     * @param windowDays 入参，可为 {@code null}（取配置默认值）
+     * @param windowDays 入参，可为 {@code null}（缺省 30 —— 常量，不读配置，理由见 {@link #DEFAULT_WINDOW_DAYS}）
      * @return 归一后的天数（7 / 30 / 90）
      */
     private int resolveWindowDays(Integer windowDays) {
-        int days = windowDays == null ? insightsConfig.getWindowDefaultDays() : windowDays;
+        int days = windowDays == null ? DEFAULT_WINDOW_DAYS : windowDays;
         if (!SUPPORTED_WINDOW_DAYS.contains(days)) {
             throw BusinessException.badRequest("windowDays 仅支持 7 / 30 / 90");
         }

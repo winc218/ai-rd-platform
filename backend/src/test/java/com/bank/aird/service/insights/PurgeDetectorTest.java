@@ -8,7 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AC8 的<b>全部三个场景</b>—— 纯单测，不启 Spring、不碰数据库。
+ * 本类名<b>不含</b> {@code Insights} 前缀，{@code -Dtest='Insights*'} 匹配不到它；
+ * 跑本主题请用 {@code -Dtest='Insights*,PurgeDetectorTest'}。<b>本类是 AC8 的唯一证据</b>
+ * —— 漏跑它，AC8 等于没测（命令仍会显示 BUILD SUCCESS）。
+ *
+ * <p>AC8 的<b>全部三个场景</b>—— 纯单测，不启 Spring、不碰数据库。</p>
  *
  * <p><b>为什么必须这样测</b>：判据的真身是"四个数喂进去得到什么"。测试库是
  * {@code jdbc:h2:mem:aird;...;DB_CLOSE_DELAY=-1}，同 JVM 内被所有 {@code @SpringBootTest}
