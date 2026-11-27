@@ -76,4 +76,28 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
     java.util.List<com.bank.aird.repository.insights.AuditHopRow> findHops(
             @Param("lookbackFrom") java.time.Instant lookbackFrom,
             @Param("toExclusive") java.time.Instant toExclusive);
+
+    /**
+     * 某动作的审计条数（用量看板 self-check：{@code dataPurgeAudit}）。
+     *
+     * <p>派生查询即可，走 {@code idx_al_action_created(action, created_at)} 的 action 前缀
+     * （V22:14）。不写 {@code nativeQuery}：同一个脚本要同时跑 H2 与 MySQL（设计 §9.2 R1）。</p>
+     *
+     * @param action 动作名（如 {@code DATA_PURGE}）
+     * @return 条数
+     */
+    long countByAction(String action);
+
+    /**
+     * <b>除某动作以外</b>的审计条数（用量看板 self-check：{@code businessAuditLog}）。
+     *
+     * <p>为什么需要它：清除动作自己会补写一条 {@code DATA_PURGE} 审计，
+     * 所以"清楚后是否还剩业务留痕"必须把这一条排除掉才能判断（设计 §0.3 分支 A 的分子）。
+     * 用派生查询而不是 {@code action <> ?} 的 {@code @Query}：行为确定，
+     * 且 {@code NoDeadParameterTest} 不会因为它产生一个"看起来没用"的参数。</p>
+     *
+     * @param action 要排除的动作名（{@code DATA_PURGE}）
+     * @return 条数
+     */
+    long countByActionNot(String action);
 }

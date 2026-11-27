@@ -4,8 +4,10 @@ import com.bank.aird.common.ApiResponse;
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.InsightsConfig;
 import com.bank.aird.dto.insights.InsightsStatusVO;
+import com.bank.aird.dto.insights.InsightsSummaryVO;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.service.insights.InsightsSummaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.Set;
 
 /**
@@ -59,12 +62,16 @@ public class InsightsController extends BaseController {
     private static final Set<String> SUPPORTED_AI_MODES = Set.of("REAL", "MOCK", "UNKNOWN");
 
     private final InsightsConfig insightsConfig;
+    private final InsightsSummaryService insightsSummaryService;
 
     /**
-     * @param insightsConfig 看板配置（开关 + 默认窗口）
+     * @param insightsConfig         看板配置（开关 + 默认窗口）
+     * @param insightsSummaryService 四区聚合
      */
-    public InsightsController(InsightsConfig insightsConfig) {
+    public InsightsController(InsightsConfig insightsConfig,
+                              InsightsSummaryService insightsSummaryService) {
         this.insightsConfig = insightsConfig;
+        this.insightsSummaryService = insightsSummaryService;
     }
 
     /**
@@ -93,10 +100,10 @@ public class InsightsController extends BaseController {
      * @param skillStage 11 Skill 阶段名（{@link SkillStageEnum}），只影响三区
      * @param model      模型名，精确匹配 {@code model_name}；匹配不到即空统计
      * @param aiMode     调用模式 REAL / MOCK / UNKNOWN，只影响三区
-     * @return 四区统计（T03 前为 {@code null}）
+     * @return 四区统计
      */
     @GetMapping("/summary")
-    public ApiResponse<Void> summary(
+    public ApiResponse<InsightsSummaryVO> summary(
             @RequestParam(required = false) Integer windowDays,
             @RequestParam(required = false) Long planId,
             @RequestParam(required = false) String stage,
@@ -111,8 +118,8 @@ public class InsightsController extends BaseController {
         assertAiMode(aiMode);
         log.debug("insights.summary 入参：windowDays={}, planId={}, stage={}, skillStage={}, model={}, aiMode={}",
                 normalizedWindowDays, planId, stage, skillStage, model, aiMode);
-        // T03 接入 InsightsSummaryService 后，此处返回四区聚合结果；当前为骨架，不返回伪造数字。
-        return ApiResponse.ok();
+        return ApiResponse.ok(insightsSummaryService.summary(normalizedWindowDays, Instant.now(),
+                planId, stage, skillStage, model, aiMode));
     }
 
     /**

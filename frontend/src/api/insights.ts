@@ -255,17 +255,31 @@ export interface InsightsFilterVO {
   aiModes: string[];
 }
 
-/** 本次请求实际扫描行数（含慢查询提示）。 */
+/**
+ * 本次请求实际扫描行数（含慢查询提示）。
+ *
+ * **6 项都要给，不能只给 AI 那一项**：`audit_log` 有过 30 万行 / 81.5MB 的 OOM 前科，
+ * `stage_approval` 在长周期需求上同样会堆。只盯 AI 表会漏掉这两类膨胀。
+ * 字段名与后端 `WindowScanVO` 逐字一致（T03 冻结）。
+ */
 export interface WindowScanVO {
   windowDays: number;
   fromInclusive: string;
   toExclusive: string;
-  skillLogRows: number;
-  auditRows: number;
+  /** Q-AI 命中行数（skill_execution_log） */
+  aiRows: number;
+  /** Q-APPR-WIN 命中行数（stage_approval 窗口内） */
   approvalRows: number;
+  /** Q-AUDIT 命中行数（audit_log，含回溯段） */
+  auditRows: number;
+  /** Q-CLAIM 命中行数（code_gen_task 有认领状态的行） */
   claimRows: number;
-  requirementRows: number;
+  /** Q-REQ 命中行数（requirement 在办 + 窗口内新建） */
+  reqRows: number;
+  /** Q-INGEST 命中行数（test_report_ingest，M9 候选需求的回执） */
+  ingestRows: number;
   slowWarning: boolean;
+  /** 指出**是哪一类**超了（含表名与行数）；null = 无警告 */
   slowWarningText: string | null;
 }
 

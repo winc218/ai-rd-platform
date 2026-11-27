@@ -201,16 +201,19 @@ class InsightsApiPermissionTest {
     }
 
     @Test
-    @DisplayName("admin：summary（骨架期 data=null）/ patrol / self-check 均为 200")
+    @DisplayName("admin：summary / patrol / self-check 均为 200")
     void adminGets200OnAllEndpoints() throws Exception {
         String token = login("admin");
         assertEquals(200, get(SUMMARY_URL, token).getStatusCode().value());
         assertEquals(200, get(PATROL_URL, token).getStatusCode().value());
         assertEquals(200, get(SELF_CHECK_URL, token).getStatusCode().value());
-        // 骨架期返回 data=null（不伪造统计值），T03/T04 接入后才会有四区数据
+        // T03 已接入四区聚合：summary 现在返回真实 data（T01 时它是 null 骨架，
+        // 那条断言已在 T03 提交里改成"data 非空且 window.windowDays 存在"）。
         JsonNode root = objectMapper.readTree(get(SUMMARY_URL, token).getBody());
         assertEquals(0, root.path("code").asInt());
-        assertTrue(root.path("data").isNull(), "T03 之前 summary 必须返回 data=null，不得伪造数字");
+        assertFalse(root.path("data").isNull(), "T03 之后 summary 必须返回四区数据");
+        assertTrue(root.path("data").path("window").path("windowDays").asInt(0) > 0,
+                "缺省窗口天数必须由服务端归一后返回，前端不硬编码");
     }
 
     @Test
