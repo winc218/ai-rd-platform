@@ -42,6 +42,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 取到 {@code completionTokens} 的位置）类型往往相同，<b>运行时不会报任何错</b>，
  * 只会让页面上"token 数"变成另一个数。这类错最难发现，所以每个断言都直接对列值，
  * 且用例名里带列名。这是设计 §9.2 R2-b 的硬纪律。</p>
+ *
+ * <p><b>造数纪律（因为"空库"不存在）</b>：测试库是
+ * {@code jdbc:h2:mem:aird;...;DB_CLOSE_DELAY=-1}（{@code application-test.yml}），
+ * 同 JVM 内所有 {@code @SpringBootTest} <b>共享同一个库</b>，且 {@code DataInitializer}
+ * 没有 {@code @Profile}/{@code @ConditionalOn} 之类的开关（唯一跳过条件是
+ * {@code if (userRepository.count() > 0) return;}）。所以本类的每一条断言都必须
+ * <b>用自己的 requirementId / 主键把范围圈起来</b>，不许写"全库只有 N 行"这种依赖全局状态的断言——
+ * 那种断言单跑绿、全量跑红，是最难定位的一类。<b>空的不是数据库，是断言的范围。</b></p>
  */
 @SpringBootTest
 @Transactional
@@ -314,7 +322,7 @@ class InsightsProjectionQueryTest {
     }
 
     @Test
-    @DisplayName("最新审计：既有 findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0,1)) 给出 created_at DESC, id DESC")
+    @DisplayName("最新审计：既有 findAllByOrderByCreatedAtDescIdDesc 的 created_at DESC, id DESC 双键顺序")
     void latestAuditUsesDoubleKeyOrdering() {
         long reqId = 9_400_101L;
         Instant sameMillisecond = Instant.parse("2026-11-19T12:00:00Z");
@@ -324,13 +332,35 @@ class InsightsProjectionQueryTest {
         assertTrue(bigger.getId() > smaller.getId());
 
         // 再插一条更早的，确认排序键是 created_at 优先
-        audit(reqId, "OLD", null, Instant.parse("2026-01-01T00:00:00Z"));
+        AuditLog old = audit(reqId, "OLD", null, Instant.parse("2026-01-01T00:00:00Z"));
 
-        AuditLog latest = auditLogRepository
-                .findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 1))
-                .getContent().get(0);
-        assertEquals(bigger.getId(), latest.getId(),
-                "同毫秒必须由 id 倒序兜底取到 id 大的那条；否则横幅会随机闪（设计 §0.3）");
+        /*
+         * 【为什么断言"这三行的相对顺序"而不是"全库第一行就是我这条"】
+         * 测试库是 jdbc:h2:mem:aird;DB_CLOSE_DELAY=-1（application-test.yml），同 JVM 内所有
+         * @SpringBootTest 共享同一个库，且 DataInitializer 没有任何 @Profile/@ConditionalOn
+         * 跳过条件（唯一出口是 `if (userRepository.count() > 0) return;`）。所以"全库最新一条"
+         * 这件事不由本用例决定：别的用例只要提交过一条 created_at = now 的审计，
+         * 全局第一行就不是我写的这条——用例会在全量跑时红、单跑时绿，正是最难查的那类。
+         * 判据要的是"排序语义对不对"，那就只断自己这三行的相对位置：
+         *   bigger(id 大) 必须排在 smaller(id 小) 之前  → 证明 id 兜底生效
+         *   OLD(时间早)   必须排在两者之后              → 证明 created_at 是首要键
+         * 消费方（T04 的 self-check）用 PageRequest.of(0,1) 取全局第一条，语义一致。
+         */
+        List<Long> orderedIds = auditLogRepository
+                .findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 2_000))
+                .getContent().stream()
+                .map(AuditLog::getId)
+                .toList();
+
+        int biggerIdx = orderedIds.indexOf(bigger.getId());
+        int smallerIdx = orderedIds.indexOf(smaller.getId());
+        int oldIdx = orderedIds.indexOf(old.getId());
+        assertTrue(biggerIdx >= 0 && smallerIdx >= 0 && oldIdx >= 0,
+                "刚写入的三条审计不在返回页里（页大小不够？），无法判定顺序");
+        assertTrue(biggerIdx < smallerIdx,
+                "同毫秒必须由 id 倒序兜底：id 大的排前面。若顺序反了，横幅会随机闪（设计 §0.3）");
+        assertTrue(smallerIdx < oldIdx,
+                "created_at 是首要排序键：更早的行必须排在后面");
     }
 
     // ==================== Q-CLAIM ====================
