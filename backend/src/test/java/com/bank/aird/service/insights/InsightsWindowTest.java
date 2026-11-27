@@ -152,13 +152,22 @@ class InsightsWindowTest {
     /**
      * 源码级闸门：{@code service/insights} 包里任何文件都不得出现 {@code systemDefault} 调用。
      *
+     * <p><b>本断言是时区纪律的唯一有效兜底。</b>行为断言（上面那 12 条边界）在 {@code TZ=+08}
+     * 的机器上对 {@code ZoneId.systemDefault()} 与 {@code Asia/Shanghai} 给出<b>完全相同</b>的结果
+     * ——QA 变异 V3 实测：把 {@code INSIGHTS_ZONE} 换成 {@code systemDefault()} 后，
+     * 11 条边界断言全部通过，只有本断言变红。删掉它，这个纪律就只剩文档。</p>
+     *
+     * <p>这条与本仓另一条护栏正好互补：{@code InsightsSqlPortabilityTest} 那种"字符串匹配"通常
+     * 证明不了运行时行为，但在这里，<b>被测对象恰恰就是"源码里写了什么"</b>，所以字符串闸门是唯一
+     * 能穿透"开发机时区恰好等于目标时区"这层巧合的手段。</p>
+     *
      * <p><b>为什么扫源码而不是反射</b>：反射能看到字段/方法，看不到"某处临时取了一下系统时区"。
      * 而后者正是最常见的写法（{@code LocalDate.now()} / {@code ZoneId.systemDefault()} 顺手就来）。</p>
      *
      * <p>注释会被剥掉再判——类注释里写了"禁止 systemDefault"这句纪律本身不该被判红。</p>
      */
     @Test
-    @DisplayName("源码闸门：service/insights 全包不含 systemDefault 调用")
+    @DisplayName("源码闸门：service/insights 全包不含 systemDefault 调用（时区纪律的唯一有效兜底）")
     void noSystemDefaultAnywhereInInsightsPackage() throws IOException {
         Path dir = Path.of("src", "main", "java", "com", "bank", "aird", "service", "insights");
         assertTrue(Files.isDirectory(dir), "找不到看板源码目录，工作目录可能是 " + Path.of("").toAbsolutePath());
