@@ -21,6 +21,7 @@ import RepoProfileConfirm from './pages/RepoProfileConfirm';
 import DeliverySetting from './pages/DeliverySetting';
 import GitCredentialPanel from './pages/system/GitCredentialPanel';
 import CodeGenConfigPage from './pages/CodeGenConfigPage';
+import Insights from './pages/Insights';
 import { useAuthStore } from './stores/auth';
 
 /** 路由守卫：未登录跳登录页。 */
@@ -91,6 +92,15 @@ export default function App() {
           <Route path="repos/:id" element={<RepoDetail />} />
           <Route path="repos/:id/profile" element={<RepoProfileConfirm />} />
           <Route path="my-git-credential" element={<GitCredentialPanel />} />
+          {/* 用量与质量看板（v1.4）：只读聚合页，须 `menu:insights` 权限点 */}
+          <Route
+            path="insights"
+            element={
+              <RequirePermission code="menu:insights">
+                <Insights />
+              </RequirePermission>
+            }
+          />
           {/* 代码生成配置独立入口：须 `system:config` 权限点（D2 修复，无权限回落 /todos） */}
           <Route
             path="codegen-config"

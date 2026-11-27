@@ -10,6 +10,7 @@ import { MenuNode, useAuthStore } from '../stores/auth';
 import SidebarNav from './SidebarNav';
 import TopBar from './TopBar';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
+import { insightsEnabledSnapshot, useInsightsEnabled } from '../hooks/useInsightsEnabled';
 
 const { Content } = Layout;
 
@@ -51,10 +52,18 @@ function toMenuItems(nodes: MenuNode[]): any[] {
       // 会被渲染成「有展开箭头、内容为空」的 SubMenu。故回落 undefined，渲染为普通 MenuItem，
       // 点击即跳转 path（/system-manage），由页面自身归一化到默认页签。
       const children = n.children?.length ? toMenuItems(n.children) : [];
+      // v1.4 看板开关降级（设计 §5.2.1①）：`app.insights.enabled=false` 时后端会让
+      // /insights/summary 返回 404，但菜单**不能真隐藏**（那要改 RbacService.menuTreeOf，
+      // 它是所有页面菜单的唯一出口，本轮不授权动）。退而求其次：菜单照旧在，但文案标
+      // 「（已关闭）」+ 图标置灰，让人点进去之前就知道为什么用不了。
+      // ⚠ 只作用在 /insights 这一个分支，不改任何其它菜单的渲染逻辑。
+      const insightsDisabled = rawPath === '/insights' && !insightsEnabledSnapshot();
       return {
         key,
-        icon: ICONS[n.icon || ''] || <FileTextOutlined />,
-        label: n.name,
+        icon: insightsDisabled
+          ? <span style={{ color: '#bfbfbf' }}>{ICONS[n.icon || ''] || <FileTextOutlined />}</span>
+          : (ICONS[n.icon || ''] || <FileTextOutlined />),
+        label: insightsDisabled ? `${n.name}（已关闭）` : n.name,
         children: children.length > 0 ? children : undefined,
       };
     });
@@ -129,7 +138,17 @@ export default function BasicLayout() {
   }, [token]);
 
   const canRepo = hasPermission('repo:manage');
-  const items = useMemo(() => withRepoMenu(menus, canRepo), [menus, canRepo]);
+  /**
+   * 看板开关探针：调用它只为在探针回来后触发一次重渲染 ——
+   * `toMenuItems()` 是纯函数，从 `insightsEnabledSnapshot()` 读快照，
+   * 没有这次重渲染，菜单文案会一直停在"加载中=开着"的那一版。
+   */
+  const insightsEnabled = useInsightsEnabled();
+  const items = useMemo(
+    () => withRepoMenu(menus, canRepo),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [menus, canRepo, insightsEnabled],
+  );
   const selectedKey = '/' + location.pathname.split('/').slice(1, 2).join('/');
   const menuSelected = location.pathname.startsWith('/requirements/') ? '/requirements' : selectedKey;
 
