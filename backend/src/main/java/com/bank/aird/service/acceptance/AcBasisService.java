@@ -134,19 +134,15 @@ public class AcBasisService {
     }
 
     /**
-     * 一批 AC 的"当前有效依据条数"（{@code acId → count}）。
+     * 一批 AC 的"当前轮有效依据行"（{@code acId → 行}，按 seq 升序）。
      *
-     * <p>列表页只要这个数（判 C 态、显示"有依据 N 条"），不需要依据明细：
-     * 走本方法可以避免为每一条 AC 组装 VO、解析事实快照、查事实表——那在"一次拉 50 条 AC"
-     * 的列表上是几十倍的开销。</p>
-     *
-     * <p>口径与 {@link #toVOs} 完全一致：<b>当前轮 ∧ 未作废</b>。所以它返回 0 的含义是
-     * "这一轮没有有效依据"，而不是"从来没挂过依据"（作废行仍占号、仍可审计）。</p>
+     * <p>口径与 {@link #toVOs} 完全一致：<b>当前轮 ∧ 未作废</b>。列表页只要条数、
+     * 汇总页还要按 kind 拆"系统可核验 / 人工声明"，所以这里一次把行取回来，两个消费者共用。</p>
      *
      * @param acs 一批 AC
-     * @return {@code acId → 条数}；无依据的 AC 不出现在 Map 里（调用方用 getOrDefault(…, 0)）
+     * @return {@code acId → 依据行}；无依据的 AC 不出现在 Map 里
      */
-    public Map<Long, Integer> activeCounts(Collection<AcceptanceCriteria> acs) {
+    public Map<Long, List<AcceptanceBasis>> activeRows(Collection<AcceptanceCriteria> acs) {
         if (acs == null || acs.isEmpty()) {
             return Map.of();
         }
@@ -154,14 +150,33 @@ public class AcBasisService {
         for (AcceptanceCriteria ac : acs) {
             roundByAcId.put(ac.getId(), ac.getAcceptRound());
         }
-        Map<Long, Integer> counts = new LinkedHashMap<>();
+        Map<Long, List<AcceptanceBasis>> rows = new LinkedHashMap<>();
         for (AcceptanceBasis row : basisRepository
                 .findByAcIdInAndVoidedByUnacceptFalseOrderByAcIdAscSeqAsc(roundByAcId.keySet())) {
             Integer currentRound = roundByAcId.get(row.getAcId());
             if (currentRound != null && currentRound.equals(row.getAcceptRound())) {
-                counts.merge(row.getAcId(), 1, Integer::sum);
+                rows.computeIfAbsent(row.getAcId(), key -> new ArrayList<>()).add(row);
             }
         }
+        return rows;
+    }
+
+    /**
+     * 一批 AC 的"当前有效依据条数"（{@code acId → count}）。
+     *
+     * <p>列表页只要这个数（判 C 态、显示"有依据 N 条"），不需要依据明细：
+     * 走本方法可以避免为每一条 AC 组装 VO、解析事实快照、查事实表——那在"一次拉 50 条 AC"
+     * 的列表上是几十倍的开销。</p>
+     *
+     * <p>它返回 0 的含义是"这一轮没有有效依据"，而不是"从来没挂过依据"
+     * （作废行仍占号、仍可审计）。</p>
+     *
+     * @param acs 一批 AC
+     * @return {@code acId → 条数}；无依据的 AC 不出现在 Map 里（调用方用 getOrDefault(…, 0)）
+     */
+    public Map<Long, Integer> activeCounts(Collection<AcceptanceCriteria> acs) {
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        activeRows(acs).forEach((acId, rows) -> counts.put(acId, rows.size()));
         return counts;
     }
 

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -99,6 +100,20 @@ class AcceptanceBasesDisabledApiTest {
                 "关闭态的 404 必须说清是「没有这套数据」，不是「这条 AC 不存在」：" + payload);
         assertTrue(payload.contains("app.acceptance.gate.enabled"),
                 "必须点名配置键，否则排障的人会去查 id：" + payload);
+    }
+
+    @Test
+    @DisplayName("关闭态 GET /requirements/{id}/acceptance-summary → 404（D3），且与「需求不存在」文案可区分")
+    void summaryEndpointIs404WhenGateDisabled() throws Exception {
+        String token = login("admin");
+        ResponseEntity<byte[]> resp = get(token,
+                "/api/v1/requirements/" + requirement.getId() + "/acceptance-summary");
+        String payload = text(resp);
+
+        assertEquals(404, resp.getStatusCode().value(), payload);
+        assertTrue(payload.contains("未启用"), "关闭态必须是「未启用」：" + payload);
+        assertFalse(payload.contains("需求不存在"),
+                "这条需求是存在的，不能报「需求不存在」（两种 404 必须分得开）：" + payload);
     }
 
     @Test

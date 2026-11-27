@@ -1,0 +1,259 @@
+package com.bank.aird.service.acceptance;
+
+import com.bank.aird.common.BusinessException;
+import com.bank.aird.config.AcceptanceConfig;
+import com.bank.aird.dto.acceptance.AcceptanceSummary;
+import com.bank.aird.dto.acceptance.BlockingAc;
+import com.bank.aird.entity.AcceptanceBasis;
+import com.bank.aird.entity.AcceptanceCriteria;
+import com.bank.aird.entity.Requirement;
+import com.bank.aird.entity.UserStory;
+import com.bank.aird.enums.AcAcceptanceState;
+import com.bank.aird.repository.AcceptanceCriteriaRepository;
+import com.bank.aird.repository.RequirementRepository;
+import com.bank.aird.repository.UserStoryRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 验收核验的汇总与门禁判定（只读）。设计 §4.2 / §5.2 / §5.3。
+ *
+ * <h3>两个公开入口，语义完全不同</h3>
+ * <ul>
+ *   <li>{@link #summary(Long)}：<b>数据</b>。七态计数、阻断清单、双视图拆分。</li>
+ *   <li>{@link #assertGatePass(Requirement)}：<b>门禁</b>。只看 {@code blocking} 是否为空，
+ *       不读依据内容、不读事实结论（PRD A2 / AC12）。</li>
+ * </ul>
+ *
+ * <h3>关闭态的第一行必须是 return</h3>
+ * <p>{@link #assertGatePass} 在开关关闭时<b>一次 AC 查询都不发</b>。这不是性能优化：
+ * 关闭态的承诺是"与升级前逐字一致"，任何失败（连不上、脏数据、查超时）都会让一个
+ * 本该成功的 ⑧ 确认变红。判据见 {@code AcceptanceReportGateTest} 的 D1b —— 它断言的是
+ * 语义（关闭态不受 AC 状态影响），不是"没查库"。</p>
+ */
+@Service
+public class AcceptanceQueryService {
+
+    /** 六态里的"阻断态"（派生，不落表）：A/B/E/F/INCONSISTENT 一律不满足门禁。 */
+    private static final List<AcAcceptanceState> BLOCKING_STATES = List.of(
+            AcAcceptanceState.A_NOT_CLARIFIED,
+            AcAcceptanceState.B_CLARIFIED_NOT_ACCEPTED,
+            AcAcceptanceState.E_ACCEPTED_GATE_OFF,
+            AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM,
+            AcAcceptanceState.INCONSISTENT);
+
+    /** 409 文案里最多列几个 AC 编号（其余折叠成"…等 N 条"）。 */
+    private static final int MESSAGE_CODE_LIMIT = 5;
+
+    private final RequirementRepository requirementRepository;
+    private final UserStoryRepository userStoryRepository;
+    private final AcceptanceCriteriaRepository acRepository;
+    private final AcBasisService acBasisService;
+    private final AcceptanceConfig acceptanceConfig;
+
+    public AcceptanceQueryService(RequirementRepository requirementRepository,
+                                 UserStoryRepository userStoryRepository,
+                                 AcceptanceCriteriaRepository acRepository,
+                                 AcBasisService acBasisService,
+                                 AcceptanceConfig acceptanceConfig) {
+        this.requirementRepository = requirementRepository;
+        this.userStoryRepository = userStoryRepository;
+        this.acRepository = acRepository;
+        this.acBasisService = acBasisService;
+        this.acceptanceConfig = acceptanceConfig;
+    }
+
+    /**
+     * 需求级汇总。
+     *
+     * <p><b>本方法不判开关</b>：它只负责"数据长什么样"。关闭态端点该 404 的口径由 Controller 决定，
+     * 免得将来有人从内部调用它时意外收到"资源不存在"。</p>
+     *
+     * @param requirementId 需求主键
+     * @return 汇总（{@code counts} 七键齐全，没有的态为 0）
+     * @throws BusinessException 404：需求不存在
+     */
+    public AcceptanceSummary summary(Long requirementId) {
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
+        List<UserStory> stories = userStoryRepository.findByRequirementId(requirementId);
+        List<Long> storyIds = stories.stream().map(UserStory::getId).toList();
+        // 没有故事时不要发一条 `in :storyIds` 的空集合查询（H2/MySQL 行为不一致，且纯属浪费）
+        List<AcceptanceCriteria> acs = storyIds.isEmpty() ? List.of()
+                : acRepository.findByUserStoryIdIn(storyIds);
+
+        Map<Long, List<AcceptanceBasis>> activeBasis = acBasisService.activeRows(acs);
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (AcAcceptanceState state : AcAcceptanceState.values()) {
+            counts.put(state.name(), 0L);        // 七键齐全：缺键会让前端"某一态消失"而不是显示 0
+        }
+        Map<Long, UserStory> storyById = stories.stream()
+                .collect(Collectors.toMap(UserStory::getId, story -> story,
+                        (left, right) -> left, LinkedHashMap::new));
+
+        int accepted = 0;
+        int factualC = 0;
+        int manualC = 0;
+        List<BlockingAc> blocking = new ArrayList<>();
+
+        for (AcceptanceCriteria ac : acs) {
+            List<AcceptanceBasis> rows = activeBasis.getOrDefault(ac.getId(), List.of());
+            AcAcceptanceState state = AcAcceptanceStates.classify(
+                    ac.getStatus(), ac.getAcceptedAt(), ac.getAcceptRound(),
+                    rows.size(), ac.getExemptAt(), ac.getGateAtAccept());
+            counts.merge(state.name(), 1L, Long::sum);
+            if (ac.getAcceptedAt() != null) {
+                accepted++;
+            }
+            if (state == AcAcceptanceState.C_ACCEPTED_WITH_BASIS) {
+                // C 态再拆两类（PRD §4.0 禁令 1）：只要有一条"系统可核验"的依据就算 factual
+                if (rows.stream().anyMatch(row -> row.getKind() != null && row.getKind().isFactual())) {
+                    factualC++;
+                } else {
+                    manualC++;
+                }
+            }
+            if (BLOCKING_STATES.contains(state)) {
+                UserStory story = storyById.get(ac.getUserStoryId());
+                blocking.add(new BlockingAc(
+                        ac.getId(),
+                        ac.getCode(),
+                        ac.getUserStoryId(),
+                        story == null ? null : story.getCode(),
+                        state.name(),
+                        state.getLabel(),
+                        story == null ? null : story.getSprintId(),
+                        story != null && story.getSprintId() != null));
+            }
+        }
+
+        long storiesWithoutAc = stories.stream().filter(story -> acs.stream()
+                .noneMatch(ac -> ac.getUserStoryId().equals(story.getId()))).count();
+        int blockingByNoSprint = (int) blocking.stream().filter(item -> !item.hasAcceptEntry()).count();
+        int blockingByPriorAccept = (int) (counts.get(AcAcceptanceState.E_ACCEPTED_GATE_OFF.name())
+                + counts.get(AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM.name()));
+
+        Map<String, Integer> cBasisSplit = new LinkedHashMap<>();
+        cBasisSplit.put("factual", factualC);
+        cBasisSplit.put("manual", manualC);
+
+        return new AcceptanceSummary(
+                requirement.getId(),
+                acceptanceConfig.isGateEnabled(),
+                stories.size(),
+                (int) storiesWithoutAc,
+                acs.size(),
+                accepted,
+                counts,
+                cBasisSplit,
+                blocking,
+                blockingByNoSprint,
+                blockingByPriorAccept,
+                previousVersionHadAccepted(requirementId, blocking, accepted));
+    }
+
+    /**
+     * "上一版本曾经有验收记录"——只在 {@code blocking} 非空且 {@code accepted == 0} 时判定。
+     *
+     * <p>用途：④ 重新生成会产生新版本故事，{@code FeatureVersionService.inheritClarifiedAcs}
+     * 只搬澄清不搬验收，于是新版本 AC 全部回未验收。行为是对的（内容可能已变），
+     * 但用户会以为"昨天验过的今天没了"。此时给一句解释，<b>仅当确实有上一版验收记录</b>——
+     * 没有就返回 null，<b>不编造</b>。</p>
+     *
+     * @return true = 上一版本确有已验收的 AC；null = 不适用（blocking 为空、或已有验收、或没有历史版本）
+     */
+    private Boolean previousVersionHadAccepted(Long requirementId, List<BlockingAc> blocking, int accepted) {
+        if (blocking.isEmpty() || accepted != 0) {
+            return null;
+        }
+        List<Long> previousStoryIds = userStoryRepository.findAllVersionsByRequirementId(requirementId).stream()
+                .filter(story -> !story.isActiveVersion())
+                .map(UserStory::getId)
+                .toList();
+        if (previousStoryIds.isEmpty()) {
+            return null;
+        }
+        return acRepository.findByUserStoryIdIn(previousStoryIds).stream()
+                .anyMatch(ac -> ac.getAcceptedAt() != null);
+    }
+
+    /**
+     * ⑧ 门禁：阻断时抛 409，文案见 {@link #buildGateMessage}。
+     *
+     * <p><b>第一行必须是开关判断</b>：关闭态"不读 AC、不数 AC"。删掉这一行会让关闭态的
+     * ⑧ 确认开始受 AC 状态影响（D1b 会红）。</p>
+     *
+     * @param requirement 待确认的需求（调用方已通过角色与状态校验）
+     * @throws BusinessException 409：存在未满足门禁的 AC
+     */
+    public void assertGatePass(Requirement requirement) {
+        if (!acceptanceConfig.isGateEnabled()) {
+            return;
+        }
+        AcceptanceSummary summary = summary(requirement.getId());
+        if (summary.blocking().isEmpty()) {
+            return;
+        }
+        throw BusinessException.conflict(buildGateMessage(requirement, summary));
+    }
+
+    /**
+     * 通过时的计数快照（写进 {@code stage_approval.acceptance_gate_snapshot_json}）。设计 §5.3。
+     *
+     * <p>关闭态<b>不调用</b>本方法：关闭态不统计，留一个 {@code 0} 会被读成"统计了，0 条未满足"。</p>
+     *
+     * @param requirementId 需求主键
+     * @return 五个计数的有序 Map
+     */
+    public Map<String, Object> gateSnapshot(Long requirementId) {
+        AcceptanceSummary summary = summary(requirementId);
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("totalAcs", summary.total());
+        snapshot.put("withBasis", summary.counts().get(AcAcceptanceState.C_ACCEPTED_WITH_BASIS.name()));
+        snapshot.put("exempt", summary.counts().get(AcAcceptanceState.D_ACCEPTED_EXEMPT.name()));
+        snapshot.put("gateOffNeedsReaccept", summary.blockingByPriorAccept());
+        snapshot.put("noAcStories", summary.storiesWithoutAc());
+        return snapshot;
+    }
+
+    /**
+     * 409 文案（<b>纯函数</b>，可单测，不必起容器）。设计 §5.2。
+     *
+     * <p>七项：①需求量与三类未满足计数 ②AC 明细（截前 5 条）③未入迭代 ④需重新验收（含"旧记录会保留"）
+     * ⑤找谁 ⑥去哪补 ⑦无 AC 的故事（<b>不阻断</b>，附注）。每一项都回答一个具体问题：
+     * 有多少、是哪几条、为什么这条补不了、该找谁、去哪点、还有什么不影响本次。</p>
+     *
+     * @param requirement 需求
+     * @param summary     汇总
+     * @return 完整文案
+     */
+    static String buildGateMessage(Requirement requirement, AcceptanceSummary summary) {
+        long a = summary.counts().get(AcAcceptanceState.A_NOT_CLARIFIED.name());
+        long b = summary.counts().get(AcAcceptanceState.B_CLARIFIED_NOT_ACCEPTED.name());
+        String codes = summary.blocking().stream()
+                .limit(MESSAGE_CODE_LIMIT)
+                .map(item -> item.acCode() + "(" + item.storyCode() + ")")
+                .collect(Collectors.joining("、"));
+        return "「" + requirement.getCode() + " " + requirement.getTitle() + "」⑧ 测试报告确认未通过验收核验：\n"
+                + "① 未澄清 " + a + " 条、已澄清未验收 " + b + " 条、开启核验前已完成验收需重新验收 "
+                + summary.blockingByPriorAccept() + " 条，合计 " + summary.blocking().size() + " 条未满足；\n"
+                + "② 明细（全量见需求详情「验收核验」区）：" + codes
+                + (summary.blocking().size() > MESSAGE_CODE_LIMIT
+                ? "…等 " + summary.blocking().size() + " 条" : "") + "；\n"
+                + "③ 其中 " + summary.blockingByNoSprint()
+                + " 条所属故事尚未纳入任何迭代，当前无法验收，需先在「迭代管理」中纳入迭代；\n"
+                + "④ 其中 " + summary.blockingByPriorAccept()
+                + " 条是在本核验启用之前完成的验收，当时不采集依据；开启核验后需要重新走一次带依据的验收"
+                + "（旧验收记录会保留，不会丢失）；\n"
+                + "⑤ 找谁：未澄清 → 需求管理员 / 开发人员（QA 无澄清权限）；"
+                + "验收 → 演示会上由需求管理员 / 开发人员 / QA 操作；\n"
+                + "⑥ 去哪补：需求详情「验收核验」区看全量清单，「迭代详情」页逐条验收；\n"
+                + "⑦ 另有 " + summary.storiesWithoutAc() + " 个故事没有验收条件（不阻断本次确认）。\n"
+                + "本次操作未改变任何数据：需求状态与审批记录均未变更，补齐后可原地重试。";
+    }
+}

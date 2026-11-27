@@ -47,6 +47,10 @@ public class StageConfirmService {
     private final com.bank.aird.ai.AiRunQueryService aiRunQueryService;
     /** v1.2：自动编排派发（SYNC 内联 / ASYNC 建任务）。 */
     private final AiOrchestrationDispatcher orchestrationDispatcher;
+    /** V45：⑧ 前置门禁（AC 验收核验）。 */
+    private final com.bank.aird.service.acceptance.AcceptanceQueryService acceptanceQueryService;
+    /** V45：门禁开关（⑧ 是否阻断、留痕写 GATE_OFF/GATE_PASS）。 */
+    private final com.bank.aird.config.AcceptanceConfig acceptanceConfig;
 
     public StageConfirmService(RequirementRepository requirementRepository,
                                StateMachineService stateMachine,
@@ -58,7 +62,9 @@ public class StageConfirmService {
                                StageRejectService stageRejectService,
                                RepoScopeResolver repoScopeResolver,
                                com.bank.aird.ai.AiRunQueryService aiRunQueryService,
-                               AiOrchestrationDispatcher orchestrationDispatcher) {
+                               AiOrchestrationDispatcher orchestrationDispatcher,
+                               com.bank.aird.service.acceptance.AcceptanceQueryService acceptanceQueryService,
+                               com.bank.aird.config.AcceptanceConfig acceptanceConfig) {
         this.requirementRepository = requirementRepository;
         this.stateMachine = stateMachine;
         this.stageRolePolicy = stageRolePolicy;
@@ -70,6 +76,8 @@ public class StageConfirmService {
         this.repoScopeResolver = repoScopeResolver;
         this.aiRunQueryService = aiRunQueryService;
         this.orchestrationDispatcher = orchestrationDispatcher;
+        this.acceptanceQueryService = acceptanceQueryService;
+        this.acceptanceConfig = acceptanceConfig;
     }
 
     /**
@@ -115,6 +123,17 @@ public class StageConfirmService {
         if (stage == MergedStageEnum.FEATURE_STORY) {
             repoScopeResolver.assertRepoScopeConfirmedBeforeFeatureConfirm(requirementId);
         }
+        // 【V45】⑧ 前置门禁（PRD §4.4）。与 ④ 完全同型：位置在 stateMachine.transition 之前 →
+        // 抛 409 时需求仍是 ⑧ 待确认、不写 StageApproval、不触发 dispatchAutoAdvance。
+        // 顺序铁律（三层后果不同，各有一条断言 AcceptanceReportGateOrderTest）：
+        //   放在「角色校验」之前 → 未授权用户能读到 AC 明细（业务状态泄露）
+        //   放在「状态校验」之前 → 需求还没到 ⑧ 就报 AC 明细（错误阶段泄露）
+        //   放在「transition」之后 → 状态已变、审批已写（数据损坏）
+        // 放在 needsHumanReviewed 之前：先补齐业务事实，再看解析质量兜底——否则用户先勾了
+        // 「已人工核对」，勾完才被告知 AC 没验收，那次勾选白做。
+        if (stage == MergedStageEnum.TEST_REPORT) {
+            acceptanceQueryService.assertGatePass(requirement);
+        }
         // v1.2 §7.3：AI 产物「需人工确认」（L4/L5 解析降级）时，确认人必须显式勾选「已人工核对」。
         // 位置同样在 transition 之前：抛 409 时状态未变，不会出现"提示失败但数据已改"的错觉。
         assertHumanReviewedWhenRequired(requirementId, stage, humanReviewed);
@@ -128,7 +147,19 @@ public class StageConfirmService {
         };
         stateMachine.transition(requirement, approvedStatus, operator.getId(), operator.getName(),
                 "STAGE_CONFIRM", Map.of("stage", stage.name(), "comment", comment == null ? "" : comment));
-        writeApproval(requirement.getId(), stage, StageAction.APPROVE, operator, comment);
+        // 【V45】⑧ 的这门确认要在同一条审批行上写门禁结论（PRD A4）：
+        //   GATE_OFF：关闭时也写，但快照列**必须为 SQL NULL**（关闭态不统计——留个 0 会被读成
+        //            "统计了，0 条未满足"）；其它阶段、其它动作一律 null。
+        //   另起一行会污染「⑧ 确认了几次」这个数；写进 comment 会让机器事实寄生在人工可编辑字段上。
+        boolean gateStage = stage == MergedStageEnum.TEST_REPORT;
+        String gateResult = gateStage
+                ? (acceptanceConfig.isGateEnabled() ? "GATE_PASS" : "GATE_OFF")
+                : null;
+        String gateSnapshot = gateStage && acceptanceConfig.isGateEnabled()
+                ? com.bank.aird.common.JsonUtil.toJson(acceptanceQueryService.gateSnapshot(requirement.getId()))
+                : null;
+        writeApprovalRecord(requirement.getId(), stage.name(), StageAction.APPROVE, operator, comment,
+                gateResult, gateSnapshot);
         // 触发后续 AI 自动编排。
         // v1.2（D4/A 方案）：改走 AiOrchestrationDispatcher —— SYNC 内联（与 v1.1 逐字一致），
         // ASYNC 只建任务 + 派发（真实模型下确认接口不再被 60s 超时打断）。
@@ -249,6 +280,21 @@ public class StageConfirmService {
     /** 通用留痕写入（支持非 MergedStageEnum 卡点类型，如 LOCAL_CODE_GEN_CONFIRM）。 */
     private void writeApprovalRecord(Long requirementId, String stageName, StageAction action,
                                      User operator, String comment) {
+        writeApprovalRecord(requirementId, stageName, action, operator, comment, null, null);
+    }
+
+    /**
+     * 通用留痕写入 + ⑧ 门禁判定（V45）。
+     *
+     * <p><b>保留 5 参重载</b>是为了让既有 5 个调用点零改动：它们的门禁两列必须为 null
+     * （①③④ 的确认、全部打回、历史行都不属于 ⑧ 门禁）。</p>
+     *
+     * @param gateResult        {@code GATE_OFF} / {@code GATE_PASS}；非 ⑧ 阶段传 null
+     * @param gateSnapshotJson  通过时的计数快照；{@code GATE_OFF} 时必须为 null
+     */
+    private void writeApprovalRecord(Long requirementId, String stageName, StageAction action,
+                                     User operator, String comment,
+                                     String gateResult, String gateSnapshotJson) {
         StageApproval approval = new StageApproval();
         approval.setId(idGenerator.nextId());
         approval.setRequirementId(requirementId);
@@ -259,6 +305,8 @@ public class StageConfirmService {
         approval.setOperatorRole(operator.getRole());
         approval.setOperateTime(Instant.now());
         approval.setComment(comment);
+        approval.setAcceptanceGateResult(gateResult);
+        approval.setAcceptanceGateSnapshotJson(gateSnapshotJson);
         stageApprovalRepository.save(approval);
     }
 

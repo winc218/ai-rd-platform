@@ -20,6 +20,7 @@ import com.bank.aird.repository.UserRepository;
 import com.bank.aird.repository.UserStoryRepository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -91,11 +92,31 @@ public final class AcceptanceFixture {
     /** 造一条 AC（指定澄清态）。 */
     public static AcceptanceCriteria ac(AcceptanceCriteriaRepository repository, Long storyId,
                                         String tag, AcStatus status, Long clarifierId) {
+        return ac(repository, storyId, "AC-ACC-" + tag + "-" + nextId(), tag, status, clarifierId);
+    }
+
+    /**
+     * 造一条 AC，编号形状与生产一致：{@code AC-{storyCode}-{seq}}（四段，如
+     * {@code AC-US-REQ001-01-01}，见 {@code CodeGenerator.nextStoryCode} + {@code AcService.generateForStory}）。
+     *
+     * <p><b>为什么需要这个重载</b>：判断"409 文案里有没有 AC 编号"时，如果夹具的编号是随手编的
+     * （{@code AC-ACC-tag-123}），断言就退化成"两个自造字符串相不相等"，
+     * 证明不了"编号来自库、且形状与真实一致"。D24e 专门要这条形状。</p>
+     */
+    public static AcceptanceCriteria acOfStory(AcceptanceCriteriaRepository repository, UserStory story,
+                                               String tag, AcStatus status, Long clarifierId) {
+        List<AcceptanceCriteria> existing = repository.findByUserStoryIdOrderByCodeAsc(story.getId());
+        String code = "AC-" + story.getCode() + "-" + String.format("%02d", existing.size() + 1);
+        return ac(repository, story.getId(), code, tag, status, clarifierId);
+    }
+
+    private static AcceptanceCriteria ac(AcceptanceCriteriaRepository repository, Long storyId,
+                                         String code, String tag, AcStatus status, Long clarifierId) {
         long id = nextId();
         AcceptanceCriteria ac = new AcceptanceCriteria();
         ac.setId(id);
         ac.setUserStoryId(storyId);
-        ac.setCode("AC-ACC-" + tag + "-" + id);
+        ac.setCode(code);
         ac.setContent("验收条件正文（夹具）：" + tag);
         ac.setStatus(status);
         if (status == AcStatus.CLARIFIED) {
@@ -150,6 +171,30 @@ public final class AcceptanceFixture {
     public static User user(UserRepository repository, String username) {
         return repository.findByUsername(username)
                 .orElseThrow(() -> new IllegalStateException("种子用户缺失: " + username));
+    }
+
+    /** 造一条处于 ⑧ 待确认的需求（门禁用例的起点）。 */
+    public static Requirement reportPending(RequirementRepository repository, String tag) {
+        long id = nextId();
+        Requirement requirement = new Requirement();
+        requirement.setId(id);
+        requirement.setCode("REQ-ACC-" + id);
+        requirement.setTitle("验收门禁夹具-" + tag);
+        requirement.setStatus(RequirementStatus.REPORT_PENDING_CONFIRM);
+        requirement.setP0Unclosed(0);
+        requirement.setP1Unclosed(0);
+        requirement.setArchived(false);
+        requirement.setCreatedAt(Instant.now());
+        requirement.setUpdatedAt(Instant.now());
+        return repository.save(requirement);
+    }
+
+    /** 造一条挂在指定迭代上的故事（{@code sprintId != null} 才有验收入口）。 */
+    public static UserStory sprintStory(UserStoryRepository repository, Long requirementId,
+                                        Long sprintId, String tag) {
+        UserStory story = story(repository, requirementId, tag);
+        story.setSprintId(sprintId);
+        return repository.save(story);
     }
 
     /**

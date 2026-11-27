@@ -167,6 +167,39 @@ class AcceptanceSchemaTest {
                 + "那么 roundConsistency 的 0 违例就是空跑，不是通过");
     }
 
+    // ---------------- B7：D11-pre 前置不变量 ----------------
+
+    /**
+     * {@code (acceptedBy is null) == (acceptedAt is null)} 全表成立。
+     *
+     * <p><b>为什么它是 D11 的前置</b>：{@code SprintService.acAccepted} 用的是 {@code acceptedBy}，
+     * 门禁口径用的是 {@code acceptedAt}。两者只要出现"一个有一个没有"，D11 的两个数就不是同一件事，
+     * 那时<b>先修写路径，不许调断言</b>。</p>
+     */
+    @Test
+    @DisplayName("B7 / D11-pre：(acceptedBy is null) == (acceptedAt is null) 全表成立")
+    void acceptedByAndAcceptedAtAreWrittenTogether() {
+        long bad = violations("SELECT COUNT(*) FROM acceptance_criteria WHERE "
+                + "(accepted_by IS NULL AND accepted_at IS NOT NULL) "
+                + "OR (accepted_by IS NOT NULL AND accepted_at IS NULL)");
+        assertEquals(0L, bad, "验收人与验收时间必须同进同出：写路径只写一个，会让"
+                + "「已验收数」在两个页面上算出两个值（SprintService 用 acceptedBy，门禁用 acceptedAt）");
+    }
+
+    @Test
+    @DisplayName("B7 反向控制：造一行「只有 acceptedAt 没有 acceptedBy」→ 判据必须数得出来")
+    void acceptedPairCheckHasTeeth() {
+        jdbc.update("INSERT INTO acceptance_criteria "
+                + "(id, user_story_id, code, content, status, created_at, updated_at, accepted_at) "
+                + "VALUES (?, ?, ?, ?, 'CLARIFIED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                9_600_000_881L, 9_600_000_882L, "AC-TEETH-02", "反向控制用 AC（只写了一个字段）");
+
+        long caught = violations("SELECT COUNT(*) FROM acceptance_criteria WHERE "
+                + "(accepted_by IS NULL AND accepted_at IS NOT NULL) "
+                + "OR (accepted_by IS NOT NULL AND accepted_at IS NULL)");
+        assertEquals(1L, caught, "判据数不出来，B7 的 0 违例就是空跑");
+    }
+
     // ---------------- B3 / B4：可空性 ----------------
 
     @Test

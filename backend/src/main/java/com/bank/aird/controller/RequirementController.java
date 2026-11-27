@@ -57,6 +57,10 @@ public class RequirementController extends BaseController {
     private final com.bank.aird.service.report.TestReportIngestService testReportIngestService;
     /** 报告上传的横向归属闸（谁能往哪个需求塞证据）。控制器只调它，不在这里堆 if。 */
     private final com.bank.aird.service.report.RequirementIngestAccessGuard ingestAccessGuard;
+    /** V45：验收核验汇总（只读）。 */
+    private final com.bank.aird.service.acceptance.AcceptanceQueryService acceptanceQueryService;
+    /** V45：门禁开关（关闭态 /acceptance-summary 返回 404 的唯一依据）。 */
+    private final com.bank.aird.config.AcceptanceConfig acceptanceConfig;
 
     public RequirementController(RequirementService requirementService,
                                  StageConfirmService stageConfirmService,
@@ -76,7 +80,11 @@ public class RequirementController extends BaseController {
                                  GenerationStatusService generationStatusService,
                                  FeatureVersionService featureVersionService,
                                  com.bank.aird.service.report.TestReportIngestService testReportIngestService,
-                                 com.bank.aird.service.report.RequirementIngestAccessGuard ingestAccessGuard) {
+                                 com.bank.aird.service.report.RequirementIngestAccessGuard ingestAccessGuard,
+                                 com.bank.aird.service.acceptance.AcceptanceQueryService acceptanceQueryService,
+                                 com.bank.aird.config.AcceptanceConfig acceptanceConfig) {
+        this.acceptanceQueryService = acceptanceQueryService;
+        this.acceptanceConfig = acceptanceConfig;
         this.requirementService = requirementService;
         this.stageConfirmService = stageConfirmService;
         this.blockHandlerService = blockHandlerService;
@@ -158,6 +166,23 @@ public class RequirementController extends BaseController {
     @GetMapping("/{id}/detail")
     public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {
         return ApiResponse.ok(requirementService.detail(id, currentUserId()));
+    }
+
+    /**
+     * 验收核验汇总（{@code GET /requirements/{id}/acceptance-summary}）。设计 §4.2。
+     *
+     * <p><b>关闭态返回 404</b>，与 {@code /insights/summary} 同口径：语义是"这套数据在本部署里不存在"，
+     * 不是"查不到"。因此它**不能**与"需求不存在"共用同一句文案——排障时要能分清是配置没开还是 id 错了。</p>
+     *
+     * <p><b>只读</b>：本端点不写任何数据，仅供需求详情「验收核验」区与 ⑧ 预检使用。</p>
+     */
+    @GetMapping("/{id}/acceptance-summary")
+    public ApiResponse<Object> acceptanceSummary(@PathVariable Long id) {
+        if (!acceptanceConfig.isGateEnabled()) {
+            throw com.bank.aird.common.BusinessException.notFound(
+                    "验收核验未启用（app.acceptance.gate.enabled=false），本接口不提供数据");
+        }
+        return ApiResponse.ok(acceptanceQueryService.summary(id));
     }
 
     /** 8 阶段节点（含 canConfirm / 卡点标记 / 通过人时间 / BLOCKED 态）。 */
