@@ -82,6 +82,20 @@ export const requirementApi = {
     return client.post(`/requirements/${id}/document`, form);
   },
   detail: (id: number) => client.get(`/requirements/${id}/detail`),
+  /**
+   * 验收核验汇总（v1.5，**只读**）。设计 §4.2。
+   *
+   * <p><b>关闭态 404</b>，语义是"这套数据在本部署里不存在"（与 `app.insights.enabled=false`
+   * 时 `/insights/summary` 返回 404 同口径，先例见 `BasicLayout.tsx:56-59`），
+   * 不是"查不到"，更不是错误。所以这里带 `silent`：**不弹全局错误、不打红日志**，
+   * 调用方拿到 null 就当作"本部署没有验收核验"，把整块卡片<b>整块不渲染</b>
+   * （渲染成"验收状态：—"就是给关闭态新增了展示，破坏零漂移）。</p>
+   */
+  acceptanceSummary: (id: number) =>
+    client.get<{ code: number; message: string; data: AcceptanceSummaryVO }>(
+      `/requirements/${id}/acceptance-summary`,
+      SILENT,
+    ),
   stages: (id: number) => client.get(`/requirements/${id}/stages`),
   milestones: (id: number, data: any) => client.put(`/requirements/${id}/milestones`, data),
   archive: (id: number, archived: boolean) => client.put(`/requirements/${id}/archive`, { archived }),
@@ -91,12 +105,17 @@ export const requirementApi = {
    * <p>当该阶段 AI 产物被解析链判定为「需人工确认」（L4/L5）时，后端会 409 拦截，
    * 除非请求体带 `humanReviewed: true`（用户在确认前勾选了「已人工核对」）。
    * 校验在 `stateMachine.transition` <b>之前</b>，因此 409 时状态不会变。</p>
+   * <p>v1.5 新增第 5 参 `silent`（可选）：⑧ 门禁开启时，被 409 挡下的提示是一段
+   * <b>七项 + 附注的多行整句</b>，它会由 ⑧ 卡片整块渲染（`AcceptanceGateCard`）。
+   * 若同时让全局拦截器弹一个 8 行 toast，就等于同一段话出现两次、且 toast 会把卡片挡住。
+   * 因此仅该场景置 `silent`，并**由调用方自己**把非门禁类错误（403 / 其它 409）原样提示出去
+   * ——不静默吞掉任何错误。关闭态不传该参数，报文与行为与改造前一致。</p>
    */
-  confirm: (id: number, stage: string, comment?: string, humanReviewed?: boolean) =>
+  confirm: (id: number, stage: string, comment?: string, humanReviewed?: boolean, silent?: boolean) =>
     client.post(`/requirements/${id}/stages/${stage}/confirm`, {
       comment,
       ...(humanReviewed ? { humanReviewed: true } : {}),
-    }),
+    }, silent ? SILENT : undefined),
   /**
    * 打回（§3.1 扩展现有）。
    *
@@ -258,9 +277,191 @@ export const storyApi = {
 export const acApi = {
   clarify: (id: number, clarified: boolean) => client.put(`/acs/${id}/clarify`, { clarified }),
   update: (id: number, content: string) => client.put(`/acs/${id}`, { content }),
-  accept: (id: number) => client.put(`/acs/${id}/accept`),
+  /**
+   * 验收确认（演示会）。**body 承载"表态"**（v1.5，设计 §4.3）。
+   *
+   * <p>三种用法：</p>
+   * <ul>
+   *   <li>不传第二参 = 关闭态的老调用（**线上报文与改造前完全一致**：不带 body）；</li>
+   *   <li>`{ basis: [...] }` = 开启态挂依据；</li>
+   *   <li>`{ exempt: { reason } }` = 开启态声明免证。</li>
+   * </ul>
+   *
+   * <p><b>刻意不做 `declaration ?? {}` 的统一兜底</b>：关闭态的承诺是"关掉就是老系统"，
+   * 报文形状也是其中一部分。多一个 `{}` 在协议上无害，但会让"关闭态零漂移"这条承诺
+   * 从"可逐字节比对"退化成"应该没影响"。</p>
+   */
+  accept: (id: number, declaration?: AcDeclarationInput) => (declaration === undefined
+    ? client.put(`/acs/${id}/accept`)
+    : client.put(`/acs/${id}/accept`, declaration)),
+  /**
+   * 补挂验收依据（v1.5，**只追加**；写当前轮，`seq` = 历史最大 +1）。
+   *
+   * <p>本接口没有 `basisId` 入参，从签名上就改不了既有行。关闭态返回 400，
+   * 非 `GATE_ON` 的那一轮验收返回 409（"不能事后补挂"）——本条 AC 的 VO 由服务端返回。</p>
+   */
+  appendBasis: (id: number, basis: BasisInputVO[]) => client.put(`/acs/${id}/bases`, { basis }),
+  /**
+   * 单条 AC 的依据明细（v1.5）。**关闭态 404** → `silent`，按"不可用"降级。
+   *
+   * <p>`totalRows`（含作废）与 `activeCount`（当前轮未作废）都要用：前者是
+   * "撤销不删行"在接口上的可见证据，后者才是列表里显示的行数。</p>
+   */
+  bases: (id: number, includeVoided = false) =>
+    client.get<{ code: number; message: string; data: AcBasisDetailVO }>(
+      `/acs/${id}/bases`,
+      { ...SILENT, params: { includeVoided } },
+    ),
   unaccept: (id: number) => client.put(`/acs/${id}/unaccept`),
 };
+
+// ---------- 验收核验（v1.5：AC 验收依据 + ⑧ 前置门禁）类型 ----------
+// 契约见设计 §4.2 / §4.7 / §4.8。**所有文案字段（label / statement / reason）都由服务端给**，
+// 前端零字面量；这里的类型只是形状声明，不含任何中文。
+
+/** 一条依据的入参（`accept` 的 `basis[]`、`appendBasis` 的 `basis[]` 同型）。 */
+export interface BasisInputVO {
+  /** `REPORT_INGEST` / `COMMIT_VERIFY` / `MANUAL`（大小写不敏感）。 */
+  kind: string;
+  /** 被指向的事实记录主键（`MANUAL` 传了 → 400）。 */
+  factId?: number | null;
+  /** 人工声明正文（系统类依据传了 → 400）。 */
+  statement?: string | null;
+  /** 人工声明的可选引用标识（单号 / 会议纪要号 / commit 短号）。 */
+  refText?: string | null;
+}
+
+/** 验收动作的表态（`PUT /acs/{id}/accept` 的 body）。挂依据与声明免证**互斥**。 */
+export interface AcDeclarationInput {
+  basis?: BasisInputVO[];
+  exempt?: { reason: string };
+}
+
+/**
+ * `GET /user-stories/{id}/acs` 的元素（**形状随开关变化**，设计 §4.7）。
+ *
+ * <p>关闭态只有前 12 个键——`acceptanceState` / `acceptanceStateLabel` / `basisCount` /
+ * `pendingReason` **根本不存在**（不是 null）。所以这 4 个字段必须写成可选，
+ * 且渲染前必须判空：拿它当"布尔值"用就会在关闭态下变成"一片 false"的假展示。</p>
+ */
+export interface AcVO {
+  id: number;
+  userStoryId: number;
+  code: string;
+  content: string;
+  status: string;
+  statusLabel: string;
+  clarifiedBy?: number | null;
+  clarifiedByName?: string | null;
+  clarifiedAt?: string | null;
+  acceptedBy?: number | null;
+  acceptedByName?: string | null;
+  acceptedAt?: string | null;
+  /** 开启态才有：六态 + `INCONSISTENT` 的枚举名（永不为 null）。 */
+  acceptanceState?: string | null;
+  /** 开启态才有：该状态的中文短标签（永不为 null 且非空）。 */
+  acceptanceStateLabel?: string | null;
+  /** 开启态才有：当前轮未作废的依据条数（0 = 没有依据，不是 null）。 */
+  basisCount?: number | null;
+  /** 开启态才有：未满足门禁的原因整句；**null = 已满足门禁**，不是"不知道"。 */
+  pendingReason?: string | null;
+}
+
+/** 一条依据（`GET /acs/{id}/bases` 的 `bases[]`）。设计 §4.8。 */
+export interface AcBasisVO {
+  id: number;
+  acceptRound: number;
+  seq: number;
+  kind: string;
+  kindLabel: string;
+  factId?: number | null;
+  factLabel?: string | null;
+  verdictAtRecord?: Record<string, unknown> | null;
+  verdictNow?: Record<string, unknown> | null;
+  state: string;
+  stateLabel: string;
+  stateStatement: string;
+  voidedByUnaccept: boolean;
+  statement?: string | null;
+  refText?: string | null;
+  recordedBy?: number | null;
+  recordedByName?: string | null;
+  recordedAt?: string | null;
+}
+
+/** `GET /acs/{id}/bases` 的响应体（`totalRows` 含作废，`activeCount` 为当前轮未作废）。 */
+export interface AcBasisDetailVO {
+  acId: number;
+  acceptRound: number;
+  totalRows: number;
+  activeCount: number;
+  bases: AcBasisVO[];
+}
+
+/** 一条阻断门禁的 AC（`acceptance-summary.blocking[]`，**全量不截断**）。 */
+export interface BlockingAcVO {
+  acId: number;
+  acCode: string;
+  storyId: number;
+  storyCode: string | null;
+  state: string;
+  /** 六态中文短标签（由服务端给；页面与 409 文案必须是同一句话）。 */
+  stateLabel: string;
+  /** 所属故事的迭代；null = 界面上没有验收入口。 */
+  sprintId?: number | null;
+  /** `sprintId != null`：验收入口只在迭代详情（PRD §5.3 已登记的产品耦合）。 */
+  hasAcceptEntry: boolean;
+}
+
+/**
+ * 需求级验收核验汇总（`GET /requirements/{id}/acceptance-summary`）。设计 §4.2。
+ *
+ * <p>恒等式：`accepted = C+D+E+F`、`gateSatisfiedCount = C+D`、
+ * `blockingByPriorAccept = E+F`、`blocking = total - gateSatisfiedCount`。
+ * **`accepted` 与 `gateSatisfiedCount` 天生不等**（差集恰是 E+F），
+ * 任何把二者"修成相等"的改动都是把门禁改没了。</p>
+ */
+export interface AcceptanceSummaryVO {
+  requirementId: number;
+  gateEnabled: boolean;
+  storyCount: number;
+  storiesWithoutAc: number;
+  total: number;
+  accepted: number;
+  /** 六态逐态计数，键为枚举名，七键齐全（没有的态是 0，不是缺键）。 */
+  counts: Record<string, number>;
+  /** C 态再拆两类（PRD §4.0 禁令 1：不许只给一个"有依据"的布尔值）。 */
+  cBasisSplit: Record<string, number>;
+  blocking: BlockingAcVO[];
+  /** 其中"所属故事未入迭代 → 没有验收入口"的条数。 */
+  blockingByNoSprint: number;
+  /** 其中"核验启用前完成、需重新验收"的条数（= E + F）。 */
+  blockingByPriorAccept: number;
+  /**
+   * 门禁满足的条数（= C + D）。设计 §4.2 列了该字段；服务端当前返回体里若尚未下发，
+   * 前端按恒等式 `counts[C] + counts[D]` 兜底（兜底只在一处：`utils/acceptanceGate.gateNumbers`）。
+   */
+  gateSatisfiedCount?: number | null;
+  /**
+   * 上一版的版本号（"旧的还在哪"必须带 `v{N}`）。三态：`null` = 未判定 / 无旧版。
+   *
+   * <p>服务端当前返回体里若尚未下发，前端从 `GET /feature-versions` 按同一口径推导
+   * （当前版 = active 里最小版本号；上一版 = 小于它的最大历史版）。</p>
+   */
+  previousVersion?: number | null;
+  /** 上一版是否有过验收（三态：null = 未判定 / true / false）。为 null 时不许渲染前两句。 */
+  previousVersionHadAccepted?: boolean | null;
+}
+
+/** 一次测试报告接收（依据选择弹窗里可指认的事实记录，`GET /requirements/{id}/reports`）。 */
+export interface ReportIngestVO {
+  id: number;
+  stage?: string | null;
+  ownership?: string | null;
+  receiptState?: string | null;
+  commitSha?: string | null;
+  ingestedAt?: string | null;
+}
 
 // ---------- 提测管理 ----------
 export const submitTestApi = {
