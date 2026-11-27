@@ -46,10 +46,11 @@ class AcceptanceVoShapeTest {
             "clarifiedBy", "clarifiedByName", "clarifiedAt",
             "acceptedBy", "acceptedByName", "acceptedAt"));
 
-    /** 开启态 = 12 + 3。 */
+    /** 开启态 = 12 + 4。 */
     private static final LinkedHashSet<String> GATE_ON_KEYS = new LinkedHashSet<>() {{
         addAll(LEGACY_KEYS);
         add("acceptanceState");
+        add("acceptanceStateLabel");
         add("basisCount");
         add("pendingReason");
     }};
@@ -77,17 +78,20 @@ class AcceptanceVoShapeTest {
     }
 
     @Test
-    @DisplayName("开启态：/acs 的 VO 恰好 15 个键（12 旧 + acceptanceState/basisCount/pendingReason）")
-    void gateOnAcVoHasExactlyFifteenKeys() {
+    @DisplayName("开启态：/acs 的 VO 恰好 16 个键（12 旧 + acceptanceState/acceptanceStateLabel/basisCount/pendingReason）")
+    void gateOnAcVoHasExactlySixteenKeys() {
         acService.accept(ac.getId(), operatorId, new AcDeclaration(
                 List.of(new BasisInput("MANUAL", null, "演示会逐条走查通过", "MTG-2026-11-26")), null));
 
         Map<String, Object> vo = acService.toVO(acService.getOrThrow(ac.getId()));
 
         assertEquals(List.copyOf(GATE_ON_KEYS), List.copyOf(vo.keySet()),
-                "开启态键集合必须是 12 + 3，实际：" + vo.keySet());
-        assertEquals(15, vo.size());
+                "开启态键集合必须是 12 + 4，实际：" + vo.keySet());
+        assertEquals(16, vo.size());
         assertEquals("C_ACCEPTED_WITH_BASIS", vo.get("acceptanceState"));
+        // 标签与枚举同构于既有的 status/statusLabel：中文只能来自后端（前端零字面量）
+        assertEquals("已验收、有依据", vo.get("acceptanceStateLabel"),
+                "六态必须有中文短标签，否则前端只能自己映射枚举名（等于把文案搬进 .tsx）");
         assertEquals(1, vo.get("basisCount"));
         assertNull(vo.get("pendingReason"), "C 态没有待办，pendingReason 必须为 null（null 就是「无需处理」）");
         // 依据明细不在列表 VO 里：它走 GET /acs/{id}/bases（一屏 50 条 AC 不该带 50 份依据明细）
@@ -95,11 +99,13 @@ class AcceptanceVoShapeTest {
     }
 
     @Test
-    @DisplayName("开启态：E 态与 F 态的 pendingReason 必须非空且可执行")
+    @DisplayName("标签与原因分工：标签说「现在是什么状态」，原因说「你该做什么」")
     void pendingReasonExplainsWhatToDo() {
-        // 未验收 → B 态
+        // 未验收 → B 态：有标签、有原因
         Map<String, Object> notAccepted = acService.toVO(ac);
         assertEquals("B_CLARIFIED_NOT_ACCEPTED", notAccepted.get("acceptanceState"));
+        assertEquals("已澄清、未验收", notAccepted.get("acceptanceStateLabel"),
+                "六态必须有中文短标签，否则前端只能自己映射枚举名（等于把文案搬进 .tsx）");
         assertTrue(String.valueOf(notAccepted.get("pendingReason")).contains("未"),
                 "未验收的 AC 必须给出待办说明；实际：" + notAccepted.get("pendingReason"));
 
@@ -113,6 +119,8 @@ class AcceptanceVoShapeTest {
 
         Map<String, Object> gateOffState = acService.toVO(acService.getOrThrow(ac.getId()));
         assertEquals("E_ACCEPTED_GATE_OFF", gateOffState.get("acceptanceState"));
+        assertEquals("已验收、核验未启用期间完成", gateOffState.get("acceptanceStateLabel"),
+                "E 与 F 的短标签必须不同：『知道当时没开』与『不知道当时开没开』是两种事实");
         assertEquals(0, gateOffState.get("basisCount"));
         assertTrue(String.valueOf(gateOffState.get("pendingReason")).contains("重新验收"),
                 "E 态必须明说要重新验收（否则门禁开启那天用户不知道为什么昨天还行）；实际："

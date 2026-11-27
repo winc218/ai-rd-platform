@@ -347,8 +347,17 @@ public class AcService {
      *   <li><b>关闭态：恰好 12 个键</b>，与改造前逐字段相同——这是"关掉就是老系统"的硬要求
      *       （本仓无全局 {@code NON_NULL}、零 {@code @JsonInclude}，多一个 {@code put}
      *       响应就多一个字段，D0 的"key 集合逐字段相等"当场破）。</li>
-     *   <li><b>开启态：12 + 3</b>（{@code acceptanceState} / {@code basisCount} / {@code pendingReason}）。</li>
+     *   <li><b>开启态：12 + 4</b>（{@code acceptanceState} / {@code acceptanceStateLabel} /
+     *       {@code basisCount} / {@code pendingReason}）。</li>
      * </ul>
+     *
+     * <p><b>为什么 {@code acceptanceStateLabel} 必须有</b>：与既有的 {@code status} → {@code statusLabel}
+     * 完全同构——同一层的东西长得一样。若不给，前端只能自己把枚举名映射成中文，
+     * 等于把状态文案搬进 {@code .tsx}（本仓前端零测试，任何落在组件里的文案都等于没有断言），
+     * 以后改文案还要改代码。</p>
+     *
+     * <p><b>标签与原因的分工</b>：{@code acceptanceStateLabel} 说"现在是什么状态"（六态都有值），
+     * {@code pendingReason} 说"你该做什么"（null ⟺ C/D，即已满足门禁）。C 态有标签、无原因，这是对的。</p>
      *
      * <p><b>为什么是条件扩展而不是"依据另走独立端点"</b>：迭代详情一屏 10 个故事 × 5 条 AC，
      * 独立取数就是 50 次请求。条件扩展额外请求为 0，且关闭态能做到字节级零漂移。</p>
@@ -383,6 +392,7 @@ public class AcService {
                     ac.getExemptAt(),
                     ac.getGateAtAccept());
             vo.put("acceptanceState", state.name());
+            vo.put("acceptanceStateLabel", state.getLabel());
             vo.put("basisCount", basisCount);
             vo.put("pendingReason",
                     AcAcceptanceStates.gateSatisfied(state) ? null : state.getStatement());
