@@ -151,4 +151,39 @@ public final class AcceptanceFixture {
         return repository.findByUsername(username)
                 .orElseThrow(() -> new IllegalStateException("种子用户缺失: " + username));
     }
+
+    /**
+     * 造一条"形状完整"的需求，专门用于 {@code /detail} 的零漂移基线（D0）。
+     *
+     * <h3>为什么不能直接借种子需求</h3>
+     * <p>种子主键是雪花 ID，每次启动都不同；而测试库还被别的用例写满，"取第一条"取到的
+     * 是别人造的中间态数据，形状不稳定。D0 要的是<b>可重复的形状</b>，所以自己造。</p>
+     *
+     * <h3>为什么要造一条阻断记录</h3>
+     * <p>{@code /detail.currentBlock} 在无阻断时是 {@code null}，里面有 6 个嵌套字段就永远不会被
+     * 基线覆盖——"加字段"的改动可以只落在 currentBlock 里面而不被发现。造一条未处置的阻断行，
+     * 让这 6 个字段进入基线。</p>
+     *
+     * @param requirementRepository 需求仓储
+     * @param blockRepository       阻断记录仓储
+     * @param tag                   区分同批多条的标签（进 code/title）
+     * @return 自造需求的 id
+     */
+    public static Long detailFixture(RequirementRepository requirementRepository,
+                                     com.bank.aird.repository.StageBlockRecordRepository blockRepository,
+                                     String tag) {
+        Requirement requirement = requirement(requirementRepository, "detail-" + tag);
+        com.bank.aird.entity.StageBlockRecord block = new com.bank.aird.entity.StageBlockRecord();
+        block.setId(nextId());
+        block.setRequirementId(requirement.getId());
+        block.setStage(MergedStageEnum.CODE_GEN_REVIEW);
+        block.setReason("零漂移基线夹具：未处置的阻断");
+        block.setRetryRounds(1);
+        block.setMaxRetryRounds(3);
+        block.setAction(null);          // action 为 null = 尚未处置 → currentBlock 会返回它
+        block.setForcedPass(false);
+        block.setCreatedAt(Instant.now());
+        blockRepository.save(block);
+        return requirement.getId();
+    }
 }
