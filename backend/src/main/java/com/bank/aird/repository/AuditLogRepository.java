@@ -5,6 +5,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 审计日志仓储（只读分页 + 检索 + 导出封顶）。
@@ -18,7 +20,16 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
  */
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSpecificationExecutor<AuditLog> {
 
-    /** 全局分页（走 {@code idx_al_created_at}）。 */
+    /**
+     * 全局分页（走 {@code idx_al_created_at}）。
+     *
+     * <p><b>用量看板的 self-check 复用它取"最新一条审计"</b>：
+     * {@code findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 1))} 就是设计里那个
+     * {@code latestAudit}。**没有新增 {@code findLatestRow()}** —— 那会是同一件事的第二份实现，
+     * 而方法名本身已经把"created_at DESC, id DESC"这套双键纪律写在签名里了
+     * （双键排序的必要性见设计 §0.3：只按 created_at 排序时，同一毫秒内的
+     * {@code DATA_PURGE} 与第一个业务动作谁在前由物理顺序决定，横幅会随机闪）。</p>
+     */
     Page<AuditLog> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
     /** 按需求分页（走 {@code idx_al_req_created}）。requirementId 不存在时自然返回空页。 */
@@ -38,4 +49,31 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
     /** 该需求最近一条指定动作的审计（B1：④ 门禁「已自动确认」的时间/操作人取真实留痕）。 */
     java.util.Optional<AuditLog> findTopByRequirementIdAndActionOrderByCreatedAtDescIdDesc(
             Long requirementId, String action);
+
+    /**
+     * 用量看板 Q-AUDIT：窗口内的「阶段流转」标量投影（M5 阶段停留 + M10 卡点进入时刻）。
+     *
+     * <p><b>为什么必须带 {@code stageTo is not null}</b>：{@code audit_log} 里既记流转
+     * （{@code stage_to} 有值）也记纯业务动作（{@code stage_to} 为空，如认领、导出、清除）。
+     * 把后者算进"阶段停留"会让停留时长出现 0 秒的假段落，Top3 直接被噪声占满。</p>
+     *
+     * <p><b>为什么下界是 {@code lookbackFrom} 而不是窗口起点</b>：停留时长 = 相邻两条审计之差。
+     * 窗口内第一条流转的"上一跳"通常落在窗口<b>之前</b>；只取窗口内的话，
+     * 每条需求的第一段停留全部丢失，样本系统性偏少（设计 §3.2 M5 的偏差②）。
+     * 调用方按 {@code app.insights.dwell-lookback-days}（默认 90）把下界往前推。</p>
+     *
+     * <p><b>索引</b>：{@code idx_al_created_at}（V21:17）。V44 明确<b>不给 audit_log 加索引</b>
+     * ——三条既有索引已经覆盖本设计全部 audit 查询（理由写在 V44 ④ 段）。</p>
+     *
+     * @param lookbackFrom 回溯下界（含）
+     * @param toExclusive  窗口上界（不含）
+     * @return 阶段流转投影行（不排序：分组与排序在内存按 requirementId 做）
+     */
+    @Query("select new com.bank.aird.repository.insights.AuditHopRow("
+            + "a.requirementId, a.stageTo, a.createdAt) "
+            + "from AuditLog a "
+            + "where a.stageTo is not null and a.createdAt >= :lookbackFrom and a.createdAt < :toExclusive")
+    java.util.List<com.bank.aird.repository.insights.AuditHopRow> findHops(
+            @Param("lookbackFrom") java.time.Instant lookbackFrom,
+            @Param("toExclusive") java.time.Instant toExclusive);
 }
