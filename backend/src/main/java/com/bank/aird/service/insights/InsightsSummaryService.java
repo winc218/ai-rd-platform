@@ -56,9 +56,6 @@ import java.util.Set;
 @Service
 public class InsightsSummaryService {
 
-    /** 扫描行数的慢查询阈值（设计 §9.2 R5 的分水岭：超过就必须改 SQL 聚合）。 */
-    private static final long SLOW_WARNING_ROWS = 200_000L;
-
     /** {@code AiRunRecorder} 的 5 个执行状态常量，直接复用而不是重写字面量。 */
     private static final String ST_SUCCESS = AiRunRecorder.STATUS_SUCCESS;
     private static final String ST_DEGRADED = AiRunRecorder.STATUS_DEGRADED;
@@ -129,7 +126,7 @@ public class InsightsSummaryService {
                         ? snapshot.latestAudit().createdAt() : null);
 
         return new InsightsSummaryVO(asOf, InsightsWindowVO.of(window), filters(rows), throughput,
-                quality, ai, claim, rows.scanStats(SLOW_WARNING_ROWS), banners);
+                quality, ai, claim, rows.scanStats(InsightsRowLoader.SLOW_WARNING_ROWS), banners);
     }
 
     // ==================== 一区：需求吞吐（M1–M4） ====================

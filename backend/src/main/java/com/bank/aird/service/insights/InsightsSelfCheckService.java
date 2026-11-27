@@ -1,5 +1,7 @@
 package com.bank.aird.service.insights;
 
+import com.bank.aird.dto.insights.SelfCheckVO;
+import com.bank.aird.dto.insights.WindowScanVO;
 import com.bank.aird.entity.AuditLog;
 import com.bank.aird.repository.AuditLogRepository;
 import com.bank.aird.repository.CodeGenTaskRepository;
@@ -12,7 +14,10 @@ import com.bank.aird.repository.TestReportIngestRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 全库行数快照 + 清除后审计缺失判定（{@code summary.banners} 与 T04 的 {@code /self-check} 共用）。
@@ -38,16 +43,18 @@ public class InsightsSelfCheckService {
     private final CodeGenTaskRepository codeGenTaskRepository;
     private final StageBlockRecordRepository stageBlockRecordRepository;
     private final TestReportIngestRepository testReportIngestRepository;
+    private final InsightsRowLoader insightsRowLoader;
 
     /**
      * @param requirementRepository       需求表计数
      * @param stageApprovalRepository     审批表计数
-     * @param auditLogRepository          审计计数 + 最新一条
-     * @param skillExecutionLogRepository AI 留痕计数
+     * @param auditLogRepository          审计计数 + 最新一条 + MIN/MAX
+     * @param skillExecutionLogRepository AI 留痕计数 + MIN/MAX
      * @param generationTaskRepository    生成任务计数（分支 B 的锚）
      * @param codeGenTaskRepository       编码任务计数（场景 B 的空库判定）
      * @param stageBlockRecordRepository  阻断记录计数
      * @param testReportIngestRepository  报告回执计数
+     * @param insightsRowLoader           可选的窗口扫描（与 summary 的 scanStats 同一实现）
      */
     public InsightsSelfCheckService(RequirementRepository requirementRepository,
                                     StageApprovalRepository stageApprovalRepository,
@@ -56,7 +63,8 @@ public class InsightsSelfCheckService {
                                     GenerationTaskRepository generationTaskRepository,
                                     CodeGenTaskRepository codeGenTaskRepository,
                                     StageBlockRecordRepository stageBlockRecordRepository,
-                                    TestReportIngestRepository testReportIngestRepository) {
+                                    TestReportIngestRepository testReportIngestRepository,
+                                    InsightsRowLoader insightsRowLoader) {
         this.requirementRepository = requirementRepository;
         this.stageApprovalRepository = stageApprovalRepository;
         this.auditLogRepository = auditLogRepository;
@@ -65,6 +73,7 @@ public class InsightsSelfCheckService {
         this.codeGenTaskRepository = codeGenTaskRepository;
         this.stageBlockRecordRepository = stageBlockRecordRepository;
         this.testReportIngestRepository = testReportIngestRepository;
+        this.insightsRowLoader = insightsRowLoader;
     }
 
     /**
@@ -164,5 +173,81 @@ public class InsightsSelfCheckService {
                 stageBlockRecordRepository.count(),
                 testReportIngestRepository.count(),
                 latestRef);
+    }
+
+    /**
+     * 组装 {@code /self-check} 的完整响应（T04）。
+     *
+     * <p><b>全库快照与窗口无关</b>：{@code tables} 永远返回；{@code windowScan} 只在调用方
+     * 传了 {@code windowDays} 时才有值。这样运维不传参数也能一眼看到"库里有没有数据"，
+     * 而想看"这次查询有多重"时再传窗口。</p>
+     *
+     * @param windowDays 可选窗口天数；null = 不返回窗口扫描块
+     * @param now        截至时刻（注入而不是 {@code Instant.now()}，测试要能定死）
+     * @return 自检响应
+     */
+    public SelfCheckVO selfCheck(Integer windowDays, Instant now) {
+        Snapshot snapshot = snapshot();
+        AuditLog newestBusiness = auditLogRepository
+                .findTopByActionNotOrderByCreatedAtDescIdDesc(PurgeDetector.DATA_PURGE_ACTION)
+                .orElse(null);
+
+        Instant skillEarliest = skillExecutionLogRepository.findEarliestStartedAt();
+        Instant skillLatest = skillExecutionLogRepository.findLatestStartedAt();
+        Instant auditEarliest = auditLogRepository.findEarliestCreatedAt();
+        Instant auditLatest = auditLogRepository.findLatestCreatedAt();
+
+        SelfCheckVO.DataWindow dataWindow = new SelfCheckVO.DataWindow(
+                skillEarliest, skillLatest, snapshot.skillExecutionLog(),
+                auditEarliest, auditLatest, snapshot.auditLog(),
+                "若最早记录的时间与你记忆中的首次使用相差整数小时（常见 8h），"
+                        + "说明存储时区与页面时区不一致（jdbc.time_zone 未配，见交付说明 D-3）");
+
+        WindowScanVO windowScan = null;
+        if (windowDays != null) {
+            InsightsWindow window = InsightsWindow.of(windowDays, now);
+            // 与 summary 的 scanStats 是同一个 LoadedRows.scanStats 实现（不传任何筛选）
+            windowScan = insightsRowLoader.load(window, now, null, null, null, null, null)
+                    .scanStats(InsightsRowLoader.SLOW_WARNING_ROWS);
+        }
+
+        return new SelfCheckVO(now, InsightsWindow.INSIGHTS_ZONE.getId(),
+                new SelfCheckVO.Tables(snapshot.requirement(), snapshot.stageApproval(), snapshot.auditLog(),
+                        snapshot.businessAuditLog(), snapshot.dataPurgeAudit(), snapshot.skillExecutionLog(),
+                        snapshot.generationTask(), snapshot.codeGenTask(), snapshot.stageBlockRecord(),
+                        snapshot.testReportIngest()),
+                new SelfCheckVO.LatestAudit(snapshot.latestAudit().action(),
+                        snapshot.latestAudit().requirementId(), snapshot.latestAudit().createdAt()),
+                snapshot.purgeSuspected(), snapshot.purgeEvidence(),
+                newestBusiness == null ? null : newestBusiness.getCreatedAt(),
+                dataWindow, healthWarnings(snapshot, skillLatest, now), windowScan);
+    }
+
+    /**
+     * 结构化健康告警（排障用，不是业务指标）。
+     *
+     * @param snapshot    全库快照
+     * @param skillLatest 最近一条 AI 留痕时间
+     * @param now         截至时刻
+     * @return 告警文案列表（无告警时为空列表）
+     */
+    private List<String> healthWarnings(Snapshot snapshot, Instant skillLatest, Instant now) {
+        List<String> warnings = new ArrayList<>();
+        if (snapshot.auditLog() == 0L) {
+            warnings.add("audit_log 里一条记录都没有：阶段停留时长（M5）与卡点滞留（M10）都会是空的，"
+                    + "这不是「没数据」，是「没有留痕」");
+        } else if (snapshot.businessAuditLog() == 0L) {
+            warnings.add("audit_log 只有清除动作（DATA_PURGE），没有任何业务审计："
+                    + "历史趋势已不可恢复（见横幅 D 的判定依据）");
+        }
+        if (snapshot.skillExecutionLog() == 0L) {
+            warnings.add("skill_execution_log 为空：三区（AI 执行）全部为空态");
+        } else if (skillLatest == null || skillLatest.isBefore(now.minus(Duration.ofDays(7)))) {
+            warnings.add("skill_execution_log 最近 7 天没有新记录：真实模型用量可能已停止上报");
+        }
+        if (snapshot.generationTask() == 0L) {
+            warnings.add("generation_task 为空：若本库有真实需求，说明 AI 生成从未被触发过");
+        }
+        return List.copyOf(warnings);
     }
 }

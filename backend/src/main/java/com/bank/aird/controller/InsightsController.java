@@ -5,8 +5,12 @@ import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.InsightsConfig;
 import com.bank.aird.dto.insights.InsightsStatusVO;
 import com.bank.aird.dto.insights.InsightsSummaryVO;
+import com.bank.aird.dto.insights.PatrolVO;
+import com.bank.aird.dto.insights.SelfCheckVO;
 import com.bank.aird.enums.MergedStageEnum;
 import com.bank.aird.enums.SkillStageEnum;
+import com.bank.aird.service.insights.InsightsPatrolService;
+import com.bank.aird.service.insights.InsightsSelfCheckService;
 import com.bank.aird.service.insights.InsightsSummaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,15 +67,23 @@ public class InsightsController extends BaseController {
 
     private final InsightsConfig insightsConfig;
     private final InsightsSummaryService insightsSummaryService;
+    private final InsightsPatrolService insightsPatrolService;
+    private final InsightsSelfCheckService insightsSelfCheckService;
 
     /**
-     * @param insightsConfig         看板配置（开关 + 默认窗口）
-     * @param insightsSummaryService 四区聚合
+     * @param insightsConfig          看板配置（开关 + 默认窗口）
+     * @param insightsSummaryService  四区聚合
+     * @param insightsPatrolService   巡检 P1–P7（只报不处置）
+     * @param insightsSelfCheckService 数据自检
      */
     public InsightsController(InsightsConfig insightsConfig,
-                              InsightsSummaryService insightsSummaryService) {
+                              InsightsSummaryService insightsSummaryService,
+                              InsightsPatrolService insightsPatrolService,
+                              InsightsSelfCheckService insightsSelfCheckService) {
         this.insightsConfig = insightsConfig;
         this.insightsSummaryService = insightsSummaryService;
+        this.insightsPatrolService = insightsPatrolService;
+        this.insightsSelfCheckService = insightsSelfCheckService;
     }
 
     /**
@@ -125,15 +137,15 @@ public class InsightsController extends BaseController {
     /**
      * 巡检清单（P1–P7），<b>不使用窗口</b>（阈值全部走 {@code app.insights.patrol.*}）。
      *
-     * <p><b>T01 阶段状态</b>：开关判定已生效；巡检项由 T04 接入 {@code InsightsPatrolService}。</p>
+     * <p><b>只报不处置</b>：本方法背后没有任何写操作，{@code readOnlyNotice} 把这句话
+     * 下发给页面（服务端与页面说同一句话，出自 {@code InsightsPatrolService.READ_ONLY_NOTICE}）。</p>
      *
-     * @return 巡检清单（T04 前为 {@code null}）
+     * @return 巡检清单（含本次生效的 7 条阈值）
      */
     @GetMapping("/patrol")
-    public ApiResponse<Void> patrol() {
+    public ApiResponse<PatrolVO> patrol() {
         assertEnabled();
-        // T04 接入 InsightsPatrolService 后返回 7 类巡检项与本次生效阈值。
-        return ApiResponse.ok();
+        return ApiResponse.ok(insightsPatrolService.patrol(Instant.now()));
     }
 
     /**
@@ -142,18 +154,15 @@ public class InsightsController extends BaseController {
      * <p><b>为什么独立成接口</b>：summary 自己坏掉时（超时 / 空数据），仍要能诊断"到底是没数据还是算错了"。
      * 全库快照部分与窗口无关，窗口只是可选附加项。</p>
      *
-     * <p><b>T01 阶段状态</b>：开关判定与 {@code windowDays} 校验已生效；快照与横幅判据由 T04 接入。</p>
-     *
      * @param windowDays 可选；不传则返回体中不含窗口扫描块。传了必须是 7 / 30 / 90
-     * @return 自检快照（T04 前为 {@code null}）
+     * @return 自检快照
      */
     @GetMapping("/self-check")
-    public ApiResponse<Void> selfCheck(@RequestParam(required = false) Integer windowDays) {
+    public ApiResponse<SelfCheckVO> selfCheck(@RequestParam(required = false) Integer windowDays) {
         assertEnabled();
         Integer normalizedWindowDays = windowDays == null ? null : resolveWindowDays(windowDays);
         log.debug("insights.self-check 入参：windowDays={}", normalizedWindowDays);
-        // T04 接入 InsightsSelfCheckService 后返回全库快照 + purgeSuspected + dataWindow。
-        return ApiResponse.ok();
+        return ApiResponse.ok(insightsSelfCheckService.selfCheck(normalizedWindowDays, Instant.now()));
     }
 
     /**

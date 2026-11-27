@@ -75,4 +75,24 @@ public interface SkillExecutionLogRepository extends JpaRepository<SkillExecutio
             + "where l.startedAt >= :fromInclusive and l.startedAt < :toExclusive")
     List<AiRow> findWindowRows(@Param("fromInclusive") Instant fromInclusive,
                                @Param("toExclusive") Instant toExclusive);
+
+    /**
+     * 全表最早的 {@code started_at}（self-check 的 {@code dataWindow}）。
+     *
+     * <p>用途是"时区体检"：把最早一条记录的时间摆到页面上，客户能发现
+     * "这跟我第一次用的时间差了整 8 小时"——这是存储时区偏移唯一的人工可发现路径
+     * （自动发现要改 {@code jdbc.time_zone}，属本轮禁区 D-3）。</p>
+     *
+     * @return 最早时刻；表为空时 null
+     */
+    @Query("select min(l.startedAt) from SkillExecutionLog l where l.startedAt is not null")
+    Instant findEarliestStartedAt();
+
+    /**
+     * 全表最晚的 {@code started_at}（self-check：判断"最近 7 天是否完全没新记录"）。
+     *
+     * @return 最晚时刻；表为空时 null
+     */
+    @Query("select max(l.startedAt) from SkillExecutionLog l where l.startedAt is not null")
+    Instant findLatestStartedAt();
 }

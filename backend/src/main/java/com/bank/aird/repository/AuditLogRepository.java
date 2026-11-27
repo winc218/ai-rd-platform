@@ -100,4 +100,34 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
      * @return 条数
      */
     long countByActionNot(String action);
+
+    /**
+     * 最近一条<b>业务</b>审计（排除某个动作）—— self-check 的 {@code newestBusinessAuditAt}。
+     *
+     * <p>为什么要排除：清除动作会写一条 {@code DATA_PURGE}，它不是业务动作。
+     * 不排除的话，"最后一次真实业务动作是什么时候"会被清除动作本身覆盖，
+     * 于是"清除后还有没有人在用"这个问题永远答不出来。</p>
+     *
+     * <p>排序沿用本类定死的双键纪律 {@code created_at DESC, id DESC}（同毫秒也必须稳定）。</p>
+     *
+     * @param action 要排除的动作名（{@code DATA_PURGE}）
+     * @return 最近一条业务审计；没有则为空
+     */
+    java.util.Optional<AuditLog> findTopByActionNotOrderByCreatedAtDescIdDesc(String action);
+
+    /**
+     * 全表最早 {@code created_at}（self-check 的 {@code dataWindow}，时区体检用）。
+     *
+     * @return 最早时刻；表为空时 null
+     */
+    @Query("select min(a.createdAt) from AuditLog a where a.createdAt is not null")
+    java.time.Instant findEarliestCreatedAt();
+
+    /**
+     * 全表最晚 {@code created_at}（self-check 的 {@code dataWindow}）。
+     *
+     * @return 最晚时刻；表为空时 null
+     */
+    @Query("select max(a.createdAt) from AuditLog a where a.createdAt is not null")
+    java.time.Instant findLatestCreatedAt();
 }

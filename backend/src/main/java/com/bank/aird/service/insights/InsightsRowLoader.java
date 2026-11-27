@@ -103,6 +103,15 @@ public class InsightsRowLoader {
     public static final String MODE_UNKNOWN = "UNKNOWN";
 
     /**
+     * 扫描行数的慢查询阈值（设计 §9.2 R5 的分水岭：任一类超过就说明"内存筛选"这套策略到头了，
+     * 必须改 SQL 聚合或加日汇总表）。
+     *
+     * <p>放在本类是因为<b>数行数的人在这里</b>；summary 与 self-check 都引用这一个常量，
+     * 避免"两个页面各自判断数据量大"的经典分叉。</p>
+     */
+    public static final long SLOW_WARNING_ROWS = 200_000L;
+
+    /**
      * 一次请求取到的全部行（已按 5 个筛选过）。
      *
      * @param window              时间窗
