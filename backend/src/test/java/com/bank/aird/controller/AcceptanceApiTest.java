@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,12 +94,9 @@ class AcceptanceApiTest {
         assertEquals(200, resp.getStatusCode().value(), text(resp));
 
         JsonNode data = json(text(resp)).path("data");
-        assertEquals("C_ACCEPTED_WITH_BASIS", data.path("state").asText(),
-                "响应必须带六态（前端零字面量，文案与状态只能来自后端）：" + text(resp));
-        assertEquals("人工声明", data.path("basis").get(0).path("kindLabel").asText());
-        assertTrue(data.path("basis").get(0).path("stateStatement").asText().contains("平台未核实"),
-                "人工声明的整句必须由后端给，且必须明说平台未核实；实际："
-                        + data.path("basis").get(0).path("stateStatement").asText());
+        assertEquals("C_ACCEPTED_WITH_BASIS", data.path("acceptanceState").asText(),
+                "响应必须带六态名（前端零字面量，状态只能来自后端）：" + text(resp));
+        assertEquals(1, data.path("basisCount").asInt(), "挂了几条依据必须由后端算好：" + text(resp));
 
         Long rows = jdbc.queryForObject("select count(*) from acceptance_basis where ac_id = ?",
                 Long.class, ac.getId());
@@ -128,17 +126,21 @@ class AcceptanceApiTest {
         ResponseEntity<byte[]> resp = put(token, "/api/v1/acs/" + ac.getId() + "/basis",
                 "{\"basis\":[{\"kind\":\"MANUAL\",\"statement\":\"补挂的依据\"}]}");
         assertEquals(200, resp.getStatusCode().value(), text(resp));
-        assertEquals(2, json(text(resp)).path("data").path("basis").size(),
-                "补挂后应返回 2 条依据：" + text(resp));
+        assertEquals(2, json(text(resp)).path("data").path("basisCount").asInt(),
+                "补挂后 basisCount 应为 2：" + text(resp));
 
         Long rows = jdbc.queryForObject("select count(*) from acceptance_basis where ac_id = ?",
                 Long.class, ac.getId());
         assertEquals(2L, rows);
+
+        ResponseEntity<byte[]> bases = get(token, "/api/v1/acs/" + ac.getId() + "/bases");
+        assertEquals(2, json(text(bases)).path("data").size(),
+                "明细端点必须能看到 2 条：" + text(bases));
     }
 
     @Test
-    @DisplayName("列表接口：/acs 返回 state 与 basis（前端靠它渲染，不需要自己算）")
-    void listAcsCarriesStateAndBasis() throws Exception {
+    @DisplayName("列表接口 /acs：开启态只多 3 个键（state / basisCount / pendingReason），不内嵌依据明细")
+    void listAcsCarriesCompactState() throws Exception {
         String token = login("admin");
         assertEquals(200, put(token, "/api/v1/acs/" + ac.getId() + "/accept",
                 "{\"exempt\":{\"reason\":\"本条为文案类验收条件，交付物为需规正文本身\"}}").getStatusCode().value());
@@ -147,11 +149,32 @@ class AcceptanceApiTest {
         assertEquals(200, resp.getStatusCode().value(), text(resp));
         JsonNode list = json(text(resp)).path("data");
         assertEquals(1, list.size());
-        assertEquals("D_ACCEPTED_EXEMPT", list.get(0).path("state").asText(), text(resp));
-        assertTrue(list.get(0).path("gateSatisfied").asBoolean(), "免证验收满足门禁（D 态）");
-        assertEquals("本条为文案类验收条件，交付物为需规正文本身",
-                list.get(0).path("exemptReason").asText());
-        assertEquals(0, list.get(0).path("basis").size(), "D 态的依据条数必须是 0（免证不进依据表）");
+        JsonNode vo = list.get(0);
+        assertEquals("D_ACCEPTED_EXEMPT", vo.path("acceptanceState").asText(), text(resp));
+        assertEquals(0, vo.path("basisCount").asInt(), "D 态的依据条数必须是 0（免证不进依据表）");
+        assertTrue(vo.path("pendingReason").isNull(), "D 态满足门禁，pendingReason 必须为 null");
+        assertFalse(vo.has("basis"), "/acs 是列表接口，不得内嵌依据明细（那是 /acs/{id}/bases 的事）");
+        assertFalse(vo.has("exemptReason"), "exemptReason 不在本轮裁决的 3 个扩展字段里：" + text(resp));
+    }
+
+    @Test
+    @DisplayName("依据明细端点 GET /acs/{id}/bases：返回该 AC 的依据行（含人工声明的整句）")
+    void basesEndpointReturnsBasisRows() throws Exception {
+        String token = login("admin");
+        assertEquals(200, put(token, "/api/v1/acs/" + ac.getId() + "/accept",
+                "{\"basis\":[{\"kind\":\"MANUAL\",\"statement\":\"演示会现场逐条走查通过\","
+                        + "\"refText\":\"MTG-2026-11-26\"}]}").getStatusCode().value());
+
+        ResponseEntity<byte[]> resp = get(token, "/api/v1/acs/" + ac.getId() + "/bases");
+        assertEquals(200, resp.getStatusCode().value(), text(resp));
+        JsonNode rows = json(text(resp)).path("data");
+        assertEquals(1, rows.size(), text(resp));
+        assertEquals("MANUAL", rows.get(0).path("kind").asText());
+        assertEquals("人工声明", rows.get(0).path("kindLabel").asText());
+        assertTrue(rows.get(0).path("stateStatement").asText().contains("平台未核实"),
+                "人工声明的整句必须由后端给，并明说平台未核实；实际："
+                        + rows.get(0).path("stateStatement").asText());
+        assertEquals("MTG-2026-11-26", rows.get(0).path("refText").asText());
     }
 
     // ---------- helpers ----------

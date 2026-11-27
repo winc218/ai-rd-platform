@@ -200,11 +200,19 @@ public class FeatureStoryController extends BaseController {
     // ---------- AC ----------
 
     @GetMapping("/user-stories/{id}/acs")
-    public ApiResponse<Object> listAcs(@PathVariable Long id,
-                                       @RequestParam(name = "includeVoided", required = false,
-                                               defaultValue = "false") boolean includeVoided) {
-        // 默认只返回当前轮未作废的依据；includeVoided=true 供审计对照（含 voidedByUnaccept=true）
-        return ApiResponse.ok(acService.toVOs(acService.listByStory(id), includeVoided));
+    public ApiResponse<Object> listAcs(@PathVariable Long id) {
+        // 关闭态 = 改造前那 12 个键；开启态 = 12 + acceptanceState/basisCount/pendingReason
+        return ApiResponse.ok(acService.toVOs(acService.listByStory(id)));
+    }
+
+    /**
+     * 单条 AC 的依据明细（抽屉里展示依据行、选依据时用）。<b>关闭态 404</b>。
+     */
+    @GetMapping("/acs/{id}/bases")
+    public ApiResponse<Object> listBases(@PathVariable Long id,
+                                         @RequestParam(name = "includeVoided", required = false,
+                                                 defaultValue = "false") boolean includeVoided) {
+        return ApiResponse.ok(acService.listBases(id, includeVoided));
     }
 
     /** AC 澄清确认（计划会，需求详情内）。 */

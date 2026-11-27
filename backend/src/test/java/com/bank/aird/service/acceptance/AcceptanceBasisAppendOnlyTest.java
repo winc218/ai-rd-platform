@@ -141,12 +141,14 @@ class AcceptanceBasisAppendOnlyTest {
         assertEquals(3, currentRound.get(0).getSeq());
 
         Map<String, Object> vo = acService.toVO(acService.getOrThrow(ac.getId()));
-        assertEquals("C_ACCEPTED_WITH_BASIS", vo.get("state"));
-        assertEquals(Boolean.TRUE, vo.get("gateSatisfied"));
-        @SuppressWarnings("unchecked")
-        List<Object> basisInVo = (List<Object>) vo.get("basis");
-        assertEquals(1, basisInVo.size(),
-                "VO 只返回当前轮未作废的依据（默认不含历史轮次），实际 " + basisInVo.size() + " 条");
+        assertEquals("C_ACCEPTED_WITH_BASIS", vo.get("acceptanceState"));
+        assertEquals(1, vo.get("basisCount"),
+                "列表 VO 的 basisCount 必须只数「当前轮 ∧ 未作废」：把第 1 轮那 2 条算进来就等于"
+                        + "「撤销 → 重验收」根本没隔离");
+        assertEquals(1, acService.listBases(ac.getId(), false).size(),
+                "依据明细（默认只当前轮）必须是 1 条，实际 " + acService.listBases(ac.getId(), false).size());
+        assertEquals(3, acService.listBases(ac.getId(), true).size(),
+                "includeVoided=true 时审计视图必须是全部 3 条（行数不减）");
     }
 
     @Test

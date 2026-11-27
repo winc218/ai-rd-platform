@@ -113,8 +113,10 @@ class AcceptanceBasisAttachTest {
         assertFalse(row.getVoidedByUnaccept());
 
         Map<String, Object> vo = acService.toVO(ac);
-        assertEquals("C_ACCEPTED_WITH_BASIS", vo.get("state"));
-        assertEquals(Boolean.TRUE, vo.get("gateSatisfied"));
+        assertEquals("C_ACCEPTED_WITH_BASIS", vo.get("acceptanceState"));
+        assertEquals(1, vo.get("basisCount"));
+        assertEquals(1, acService.listBases(ac.getId(), false).size(),
+                "依据明细走 /acs/{id}/bases（列表 VO 不内嵌依据）");
     }
 
     @Test

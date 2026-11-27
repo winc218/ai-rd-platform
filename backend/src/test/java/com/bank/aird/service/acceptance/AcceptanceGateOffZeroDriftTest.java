@@ -86,12 +86,12 @@ class AcceptanceGateOffZeroDriftTest {
 
         assertEquals(0L, basisRepository.countByAcId(ac.getId()),
                 "关闭态不产生任何依据行（关闭 = 不采集）");
-
-        Map<String, Object> vo = acService.toVO(ac);
-        assertEquals("E_ACCEPTED_GATE_OFF", vo.get("state"),
-                "关闭期间完成的验收是 E 态：开启后必须重新验收（否则门禁开启当天历史全通过）");
-        assertEquals(Boolean.FALSE, vo.get("gateSatisfied"));
-        assertEquals(Boolean.TRUE, vo.get("needsReaccept"));
+        // 六态不进关闭态的 VO（零漂移，见 4-e）；但 E 态这件事必须能从库里读出来——
+        // 它是开启后「必须重新验收」的唯一依据。
+        assertEquals("E_ACCEPTED_GATE_OFF", com.bank.aird.service.acceptance.AcAcceptanceStates
+                        .classify(accepted.getStatus(), accepted.getAcceptedAt(), accepted.getAcceptRound(),
+                                0, accepted.getExemptAt(), accepted.getGateAtAccept()).name(),
+                "关闭期间完成的验收必须是 E 态：开启后要重新验收（否则门禁开启当天历史全通过）");
     }
 
     @Test
@@ -138,16 +138,27 @@ class AcceptanceGateOffZeroDriftTest {
     }
 
     @Test
-    @DisplayName("判据 4-e /acs 的 VO 是 additive：12 个旧 key 一个不少，新 key 只是追加")
-    void acVoKeepsAllLegacyKeys() {
+    @DisplayName("判据 4-e 关闭态 /acs 的 VO 恰好 12 个键（写死），一个不多一个不少")
+    void closedGateAcVoHasExactlyTwelveKeys() {
         acService.accept(ac.getId(), operatorId);
         Map<String, Object> vo = acService.toVO(acService.getOrThrow(ac.getId()));
 
-        for (String legacyKey : new String[]{"id", "userStoryId", "code", "content", "status", "statusLabel",
-                "clarifiedBy", "clarifiedByName", "clarifiedAt", "acceptedBy", "acceptedByName", "acceptedAt"}) {
-            assertTrue(vo.containsKey(legacyKey), "旧字段 " + legacyKey + " 不能消失（additive 而不是替换）");
+        assertEquals(List.copyOf(LEGACY_KEYS), List.copyOf(vo.keySet()),
+                "关闭态的 /acs 响应必须与改造前逐字段相同（本仓无全局 NON_NULL、零 @JsonInclude，"
+                        + "多一个 put 就多一个字段）。这里连<b>顺序</b>一起比：前端与快照对比都依赖插入序。"
+                        + "实际键集合：" + vo.keySet());
+        assertEquals(12, vo.size(), "关闭态键数必须恰好 12");
+        // 反向：任何 V45 才有的字段都不得出现在关闭态
+        for (String forbidden : new String[]{"acceptanceState", "basisCount", "pendingReason", "basis",
+                "acceptRound", "gateAtAccept", "exemptReason", "state", "gateSatisfied"}) {
+            assertFalse(vo.containsKey(forbidden),
+                    "关闭态不得出现 V45 字段 " + forbidden + "，实际键集合：" + vo.keySet());
         }
-        assertEquals(Boolean.FALSE, vo.get("gateSatisfied"), "关闭态的 E 不满足门禁");
-        assertTrue(vo.get("basis") instanceof List, "basis 永不为 null（无依据为 []），实际：" + vo.get("basis"));
     }
+
+    /** 改造前那 12 个键（顺序即 LinkedHashMap 的插入序，前端与快照对比都依赖它）。 */
+    private static final java.util.LinkedHashSet<String> LEGACY_KEYS = new java.util.LinkedHashSet<>(List.of(
+            "id", "userStoryId", "code", "content", "status", "statusLabel",
+            "clarifiedBy", "clarifiedByName", "clarifiedAt",
+            "acceptedBy", "acceptedByName", "acceptedAt"));
 }

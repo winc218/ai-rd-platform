@@ -20,13 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -320,133 +317,102 @@ public class AcService {
 
     /** 单条 AC 的展示对象（既有调用点零改动：内部走批量实现）。 */
     public Map<String, Object> toVO(AcceptanceCriteria ac) {
-        return toVOs(List.of(ac), false).get(0);
-    }
-
-    /** 一批 AC 的展示对象（默认只带当前轮有效依据）。 */
-    public List<Map<String, Object>> toVOs(List<AcceptanceCriteria> acs) {
-        return toVOs(acs, false);
+        return toVOs(List.of(ac)).get(0);
     }
 
     /**
-     * 一批 AC 的展示对象（{@code GET /user-stories/{id}/acs} 的响应元素）。设计 §4.7。
+     * 一批 AC 的展示对象（{@code GET /user-stories/{id}/acs} 的响应元素）。
      *
-     * <p><b>这是 additive 的接口变更</b>：关闭态也返回新字段。理由是前端要靠
-     * {@code gateAtAccept is null} 与 {@code GATE_OFF} 的差别渲染"机制启用前"与
-     * "未启用期间完成"两种文案——后端不给，前端就只能猜（设计 §10.2 已记入待确认项）。</p>
+     * <p><b>形状随开关变化（lead 最终裁决）</b>：</p>
+     * <ul>
+     *   <li><b>关闭态：恰好 12 个键</b>，与改造前逐字段相同——这是"关掉就是老系统"的硬要求
+     *       （本仓无全局 {@code NON_NULL}、零 {@code @JsonInclude}，多一个 {@code put}
+     *       响应就多一个字段，D0 的"key 集合逐字段相等"当场破）。</li>
+     *   <li><b>开启态：12 + 3</b>（{@code acceptanceState} / {@code basisCount} / {@code pendingReason}）。</li>
+     * </ul>
      *
-     * @param acs           一批 AC（可以跨故事）
-     * @param includeVoided true = 依据里连作废行一并返回（审计对照）
+     * <p><b>为什么是条件扩展而不是"依据另走独立端点"</b>：迭代详情一屏 10 个故事 × 5 条 AC，
+     * 独立取数就是 50 次请求。条件扩展额外请求为 0，且关闭态能做到字节级零漂移。</p>
+     *
+     * <p>{@code pendingReason} 的 null 语义是"没有待办"（{@code gateSatisfied} 的 C/D 两态）；
+     * 非 null 时它就是那句可执行的说明，前端直接渲染，不在 .tsx 里重写。</p>
+     *
+     * @param acs 一批 AC（可以跨故事）
      * @return 与入参同序的 VO 列表
      */
-    public List<Map<String, Object>> toVOs(List<AcceptanceCriteria> acs, boolean includeVoided) {
+    public List<Map<String, Object>> toVOs(List<AcceptanceCriteria> acs) {
         if (acs == null || acs.isEmpty()) {
             return List.of();
         }
-        Set<Long> storyIds = new LinkedHashSet<>();
-        for (AcceptanceCriteria ac : acs) {
-            storyIds.add(ac.getUserStoryId());
-        }
-        Map<Long, UserStory> storyById = new LinkedHashMap<>();
-        for (UserStory story : userStoryRepository.findAllById(storyIds)) {
-            storyById.put(story.getId(), story);
-        }
-
-        // 按需求分组取依据：不同故事的 AC 可能属于不同需求（详情页一次拉多个特性时会这样）
-        Map<Long, List<AcceptanceCriteria>> byRequirement = new LinkedHashMap<>();
-        for (AcceptanceCriteria ac : acs) {
-            UserStory story = storyById.get(ac.getUserStoryId());
-            Long requirementId = story == null ? null : story.getRequirementId();
-            byRequirement.computeIfAbsent(requirementId, key -> new ArrayList<>()).add(ac);
-        }
-        Map<Long, List<AcBasisVO>> basisByAc = new LinkedHashMap<>();
-        for (Map.Entry<Long, List<AcceptanceCriteria>> entry : byRequirement.entrySet()) {
-            basisByAc.putAll(acBasisService.toVOs(entry.getValue(), entry.getKey(), includeVoided));
-        }
-
-        Map<Long, Boolean> storyAllClarified = new LinkedHashMap<>();
         List<Map<String, Object>> result = new ArrayList<>(acs.size());
+        if (!acceptanceConfig.isGateEnabled()) {
+            // 关闭态：12 键，一个不多；除主键外不发任何查询（依据、事实一概不碰）
+            for (AcceptanceCriteria ac : acs) {
+                result.add(legacyVO(ac));
+            }
+            return result;
+        }
+        Map<Long, Integer> activeCounts = acBasisService.activeCounts(acs);
         for (AcceptanceCriteria ac : acs) {
-            UserStory story = storyById.get(ac.getUserStoryId());
-            List<AcBasisVO> basis = basisByAc.getOrDefault(ac.getId(), List.of());
+            Map<String, Object> vo = legacyVO(ac);
+            int basisCount = activeCounts.getOrDefault(ac.getId(), 0);
             AcAcceptanceState state = AcAcceptanceStates.classify(
                     ac.getStatus(),
                     ac.getAcceptedAt(),
                     ac.getAcceptRound(),
-                    currentRoundActiveCount(basis, ac.getAcceptRound()),
+                    basisCount,
                     ac.getExemptAt(),
                     ac.getGateAtAccept());
-
-            Map<String, Object> vo = new LinkedHashMap<>();
-            vo.put("id", ac.getId());
-            vo.put("userStoryId", ac.getUserStoryId());
-            vo.put("code", ac.getCode());
-            vo.put("content", ac.getContent());
-            vo.put("status", ac.getStatus());
-            vo.put("statusLabel", ac.getStatus().getLabel());
-            vo.put("clarifiedBy", ac.getClarifiedBy());
-            vo.put("clarifiedByName", userService.nameOf(ac.getClarifiedBy()));
-            vo.put("clarifiedAt", ac.getClarifiedAt());
-            vo.put("acceptedBy", ac.getAcceptedBy());
-            vo.put("acceptedByName", userService.nameOf(ac.getAcceptedBy()));
-            vo.put("acceptedAt", ac.getAcceptedAt());
-            // ---------- V45 新增（additive） ----------
-            vo.put("acceptRound", ac.getAcceptRound());
-            vo.put("gateAtAccept", ac.getGateAtAccept());
-            vo.put("gateAtAcceptLabel", ac.getGateAtAccept() == null ? null : ac.getGateAtAccept().getLabel());
-            vo.put("exemptReason", ac.getExemptReason());
-            vo.put("exemptBy", ac.getExemptBy());
-            vo.put("exemptByName", userService.nameOf(ac.getExemptBy()));
-            vo.put("exemptAt", ac.getExemptAt());
-            vo.put("state", state.name());
-            vo.put("stateLabel", state.getLabel());
-            vo.put("stateStatement", state.getStatement());
-            vo.put("gateSatisfied", AcAcceptanceStates.gateSatisfied(state));
-            vo.put("needsReaccept", state == AcAcceptanceState.E_ACCEPTED_GATE_OFF
-                    || state == AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM);
-            boolean activeVersion = story == null || story.isActiveVersion();
-            vo.put("canClarify", activeVersion);
-            vo.put("canAccept", activeVersion && story != null
-                    && storyAllClarified.computeIfAbsent(story.getId(), this::isAllAcClarified));
-            vo.put("canAttachBasis", ac.getAcceptedAt() != null
-                    && ac.getGateAtAccept() == AcceptGateState.GATE_ON);
-            vo.put("basis", basis);
+            vo.put("acceptanceState", state.name());
+            vo.put("basisCount", basisCount);
+            vo.put("pendingReason",
+                    AcAcceptanceStates.gateSatisfied(state) ? null : state.getStatement());
             result.add(vo);
         }
         return result;
     }
 
-    /** 故事是否全部澄清（与 {@link UserStoryService#isAllAcClarified} 同口径）。 */
-    private boolean isAllAcClarified(Long storyId) {
-        long total = acRepository.countByUserStoryId(storyId);
-        if (total == 0) {
-            return false;
+    /**
+     * 单条 AC 的依据明细（{@code GET /acs/{id}/bases}）：抽屉里展示依据行、选依据时用。
+     *
+     * <p><b>关闭态 404</b>，与 {@code /acceptance-summary} 同口径：语义是"这套数据在本部署里不存在"，
+     * 不是"这条 AC 查不到"。两个 404 的文案必须能区分开，否则排障时分不清是没开开关还是 id 错了。</p>
+     *
+     * @param acId          AC 主键
+     * @param includeVoided true = 连作废行一并返回（审计对照）
+     * @return 依据明细（无依据为 []）
+     */
+    public List<AcBasisVO> listBases(Long acId, boolean includeVoided) {
+        if (!acceptanceConfig.isGateEnabled()) {
+            throw BusinessException.notFound(
+                    "验收核验未启用（app.acceptance.gate.enabled=false），本接口不提供数据");
         }
-        return acRepository.countByUserStoryIdAndStatus(storyId, AcStatus.CLARIFIED) == total;
+        AcceptanceCriteria ac = getOrThrow(acId);
+        Long requirementId = userStoryRepository.findById(ac.getUserStoryId())
+                .map(UserStory::getRequirementId).orElse(null);
+        return acBasisService.toVOs(List.of(ac), requirementId, includeVoided)
+                .getOrDefault(acId, List.of());
     }
 
     /**
-     * 当前轮的有效依据条数（判定 C 态的唯一输入）。
-     *
-     * <p>为什么不用 {@code basis.size()}：{@code includeVoided=true} 时列表里混着上一轮的作废行，
-     * 直接数会把"已撤销的验收"算成"有依据"。</p>
+     * 改造前那 12 个键（<b>顺序与值都必须一模一样</b>，顺序变了会让前端的字段序断言/快照对比失准）。
      */
-    private static int currentRoundActiveCount(Collection<AcBasisVO> basis, Integer acceptRound) {
-        if (basis == null || basis.isEmpty() || acceptRound == null) {
-            return 0;
-        }
-        int count = 0;
-        for (AcBasisVO vo : basis) {
-            if (vo.voidedByUnaccept()) {
-                continue;
-            }
-            if (Objects.equals(acceptRound, vo.acceptRound())) {
-                count++;
-            }
-        }
-        return count;
+    private Map<String, Object> legacyVO(AcceptanceCriteria ac) {
+        Map<String, Object> vo = new LinkedHashMap<>();
+        vo.put("id", ac.getId());
+        vo.put("userStoryId", ac.getUserStoryId());
+        vo.put("code", ac.getCode());
+        vo.put("content", ac.getContent());
+        vo.put("status", ac.getStatus());
+        vo.put("statusLabel", ac.getStatus().getLabel());
+        vo.put("clarifiedBy", ac.getClarifiedBy());
+        vo.put("clarifiedByName", userService.nameOf(ac.getClarifiedBy()));
+        vo.put("clarifiedAt", ac.getClarifiedAt());
+        vo.put("acceptedBy", ac.getAcceptedBy());
+        vo.put("acceptedByName", userService.nameOf(ac.getAcceptedBy()));
+        vo.put("acceptedAt", ac.getAcceptedAt());
+        return vo;
     }
-
     private static int nextRound(AcceptanceCriteria ac) {
         return ac.getAcceptRound() == null ? 1 : ac.getAcceptRound() + 1;
     }
