@@ -66,4 +66,25 @@ public class StageApproval {
 
     /** 生成任务响应完成时间（= 该条打回意见被闭环的时间）。 */
     private Instant respondedAt;
+
+    // ---------- V45：⑧ 验收门禁判定记录（PRD §4.4 / A4；全 nullable） ----------
+
+    /**
+     * 本次 ⑧ 确认的门禁判定结论：{@code GATE_OFF}（关闭时<b>也写</b>）/
+     * {@code GATE_PASS}（开启且通过）。
+     *
+     * <p>其它阶段、其它动作、历史行一律 null。必须挂在<b>这一条</b>审批留痕自身：
+     * 另起一行会污染"⑧ 确认了几次"这个数（v1.4 §3.2 M2 就用
+     * {@code stage='TEST_REPORT' AND action='APPROVE'} 当唯一锚点）；
+     * 写进 {@link #comment} 会让机器事实寄生在人工可编辑字段上。</p>
+     */
+    @Column(name = "acceptance_gate_result", length = 16)
+    private String acceptanceGateResult;
+
+    /**
+     * 通过时的计数快照（JSON）。{@code GATE_OFF} 时<b>必须为 null</b>——
+     * 关闭态不统计，留下统计值会被读成"当时核验过"。
+     */
+    @Column(name = "acceptance_gate_snapshot_json", columnDefinition = "TEXT")
+    private String acceptanceGateSnapshotJson;
 }

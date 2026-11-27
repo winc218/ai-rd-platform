@@ -39,6 +39,8 @@ public enum PurgeDomainEnum {
                     "feature",
                     "user_story",
                     "acceptance_criteria",
+                    // V45：AC 验收依据（不随需求域清理会变成孤儿行，且它属于同一条业务事实）
+                    "acceptance_basis",
                     "review_record",
                     "stage_approval",
                     "stage_block_record",

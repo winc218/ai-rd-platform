@@ -1,0 +1,46 @@
+package com.bank.aird.enums;
+
+/**
+ * 依据行四态（设计 §3.2），与 AC 六态<b>正交</b>：
+ * 依据失效 ≠ 验收失效（一条依据的记录查不到了，那条 AC 仍然是「已验收、有依据」）。
+ *
+ * <p><b>{@link #FACT_CHANGED} 现实中不可达</b>：两类事实表都是只追加不可改
+ * （{@code test_report_ingest} / {@code code_gen_verify_record}），所以"挂载后结论变了"
+ * 在当前事实源上不可能发生，现实里只会出现 {@link #FACT_VANISHED}。仍实现该档是为防将来
+ * 某张事实表变成可变表；<b>不得</b>把它当能力写在界面说明里（设计 §3.2 末段）。</p>
+ *
+ * <p><b>文案纪律</b>：{@link #getStatement()} 是<b>唯一真值</b>，前端零字面量。
+ * 四句一律不含「通过」「达标」「已验证」「已核验」——本平台不判断依据是否为真
+ * （{@link #FACT_MATCHED} 里的"平台已核实"说的是"记录存在且属于本需求"，不是"结论达标"）。</p>
+ */
+public enum BasisState {
+
+    /** 人工声明：平台未核实其内容。 */
+    MANUAL_STATEMENT("人工声明", "平台未核实：以下为人工声明"),
+
+    /** 平台已核实记录存在且属于本需求，结论与挂载时一致。 */
+    FACT_MATCHED("平台已核实、结论未变", "平台已核实该记录存在且属于本需求；结论与挂载时一致"),
+
+    /** 记录仍在，但结论与挂载时不同（当前事实源下不可达，见类注释）。 */
+    FACT_CHANGED("挂载后结论已变化", "该事实记录仍在，但结论与挂载时不同；平台已如实并置两者"),
+
+    /** 记录已不存在（被数据清除等）。不阻断、不报错，只呈现。 */
+    FACT_VANISHED("依据记录已不存在", "挂载时这条记录存在，现在查不到了（可能被数据清除）");
+
+    private final String label;
+    private final String statement;
+
+    BasisState(String label, String statement) {
+        this.label = label;
+        this.statement = statement;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    /** 给人看的整句说明（前端直接渲染，不得在 .tsx 里重写）。 */
+    public String getStatement() {
+        return statement;
+    }
+}
