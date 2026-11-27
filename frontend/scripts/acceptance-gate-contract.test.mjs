@@ -10,7 +10,10 @@
  * <p>三类断言：</p>
  * <ol>
  *   <li><b>行为</b>：409 整句切行不加工、关闭态不渲染卡片、依据四态四档互不相同、
- *       AC 计数恒等式、⑧ 409 识别、上一版版本号推导；</li>
+ *       AC 计数恒等式、⑧ 409 识别；</li>
+ *   <li><b>单一真值（v1.6）</b>：门禁满足数只取服务端 `gateSatisfiedCount`、上一版只取
+ *       `acceptance-summary.previousVersion`——前端那两处推导（`counts[C]+counts[D]`、
+ *       `previousVersionOf`）已整段删除，这里断言它们<b>不许回来</b>；</li>
  *   <li><b>零字面量</b>：两个新组件里搜「未澄清 / 已验收 / 人工声明 / 平台已核实 / 平台可回查」
  *       必须 0 处；搜 409 片段（「本核验启用之前」「旧验收记录会保留」「未纳入任何迭代」
  *       「无澄清权限」）必须 0 处；搜 `FACT_CHANGED` 必须 0 处；</li>
@@ -267,7 +270,23 @@ check('countAcStates：关闭态（无 acceptanceState 字段）→ 全 0，不�
   return c.accepted === 1 && c.total === 2 || `关闭态 accepted/total 也不对：${JSON.stringify(c)}`;
 });
 
-check('gateNumbers：字段齐全时优先用服务端字段（gateSatisfiedCount=5 不被改写成 C+D）', () => {
+check('countAcStates：三个词不重叠——带依据(C) + 声明免证(D) == 门禁满足(C+D)', () => {
+  const make = (state) => ({ acceptanceState: state, acceptedAt: 'x' });
+  const c = m.countAcStates([
+    make('C_ACCEPTED_WITH_BASIS'), make('C_ACCEPTED_WITH_BASIS'), make('C_ACCEPTED_WITH_BASIS'),
+    make('D_ACCEPTED_EXEMPT'), make('D_ACCEPTED_EXEMPT'),
+    make('E_ACCEPTED_GATE_OFF'), make('F_ACCEPTED_BEFORE_MECHANISM'),
+  ]);
+  if (c.withBasis !== 3 || c.exempt !== 2 || c.gateSatisfied !== 5) {
+    return `带依据=${c.withBasis} 声明免证=${c.exempt} 门禁满足=${c.gateSatisfied}（期望 3/2/5）`;
+  }
+  // 正向控制：只要存在 D 态，「带依据」就必须严格小于「门禁满足」。
+  // 若有人把 D 又算回「带依据」，这条会红——那正是 lead 裁决要消灭的"一个词两个含义"。
+  return c.withBasis < c.gateSatisfied
+    || '免证态被算进了「带依据」：同一个词又指了两个数';
+});
+
+check('gateNumbers：门禁满足取服务端字段 gateSatisfiedCount（5）而不是 counts 相加', () => {
   const n = m.gateNumbers({
     total: 12, accepted: 8, gateSatisfiedCount: 5, blockingByPriorAccept: 3,
     counts: { C_ACCEPTED_WITH_BASIS: 4, D_ACCEPTED_EXEMPT: 1 },
@@ -277,13 +296,39 @@ check('gateNumbers：字段齐全时优先用服务端字段（gateSatisfiedCoun
   return n.gateSatisfied === 5 || `实际 ${n.gateSatisfied}（应取字段值 5）`;
 });
 
-check('gateNumbers：缺 gateSatisfiedCount 时按 C+D 推导（不显示未知）', () => {
+check('gateNumbers：字段缺失时**不得**退回 C+D 推导（同一口径不许有两份实现）', () => {
   const n = m.gateNumbers({
     total: 12, accepted: 8, blockingByPriorAccept: 3,
     counts: { C_ACCEPTED_WITH_BASIS: 4, D_ACCEPTED_EXEMPT: 1 },
     blocking: [], storiesWithoutAc: 0,
   });
-  return n.gateSatisfied === 5 || `实际 ${n.gateSatisfied}（应推导为 C+D=5）`;
+  return n.gateSatisfied === 0
+    || `缺字段却推导出了 ${n.gateSatisfied}——“字段优先、没有就兜底”就是第二条路，早晚分叉`;
+});
+
+check('gateNumbers：blocking 条数只来自 blocking 数组长度（不认服务端从未下发的 blockingCount）', () => {
+  const n = m.gateNumbers({
+    total: 3, accepted: 0, gateSatisfiedCount: 0, blockingByPriorAccept: 0,
+    counts: {}, blocking: [{}, {}, {}], blockingCount: 99,
+  });
+  return n.blocking === 3 || `实际 ${n.blocking}（应为数组长度 3）`;
+});
+
+check('gateNumbers：三个词不重叠——门禁满足 8 = 带依据 6 + 声明免证 2', () => {
+  const n = m.gateNumbers({
+    total: 12, accepted: 9, gateSatisfiedCount: 8, blockingByPriorAccept: 1,
+    counts: {
+      C_ACCEPTED_WITH_BASIS: 6, D_ACCEPTED_EXEMPT: 2,
+      E_ACCEPTED_GATE_OFF: 1, F_ACCEPTED_BEFORE_MECHANISM: 0,
+    },
+    cBasisSplit: { factual: 4, manual: 2 },
+    blocking: [{}], storiesWithoutAc: 0,
+  });
+  if (n.withBasis !== 6 || n.exempt !== 2) {
+    return `带依据=${n.withBasis} 声明免证=${n.exempt}（期望 6/2）`;
+  }
+  return n.withBasis + n.exempt === n.gateSatisfied
+    || `带依据 + 声明免证 = ${n.withBasis + n.exempt}，门禁满足 = ${n.gateSatisfied}（必须相等：这是审计拆开回答"8 条怎么满足的"的唯一依据）`;
 });
 
 // ================= 5. 409 识别（不匹配任何文案片段） =================
@@ -302,22 +347,61 @@ check('isGateConflict：400/403 + 首行 ① → false（只认 409）', () => {
     || '非 409 也被当成了门禁冲突';
 });
 
-// ================= 6. 上一版版本号（「上一版 v{N}」必须带号） =================
+// ============ 6. 上一版版本号：**只有服务端一个来源**（推导已整段删除） ============
 
-check('previousVersionOf：[v1 历史, v2 当前] → 1', () => {
-  return m.previousVersionOf([{ version: 2, active: true }, { version: 1, active: false }]) === 1
-    || '推不出上一版';
+const requirementDetailFile = join(srcDir, 'pages', 'RequirementDetail.tsx');
+const sprintDetailFile = join(srcDir, 'pages', 'SprintDetail.tsx');
+
+check('服务端口径：utils/acceptanceGate 里不再导出 previousVersionOf（推导已删除）', () => {
+  return typeof m.previousVersionOf === 'undefined'
+    || '推导函数还在——留着它就是留着第二条路，与服务端 §8.6 口径迟早分叉';
 });
 
-check('previousVersionOf：只有当前版 → null（不许出现"上一版"这种无指代词）', () => {
-  return m.previousVersionOf([{ version: 1, active: true }]) === null || '首版却给出了上一版';
+check('服务端口径：RequirementDetail 不再为"上一版"发 feature-versions 请求', () => {
+  const text = read(requirementDetailFile);
+  if (/previousVersionOf/.test(text)) {
+    return 'RequirementDetail 仍在调用 previousVersionOf';
+  }
+  return /featureVersions/.test(text) === false
+    || 'RequirementDetail 仍在拉 feature-versions 推导上一版（应只用 acceptance-summary.previousVersion）';
 });
 
-check('previousVersionOf：回滚后 active 不是最大号也取"小于当前版的最大历史版"', () => {
-  const v = m.previousVersionOf([
-    { version: 1, active: true }, { version: 2, active: false }, { version: 3, active: false },
-  ]);
-  return v === null || `当前版是 v1 时应无上一版，实际 ${v}`;
+check('服务端口径：gateSatisfied 直接取 gateSatisfiedCount（不按 counts 相加）', () => {
+  const text = read(logicFile);
+  if (!/gateSatisfied:\s*num\(s\.gateSatisfiedCount\)/.test(text)) {
+    return 'gateSatisfied 不是直接取 gateSatisfiedCount —— 可能又退回按 counts 相加的推导了';
+  }
+  return !/gateSatisfied:[^\n]*counts\.[A-Z_]+[^\n]*\+/.test(text)
+    || 'gateSatisfied 由 counts 相加得出（同一口径的第二条路，早晚分叉）';
+});
+
+check('AC22 行内拆分：迭代详情的故事行与「门禁满足/待重验收」同屏（关闭态逐字不动）', () => {
+  const text = read(sprintDetailFile);
+  const legacy = '澄清 {s.acClarified}/{s.acTotal} · 验收 {s.acAccepted}/{s.acTotal}';
+  if (!text.includes(legacy)) {
+    return '关闭态那一行被改坏了（原有片段已不存在）：' + legacy;
+  }
+  if (!/gateSatisfied/.test(text) || !/priorAccept/.test(text)) {
+    return '行内只给"验收 x/y"，没有同屏「门禁满足 a / 待重验收 b」——这正是 AC22 要红的那种实现';
+  }
+  if (!/s\.gateSatisfied/.test(text) || !/s\.priorAccept/.test(text)) {
+    return '行内拆分必须取服务端下发的行字段（s.gateSatisfied / s.priorAccept），不许前端现算';
+  }
+  // 关闭态没有这两个字段 → 那段片段渲染成空，原有文字逐字不变
+  return /typeof s\.gateSatisfied === 'number'/.test(text)
+    || '缺少「字段存在才渲染」的判断，关闭态会多出括号里的字';
+});
+
+check('用词纪律：「带依据」只指 C，不得用它承载 gateSatisfied（C+D）', () => {
+  const text = read(sprintDetailFile);
+  const offenders = text.split('\n')
+    .filter((line) => line.includes('带依据') && /gateSatisfied/.test(line))
+    .map((line) => line.trim());
+  if (offenders.length > 0) {
+    return `「带依据」被用来显示门禁满足数（一个词两个含义，lead 裁决禁止）：${offenders[0]}`;
+  }
+  return /带依据\s*\{[^}]*withBasis/.test(text)
+    || 'SprintDetail 里「带依据」没有绑定到 withBasis（C 态）上';
 });
 
 // ================= 7. 零字面量（T04 判据 1 / 3 / 4） =================

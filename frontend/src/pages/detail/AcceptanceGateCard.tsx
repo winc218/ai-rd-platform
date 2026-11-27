@@ -34,14 +34,6 @@ export interface AcceptanceGateCardProps {
   /** 是否展开阻断清单（ConfirmBar 预检 / 409 catch 会把它置为 true）。 */
   expanded?: boolean;
   onToggle?: (expanded: boolean) => void;
-  /**
-   * 上一版的版本号。
-   *
-   * <p>优先用 `summary.previousVersion`（服务端字段）；服务端尚未下发时由调用方用
-   * `utils/acceptanceGate.previousVersionOf(版本清单)` 推导后传入。**两者都拿不到时传 null**
-   * ——此时第二句不渲染（不许出现"上一版"这种没有指代的词）。</p>
-   */
-  previousVersion?: number | null;
   /** 指路跳转（迭代详情 / 迭代管理 / 需求详情）。 */
   onNavigate?: (path: string) => void;
 }
@@ -102,7 +94,6 @@ export default function AcceptanceGateCard({
   summary,
   expanded = false,
   onToggle,
-  previousVersion = null,
   onNavigate,
 }: AcceptanceGateCardProps) {
   const blockingCount = Array.isArray(summary?.blocking) ? summary!.blocking.length : 0;
@@ -116,11 +107,11 @@ export default function AcceptanceGateCard({
   }
 
   const rejected = blockingCount > 0;
-  const basisInC = numbers.factual + numbers.manual;
   const hadAccepted = summary.previousVersionHadAccepted;
-  const version = typeof summary.previousVersion === 'number'
-    ? summary.previousVersion
-    : previousVersion;
+  // 「上一版 v{N}」只有服务端一个来源（`acceptance-summary.previousVersion`，设计 §8.6 口径）。
+  // 组件内不再接受调用方推导后传入：同一口径两份实现，分叉时不会报错，
+  // 只会把一个不是上一版的版本号印在「上一版 v{N}」这句话里。
+  const version = typeof summary.previousVersion === 'number' ? summary.previousVersion : null;
 
   return (
     <Card
@@ -141,24 +132,31 @@ export default function AcceptanceGateCard({
         <a onClick={() => onToggle(!expanded)}>{expanded ? '收起阻断清单' : '展开阻断清单'}</a>
       )}
     >
-      {/* 四个数必须同屏（AC22 / A10）：只给"验收 x/y"的实现要红 */}
+      {/* 四个数必须同屏（AC22 / A10）：只给"验收 x/y"的实现要红。
+          ★ 「门禁满足」必须当场拆成两个不重叠的词（lead 裁决）：
+            「带依据」只指 C（真的指了依据）、「声明免证」只指 D。
+          两者之和恒等于门禁满足，审计问"这 8 条是怎么满足的"时能逐项拆开回答。 */}
       <Space wrap size={16} style={{ fontSize: 13 }}>
         <span>
           已勾选 <b>{numbers.accepted}</b>/{numbers.total}
         </span>
         <span>
-          门禁满足 <b>{numbers.gateSatisfied}</b> 条
+          门禁满足 <b>{numbers.gateSatisfied}</b>
+          {' = '}带依据 <b>{numbers.withBasis}</b>
+          {' + '}声明免证 <b>{numbers.exempt}</b>
         </span>
         <span>
-          其中带依据 <b>{basisInC}</b> 条 / 待重新验收 <b>{numbers.prior}</b> 条
+          待重新验收 <b>{numbers.prior}</b> 条
         </span>
         {rejected && <span>阻断 <b>{blockingCount}</b> 条</span>}
       </Space>
 
-      {/* C 态再拆两类（PRD §4.0 禁令 1：禁止只给一个"有依据"的布尔值） */}
-      {basisInC > 0 && (
+      {/* C 态再拆两类（PRD §4.0 禁令 1：禁止只给一个"有依据"的布尔值）。
+          总数取 counts[C]（与上面「带依据」同一个数），拆分取 cBasisSplit —— 都是服务端字段，
+          两者之和由服务端保证（`AcceptanceQueryService` 里 factual/manual 就是 C 态的两类逐条累加）。 */}
+      {numbers.withBasis > 0 && (
         <div style={{ fontSize: 12, color: '#5a6b7f', marginTop: 6 }}>
-          带依据的 {basisInC} 条里：能点开原记录核对的 {numbers.factual} 条、由人工书写指认的 {numbers.manual} 条。
+          带依据的 {numbers.withBasis} 条里：能点开原记录核对的 {numbers.factual} 条、由人工书写指认的 {numbers.manual} 条。
         </div>
       )}
 

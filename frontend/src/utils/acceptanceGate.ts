@@ -144,6 +144,10 @@ export interface AcStateCounts {
   accepted: number;
   /** 门禁满足（= C+D）。 */
   gateSatisfied: number;
+  /** 门禁满足里的「带依据」部分（= C，**不含免证**）。 */
+  withBasis: number;
+  /** 门禁满足里的「声明免证」部分（= D，**不是**带依据）。 */
+  exempt: number;
   /** 待重新验收（= E+F）。 */
   prior: number;
   /** 待补（= A+B）。 */
@@ -160,6 +164,10 @@ export interface AcStateCounts {
  * 需求详情用服务端的 `counts` / `blockingByPriorAccept`，两页的**口径同源**（都是
  * 服务端逐条 `classify` 的产物），只是聚合粒度不同。</p>
  *
+ * <p><b>「门禁满足」必须拆成两个不重叠的词</b>（lead 裁决）：{@code withBasis}（C，真的指了依据）
+ * 与 {@code exempt}（D，声明本条无需依据）。两者之和恒等于 {@code gateSatisfied}。
+ * 不许再用一个"带依据"同时指 C 和 C+D —— 那样审计问"这 8 条是怎么满足的"时没法拆开回答。</p>
+ *
  * <p>关闭态（元素上**没有** `acceptanceState`）返回全 0 且 `blocking = 0`，
  * 调用方据此不渲染任何拆分——关闭态一个字节都不许变。</p>
  *
@@ -171,6 +179,8 @@ export function countAcStates(acs: ReadonlyArray<Record<string, any>> | null | u
     total: list.length,
     accepted: 0,
     gateSatisfied: 0,
+    withBasis: 0,
+    exempt: 0,
     prior: 0,
     pending: 0,
     blocking: 0,
@@ -183,7 +193,12 @@ export function countAcStates(acs: ReadonlyArray<Record<string, any>> | null | u
     if (ac.acceptedAt != null) {
       result.accepted += 1;
     }
-    if (state != null && GATE_SATISFIED_STATES.includes(state)) {
+    if (state === 'C_ACCEPTED_WITH_BASIS') {
+      // 满足门禁的两态分开记：C 是「带依据」、D 是「声明免证」，两者的和恒等于满足数
+      result.withBasis += 1;
+      result.gateSatisfied += 1;
+    } else if (state === 'D_ACCEPTED_EXEMPT') {
+      result.exempt += 1;
       result.gateSatisfied += 1;
     } else if (state != null && PRIOR_ACCEPT_STATES.includes(state)) {
       result.prior += 1;
@@ -204,6 +219,10 @@ export interface GateNumbers {
   total: number;
   accepted: number;
   gateSatisfied: number;
+  /** 门禁满足里的「带依据」部分（= counts[C]）。 */
+  withBasis: number;
+  /** 门禁满足里的「声明免证」部分（= counts[D]）。 */
+  exempt: number;
   prior: number;
   /** C 态里的"系统可回查"条数（`cBasisSplit.factual`）。 */
   factual: number;
@@ -216,9 +235,22 @@ export interface GateNumbers {
 /**
  * 从 `acceptance-summary` 取出要展示的数。
  *
- * <p><b>为什么要有兜底</b>：`gateSatisfiedCount` 在服务端汇总里是可由 `counts[C]+counts[D]`
- * 唯一确定的派生量。字段在时**优先用字段**（单一真值），缺字段时按恒等式推导，
- * 而不是显示「—」（那会让"门禁满足"看起来像不可知）。推导只发生在这一个函数里。</p>
+ * <p><b>这里一个派生量都没有</b>：`gateSatisfiedCount` 由服务端下发（= counts[C] + counts[D]，
+ * 见设计 §4.2），前端只做"取字段 + 数字兜底"，<b>不再按 counts 相加</b>。</p>
+ *
+ * <p>为什么删掉了原先那条"字段优先、没有就按 C+D 推导"的兜底：留着它就是留着<b>第二条路</b>。
+ * 两条路算的又不是同一件事（服务端的 gateSatisfied 来自 `AcAcceptanceStates.classify` 的逐条判定，
+ * 前端的 C+D 只是两个计数相加），分叉时<b>不会报错</b>——只会显示一个与门禁结论不一致的数字，
+ * 而 ⑧ 卡片存在的意义正是"让用户提前看到门禁会怎么判"。缺字段就该显式暴露（NaN → 0），
+ * 而不是悄悄换成另一种算法继续显示。</p>
+ *
+ * <h3>三个词不重叠（lead 裁决）</h3>
+ * <pre>
+ *   门禁满足 = 带依据 + 声明免证      （= counts[C] + counts[D] = gateSatisfiedCount）
+ *   带依据   = counts[C]              （真的指了依据的那些；不再包含免证）
+ *   声明免证 = counts[D]              （声明本条无需依据）
+ * </pre>
+ * <p>三者都直接读服务端字段，所以那条和为 gateSatisfied 的恒等式由服务端保证，前端不再各算一遍。</p>
  *
  * @param summary `/requirements/{id}/acceptance-summary` 的 `data`（可为 null）
  */
@@ -227,20 +259,17 @@ export function gateNumbers(summary: Record<string, any> | null | undefined): Ga
   const counts: Record<string, number> = s.counts || {};
   const split: Record<string, number> = s.cBasisSplit || {};
   const num = (v: any): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  const c = num(counts.C_ACCEPTED_WITH_BASIS);
-  const d = num(counts.D_ACCEPTED_EXEMPT);
-  const derivedSatisfied = c + d;
   const blockingList: any[] = Array.isArray(s.blocking) ? s.blocking : [];
   return {
     total: num(s.total),
     accepted: num(s.accepted),
-    gateSatisfied: typeof s.gateSatisfiedCount === 'number'
-      ? num(s.gateSatisfiedCount)
-      : derivedSatisfied,
+    gateSatisfied: num(s.gateSatisfiedCount),
+    withBasis: num(counts.C_ACCEPTED_WITH_BASIS),
+    exempt: num(counts.D_ACCEPTED_EXEMPT),
     prior: num(s.blockingByPriorAccept),
     factual: num(split.factual),
     manual: num(split.manual),
-    blocking: typeof s.blockingCount === 'number' ? num(s.blockingCount) : blockingList.length,
+    blocking: blockingList.length,
     storiesWithoutAc: num(s.storiesWithoutAc),
   };
 }
@@ -260,32 +289,4 @@ export function isGateConflict(status: number | null | undefined, message: unkno
     return false;
   }
   return /^\s*①/.test(String(message == null ? '' : message));
-}
-
-/**
- * 从 ④ 版本清单里推出"上一版"的版本号（UI 的「上一版 v{N}」必须带版本号，设计 §8.6）。
- *
- * <p>口径与 `AcceptanceQueryService` 的判定一致：当前版 = `active` 里**最小**版本号
- * （回滚后 active 可能不是最大号），上一版 = 小于当前版的历史版里**最大**的那个。
- * 判定**不读时间戳**（A5），也不猜。</p>
- *
- * @param versions `GET /requirements/{id}/feature-versions` 的 `data`
- * @return 有上一版时返回其版本号，否则 null（`null` 时 UI **不得**出现"上一版"这种没有指代的词）
- */
-export function previousVersionOf(
-  versions: ReadonlyArray<{ version?: number | null; active?: boolean | null }> | null | undefined,
-): number | null {
-  const list = Array.isArray(versions) ? versions : [];
-  const numbers = list
-    .map((v) => (v && typeof v.version === 'number' ? v.version : null))
-    .filter((v): v is number => v != null);
-  if (numbers.length === 0) {
-    return null;
-  }
-  const activeNumbers = list
-    .filter((v) => v && v.active === true && typeof v.version === 'number')
-    .map((v) => Number(v.version));
-  const current = activeNumbers.length > 0 ? Math.min(...activeNumbers) : Math.min(...numbers);
-  const previous = numbers.filter((v) => v < current);
-  return previous.length > 0 ? Math.max(...previous) : null;
 }

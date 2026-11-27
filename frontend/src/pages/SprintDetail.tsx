@@ -129,6 +129,15 @@ export default function SprintDetail() {
           <Tag color={s.allClarified ? 'green' : 'orange'}>{s.acStatus}</Tag>
           <span style={{ fontSize: 11, color: '#8a9bb0' }}>
             澄清 {s.acClarified}/{s.acTotal} · 验收 {s.acAccepted}/{s.acTotal}
+            {/* 开启态必须与拆分同屏（PRD AC22）：只给"验收 x/y"的实现要红。
+                `x/y` 只说"勾过几条"，不区分那次验收发生在开关的哪个状态 ——
+                10 条全勾过、其中 2 条是关闭期验收的（E 态）时，行显示 10/10 而 ⑧ 会拦。
+                用词纪律（lead 裁决，三个词不重叠）：「门禁满足」= C+D（含免证）、
+                「带依据」只指 C、「待重验收」只指 E+F。这里只有前两者之一，故叫「门禁满足」。
+                两个数由服务端按门禁口径逐条判定后下发；关闭态没有这两个字段，本行**逐字不动**。 */}
+            {typeof s.gateSatisfied === 'number' && typeof s.priorAccept === 'number' && (
+              <>（门禁满足 {s.gateSatisfied} / 待重验收 {s.priorAccept}）</>
+            )}
           </span>
         </a>
       ),
@@ -292,7 +301,10 @@ export default function SprintDetail() {
               门禁满足 <b>{gateCounts.gateSatisfied}</b> 条
             </div>
             <div style={{ fontSize: 12, color: '#5a6b7f', marginTop: 2 }}>
-              其中带依据 {gateCounts.gateSatisfied} 条 / 待重新验收 {gateCounts.prior} 条
+              {/* 三个词不重叠（lead 裁决）：「门禁满足」= C+D，「带依据」只指 C，「声明免证」只指 D，
+                  三者满足「带依据 + 声明免证 == 门禁满足」，审计问"这 8 条怎么满足的"时能拆开答。 */}
+              其中 带依据 {gateCounts.withBasis} 条 + 声明免证 {gateCounts.exempt} 条
+              {' · '}待重验收 {gateCounts.prior} 条
             </div>
           </div>
         )}

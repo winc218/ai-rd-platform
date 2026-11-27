@@ -438,17 +438,22 @@ export interface AcceptanceSummaryVO {
   /** 其中"核验启用前完成、需重新验收"的条数（= E + F）。 */
   blockingByPriorAccept: number;
   /**
-   * 门禁满足的条数（= C + D）。设计 §4.2 列了该字段；服务端当前返回体里若尚未下发，
-   * 前端按恒等式 `counts[C] + counts[D]` 兜底（兜底只在一处：`utils/acceptanceGate.gateNumbers`）。
-   */
-  gateSatisfiedCount?: number | null;
-  /**
-   * 上一版的版本号（"旧的还在哪"必须带 `v{N}`）。三态：`null` = 未判定 / 无旧版。
+   * 门禁满足的条数（= C + D）。<b>服务端字段，前端不做任何推导</b>。
    *
-   * <p>服务端当前返回体里若尚未下发，前端从 `GET /feature-versions` 按同一口径推导
-   * （当前版 = active 里最小版本号；上一版 = 小于它的最大历史版）。</p>
+   * <p>设计 §4.2 列了该字段。前端原先留了一条"缺字段时按 `counts[C] + counts[D]` 兜底"的
+   * 路径，已删除：保留兜底就是保留第二条路，而两条路算的不是同一件事（服务端是逐条 `classify`
+   * 的判定结果，前端只是两个计数相加）。分叉时不会报错，只会显示一个与门禁结论不一致的数
+   * ——而这张卡片存在的意义正是"提前看到门禁会怎么判"。</p>
    */
-  previousVersion?: number | null;
+  gateSatisfiedCount: number;
+  /**
+   * 上一版的版本号（"旧的还在哪"必须带 `v{N}`）。`null` = 没有上一版。
+   *
+   * <p>按设计 §8.6 口径由服务端判定（`active=false` 且小于当前版的最大版），
+   * 前端不再从 `GET /feature-versions` 推导——同一口径两份实现，分叉时只会显示"上一版 v3"
+   * 而 v3 根本不是上一版。</p>
+   */
+  previousVersion: number | null;
   /** 上一版是否有过验收（三态：null = 未判定 / true / false）。为 null 时不许渲染前两句。 */
   previousVersionHadAccepted?: boolean | null;
 }

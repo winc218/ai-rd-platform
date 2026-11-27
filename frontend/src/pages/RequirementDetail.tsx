@@ -29,7 +29,6 @@ import AiExecutionsCard from './detail/AiExecutionsCard';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
 import AcceptanceGateCard from './detail/AcceptanceGateCard';
-import { previousVersionOf } from '../utils/acceptanceGate';
 import type { AcceptanceSummaryVO } from '../api';
 import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
 
@@ -156,14 +155,6 @@ export default function RequirementDetail() {
    */
   const [gateSummary, setGateSummary] = useState<AcceptanceSummaryVO | null>(null);
   const [gateExpanded, setGateExpanded] = useState(false);
-  /**
-   * 「上一版 v{N}」（④ 重新生成三要素第 2 句必须带版本号）。
-   *
-   * <p>优先用汇总里服务端下发的 `previousVersion`；**服务端未下发时**才从版本清单按同一口径
-   * 推导（当前版 = active 里最小版本号，上一版 = 小于它的最大历史版）。推导只在
-   * `utils/acceptanceGate.previousVersionOf` 一处，两个来源不会各算一遍。</p>
-   */
-  const [previousVersion, setPreviousVersion] = useState<number | null>(null);
   const notifiedTaskRef = useRef<string>('');
   const navigate = useNavigate();
   const canUpdateDoc = usePermission('req:update-doc');
@@ -262,39 +253,6 @@ export default function RequirementDetail() {
   useEffect(() => {
     reload();
   }, [reload]);
-
-  /**
-   * 只有"上一版确有验收记录"时才需要版本号（第 2 句要带 `v{N}`）。
-   * 服务端已给 `previousVersion` 时不再发请求；拿不到就保持 null，
-   * 由卡片决定**不渲染**那一句（不许写"上一版"这种没有指代的词）。
-   */
-  useEffect(() => {
-    const hadAccepted = gateSummary?.previousVersionHadAccepted === true;
-    const fromServer = typeof gateSummary?.previousVersion === 'number'
-      ? gateSummary!.previousVersion
-      : null;
-    if (fromServer != null) {
-      setPreviousVersion(fromServer);
-      return;
-    }
-    if (!hadAccepted) {
-      setPreviousVersion(null);
-      return;
-    }
-    let alive = true;
-    requirementApi.featureVersions(reqId)
-      .then((resp) => {
-        if (alive) {
-          setPreviousVersion(previousVersionOf((resp.data?.data || []) as any[]));
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setPreviousVersion(null);
-        }
-      });
-    return () => { alive = false; };
-  }, [gateSummary, reqId]);
 
   /** 打回/生成接口用的阶段键（⑤⑥⑦ 统一映射到 TEST_REPORT，见 STAGE_API_KEY 注释）。 */
   const stageKey = STAGE_API_KEY[activeStage];
@@ -592,7 +550,6 @@ export default function RequirementDetail() {
         summary={gateSummary}
         expanded={gateExpanded}
         onToggle={setGateExpanded}
-        previousVersion={previousVersion}
         onNavigate={(path: string) => navigate(path)}
       />
 
