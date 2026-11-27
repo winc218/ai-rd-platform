@@ -8,6 +8,7 @@ import com.bank.aird.enums.AcStatus;
 import com.bank.aird.enums.MeetingType;
 import com.bank.aird.enums.SprintStatus;
 import com.bank.aird.repository.*;
+import com.bank.aird.service.acceptance.AcceptanceQueryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ public class SprintService {
     private final AcService acService;
     private final CodeGenerator codeGenerator;
     private final IdGenerator idGenerator;
+    private final AcceptanceQueryService acceptanceQueryService;
 
     public SprintService(SprintRepository sprintRepository,
                          UserStoryRepository userStoryRepository,
@@ -41,7 +43,8 @@ public class SprintService {
                          FeatureRepository featureRepository,
                          AcService acService,
                          CodeGenerator codeGenerator,
-                         IdGenerator idGenerator) {
+                         IdGenerator idGenerator,
+                         AcceptanceQueryService acceptanceQueryService) {
         this.sprintRepository = sprintRepository;
         this.userStoryRepository = userStoryRepository;
         this.historyRepository = historyRepository;
@@ -52,6 +55,7 @@ public class SprintService {
         this.acService = acService;
         this.codeGenerator = codeGenerator;
         this.idGenerator = idGenerator;
+        this.acceptanceQueryService = acceptanceQueryService;
     }
 
     @Transactional
@@ -168,6 +172,23 @@ public class SprintService {
                 .map(this::toStoryCardVO).toList();
     }
 
+    /**
+     * 迭代故事清单里的单行 VO（7 列：编号/名称/所属需求/所属特性/当前阶段/故事点/AC状态）。
+     *
+     * <h3>开启态多两个字段：{@code gateSatisfied} / {@code priorAccept}（设计 §9 D21 / AC22）</h3>
+     * <p>行内那个 {@code 验收 x}/{@code y} 只说"勾过几条"，<b>不区分那次验收发生在开关的哪个状态</b>。
+     * 于是有一种情况会让它骗人：<b>10 条全勾过、其中 2 条是关闭期验收的（E 态）</b> →
+     * 行显示 {@code 10/10}，⑧ 却拒绝确认。所以开启态必须同屏给出「带依据 a / 待重验收 b」，
+     * 两个数由 {@link AcceptanceQueryService#storyGateCounts} 按门禁口径
+     * （{@link com.bank.aird.service.acceptance.AcAcceptanceStates#classify} 逐条）算出。</p>
+     *
+     * <p><b>关闭态一个字段都不加</b>（{@code storyGateCounts} 返回 null）：本仓无全局
+     * {@code NON_NULL}、零 {@code @JsonInclude}，多一个 {@code put} 响应就多一个字段，
+     * "关掉就是老系统"当场破。</p>
+     *
+     * @param story 故事
+     * @return 展示对象（键集合随开关变化，见方法注释）
+     */
     public Map<String, Object> toStoryCardVO(UserStory story) {
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("storyId", story.getId());
@@ -203,6 +224,12 @@ public class SprintService {
         vo.put("acAccepted", accepted);
         vo.put("acStatus", total > 0 && clarified == total ? "已澄清确认" : "未澄清确认");
         vo.put("allClarified", total > 0 && clarified == total);
+        // 开启态才加的两列：行内"验收 x/y"必须与「带依据 a / 待重验收 b」同屏（AC22）
+        AcceptanceQueryService.StoryGateCounts gateCounts = acceptanceQueryService.storyGateCounts(story);
+        if (gateCounts != null) {
+            vo.put("gateSatisfied", gateCounts.gateSatisfied());
+            vo.put("priorAccept", gateCounts.priorAccept());
+        }
         vo.put("sprintId", story.getSprintId());
         return vo;
     }

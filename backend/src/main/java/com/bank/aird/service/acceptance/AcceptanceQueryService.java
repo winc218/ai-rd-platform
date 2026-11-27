@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -38,14 +39,6 @@ import java.util.stream.Collectors;
  */
 @Service
 public class AcceptanceQueryService {
-
-    /** 六态里的"阻断态"（派生，不落表）：A/B/E/F/INCONSISTENT 一律不满足门禁。 */
-    private static final List<AcAcceptanceState> BLOCKING_STATES = List.of(
-            AcAcceptanceState.A_NOT_CLARIFIED,
-            AcAcceptanceState.B_CLARIFIED_NOT_ACCEPTED,
-            AcAcceptanceState.E_ACCEPTED_GATE_OFF,
-            AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM,
-            AcAcceptanceState.INCONSISTENT);
 
     /** 409 文案里最多列几个 AC 编号（其余折叠成"…等 N 条"）。 */
     private static final int MESSAGE_CODE_LIMIT = 5;
@@ -118,7 +111,13 @@ public class AcceptanceQueryService {
                     manualC++;
                 }
             }
-            if (BLOCKING_STATES.contains(state)) {
+            if (!AcAcceptanceStates.gateSatisfied(state)) {
+                // ★ 阻断判定**必须**问那个唯一的内核，不许在这里另写一份"哪些态算阻断"的清单。
+                //   曾经这里是一份手写的 BLOCKING_STATES = {A, B, E, F, INCONSISTENT}，与
+                //   `AcAcceptanceStates.gateSatisfied` 互为补集 —— 今天两者恰好同义，但那是**巧合**：
+                //   M3 反证（把 gateSatisfied 放宽成"验收过就算"）当时**没能让任何门禁用例变红**，
+                //   因为真正的放行/阻断走的是这份清单，改判据根本改不到它。
+                //   两套口径并存时，"改坏了不会红"就是必然结果。
                 UserStory story = storyById.get(ac.getUserStoryId());
                 blocking.add(new BlockingAc(
                         ac.getId(),
@@ -142,6 +141,9 @@ public class AcceptanceQueryService {
         cBasisSplit.put("factual", factualC);
         cBasisSplit.put("manual", manualC);
 
+        long gateSatisfiedCount = counts.get(AcAcceptanceState.C_ACCEPTED_WITH_BASIS.name())
+                + counts.get(AcAcceptanceState.D_ACCEPTED_EXEMPT.name());
+
         return new AcceptanceSummary(
                 requirement.getId(),
                 acceptanceConfig.isGateEnabled(),
@@ -149,12 +151,101 @@ public class AcceptanceQueryService {
                 (int) storiesWithoutAc,
                 acs.size(),
                 accepted,
+                (int) gateSatisfiedCount,
                 counts,
                 cBasisSplit,
                 blocking,
                 blockingByNoSprint,
                 blockingByPriorAccept,
+                previousVersion(requirementId),
                 previousVersionHadAccepted(requirementId, blocking, accepted));
+    }
+
+    /**
+     * 上一版的版本号（设计 §8.6 口径）：{@code active=false} 且<b>小于当前版</b>的版本里最大的那个。
+     *
+     * <p><b>为什么"小于当前版"不能省</b>：④ 重新生成会产生 version+1 的新版，
+     * 但历史版本行整行保留（铁律禁止物理删除）。若只取"历史版里的最大号"，
+     * 在"当前版是 v1、库里还躺着 v2/v3"（回滚/多次重生成后切回旧版）时，
+     * 会给用户指向一个<b>比当前版更新</b>的版本，而那句话说的是「上一版」。</p>
+     *
+     * <p><b>口径只看 {@code active} 标记与版本号，不读时间戳、不读配置</b>（A5：不推断）。</p>
+     *
+     * @param requirementId 需求主键
+     * @return 上一版版本号；没有历史版本 / 历史版本都不小于当前版时返回 null
+     */
+    private Integer previousVersion(Long requirementId) {
+        List<UserStory> versions = userStoryRepository.findAllVersionsByRequirementId(requirementId);
+        Integer current = versions.stream()
+                .filter(UserStory::isActiveVersion)
+                .map(UserStory::getVersion)
+                .filter(Objects::nonNull)
+                .min(Integer::compareTo)
+                .orElse(null);
+        if (current == null) {
+            return null;
+        }
+        return versions.stream()
+                .filter(story -> !story.isActiveVersion())
+                .map(UserStory::getVersion)
+                .filter(version -> version != null && version < current)
+                .max(Integer::compareTo)
+                .orElse(null);
+    }
+
+    /**
+     * 单个故事的验收计数（迭代详情表格行内的拆分用）。设计 §9 D21/AC22。
+     *
+     * <h3>为什么行内那个 {@code 验收 x/y} 会骗人</h3>
+     * <p>{@code x}/{@code y} 来自 {@code acceptedBy != null}（{@code SprintService.acAccepted}），
+     * 它<b>不区分那次验收发生在开关的哪个状态</b>。于是一种情况会显示成"全绿而门禁拦"：
+     * 10 条全勾过、其中 2 条是关闭期验收的（E 态）→ 行内 {@code 10/10}，⑧ 却拒绝。
+     * 所以行内必须同时给出「带依据 a / 待重验收 b」，而 {@code a} 用的是门禁口径（C+D），
+     * 与 {@code acceptanceSummary.gateSatisfiedCount} 同一套判定（{@link AcAcceptanceStates#classify}）。
+     *
+     * <h3>关闭态返回 null</h3>
+     * <p>{@code null} = "本部署没有这套数据"，调用方据此<b>一个字段都不加</b>
+     * ——关闭态 {@code toStoryCardVO} 的键集合必须与改造前逐字段相同。
+     *
+     * @param story 故事
+     * @return 开启态返回两个计数；关闭态返回 null
+     */
+    public StoryGateCounts storyGateCounts(UserStory story) {
+        if (!acceptanceConfig.isGateEnabled() || story == null) {
+            return null;
+        }
+        List<AcceptanceCriteria> acs = acRepository.findByUserStoryIdOrderByCodeAsc(story.getId());
+        if (acs.isEmpty()) {
+            return new StoryGateCounts(0, 0);
+        }
+        Map<Long, Integer> activeCounts = acBasisService.activeCounts(acs);
+        int satisfied = 0;
+        int priorAccept = 0;
+        for (AcceptanceCriteria ac : acs) {
+            AcAcceptanceState state = AcAcceptanceStates.classify(
+                    ac.getStatus(),
+                    ac.getAcceptedAt(),
+                    ac.getAcceptRound(),
+                    activeCounts.getOrDefault(ac.getId(), 0),
+                    ac.getExemptAt(),
+                    ac.getGateAtAccept());
+            if (AcAcceptanceStates.gateSatisfied(state)) {
+                satisfied++;
+            } else if (state == AcAcceptanceState.E_ACCEPTED_GATE_OFF
+                    || state == AcAcceptanceState.F_ACCEPTED_BEFORE_MECHANISM) {
+                priorAccept++;
+            }
+        }
+        return new StoryGateCounts(satisfied, priorAccept);
+    }
+
+    /**
+     * 单个故事的门禁计数（{@link #storyGateCounts(UserStory)} 的产物）。
+     *
+     * @param gateSatisfied 满足门禁的条数（= 该故事 AC 里 C + D）
+     * @param priorAccept   需重新验收的条数（= 该故事 AC 里 E + F）
+     */
+    public record StoryGateCounts(int gateSatisfied, int priorAccept) {
     }
 
     /**
