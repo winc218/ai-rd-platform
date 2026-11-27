@@ -234,20 +234,37 @@ class InsightsPatrolTest {
     // ==================== 契约与只读 ====================
 
     @Test
-    @DisplayName("判据3：7 条生效阈值齐全，每条 configKey 非空，P1 的 crossCheck 指向 app.claim.remind-days(2)")
+    @DisplayName("判据3：7 条生效阈值齐全；P1 crossCheck 指向 app.claim.remind-days(2)；P2/P7 的 configKey 为 null")
     void effectiveThresholds() {
         PatrolVO vo = patrolService.patrol(Instant.now());
         assertEquals(7, vo.effectiveThresholds().size(), "P1..P7 各一条，少一条页面就少一行口径");
         for (ThresholdVO t : vo.effectiveThresholds()) {
-            assertTrue(t.configKey() != null && !t.configKey().isBlank(),
-                    t.code() + " 的 configKey 不能为空：运维要靠它去改配置");
-            assertTrue(t.label() != null && !t.label().isBlank());
+            assertTrue(t.label() != null && !t.label().isBlank(), t.code() + " 必须有中文名");
+            if (t.configKey() != null) {
+                assertTrue(t.configKey().startsWith("app."),
+                        t.code() + " 的 configKey 必须是真配置键（app.*），实为 " + t.configKey());
+                assertTrue(t.unit() != null && !t.unit().isBlank(),
+                        t.code() + " 有配置键就必须有单位");
+                assertNull(t.configKeyNote(), t.code() + " 有键时不该再给说明");
+            } else {
+                // 状态类判据：configKey==null 是**可判的事实**，说明走 configKeyNote
+                assertNotNull(t.configKeyNote(), t.code() + " 没有配置键时必须给出说明");
+                assertNull(t.unit(),
+                        t.code() + " 无阈值 → unit 必须是 null；「—」是渲染结果，不该进数据");
+                assertEquals(0L, t.value());
+            }
         }
         ThresholdVO p1 = vo.effectiveThresholds().get(0);
         assertEquals("P1", p1.code());
         assertEquals("app.claim.remind-days", p1.crossCheckKey(),
                 "P1 与催办阈值耦合，页面要能显示对齐值");
         assertEquals(2L, p1.crossCheckValue(), "默认 2；读的是 ClaimConfig 实际生效值");
+
+        List<ThresholdVO> stateOnly = vo.effectiveThresholds().stream()
+                .filter(t -> "P2".equals(t.code()) || "P7".equals(t.code())).toList();
+        assertEquals(2, stateOnly.size());
+        assertTrue(stateOnly.stream().allMatch(t -> t.configKey() == null),
+                "P2/P7 没有可调阈值：configKey 必须是 null，不能塞一句中文进这个字段");
     }
 
     @Test

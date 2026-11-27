@@ -326,16 +326,25 @@ export interface InsightsSummaryParams {
 
 // ==================== 巡检 ====================
 
-/** 一条生效阈值（页面渲染成一行「判定口径」）。 */
+/**
+ * 一条生效阈值（页面「判定口径」一行）。
+ *
+ * **`configKey` 与 `configKeyNote` 是两个字段，不是一个**：P2/P7 是状态类判据，
+ * 没有可调阈值，它们的 `configKey` 是 `null`（可判的事实），说明走 `configKeyNote`。
+ * `configKey === null` → 不要渲染"改这里"那一行；`configKeyNote` 有值就原样显示。
+ * 同理 `unit` 对这两项是 `null`，破折号由前端自己画，不要指望数据里带。
+ */
 export interface ThresholdVO {
   /** P1..P7 */
   code: string;
   label: string;
   value: number;
-  /** 天 / 分钟 */
-  unit: string;
-  /** 例如 app.insights.patrol.claim-timeout-days —— 运维按这个名字改配置 */
-  configKey: string;
+  /** 天 / 分钟；状态类判据为 null */
+  unit: string | null;
+  /** 例如 app.insights.patrol.claim-timeout-days —— 运维按这个名字改配置；状态类判据为 null */
+  configKey: string | null;
+  /** 没有配置键时的说明；有键时为 null */
+  configKeyNote: string | null;
   /** 有耦合时给出对齐目标，例如 P1 的 app.claim.remind-days */
   crossCheckKey: string | null;
   crossCheckValue: number | null;

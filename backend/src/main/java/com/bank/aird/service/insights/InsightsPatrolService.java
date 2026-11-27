@@ -59,9 +59,9 @@ public class InsightsPatrolService {
     /**
      * P2 / P7 是"状态类"判据，<b>没有可调阈值</b>（报告缺失看的是"有没有可用报告"，
      * 认领异常看的是"状态是不是异常"）。给它们编一个配置键会让人以为调了有用，
-     * 所以这里明确写"无阈值"，页面原样展示。
+     * 所以 {@code configKey} 给 {@code null}（可判的事实），这句说明单独放 {@code configKeyNote}。
      */
-    private static final String NO_THRESHOLD_KEY = "（无阈值·按当前状态实时判定）";
+    private static final String NO_THRESHOLD_NOTE = "无阈值·按当前状态实时判定";
 
     /**
      * severity：数字越大越该先看。
@@ -156,24 +156,30 @@ public class InsightsPatrolService {
     /**
      * 本次实际生效的 7 条阈值（页面「判定口径」一行）。
      *
+     * <p><b>P2/P7 的 {@code configKey} 是 null，不是一句中文</b>：它们是状态类判据，
+     * 没有可调阈值。{@code null} 是一个可判的事实（"这项没有配置键"），
+     * 说明文字走 {@code configKeyNote}。把两者塞进同一个字段，机器就没法判断有没有键。</p>
+     *
+     * <p>同理 {@code unit} 对这两项也是 null —— {@code "—"} 是渲染结果，不该进数据。</p>
+     *
      * @return 7 条阈值，P1 带 {@code app.claim.remind-days} 的对齐值
      */
     public List<ThresholdVO> thresholds() {
         return List.of(
                 new ThresholdVO("P1", "未认领超时", insightsConfig.getClaimTimeoutDays(), "天",
-                        "app.insights.patrol.claim-timeout-days",
+                        "app.insights.patrol.claim-timeout-days", null,
                         "app.claim.remind-days", (long) claimConfig.getRemindDays()),
-                new ThresholdVO("P2", "报告缺失", 0L, "—", NO_THRESHOLD_KEY, null, null),
+                new ThresholdVO("P2", "报告缺失", 0L, null, null, NO_THRESHOLD_NOTE, null, null),
                 new ThresholdVO("P3", "阻断未处置", insightsConfig.getBlockStallDays(), "天",
-                        "app.insights.patrol.block-stall-days", null, null),
+                        "app.insights.patrol.block-stall-days", null, null, null),
                 new ThresholdVO("P4", "卡点长期未确认", insightsConfig.getStallDays(), "天",
-                        "app.insights.patrol.stall-days", null, null),
+                        "app.insights.patrol.stall-days", null, null, null),
                 new ThresholdVO("P5", "连续打回达上限未响应", insightsConfig.getEscalationDays(), "天",
-                        "app.insights.patrol.escalation-days", null, null),
+                        "app.insights.patrol.escalation-days", null, null, null),
                 new ThresholdVO("P6", "生成任务 RUNNING 超时", insightsConfig.getRunningTimeoutMinutes(), "分钟",
-                        "app.insights.patrol.running-timeout-minutes",
+                        "app.insights.patrol.running-timeout-minutes", null,
                         "app.generation.stale-minutes", insightsConfig.getGenerationStaleMinutes()),
-                new ThresholdVO("P7", "认领异常", 0L, "—", NO_THRESHOLD_KEY, null, null));
+                new ThresholdVO("P7", "认领异常", 0L, null, null, NO_THRESHOLD_NOTE, null, null));
     }
 
     // ==================== P1–P7 ====================
