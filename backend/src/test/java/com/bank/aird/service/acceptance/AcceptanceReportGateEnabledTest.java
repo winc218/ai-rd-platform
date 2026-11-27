@@ -133,6 +133,16 @@ class AcceptanceReportGateEnabledTest {
         acRepository.save(entity);
     }
 
+    /** 取以某编号开头的那一行（文案缺项时直接给出可读的失败信息）。 */
+    private static String lineStartingWith(String message, String prefix) {
+        for (String line : message.split("\n")) {
+            if (line.startsWith(prefix)) {
+                return line;
+            }
+        }
+        throw new AssertionError("文案缺「" + prefix + "」那一行：" + message);
+    }
+
     private Map<String, Long> countOf(AcceptanceSummary summary) {
         Map<String, Long> counts = new LinkedHashMap<>();
         summary.counts().forEach(counts::put);
@@ -154,31 +164,55 @@ class AcceptanceReportGateEnabledTest {
         assertEquals(409, e.getCode(), "AC 未满足必须是 409；实际：" + e.getMessage());
         String msg = e.getMessage();
 
-        // ① 需求编号 + 名称 + 三类计数
-        assertTrue(msg.contains(requirement.getCode()) && msg.contains(requirement.getTitle()),
-                "① 缺需求编号或名称：" + msg);
-        assertTrue(msg.contains("未澄清 1 条"), "① 缺未澄清计数：" + msg);
-        assertTrue(msg.contains("已澄清未验收 1 条"), "① 缺已澄清未验收计数：" + msg);
-        assertTrue(msg.contains("开启核验前已完成验收需重新验收 0 条"), "① 缺需重新验收计数：" + msg);
-        assertTrue(msg.contains("合计 2 条未满足"), "① 缺合计：" + msg);
-        // ② 明细（AC 编号 + 故事编号）
-        assertTrue(msg.contains(a.getCode()), "② 缺 AC 编号：" + msg);
-        assertTrue(msg.contains("US-ACC-"), "② 缺故事编号：" + msg);
-        // ③ 未入迭代计数（本夹具都入迭代 → 0）
-        assertTrue(msg.contains("其中 0 条所属故事尚未纳入任何迭代"), "③ 缺未入迭代计数：" + msg);
-        // ④ 需重新验收（含"旧记录会保留"）
-        assertTrue(msg.contains("旧验收记录会保留，不会丢失"), "④ 缺「旧记录会保留」那句：" + msg);
-        // ⑤ 找谁（含 QA 无澄清权限）
-        assertTrue(msg.contains("需求管理员 / 开发人员（QA 无澄清权限）"), "⑤ 缺找谁：" + msg);
-        // ⑥ 去哪补（两个页面名都要有）
-        assertTrue(msg.contains("需求详情") && msg.contains("迭代详情"), "⑥ 缺去哪补：" + msg);
-        // ⑦ 无 AC 的故事（附注，不阻断）
-        assertTrue(msg.contains("个故事没有验收条件（不阻断本次确认）"), "⑦ 缺无 AC 附注：" + msg);
-        assertTrue(msg.contains("本次操作未改变任何数据"), "缺「未改数据可重试」那句：" + msg);
-        // 七项编号一个不少（少一个圈号就是少一项）
-        for (String number : new String[]{"①", "②", "③", "④", "⑤", "⑥", "⑦"}) {
-            assertTrue(msg.contains(number), "文案缺编号 " + number + "：" + msg);
+        // ---------- 逐项断言（七项 + 附注，逐行取） ----------
+        String line1 = lineStartingWith(msg, "①");
+        String line2 = lineStartingWith(msg, "②");
+        String line3 = lineStartingWith(msg, "③");
+        String line4 = lineStartingWith(msg, "④");
+        String line5 = lineStartingWith(msg, "⑤");
+        String line6 = lineStartingWith(msg, "⑥");
+        String line7 = lineStartingWith(msg, "⑦");
+        String note = lineStartingWith(msg, "附注");
+
+        // ① 只负责识别需求：编号 + 名称，**行内不许有任何条数**
+        assertTrue(line1.contains(requirement.getCode()) && line1.contains(requirement.getTitle()),
+                "① 缺需求编号或名称：" + line1);
+        assertFalse(line1.contains("条"),
+                "① 行内不许出现任何条数（条数是 ②③ 的职责；混进标题等于让人先读编号再找数字）：" + line1);
+
+        // ② 承载"需重新验收 K 条" + 补语「旧验收记录会保留，不会丢失」
+        assertTrue(line2.contains("重新走一次带依据的验收"),
+                "② 必须说清『重新走一次带依据的验收』（不是笼统的「再验一遍」）：" + line2);
+        assertTrue(line2.contains("0 条"), "② 必须给出需重新验收的条数：" + line2);
+        assertTrue(line2.contains("旧验收记录会保留，不会丢失"),
+                "② 必须带补语：用户最怕『重新验收 = 之前的白做了』：" + line2);
+
+        // ③ 明细 + 四组分组计数
+        assertTrue(line3.contains("未满足合计 2 条"), "③ 缺合计：" + line3);
+        for (String group : new String[]{"未澄清 1 条", "已澄清未验收 1 条",
+                "需重新验收 0 条", "未入迭代 0 条"}) {
+            assertTrue(line3.contains(group), "③ 缺分组计数「" + group + "」：" + line3);
         }
+        assertTrue(line3.contains(a.getCode()), "③ 缺 AC 编号：" + line3);
+        assertTrue(line3.contains("US-ACC-"), "③ 缺故事编号：" + line3);
+
+        // ④ 处置指引，**不含数字**
+        assertTrue(line4.contains("迭代管理"), "④ 必须指路到迭代管理：" + line4);
+        assertFalse(line4.matches(".*[0-9].*"),
+                "④ 是处置指引，数字已在 ③ 的第四组给过；重复一遍只会让长文案更难读：" + line4);
+
+        // ⑤ 找谁（含 QA 无澄清权限）
+        assertTrue(line5.contains("需求管理员 / 开发人员（QA 无澄清权限）"), "⑤ 缺找谁：" + line5);
+        // ⑥ 去哪补（两个页面名都要有）
+        assertTrue(line6.contains("需求详情") && line6.contains("迭代详情"), "⑥ 缺去哪补：" + line6);
+        // ⑦ 本次操作未改任何数据、可原地重试
+        assertTrue(line7.contains("本次操作未改变任何数据"), "⑦ 缺『未改任何数据』：" + line7);
+        assertTrue(line7.contains("可原地重试"), "⑦ 缺『可原地重试』：" + line7);
+
+        // 附注：无 AC 的故事数，**不计入七项**（不带圈号编号）
+        assertTrue(note.contains("个故事没有验收条件（不阻断本次确认）"), "附注缺无 AC 故事数：" + note);
+        assertFalse(note.matches("^[①-⑦].*"),
+                "附注不能占用七项的编号：它是提示性信息（门禁不因此拒绝），不是待办：" + note);
 
         // D5：状态未推进
         assertEquals(RequirementStatus.REPORT_PENDING_CONFIRM,
@@ -360,8 +394,10 @@ class AcceptanceReportGateEnabledTest {
 
         BusinessException e = assertThrows(BusinessException.class, () ->
                 stageConfirmService.confirm(requirement.getId(), "TEST_REPORT", qa, null));
-        assertTrue(e.getMessage().contains("其中 1 条所属故事尚未纳入任何迭代"),
-                "③ 必须指出「没有验收入口」这件事并指路到迭代管理：" + e.getMessage());
+        assertTrue(lineStartingWith(e.getMessage(), "③").contains("未入迭代 1 条"),
+                "③ 的第四组计数必须指出未入迭代的条数：" + e.getMessage());
+        assertTrue(lineStartingWith(e.getMessage(), "④").contains("迭代管理"),
+                "④ 必须指路到「迭代管理」（这类 AC 在需求详情里根本没有入口）：" + e.getMessage());
     }
 
     @Test

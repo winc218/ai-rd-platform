@@ -186,6 +186,13 @@ class AcceptanceSchemaTest {
                 + "「已验收数」在两个页面上算出两个值（SprintService 用 acceptedBy，门禁用 acceptedAt）");
     }
 
+    /**
+     * B7 的<b>反向控制</b>：造一行「只有 acceptedAt 没有 acceptedBy」，判据必须数出 1。
+     *
+     * <p><b>⚠ 这种行正常路径造不出来</b>：{@code accept} 总是两个字段一起写、{@code unaccept}
+     * 总是一起清，所以本用例只能<b>直接落库</b>插入。写在这里是为了防止下一个人试图用 API 造它——
+     * 造不出来时正确的结论是"写路径是好的"，<b>不是</b>去放宽约束或删掉这条判据。</p>
+     */
     @Test
     @DisplayName("B7 反向控制：造一行「只有 acceptedAt 没有 acceptedBy」→ 判据必须数得出来")
     void acceptedPairCheckHasTeeth() {

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.SortedMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,6 +45,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>{@code mvn test -Dtest=AcceptanceDetailBaselineTest -Dacceptance.baseline.regenerate=true}
  * 会把当前形状写回基线文件。<b>这不是"让测试变绿"的手段</b>：关闭态下 {@code /detail} 的承诺是
  * "与升级前逐字节相同"，任何需要重新生成的情况都必须先在评审里说清为什么形状可以变。</p>
+ *
+ * <h3>这条判据<b>不</b>证明什么（必须写明，否则下一个人会以为它更强）</h3>
+ * <ul>
+ *   <li><b>不证明"每个字段的值类型稳定"</b>：类型比对时 null 是通配（见 {@code JsonKeyTree}），
+ *       某字段若从"有值"变成"恒 null"，本判据看不出来。</li>
+ *   <li><b>只覆盖这一份 fixture 数据的形状</b>：基线是"一条自造需求 + 一条未处置阻断行"下导出的。
+ *       若某个字段只在别的数据形态下出现（例如"有测试报告时才有某个子对象"），基线里没有它，
+ *       本判据也就管不到。<b>不追求全覆盖</b>是刻意的：全覆盖要求枚举数据形态，
+ *       成本远超收益，而且会让基线随数据漂移——那样它就会从"契约"退化成"快照"。</li>
+ * </ul>
  *
  * <h3>为什么用真实 HTTP 而不是直接调 service</h3>
  * <p>{@code detail()} 返回的是 {@code Map}，中间任何一层 {@code @JsonInclude}、VO 包装、
@@ -90,9 +101,11 @@ class AcceptanceDetailBaselineTest {
 
         if (Boolean.getBoolean(REGENERATE_PROPERTY)) {
             writeBaseline(actual);
-            System.out.println("[D0] 基线已重新生成：" + BASELINE.toAbsolutePath()
-                    + "（" + actual.size() + " 条路径）");
-            return;
+            // ★ 重新生成**必须让构建失败**：能让人悄悄变绿的开关等于没有这条判据。
+            //   CI 配错一行、或有人图快，就会绕过基线审阅，而"绕过去之后测试是绿的"没人会发现。
+            fail("基线已重新生成并写回：" + BASELINE.toAbsolutePath() + "（" + actual.size() + " 条路径）。\n"
+                    + "本次构建不算通过 —— 请人工 `git diff " + BASELINE
+                    + "` 检查形状变化是否符合预期，确认后提交基线文件，再用默认模式重跑。");
         }
 
         assertTrue(Files.exists(BASELINE),

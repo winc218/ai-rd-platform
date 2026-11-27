@@ -222,11 +222,27 @@ public class AcceptanceQueryService {
     }
 
     /**
-     * 409 文案（<b>纯函数</b>，可单测，不必起容器）。设计 §5.2。
+     * 409 文案（<b>纯函数</b>，可单测，不必起容器）。设计 §5.2 定稿版：<b>七项 + 附注</b>。
      *
-     * <p>七项：①需求量与三类未满足计数 ②AC 明细（截前 5 条）③未入迭代 ④需重新验收（含"旧记录会保留"）
-     * ⑤找谁 ⑥去哪补 ⑦无 AC 的故事（<b>不阻断</b>，附注）。每一项都回答一个具体问题：
-     * 有多少、是哪几条、为什么这条补不了、该找谁、去哪点、还有什么不影响本次。</p>
+     * <h3>每一项只回答一个问题，且不许把别人的答案抄进来</h3>
+     * <ol>
+     *   <li><b>① 只负责识别是哪个需求</b>——编号 + 名称，<b>行内不许出现任何条数</b>。
+     *       用户看完标题后的第一个决策是"工作量有多大"，而"需重新验收 K 条"就是那个量级；
+     *       把它塞进标题行，等于让人先读完编号再回头找数字。所以条数全部下沉到 ②③。</li>
+     *   <li><b>② 单独承载"需重新验收 K 条" + 补语「旧验收记录会保留，不会丢失」</b>。
+     *       补语必须有：用户最怕的是"重新验收 = 之前的白做了"。</li>
+     *   <li><b>③ 明细 + 四组分组计数</b>（未澄清 / 已澄清未验收 / 需重新验收 / 未入迭代）。
+     *       四组分开是因为四件事要做的事不同。</li>
+     *   <li><b>④ 未入迭代的处置指引</b>——<b>不含数字</b>：这一项讲"怎么办"，
+     *       数字已经在 ③ 的第四组里给过了，重复一遍只会让长文案更难读。</li>
+     *   <li><b>⑤ 找谁</b>：不同角色能做不同的事，说错人等于没提示。</li>
+     *   <li><b>⑥ 去哪补</b>：澄清与验收在<b>两个不同页面</b>，必须分开说。</li>
+     *   <li><b>⑦ 本次操作未改任何数据、可原地重试</b>。门禁在 {@code transition} 之前拦下，
+     *       只有服务端知道"什么都没发生"——前端没法断言自己的请求没生效。少了这句，
+     *       用户会反复点确认然后怀疑系统坏了。</li>
+     * </ol>
+     * <p>附注（无 AC 的故事数）<b>不计入七项</b>：它是提示性信息（门禁不因此拒绝），
+     * 不是待办。混进编号会让用户以为那是个要修的问题。</p>
      *
      * @param requirement 需求
      * @param summary     汇总
@@ -235,25 +251,26 @@ public class AcceptanceQueryService {
     static String buildGateMessage(Requirement requirement, AcceptanceSummary summary) {
         long a = summary.counts().get(AcAcceptanceState.A_NOT_CLARIFIED.name());
         long b = summary.counts().get(AcAcceptanceState.B_CLARIFIED_NOT_ACCEPTED.name());
+        long prior = summary.blockingByPriorAccept();
         String codes = summary.blocking().stream()
                 .limit(MESSAGE_CODE_LIMIT)
                 .map(item -> item.acCode() + "(" + item.storyCode() + ")")
                 .collect(Collectors.joining("、"));
-        return "「" + requirement.getCode() + " " + requirement.getTitle() + "」⑧ 测试报告确认未通过验收核验：\n"
-                + "① 未澄清 " + a + " 条、已澄清未验收 " + b + " 条、开启核验前已完成验收需重新验收 "
-                + summary.blockingByPriorAccept() + " 条，合计 " + summary.blocking().size() + " 条未满足；\n"
-                + "② 明细（全量见需求详情「验收核验」区）：" + codes
+        return "① 需求：「" + requirement.getCode() + " " + requirement.getTitle()
+                + "」⑧ 测试报告确认未通过验收核验\n"
+                + "② 其中 " + prior + " 条是在本核验启用之前完成的验收，当时不采集依据："
+                + "开启核验后需要重新走一次带依据的验收（旧验收记录会保留，不会丢失）；\n"
+                + "③ 未满足合计 " + summary.blocking().size() + " 条（未澄清 " + a + " 条、已澄清未验收 "
+                + b + " 条、需重新验收 " + prior + " 条、未入迭代 " + summary.blockingByNoSprint()
+                + " 条）；明细（全量见需求详情「验收核验」区）：" + codes
                 + (summary.blocking().size() > MESSAGE_CODE_LIMIT
                 ? "…等 " + summary.blocking().size() + " 条" : "") + "；\n"
-                + "③ 其中 " + summary.blockingByNoSprint()
-                + " 条所属故事尚未纳入任何迭代，当前无法验收，需先在「迭代管理」中纳入迭代；\n"
-                + "④ 其中 " + summary.blockingByPriorAccept()
-                + " 条是在本核验启用之前完成的验收，当时不采集依据；开启核验后需要重新走一次带依据的验收"
-                + "（旧验收记录会保留，不会丢失）；\n"
+                + "④ 未纳入任何迭代的故事当前没有验收入口：请先在「迭代管理」中纳入迭代，"
+                + "再到「迭代详情」逐条验收；\n"
                 + "⑤ 找谁：未澄清 → 需求管理员 / 开发人员（QA 无澄清权限）；"
                 + "验收 → 演示会上由需求管理员 / 开发人员 / QA 操作；\n"
                 + "⑥ 去哪补：需求详情「验收核验」区看全量清单，「迭代详情」页逐条验收；\n"
-                + "⑦ 另有 " + summary.storiesWithoutAc() + " 个故事没有验收条件（不阻断本次确认）。\n"
-                + "本次操作未改变任何数据：需求状态与审批记录均未变更，补齐后可原地重试。";
+                + "⑦ 本次操作未改变任何数据：需求状态与审批记录均未变更，补齐后可原地重试。\n"
+                + "附注：另有 " + summary.storiesWithoutAc() + " 个故事没有验收条件（不阻断本次确认）。";
     }
 }

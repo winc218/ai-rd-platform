@@ -143,6 +143,12 @@ class AcceptanceReportGateOrderTest {
         BusinessException repoBlocked = assertThrows(BusinessException.class, () ->
                 stageConfirmService.confirm(featureStage.getId(), "FEATURE_STORY", reqm, "确认"));
         assertEquals(409, repoBlocked.getCode());
+        // ★ 判据是"被哪句话挡住"，不是"被挡住"：
+        //   若 AC 门禁被错误地挪进 FEATURE_STORY 分支，"被拒"这件事两种实现都成立，
+        //   只有断言返回的是 ④ 仓库那句，才能区分"④ 拦的"与"AC 拦的"。
+        assertTrue(repoBlocked.getMessage().contains("仓库与交付设定")
+                        && repoBlocked.getMessage().contains("确认特性与故事"),
+                "④ 的确认必须被【仓库门禁那句】拦住（不是 AC 门禁）：" + repoBlocked.getMessage());
         assertFalse(repoBlocked.getMessage().contains("未澄清"),
                 "④ 的确认不该被 AC 门禁拦（AC 门禁只认 ⑧）：" + repoBlocked.getMessage());
 
