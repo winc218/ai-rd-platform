@@ -715,3 +715,85 @@ body {
     padding-right: 40px;
   }
 }
+
+/* =====================================================================
+   用量与质量看板（/insights，v1.4）
+   —— 只追加，不改上面任何既有规则。
+   —— 全部用 --aird-* 变量与中性灰阶，不引入新色板（避免与主题冲突）。
+   ===================================================================== */
+
+.insights-section { margin-bottom: 20px; }
+.insights-section-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 700; color: var(--aird-text);
+  margin: 0 0 10px;
+}
+/* 维度标签：必须在可见文本里（AC13），不折叠、不藏进 tooltip */
+.insights-dimension {
+  font-size: 12px; font-weight: 400; color: var(--aird-text-secondary);
+  background: #f2f5fa; border: 1px solid #e3e9f3; border-radius: 10px;
+  padding: 0 8px; line-height: 20px;
+}
+
+.insights-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+.insights-card {
+  flex: 1 1 200px; min-width: 200px;
+  background: #fff; border: 1px solid #eef1f6; border-radius: 8px;
+  padding: 12px 16px;
+}
+.insights-card-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: #8a9bb0;
+}
+.insights-card-value { font-size: 22px; font-weight: 700; color: #1b4a8b; margin-top: 2px; }
+.insights-card-suffix { font-size: 12px; font-weight: 400; color: #8a9bb0; margin-left: 4px; }
+.insights-token-value { font-size: 16px; line-height: 1.5; }
+.insights-card-hint { font-size: 12px; color: var(--aird-text-secondary); margin-top: 2px; }
+.insights-card-delta { font-size: 12px; color: #8a9bb0; margin-top: 2px; }
+.insights-card-empty { font-size: 13px; color: #8a9bb0; margin-top: 6px; }
+.insights-meta-icon { color: #a8b6c8; cursor: pointer; }
+.insights-meta { max-width: 320px; font-size: 12px; line-height: 1.6; }
+.insights-meta b { color: var(--aird-text); }
+
+/* 比率条：纯 CSS，无图表库 */
+.insights-bars { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.insights-bar-row { display: flex; align-items: center; gap: 8px; }
+.insights-bar-label { width: 120px; font-size: 12px; color: var(--aird-text-secondary); }
+.insights-bar-track { flex: 1; height: 8px; background: #f0f3f8; border-radius: 4px; overflow: hidden; }
+.insights-bar-fill { height: 100%; border-radius: 4px; transition: width 200ms ease; }
+.insights-bar-fill.tone-primary { background: #4a7fd4; }
+.insights-bar-fill.tone-success { background: #4caf7d; }
+.insights-bar-fill.tone-warning { background: #e8a33d; }
+.insights-bar-fill.tone-danger { background: #d9534f; }
+.insights-bar-fill.tone-muted { background: #cfd8e3; }
+.insights-bar-text { width: 110px; text-align: right; font-size: 12px; color: var(--aird-text); }
+
+.insights-dwell, .insights-table-block { margin: 12px 0; }
+.insights-dwell-title { font-size: 13px; font-weight: 600; color: var(--aird-text); margin-bottom: 6px; }
+.insights-dwell ol { margin: 0 0 4px; padding-left: 20px; font-size: 13px; }
+.insights-muted { font-size: 12px; color: #8a9bb0; }
+.insights-unavailable { font-size: 12px; color: #8a9bb0; margin-top: 8px; }
+
+/* 判定口径一行 */
+.insights-threshold-line { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 12px; }
+.insights-threshold-title { flex: none; font-size: 12px; color: #8a9bb0; line-height: 20px; }
+.insights-threshold-line ul { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
+.insights-threshold-line li { font-size: 12px; color: var(--aird-text-secondary); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+/* 巡检清单 */
+.insights-readonly-notice { margin-bottom: 8px; }
+.insights-patrol-list { margin: 0; padding-left: 18px; }
+.insights-patrol-item { padding: 4px 0; }
+.insights-patrol-title {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font-size: 13px; color: #1b4a8b; text-align: left;
+}
+.insights-patrol-title:hover { text-decoration: underline; }
+.insights-patrol-meta { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 2px; }
+.insights-chip {
+  font-size: 12px; color: var(--aird-text-secondary);
+  background: #f5f7fb; border-radius: 4px; padding: 0 6px; line-height: 20px;
+}
+.insights-patrol-hint { font-size: 12px; color: #8a9bb0; }
+
+.insights-filter-bar { margin-bottom: 12px; }
