@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Checkbox, Col, Empty, Form, Input, InputNumber, List, Modal,
+  Alert, Button, Card, Col, Empty, Form, Input, InputNumber, List, Modal,
   Popconfirm, Row, Select, Space, Table, Tag, Tooltip, message,
 } from 'antd';
 import {
@@ -14,7 +14,8 @@ import { formatTime } from '../../api/reject';
 import type { FeatureVersionVO } from '../../api/reject';
 import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { AcStatusTag, HasPermission } from '../../components/Common';
+import { HasPermission } from '../../components/Common';
+import AcBasisList from '../../components/AcBasisList';
 import ArtifactSignatureBar from '../../components/ArtifactSignatureBar';
 import { ConfidenceTag, LinkSourceTag } from '../../components/LinkSourceTag';
 import { SKILL_STAGES_OF_FLOW, useHumanConfirmFlag } from '../../hooks/useHumanConfirmFlag';
@@ -771,49 +772,21 @@ export default function FeatureStoryPanel({ ctx }: { ctx: DetailContext }) {
         </Form>
       </Modal>
 
-      {/* AC 澄清抽屉（计划会：澄清确认）；历史版本只读 */}
+      {/* AC 澄清抽屉（计划会：澄清确认）；历史版本只读。
+          v1.5：改用共享的 `AcBasisList` —— **只读 + 澄清**，验收 / 挂依据按钮**不出现**。
+          范围纪律（PRD §5.3 / lead 裁决）：需求详情不新增第二个验收入口；
+          验收入口只在迭代详情的演示会，两处各写一份必然出现"一处六态、一处两态"。 */}
       <Modal
         title={`验收条件（AC）— ${acsOf?.code || ''}${isHistorical ? ' · 历史版本只读' : ''}`}
-        open={!!acsOf} onCancel={() => setAcsOf(null)} footer={null} width={640}
+        open={!!acsOf} onCancel={() => setAcsOf(null)} footer={null} width={720}
       >
-        <List
-          dataSource={acs}
-          renderItem={(ac: any) => (
-            <List.Item
-              actions={[
-                canClarify ? (
-                  <Checkbox
-                    key="c"
-                    checked={ac.status === 'CLARIFIED'}
-                    disabled={!clarifyEnabled}
-                    onChange={(e) => toggleClarify(ac, e.target.checked)}
-                  >
-                    澄清确认
-                  </Checkbox>
-                ) : null,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    <code style={{ fontSize: 12 }}>{ac.code}</code>
-                    <AcStatusTag status={ac.status} />
-                    {ac.acceptedBy && <Tag color="purple">已验收 · {ac.acceptedByName}</Tag>}
-                  </Space>
-                }
-                description={
-                  <div>
-                    {ac.content}
-                    {ac.clarifiedBy && (
-                      <div style={{ fontSize: 12, color: '#8a9bb0', marginTop: 4 }}>
-                        澄清人：{ac.clarifiedByName} · {formatTime(ac.clarifiedAt)}
-                      </div>
-                    )}
-                  </div>
-                }
-              />
-            </List.Item>
-          )}
+        <AcBasisList
+          acs={acs}
+          requirementId={requirement.id}
+          allowClarify={canClarify}
+          clarifyDisabled={!clarifyEnabled}
+          clarifyDisabledReason={isHistorical ? '历史版本只读，不能澄清' : '无澄清权限'}
+          onClarify={toggleClarify}
         />
       </Modal>
 

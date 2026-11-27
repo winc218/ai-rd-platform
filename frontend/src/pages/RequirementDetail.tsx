@@ -28,6 +28,9 @@ import StageHistoryCard from './detail/StageHistoryCard';
 import AiExecutionsCard from './detail/AiExecutionsCard';
 import RepoLinkPanel from './detail/RepoLinkPanel';
 import RepoQuickLinkDrawer from '../components/RepoQuickLinkDrawer';
+import AcceptanceGateCard from './detail/AcceptanceGateCard';
+import { previousVersionOf } from '../utils/acceptanceGate';
+import type { AcceptanceSummaryVO } from '../api';
 import type { GenerationPollingResult } from '../hooks/useGenerationPolling';
 
 /**
@@ -101,6 +104,17 @@ export interface DetailContext {
   refreshRepoScope: () => void;
   /** 打开「关联涉及仓库」抽屉（④ 内联补仓库，B1）。 */
   openRepoDrawer: () => void;
+  /**
+   * 验收核验汇总（v1.5）。**null = 本部署没有开启验收核验**（端点 404）——
+   * 此时页面上**不挂任何验收核验组件**，也不显示"验收 x/y"（那属于新增展示，会破坏关闭态零漂移）。
+   */
+  gateSummary: AcceptanceSummaryVO | null;
+  /** 重新拉取验收核验汇总（⑧ 预检、409 后、AC 动作成功后）。关闭态返回 null，不弹错。 */
+  refreshGateSummary: () => Promise<AcceptanceSummaryVO | null>;
+  /** ⑧ 卡片是否展开（ConfirmBar 预检 / 409 catch 会把它置 true）。 */
+  gateExpanded: boolean;
+  /** 展开 / 收起 ⑧ 卡片。 */
+  setGateExpanded: (expanded: boolean) => void;
 }
 
 /** 已提示过「打回记录接口不可用」的阶段（避免页面反复 refetch 时刷屏）。 */
@@ -133,6 +147,23 @@ export default function RequirementDetail() {
   // B1：④ 门禁真值 + 内联关联仓库抽屉
   const [repoScope, setRepoScope] = useState<any>(null);
   const [repoDrawerOpen, setRepoDrawerOpen] = useState(false);
+  /**
+   * ⑧ 验收核验汇总（v1.5）。
+   *
+   * <p>`null` 的语义是**"本部署没有这套数据"**（`GET /acceptance-summary` 关闭态 404），
+   * 不是"还没加载"、更不是"0 条"。所以它只驱动两件事：挂不挂卡片、能不能预检；
+   * 页面其余部分（含页头的验收进度）一概不感知它 —— 关闭态与改造前逐字一致。</p>
+   */
+  const [gateSummary, setGateSummary] = useState<AcceptanceSummaryVO | null>(null);
+  const [gateExpanded, setGateExpanded] = useState(false);
+  /**
+   * 「上一版 v{N}」（④ 重新生成三要素第 2 句必须带版本号）。
+   *
+   * <p>优先用汇总里服务端下发的 `previousVersion`；**服务端未下发时**才从版本清单按同一口径
+   * 推导（当前版 = active 里最小版本号，上一版 = 小于它的最大历史版）。推导只在
+   * `utils/acceptanceGate.previousVersionOf` 一处，两个来源不会各算一遍。</p>
+   */
+  const [previousVersion, setPreviousVersion] = useState<number | null>(null);
   const notifiedTaskRef = useRef<string>('');
   const navigate = useNavigate();
   const canUpdateDoc = usePermission('req:update-doc');
@@ -157,6 +188,23 @@ export default function RequirementDetail() {
   const refreshRepoScope = useCallback(async () => {
     const resp = await repoScopeApi.get(reqId).catch(() => null);
     setRepoScope(resp?.data?.data || null);
+  }, [reqId]);
+
+  /**
+   * 拉一次 ⑧ 验收核验汇总。
+   *
+   * <p><b>关闭态走到这里是安静的</b>：接口 404 + 请求带 `silent` → 不弹全局错误、不打红日志，
+   * 结果落成 `null`，页面因此**不挂卡片**（不是挂一个空壳）。这是本仓既有约定
+   * （`app.insights.enabled=false` 时 `/insights/summary` 返 404，见 `BasicLayout.tsx:56-59`）。</p>
+   *
+   * @returns 开启态返回汇总；关闭态 / 请求失败返回 null
+   */
+  const refreshGateSummary = useCallback(async (): Promise<AcceptanceSummaryVO | null> => {
+    const resp = await requirementApi.acceptanceSummary(reqId).catch(() => null);
+    const data = (resp?.data?.data ?? null) as AcceptanceSummaryVO | null;
+    const usable = data && data.gateEnabled === true ? data : null;
+    setGateSummary(usable);
+    return usable;
   }, [reqId]);
 
   const reload = useCallback(async () => {
@@ -192,6 +240,8 @@ export default function RequirementDetail() {
       // 兜底：任何一次 reload（打回成功 / 生成完成 / 用户手动刷新）都推进数据代，
       // 保证面板不依赖 `updatedAt` 是否真的变化（缺陷 P1-1 根因 A）。
       bumpDataEpoch();
+      // ⑧ 验收核验汇总：与主体并行、失败不阻断（关闭态 404 是正常情形，不是错误）
+      refreshGateSummary().catch(() => undefined);
     } catch (err: any) {
       // 401 时拦截器已在跳转，此处不再刷错误文案（页面即将离开）
       if (err?.__airdUnauthorized) {
@@ -207,11 +257,44 @@ export default function RequirementDetail() {
       // eslint-disable-next-line no-console
       console.error('[requirement-detail] 关键接口加载失败', err);
     }
-  }, [reqId, bumpDataEpoch]);
+  }, [reqId, bumpDataEpoch, refreshGateSummary]);
 
   useEffect(() => {
     reload();
   }, [reload]);
+
+  /**
+   * 只有"上一版确有验收记录"时才需要版本号（第 2 句要带 `v{N}`）。
+   * 服务端已给 `previousVersion` 时不再发请求；拿不到就保持 null，
+   * 由卡片决定**不渲染**那一句（不许写"上一版"这种没有指代的词）。
+   */
+  useEffect(() => {
+    const hadAccepted = gateSummary?.previousVersionHadAccepted === true;
+    const fromServer = typeof gateSummary?.previousVersion === 'number'
+      ? gateSummary!.previousVersion
+      : null;
+    if (fromServer != null) {
+      setPreviousVersion(fromServer);
+      return;
+    }
+    if (!hadAccepted) {
+      setPreviousVersion(null);
+      return;
+    }
+    let alive = true;
+    requirementApi.featureVersions(reqId)
+      .then((resp) => {
+        if (alive) {
+          setPreviousVersion(previousVersionOf((resp.data?.data || []) as any[]));
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setPreviousVersion(null);
+        }
+      });
+    return () => { alive = false; };
+  }, [gateSummary, reqId]);
 
   /** 打回/生成接口用的阶段键（⑤⑥⑦ 统一映射到 TEST_REPORT，见 STAGE_API_KEY 注释）。 */
   const stageKey = STAGE_API_KEY[activeStage];
@@ -441,6 +524,10 @@ export default function RequirementDetail() {
     repoScope,
     refreshRepoScope,
     openRepoDrawer: () => setRepoDrawerOpen(true),
+    gateSummary,
+    refreshGateSummary,
+    gateExpanded,
+    setGateExpanded,
   };
 
   return (
@@ -493,6 +580,20 @@ export default function RequirementDetail() {
       <DeliverySummaryBar
         requirementId={reqId}
         onOpen={() => navigate(`/requirements/${reqId}/delivery-setting`)}
+      />
+
+      {/*
+        ⑧ 验收核验区（v1.5）：**只有开启态才挂**。
+        关闭态 gateSummary 恒为 null → 这里不渲染任何东西（不是渲染成空壳），
+        页面与改造前逐字一致：不挂卡片、不显示任何"验收 x/y"、两个新端点 404 不弹错。
+        注意：本区**不含任何验收动作按钮**（本轮不开第二个验收入口，PRD §5.3）。
+      */}
+      <AcceptanceGateCard
+        summary={gateSummary}
+        expanded={gateExpanded}
+        onToggle={setGateExpanded}
+        previousVersion={previousVersion}
+        onNavigate={(path: string) => navigate(path)}
       />
 
       {/* B：左竖向阶段轨 + 中阶段内容 + 右 260px 上下文栏（ARCH §4.3） */}

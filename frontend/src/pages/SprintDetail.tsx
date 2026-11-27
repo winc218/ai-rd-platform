@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Button, Card, Checkbox, Drawer, List, Space, Table, Tabs, Tag, Tooltip, message,
+  Button, Card, Drawer, List, Space, Table, Tabs, Tag, Tooltip, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, DownloadOutlined, ExportOutlined, SwapOutlined,
@@ -9,9 +9,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   acApi, backlogApi, downloadBlob, sprintApi, storyApi,
 } from '../api';
-import { AcStatusTag } from '../components/Common';
+import type { AcDeclarationInput, BasisInputVO } from '../api';
+import AcBasisList from '../components/AcBasisList';
 import { tablePagination } from '../components/tablePagination';
 import { formatTime } from '../api/reject';
+import { countAcStates } from '../utils/acceptanceGate';
 import { usePermission } from '../stores/auth';
 
 /** 迭代详情：故事清单（7 列）+ 产品 Backlog 拉入 + AC 展开验收 + 迁移留痕 + Excel 导出。 */
@@ -30,6 +32,21 @@ export default function SprintDetail() {
   const canAssign = usePermission('story:sprint-assign');
   const canAccept = usePermission('ac:accept');
   const canExport = usePermission('excel:export');
+
+  /**
+   * 开启态的 AC 计数（**故事级**，抽屉里那一行用）。
+   *
+   * <p>关掉开关时 `/acs` 只有 12 个键、元素上没有 `acceptanceState`，这里返回 `null`
+   * ——抽屉里那块拆分**整块不渲染**（不是渲染成 0/0）。这是"关闭态逐字不动"的落点。</p>
+   *
+   * <p>为什么不读 `/acceptance-summary`：那是**需求级**汇总，而这个抽屉说的是"这个故事的
+   * AC"（PRD AC22 的判据就是"某故事 10 条 AC，其中 C3 D1 E1 F1"）。两页口径同源
+   * ——都是服务端逐条 `classify` 的产物，只是聚合粒度不同。</p>
+   */
+  const gateCounts = useMemo(
+    () => (acs.some((ac) => ac?.acceptanceState != null) ? countAcStates(acs) : null),
+    [acs],
+  );
 
   const load = async () => {
     const [s, b, sum] = await Promise.all([
@@ -53,10 +70,30 @@ export default function SprintDetail() {
     setAcs(resp.data.data || []);
   };
 
-  const doAccept = async (ac: any) => {
-    await acApi.accept(ac.id);
+  /**
+   * 验收（演示会）。**签名带"表态"**（v1.5，设计 §4.3）：
+   * 门禁开启时必须二选一——挂依据或声明免证，未表态后端会 400 且不产生"半条验收"。
+   */
+  const doAccept = async (ac: any, declaration: AcDeclarationInput) => {
+    await acApi.accept(ac.id, declaration);
     message.success(`已验收 ${ac.code}`);
-    openAcs(expandedStory);
+    await openAcs(expandedStory);
+    load();
+  };
+
+  /** 补挂依据（只追加；写当前轮）。E/F 那两轮会被服务端 409 挡下——不能事后补挂洗白。 */
+  const doAppendBasis = async (ac: any, basis: BasisInputVO[]) => {
+    await acApi.appendBasis(ac.id, basis);
+    message.success(`已补挂 ${basis.length} 条依据（${ac.code}）`);
+    await openAcs(expandedStory);
+    load();
+  };
+
+  /** 取消验收（只作废该轮依据，行数不减）。重新验收的唯一正确入口，避免旧轮依据留成孤儿。 */
+  const doUnaccept = async (ac: any) => {
+    await acApi.unaccept(ac.id);
+    message.success(`已取消验收 ${ac.code}`);
+    await openAcs(expandedStory);
     load();
   };
 
@@ -224,38 +261,52 @@ export default function SprintDetail() {
       {/* AC 验收抽屉（演示会：验收确认，独立于澄清；未全澄清置灰） */}
       <Drawer
         title={`AC 清单 — ${expandedStory?.storyCode} ${expandedStory?.storyTitle || ''}`}
-        open={!!expandedStory} onClose={() => setExpandedStory(null)} width={620}
+        open={!!expandedStory} onClose={() => setExpandedStory(null)} width={720}
       >
         {!expandedStory?.allClarified && (
           <Tag color="orange" style={{ marginBottom: 12 }}>
             该故事尚有 AC 未澄清，验收确认按钮已置灰（澄清确认与验收确认相互独立）
           </Tag>
         )}
-        <List
-          dataSource={acs}
-          renderItem={(ac: any) => (
-            <List.Item
-              actions={[
-                ac.acceptedBy ? (
-                  <Tag key="a" color="purple">已验收 · {ac.acceptedByName} · {String(ac.acceptedAt).slice(0, 10)}</Tag>
-                ) : (
-                  <Tooltip key="a" title={!expandedStory?.allClarified ? '故事未全澄清，不可验收' : !canAccept ? '无验收权限' : '演示会验收确认'}>
-                    <Checkbox
-                      disabled={!expandedStory?.allClarified || !canAccept}
-                      onChange={() => doAccept(ac)}
-                    >
-                      验收确认
-                    </Checkbox>
-                  </Tooltip>
-                ),
-              ]}
-            >
-              <List.Item.Meta
-                title={<Space><code style={{ fontSize: 12 }}>{ac.code}</code><AcStatusTag status={ac.status} /></Space>}
-                description={ac.content}
-              />
-            </List.Item>
-          )}
+        {!canAccept && (
+          <div style={{ fontSize: 12, color: '#8a9bb0', marginBottom: 12 }}>
+            当前角色没有验收权限（ac:accept），验收 / 挂依据按钮已隐藏。
+          </div>
+        )}
+        {/*
+          开启态的进度必须**自洽**（PRD §4.4.2 第 6 项 / AC22 / A10）：
+          只给一个"验收 x/y"即红 —— 必须同屏给出「其中带依据 a 条 / 待重新验收 b 条」。
+          两个数的口径与服务端恒等式一致（已勾选 = C+D+E+F，满足 = C+D，待重做 = E+F，
+          见 utils/acceptanceGate.ts 文件头）；关闭态整块**不渲染**，一个字节都不加。
+        */}
+        {gateCounts && (
+          <div
+            style={{
+              fontSize: 13, background: '#f7f9fc', border: '1px solid #e4e9f0',
+              borderRadius: 4, padding: '8px 10px', marginBottom: 10,
+            }}
+          >
+            <div>
+              已勾选 <b>{gateCounts.accepted}</b>/{gateCounts.total}
+              {' · '}
+              门禁满足 <b>{gateCounts.gateSatisfied}</b> 条
+            </div>
+            <div style={{ fontSize: 12, color: '#5a6b7f', marginTop: 2 }}>
+              其中带依据 {gateCounts.gateSatisfied} 条 / 待重新验收 {gateCounts.prior} 条
+            </div>
+          </div>
+        )}
+        <AcBasisList
+          acs={acs}
+          requirementId={expandedStory?.requirementId}
+          allowAccept={canAccept}
+          acceptDisabled={!expandedStory?.allClarified || !canAccept}
+          acceptDisabledReason={!expandedStory?.allClarified
+            ? '故事未全澄清，不可验收'
+            : '无验收权限'}
+          onAccept={doAccept}
+          onAppendBasis={doAppendBasis}
+          onUnaccept={doUnaccept}
         />
       </Drawer>
 

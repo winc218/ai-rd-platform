@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Divider, Input, Modal, Radio, Select, Space, T
 import { CheckOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { requirementApi } from '../../api';
+import type { AcceptanceSummaryVO } from '../../api';
+import { isGateConflict } from '../../utils/acceptanceGate';
 import { aiApi } from '../../api/ai';
 import type { AiExecutionVO } from '../../api/ai';
 import { SKILL_STAGES_OF_FLOW } from '../../hooks/useHumanConfirmFlag';
@@ -172,15 +174,45 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
       ctx.openRepoDrawer();
       return;
     }
+    /**
+     * 【V45】⑧ 前置门禁**预检**（照 ④ 的 `openRepoDrawer` 范式：能就地解决的，不发那个注定失败的请求）。
+     *
+     * <p>三条口径，缺一条就会出错：</p>
+     * <ol>
+     *   <li><b>只对 ⑧ 预检</b>（其它阶段没有这道门禁，多打一次请求纯属浪费）；</li>
+     *   <li><b>关闭态安静跳过</b>：`/acceptance-summary` 关闭态 404 → `refreshGateSummary()` 返回
+     *       null → 直接走原路径。<b>读数 ≠ 阻断</b>：没开这道门禁时，即便历史上有未验收的 AC，
+     *       确认按钮也必须照常可点且成功（判据：关闭态零漂移）；</li>
+     *   <li><b>有阻断就不发请求</b>，直接把下面的 ⑧ 卡片展开。用户要的是"哪几条没过"，
+     *       不是一句"操作失败"。</li>
+     * </ol>
+     */
+    let gateChecked: AcceptanceSummaryVO | null = null;
+    /** 本次请求是否在"门禁开启"下发出（决定 catch 里要不要自己提示错误）。 */
+    let gateActive = false;
     setLoading(true);
     try {
+      if (stage?.stage === 'TEST_REPORT') {
+        // 预检也打网络，所以放进 loading 区间：否则按钮会在这一小段时间里看起来"没反应"
+        gateChecked = await ctx.refreshGateSummary();
+        const blocked = Array.isArray(gateChecked?.blocking) ? gateChecked!.blocking.length : 0;
+        if (blocked > 0) {
+          ctx.setGateExpanded(true);
+          message.warning(`⑧ 验收核验未通过（阻断 ${blocked} 条）：已在下方展开清单，没有发出确认请求`);
+          return;
+        }
+      }
+      gateActive = gateChecked?.gateEnabled === true;
       // 需人工核对时带上勾选结果：后端在 stateMachine.transition 之前校验，
       // 未勾选会 409 且状态不变（不会出现「页面说失败、库里已推进」）。
+      // 门禁开启时置 silent：被 409 挡下的是"七项 + 附注"的多行整句，由下方 ⑧ 卡片整块渲染，
+      // 不能再让全局拦截器把同一段话弹一遍（toast 会把卡片盖住）。其它错误在这里自己提示。
       await requirementApi.confirm(
         requirement.id,
         stageKey as string,
         '',
         needsHuman === true ? humanReviewed : undefined,
+        gateActive,
       );
       message.success('确认成功，流程已推进');
       // ⑧ 确认完成 = 全流程完成 → 自动跳提测管理页
@@ -191,15 +223,33 @@ export default function ConfirmBar({ ctx }: { ctx: DetailContext }) {
         ctx.reload();
       }
     } catch (err: any) {
+      const status = err?.response?.status;
+      const msg = err?.response?.data?.message;
+      /**
+       * ⑧ 门禁 409：识别方式**只看首行序号 `①`**（`isGateConflict`），
+       * 不在前端匹配任何文案片段——七项文案的唯一真值在服务端 `buildGateMessage`，
+       * 前端只允许"取 `message` 并原样渲染"（PRD §4.4.2 文案归属）。
+       * 这条分支是预检之后数据又变了（并发验收 / 刚被取消验收）时的兜底。
+       */
+      if (isGateConflict(status, msg)) {
+        ctx.setGateExpanded(true);
+        message.warning('⑧ 验收核验未通过：已展开下方「验收核验」区，按清单补齐后可原地重试');
+        ctx.refreshGateSummary().catch(() => undefined);
+        return;
+      }
       // 409 = 需人工核对未勾选（后端在 transition 之前拦截，状态未变）。
       // 直接勾选会触发重新渲染，让用户看到勾选框后自己确认，避免"点了没反应"。
-      const msg = err?.response?.data?.message;
-      if (err?.response?.status === 409 && /人工核对|人工确认/.test(String(msg || ''))) {
+      if (status === 409 && /人工核对|人工确认/.test(String(msg || ''))) {
         setNeedsHuman(true);
         setHumanReviewed(false);
         message.warning('该阶段 AI 产物需要人工核对：请先核对产物内容，勾选「已人工核对」后再确认');
+        return;
       }
-      // 其它 409 已由全局拦截器提示后端 message
+      // 本次请求被置为 silent（门禁开启），其它失败必须自己提示出去，绝不静默吞掉
+      if (gateActive) {
+        message.error(msg || '确认失败，请稍后重试');
+      }
+      // 其它 409 / 403 已由全局拦截器提示后端 message
     } finally {
       setLoading(false);
     }
