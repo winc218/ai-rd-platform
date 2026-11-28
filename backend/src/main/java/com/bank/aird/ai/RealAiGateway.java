@@ -280,10 +280,13 @@ public class RealAiGateway implements AiGateway {
         SkillStageEnum reviewStage = reviewStageOf(stage);
 
         // 第一步：生成
-        AiCallContext genCtx = new AiCallContext(generateStage, stage,
-                ctx == null ? null : ctx.requirementId(),
-                ctx == null ? null : ctx.rejectReason(), round,
-                ctx == null ? null : ctx.generationTaskId());
+        // 重建上下文必须走 withStages：手写全参构造时漏掉 fileRetry 的后果是编译通过、单测大多也通过，
+        // 只有真跑时才表现为"模型看不到上一版、从头写一遍"（付两份 token，仍叫"只改这一处"）。
+        // 轮次用方法参数 round 而不是 ctx.round()：这正是改动前的行为（两处调用点今天恰好相等，
+        // 但那是巧合不是契约），传参重建与改动前逐字节相同。
+        AiCallContext genCtx = ctx == null
+                ? new AiCallContext(generateStage, stage, null, null, round, null)
+                : ctx.withStages(generateStage, stage, round);
         CallOutcome genOut = invoke(genCtx, requirement, req -> story == null ? null : story.getTitle(),
                 LONG_DOC_MAX_TOKENS, true);
         // 解析链算出的级别必须带出来：旧实现只取 .value()，level 被丢掉，
@@ -301,10 +304,13 @@ public class RealAiGateway implements AiGateway {
                 genParsed.needsHumanConfirm(), genParsed.retried());
 
         // 第二步：评审（必须真跑，否则 CODE_REVIEW / UNIT_TEST_VERIFY / API_TEST 永不执行）
-        AiCallContext revCtx = new AiCallContext(reviewStage, stage,
-                ctx == null ? null : ctx.requirementId(),
-                ctx == null ? null : ctx.rejectReason(), round,
-                ctx == null ? null : ctx.generationTaskId());
+        // 走 withStages 是为了"不许手工重建、防漏字段"；随后**显式清空 fileRetry**：
+        // 评审看的是"这一版对不对"，不是"上一版长什么样"。把 RETRY 块带给它有两处代价——
+        // ①那句「只输出这些路径」对"输出评审结论 JSON"是噪音，有把结论带偏的风险；
+        // ②旧内容会让评审那次调用多付一份 token。两者都是纯损耗。
+        AiCallContext revCtx = ctx == null
+                ? new AiCallContext(reviewStage, stage, null, null, round, null)
+                : ctx.withStages(reviewStage, stage, round).withFileRetry(null);
         String filesJson = com.bank.aird.common.JsonUtil.toJson(files);
         CallOutcome revOut = invoke(revCtx, requirement, req -> filesJson,
                 DEFAULT_MAX_TOKENS, true);

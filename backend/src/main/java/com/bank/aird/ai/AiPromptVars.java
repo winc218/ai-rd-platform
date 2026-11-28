@@ -60,6 +60,13 @@ public class AiPromptVars {
         // 接口覆盖率本期未接入（客户 2026-11-15 拍板，⑦ 门禁降级）：提示词里不能再把它列为门禁项，
         // 否则模型会在叙述里写「接口覆盖率达标」，与同一份报告的表格（未接入）自相矛盾。
         vars.put("coverageGate", "行覆盖率≥90%，分支覆盖率=100%（接口覆盖率本期未接入，不作为门禁项）");
+        // ---------- P0-2 文件级重做（三个白名单变量） ----------
+        // 未做文件级重做时三个变量都取空串——模板里写了 {{retryFilePaths}} 也不会拿到字面量占位符，
+        // 更不会因为"变量不存在"被判成未声明而留下 {{...}} 原始文本。
+        AiCallContext.FileRetryScope retryScope = ctx == null ? null : ctx.fileRetry();
+        vars.put("retryFilePaths", retryFilePaths(retryScope));
+        vars.put("retryFileContents", retryFileContents(retryScope));
+        vars.put("knownFilePaths", knownFilePaths(retryScope));
         boolean contentTruncated = requirement != null
                 && requirement.getContentText() != null
                 && requirement.getContentText().length() > maxInputChars;
@@ -73,14 +80,76 @@ public class AiPromptVars {
         }
     }
 
+    // ---------- P0-2 文件级重做：三个变量的取值 ----------
+
+    /**
+     * 待重写路径（每行一个）。
+     *
+     * <p>空作用域 → 空串。<b>不做截断</b>：路径清单很短，截断它只会让模型猜文件名。</p>
+     */
+    private static String retryFilePaths(AiCallContext.FileRetryScope scope) {
+        if (scope == null || scope.isEmpty()) {
+            return "";
+        }
+        return String.join("\n", scope.paths());
+    }
+
+    /**
+     * 待重写路径 + 其上一版内容（<b>原文</b>）。
+     *
+     * <p>格式刻意做成"路径行 + 分隔线 + 原文"，是因为模型最容易照抄的就是这种形态；
+     * 换成 JSON 反而会让它在输出里也照着写 JSON。</p>
+     *
+     * <p><b>这里不截断、也不做体量判断</b>：超限要在调用模型<b>之前</b>变成 409
+     * （{@code FileLevelRetryService} 的体量护栏，PRD §3.10-2）。在这里静默截断等于
+     * 拿半个文件让模型改，产出的是"看起来成功、实则更坏"的一版 —— 那是本需求明令禁止的。</p>
+     */
+    private static String retryFileContents(AiCallContext.FileRetryScope scope) {
+        if (scope == null || scope.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (AiCallContext.RetryFile file : scope.files()) {
+            String path = file == null ? null : file.normalizedPath();
+            if (path == null) {
+                continue;
+            }
+            sb.append("=== ").append(path).append(" ===\n");
+            String content = file.previousContent();
+            sb.append(content == null ? "" : content);
+            if (content != null && !content.endsWith("\n")) {
+                sb.append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 该任务已产出的全部路径（每行一个，无内容）。
+     *
+     * <p>用途只有一个：让模型知道"哪些文件已经存在"，避免它虚构引用。空作用域 → 空串。</p>
+     */
+    private static String knownFilePaths(AiCallContext.FileRetryScope scope) {
+        if (scope == null || scope.knownPaths().isEmpty()) {
+            return "";
+        }
+        return String.join("\n", scope.knownPaths());
+    }
+
     private static String nvl(String s) {
         return s == null ? "" : s;
     }
 
-    /** 供测试断言：白名单变量名（顺序稳定）。 */
+    /**
+     * 供测试断言：白名单变量名（顺序稳定）。
+     *
+     * <p><b>变量必须登记在这里</b>：白名单是"模板作者不得任意读库"的边界，
+     * 绕过它直接塞变量的做法会让边界失效（见类注释）。</p>
+     */
     public static List<String> declaredNames() {
         return List.of("requirementCode", "requirementTitle", "requirementContent", "requirementId",
                 "stage", "stageLabel", "round", "currentDate", "prevStageOutput",
-                "reviewComment", "storyList", "execResult", "coverageGate");
+                "reviewComment", "storyList", "execResult", "coverageGate",
+                "retryFilePaths", "retryFileContents", "knownFilePaths");
     }
 }

@@ -55,6 +55,9 @@ public class PromptAssembler {
     public static final String REJECT_END = "<<<REJECT_END>>>";
     public static final String PREV_BEGIN = "<<<PREV_BEGIN>>>";
     public static final String PREV_END = "<<<PREV_END>>>";
+    /** 文件级重做的待重写文件块（P0-2）。标记名与 PRD/设计一致，便于 grep 与断言。 */
+    public static final String RETRY_FILES_BEGIN = "<<<RETRY_FILES_BEGIN>>>";
+    public static final String RETRY_FILES_END = "<<<RETRY_FILES_END>>>";
 
     private final SkillRepository skillRepository;
     private final SkillVersionRepository skillVersionRepository;
@@ -248,7 +251,46 @@ public class PromptAssembler {
                     .append(prevStageOutput.trim()).append("\n")
                     .append(PREV_END).append("\n");
         }
+        appendRetryBlock(sb, ctx);
         return sb.toString();
+    }
+
+    /**
+     * 文件级重做块（P0-2）：<b>只在 {@code ctx.fileRetry()} 非空时追加</b>。
+     *
+     * <p><b>为空时必须一个字节都不多写</b>：全量基线的 1529 条用例里有大量 prompt 断言
+     * （含"输入块以 {@code <<<REQ_CONTENT_END>>>} 结尾"这类形态断言）。多一行空行就会把它们打红，
+     * 而那与本需求毫无关系。所以这里是"有则加、无则完全不碰"。</p>
+     *
+     * <p><b>为什么单独一段而不是改既有块</b>：既有的打回意见块、上一阶段产物块与整任务生成共用，
+     * 在它们中间插入新内容会同时改变 25 处既有调用点的 prompt（它们同样断言过）。</p>
+     *
+     * <p><b>为什么必须把旧内容原文喂进去</b>：{@code fileResults} 的签名里没有"上一版"的位置，
+     * 模型每次都从「需求 + 故事 + 轮次」重新生成。不给旧内容，"只改这一处"就是"重写一遍"——
+     * 付两遍钱得到两个不同版本，而平台把第二个当成"这次的修改"交付出去。</p>
+     */
+    private void appendRetryBlock(StringBuilder sb, AiCallContext ctx) {
+        AiCallContext.FileRetryScope scope = ctx == null ? null : ctx.fileRetry();
+        if (scope == null || scope.isEmpty()) {
+            return;
+        }
+        sb.append("\n【本次只需重写以下文件】\n").append(RETRY_FILES_BEGIN).append("\n");
+        for (String path : scope.paths()) {
+            sb.append("=== ").append(path).append(" ===\n");
+            String previous = scope.previousContentOf(path);
+            sb.append(previous == null ? "" : previous);
+            if (previous != null && !previous.endsWith("\n")) {
+                sb.append("\n");
+            }
+        }
+        sb.append(RETRY_FILES_END).append("\n");
+        sb.append("—— 只输出这些路径；其余文件已存在且不会被采纳。不要新建、改名、删除文件。\n");
+        if (!scope.knownPaths().isEmpty()) {
+            sb.append("【本任务已产出的全部文件（仅供避免引用不存在的符号）】\n");
+            for (String path : scope.knownPaths()) {
+                sb.append("- ").append(path).append("\n");
+            }
+        }
     }
 
     private static String nvl(String s) {

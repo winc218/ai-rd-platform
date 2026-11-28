@@ -37,9 +37,29 @@ public class MockAiGateway implements AiGateway {
     /** v1.2：Mock 也留痕（否则页面上「AI 执行记录」永远是空的，用户无法对照"这次是不是真跑的"）。 */
     private final AiRunRecorder runRecorder;
 
+    /**
+     * 文件级重做时 Mock 的产出模式（P0-2）。
+     *
+     * <p><b>为什么必须显式可选、不能靠 {@code round} 碰巧</b>：Mock 每故事固定产出 3 个文件、
+     * 且内容随 {@code round} 变化。若 Mock 忽略"只重写这几个路径"的作用域，用户勾 1 个文件时
+     * 另外 2 个的内容也会跟着变 —— 按 sha256 判越界就是"越界 2 个"，于是<b>每一个"通过"用例都会红</b>。
+     * 下一个人为了让用例变绿，会去放宽越界检测，把 PRD §3.4 的核心防线拆掉。
+     * 把行为做成配置项，判据才立得住。</p>
+     *
+     * <p>默认 {@code LEGACY}：<b>与改动前逐字节相同</b>。作用域为空时（任何既有的整任务生成、
+     * ⑥⑦ 自闭环）也强制走 LEGACY —— 1529 条基线的期望值都建立在那份确定性输出上。</p>
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.ai.mock.file-retry-mode:LEGACY}")
+    private String fileRetryMode = MockAiService.FileRetryMockMode.LEGACY.name();
+
     public MockAiGateway(MockAiService mockAiService, AiRunRecorder runRecorder) {
         this.mockAiService = mockAiService;
         this.runRecorder = runRecorder;
+    }
+
+    /** 当前配置的 Mock 文件级重做模式（无法识别 → LEGACY，宁可与基线一致也不静默换行为）。 */
+    MockAiService.FileRetryMockMode fileRetryMockMode() {
+        return MockAiService.FileRetryMockMode.parse(fileRetryMode);
     }
 
     /**
@@ -163,13 +183,21 @@ public class MockAiGateway implements AiGateway {
         return AiResult.of(value, recordMock(ctx, requirement.getId(), com.bank.aird.common.JsonUtil.toJson(value), System.currentTimeMillis() - start));
     }
 
+    /**
+     * ⑤⑥⑦ 文件级结果。
+     *
+     * <p><b>P0-2 起把"文件级重做作用域"显式传下去</b>：{@code ctx.fileRetry()} 为空时
+     * {@code MockAiService} 走 LEGACY 分支，输出与改动前<b>逐字节相同</b>（这是 1529 条基线的保护）；
+     * 非空时才按 {@code app.ai.mock.file-retry-mode} 的配置走 COMPLIANT/OVERREACH。
+     * 门面本身仍然不做任何加工——不重排序、不补默认值、不吞异常。</p>
+     */
     @Override
     public AiResult<List<Map<String, Object>>> fileResults(AiCallContext ctx, Requirement requirement,
                                                             UserStory story, MergedStageEnum stage,
                                                             int round, boolean forceBlockFile) {
         long start = System.currentTimeMillis();
-        List<Map<String, Object>> files =
-                mockAiService.generateFileResults(requirement, story, stage, round, forceBlockFile);
+        List<Map<String, Object>> files = mockAiService.generateFileResults(requirement, story, stage,
+                round, forceBlockFile, ctx == null ? null : ctx.fileRetry(), fileRetryMockMode());
         return AiResult.of(files, recordMock(ctx, requirement.getId(), com.bank.aird.common.JsonUtil.toJson(files), System.currentTimeMillis() - start));
     }
 

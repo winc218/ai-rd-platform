@@ -1,5 +1,6 @@
 package com.bank.aird.service;
 
+import com.bank.aird.ai.AiCallContext;
 import com.bank.aird.common.JsonUtil;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.entity.UserStory;
@@ -186,13 +187,188 @@ public class MockAiService {
     // ---------- ⑤⑥⑦ 文件级结果（自闭环） ----------
 
     /**
+     * 文件级重做时 Mock 的产出模式（P0-2）。
+     *
+     * <p><b>为什么要有"模式"而不是让 Mock 自己看着办</b>：本需求的三条关键判据
+     * （未勾选行不动、重复回显不算越界、越界丢弃并记账）都需要<b>可控的</b>模型行为才能验。
+     * 靠 {@code round} 碰巧产生某种输出，用例就不可复现；而不可复现的用例，下一个人的
+     * 处理方式是"放宽断言把它弄绿"——防线就是这么被拆掉的。</p>
+     *
+     * <ul>
+     *   <li>{@link #LEGACY}：<b>与改动前逐字节相同</b>。作用域为空时<b>强制</b>走这一条
+     *       （保护既有的 1529 条基线，它们全部建立在 {@code generateLegacyFileResults} 的确定性输出上）。</li>
+     *   <li>{@link #COMPLIANT}：只返回 {@code scope.files} 里的路径，内容由「旧内容 + round」派生。
+     *       这是 J01/J03 的数据源。</li>
+     *   <li>{@link #OVERREACH}：COMPLIANT + 额外返回一个未勾选路径且内容变了。
+     *       这是越界丢弃（D&gt;0）用例的数据源。</li>
+     * </ul>
+     *
+     * <p><b>注意 {@code forceBlockFile} 在三个模式下都不丢</b>：它今天用于阻断演示
+     * （"这个故事的某个文件永不达标"）。COMPLIANT/OVERREACH 下若把它吞掉，
+     * 阻断类用例会从"3 轮后 BLOCK"变成"一次就过"，症状是"阻断功能坏了"，排查成本极高。</p>
+     */
+    public enum FileRetryMockMode {
+        /** 与改动前逐字节相同（默认；作用域为空时自动走这一条）。 */
+        LEGACY,
+        /** 只产出勾选路径，内容由旧内容 + round 派生。 */
+        COMPLIANT,
+        /** COMPLIANT + 一个未勾选且内容变了的路径（越界演示）。 */
+        OVERREACH;
+
+        /** 解析配置值；无法识别 → LEGACY（宁可与基线一致，也不静默换一套行为）。 */
+        public static FileRetryMockMode parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return LEGACY;
+            }
+            for (FileRetryMockMode mode : values()) {
+                if (mode.name().equalsIgnoreCase(raw.trim())) {
+                    return mode;
+                }
+            }
+            return LEGACY;
+        }
+    }
+
+    /**
      * 为某故事生成某合并阶段的文件级结果（按轮次 round 递进改善）。
+     *
+     * <p><b>本方法是"不传作用域"的入口，行为与改动前逐字节相同</b>：整任务生成（⑤）、
+     * ⑥⑦ 自闭环、初始化数据（{@code DataInitializer}）、既有单测都调它。
+     * 文件级重做请用 7 参重载。</p>
      *
      * @param forceBlockFile 该故事是否含「永不达标」文件（演示阻断用）
      */
     public List<Map<String, Object>> generateFileResults(Requirement req, UserStory story,
                                                          MergedStageEnum stage, int round,
                                                          boolean forceBlockFile) {
+        return generateLegacyFileResults(req, story, stage, round, forceBlockFile);
+    }
+
+    /**
+     * 文件级重做版（P0-2）：<b>把作用域与产出模式显式传进来</b>。
+     *
+     * <p>三件事必须同时成立，缺一条本需求的判据就不成立：</p>
+     * <ol>
+     *   <li><b>作用域为空 → 与 5 参入口逐字节相同</b>（哪怕 {@code mode} 被配成 COMPLIANT）。
+     *       配置是全局的，而整任务生成天天在跑；让全局配置改变整任务生成的产出，
+     *       等于用一次配置改动把所有既有用例的期望值全改掉。</li>
+     *   <li><b>COMPLIANT/OVERREACH 只产出勾选路径</b>，未勾选路径<b>不出现</b>——
+     *       这样"没勾的文件内容变了"在 Mock 下就不会发生，越界判定才有意义。</li>
+     *   <li><b>{@code forceBlockFile} 映射到同一个文件</b>（legacy 里被标成"永不达标"的那个），
+     *       于是阻断类用例在重做模式下依然可造。</li>
+     * </ol>
+     *
+     * <p><b>已知能力边界（诚实标注）</b>：{@link AiCallContext.FileRetryScope} 只带<b>勾选路径</b>的
+     * 旧内容，未勾选路径只有路径、没有内容。所以 Mock <b>无法</b>构造"把未勾选文件按旧内容回显一遍"
+     * 这种输出（PRD AC3「重复回显不算越界」的夹具）。那条判据的夹具必须由测试直接构造模型返回，
+     * 不能靠 Mock —— 硬让 Mock 造，就得把全量旧内容塞进作用域，那是另一种错误
+     * （见 {@code AiCallContext.FileRetryScope} 的说明）。</p>
+     *
+     * @param scope         文件级重做作用域（可空；空 → 走 LEGACY）
+     * @param mode          产出模式（可空 → LEGACY）
+     * @return 模型文件级结果（每项含 fileName/metrics/detailText/passed；代码产物另含 content/changeType）
+     */
+    public List<Map<String, Object>> generateFileResults(Requirement req, UserStory story,
+                                                         MergedStageEnum stage, int round,
+                                                         boolean forceBlockFile,
+                                                         AiCallContext.FileRetryScope scope,
+                                                         FileRetryMockMode mode) {
+        List<Map<String, Object>> legacy = generateLegacyFileResults(req, story, stage, round, forceBlockFile);
+        // 作用域为空 = 本次不是文件级重做 → 无论配置成什么，行为都必须与改动前一致
+        if (scope == null || scope.isEmpty()
+                || mode == null || mode == FileRetryMockMode.LEGACY) {
+            return legacy;
+        }
+        return generateScopedFileResults(legacy, scope, mode, round);
+    }
+
+    /**
+     * 文件级重做模式下的产出：只给勾选路径（OVERREACH 另加一个未勾选路径）。
+     *
+     * @param legacy 同参数下 LEGACY 的产出（用来确定 {@code forceBlockFile} 命中的是哪个路径）
+     */
+    private List<Map<String, Object>> generateScopedFileResults(List<Map<String, Object>> legacy,
+                                                                AiCallContext.FileRetryScope scope,
+                                                                FileRetryMockMode mode, int round) {
+        // legacy 里第一个文件就是被打了 forceBlockFile 的那个（见 generateLegacyFileResults）
+        String blockedPath = legacy.isEmpty() ? null : String.valueOf(legacy.get(0).get("fileName"));
+        List<String> selected = scope.paths();
+        List<Map<String, Object>> files = new ArrayList<>(selected.size() + 1);
+        for (String path : selected) {
+            String previous = scope.previousContentOf(path);
+            boolean passed = !path.equals(blockedPath);
+            files.add(retriedFile(path, previous, round, passed, "UPDATE", null));
+        }
+        if (mode == FileRetryMockMode.OVERREACH) {
+            String extra = overreachPath(selected, scope.knownPaths());
+            // 未勾选路径的内容必然与库里那份不同：带一条独特注释，避免"恰好相同 → 不算越界"的偶发绿
+            String content = "package com.bank.gen;\n"
+                    + "\n"
+                    + "/**\n"
+                    + " * Mock 越界演示：模型擅自改动了未被勾选的文件。\n"
+                    + " * 平台必须丢弃它（不落库）、并把它记进 extraDiscarded。\n"
+                    + " */\n"
+                    + "public class MockOverreachDemo {\n"
+                    + "\n"
+                    + "    public String describe() {\n"
+                    + "        return \"overreach-round-" + round + "\";\n"
+                    + "    }\n"
+                    + "}\n";
+            files.add(retriedFile(extra, null, round, true, "UPDATE", content));
+        }
+        return files;
+    }
+
+    /** 越界演示用路径：优先取"任务里已有但没勾"的第一个，没有就造一个不存在的路径。 */
+    private String overreachPath(List<String> selected, List<String> knownPaths) {
+        for (String path : knownPaths) {
+            if (path != null && !path.isBlank() && !selected.contains(path.trim())) {
+                return path.trim();
+            }
+        }
+        return "src/main/java/com/bank/gen/MockOverreachDemo.java";
+    }
+
+    /** 重做产物的内容：由「旧内容 + round」派生（确定性，所以用例可复现）。 */
+    private String retriedContent(String previousContent, int round) {
+        String base = previousContent == null ? "" : previousContent;
+        String marker = "\n// [file-level-retry] 第 " + round + " 轮按文件重做：只重写被勾选的路径\n";
+        return base.endsWith("\n") || base.isEmpty() ? base + marker : base + "\n" + marker;
+    }
+
+    private Map<String, Object> retriedFile(String path, String previousContent, int round,
+                                            boolean passed, String changeType, String contentOverride) {
+        // contentOverride 为 null 时由「旧内容 + round」派生（勾选路径的正常来源）；
+        // 越界演示那条路径没有旧内容可用，由调用方直接给内容。
+        String content = contentOverride == null
+                ? retriedContent(previousContent, round)
+                : contentOverride;
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("blocker", passed ? 0 : 1);
+        metrics.put("critical", passed ? 0 : 1);
+        metrics.put("major", 0);
+        metrics.put("minor", (int) Math.floorMod(path.hashCode() + round, 4));
+        metrics.put("score", passed ? 92 + round : 55 + round * 10);
+        String detail = passed
+                ? "【AI 代码评审】" + path + "：按文件重做第 " + round + " 轮，无 Blocker/Critical 问题，评审通过。"
+                : "【AI 代码评审】" + path + "：按文件重做第 " + round
+                + " 轮仍发现 1 个 Blocker（空指针风险，第 48 行未判空）、1 个 Critical（事务边界缺失）。";
+        Map<String, Object> f = file(path, metrics, detail, passed);
+        f.put("content", content);
+        f.put("changeType", changeType);
+        return f;
+    }
+    /**
+     * 为某故事生成某合并阶段的文件级结果（按轮次 round 递进改善）。
+     *
+     * <p>这是<b>改动前的那份实现，一行未改</b>：{@code LEGACY} 与"作用域为空"都直接走它，
+     * 所以 1529 条基线不会因为本需求而漂移。</p>
+     *
+     * @param forceBlockFile 该故事是否含「永不达标」文件（演示阻断用）
+     */
+    private List<Map<String, Object>> generateLegacyFileResults(Requirement req, UserStory story,
+                                                                MergedStageEnum stage, int round,
+                                                                boolean forceBlockFile) {
         List<Map<String, Object>> files = new ArrayList<>();
         // P1#7：词根取自「需求标题 + 故事标题」的语义主题（语义优先），后缀用 storyId 保证唯一与重跑稳定
         String baseName = topicRootOf(req.getTitle() + " " + story.getTitle()) + story.getId();
