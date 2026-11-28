@@ -2,11 +2,14 @@ package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
 import com.bank.aird.dto.codegen.CodeGenArtifactsRejectedVO;
+import com.bank.aird.dto.codegen.CodeGenFileVO;
 import com.bank.aird.dto.codegen.CodeGenOutboxVO;
 import com.bank.aird.dto.codegen.CodeGenTaskRequest;
 import com.bank.aird.dto.codegen.CodeGenTaskVO;
 import com.bank.aird.dto.codegen.CommitVerifyVO;
 import com.bank.aird.dto.codegen.ConfirmLocalRequest;
+import com.bank.aird.dto.codegen.FileRetryRequest;
+import com.bank.aird.dto.codegen.FileRetryVO;
 import com.bank.aird.dto.codegen.RegisterBranchRequest;
 import com.bank.aird.dto.codegen.TerminateRequest;
 import com.bank.aird.dto.codegen.VerifyRecordVO;
@@ -22,6 +25,7 @@ import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.CodeGenRetryability;
+import com.bank.aird.service.codegen.FileLevelRetryService;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
 import com.bank.aird.service.codegen.PatchBundleService;
 import com.bank.aird.service.codegen.PlatformGenCoordinator;
@@ -58,6 +62,8 @@ public class CodeGenController extends BaseController {
     private final PublishOutboxService publishOutboxService;
     /** 路径C 形态1：导出补丁包（平台生成、人在本地提交）。 */
     private final PatchBundleService patchBundleService;
+    /** P0-2 按文件重做：产物清单 + 按路径就地合并。 */
+    private final FileLevelRetryService fileLevelRetryService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -67,7 +73,8 @@ public class CodeGenController extends BaseController {
                              PublishRecoveryJob publishRecoveryJob,
                              ArtifactRejectionService artifactRejectionService,
                              PublishOutboxService publishOutboxService,
-                             PatchBundleService patchBundleService) {
+                             PatchBundleService patchBundleService,
+                             FileLevelRetryService fileLevelRetryService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -77,6 +84,7 @@ public class CodeGenController extends BaseController {
         this.artifactRejectionService = artifactRejectionService;
         this.publishOutboxService = publishOutboxService;
         this.patchBundleService = patchBundleService;
+        this.fileLevelRetryService = fileLevelRetryService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -257,6 +265,58 @@ public class CodeGenController extends BaseController {
                 .body(bundle.zip());
     }
 
+    /**
+     * 40a. 该任务的已落库产物清单（<b>P0-2：按文件重做的勾选列表</b>）。
+     *
+     * <p><b>为什么必须有这个端点</b>：在它之前，{@code code_gen_file} 里有哪些文件，
+     * 前端<b>没有任何地方可查</b>——只有详情（元数据）、{@code artifacts-rejected}（被拒明细）、
+     * {@code outbox}（分支真实内容）和 {@code patch-bundle}（整包 zip）。没有清单，
+     * 用户就没有地方勾文件，"按文件重做"在界面上根本没有入口。</p>
+     *
+     * <p><b>它必须是纯读</b>：不改状态、不写审计、不动 {@code updated_at}，与
+     * {@code GET /code-gen/tasks/{id}/artifacts-rejected} 同一条规矩。一个"看一眼清单"
+     * 就留下痕迹、改了任务行的端点，会让"这个任务什么时候被动过"永远说不清。</p>
+     *
+     * <p><b>返回码三档写死</b>：任务不存在 → 404；任务存在但零产物 → 200 + 空数组
+     * （这是<b>默认形态</b>：纯自动闭环 ④→⑧ 只写 {@code artifact_result}，不进
+     * {@code code_gen_file}）；有产物 → 200 + 列表。<b>不许</b>用 404 表达"任务在、但没产物"。</p>
+     *
+     * <p><b>权限点取 {@code codegen:run}</b>（发起生成的人）：勾选重做是"再生成一次"的前置动作，
+     * 与 {@code POST .../retry} 同一类。列表<b>不含</b>正文，泄露面只有路径与哈希——
+     * 正文仍由 {@code patch-bundle}（{@code codegen:run}/{@code codegen:verify-branch}）负责。</p>
+     */
+    @GetMapping("/code-gen/tasks/{id}/files")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<List<CodeGenFileVO>> files(@PathVariable Long id) {
+        return ApiResponse.ok(fileLevelRetryService.listFiles(id));
+    }
+
+    /**
+     * 40b. 按文件粒度重做（P0-2）：勾选 1..N 个路径，只让模型重写这几个，就地合并回同一批产物。
+     *
+     * <p><b>与 {@code POST .../retry}（39）是两件事</b>：那一条重置轮次、走整任务生成重跑一遍，
+     * 会把<b>全部</b>产物换成新的一版；这一条只动被勾选的路径，未勾选行<b>逐字节不动</b>。</p>
+     *
+     * <p><b>五个 409 的含义各不相同，文案必须分开</b>：</p>
+     * <ul>
+     *   <li>状态已推进到仓库（已推送/已建 MR/评审中/已核实）→ 拒绝，并给两条出路（新建任务重生成 / 走提交流程）；</li>
+     *   <li>任务没有落库产物 → 拒绝（这是"没跑过平台生成"，不是"重做失败"）；</li>
+     *   <li>勾选路径在产物里取不到上一版 → 拒绝并<b>点名全部缺失路径</b>，此时一次模型都没调；</li>
+     *   <li>次数用尽 → 拒绝，出路是「整任务重新生成」，<b>不说"稍后再试"</b>；</li>
+     *   <li>同需求正在生成/重做（同一把需求级锁）→ 拒绝，避免"各拿一份旧版、后写覆盖先写"。</li>
+     * </ul>
+     *
+     * <p><b>不新增第二个写入口</b>：产物只经 {@code GeneratedFileStore.applyRetriedFiles} 就地合并，
+     * {@code artifact_result} 一行都不碰（那是自动闭环的门禁依据）。</p>
+     */
+    @PostMapping("/code-gen/tasks/{id}/retry-files")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<FileRetryVO> retryFiles(@PathVariable Long id,
+                                               @RequestBody FileRetryRequest request) {
+        User user = currentUser();
+        return ApiResponse.ok(fileLevelRetryService.retryFiles(id, user.getId(), user.getName(), request));
+    }
+
     private CodeGenTaskVO toVO(CodeGenTask task) {
         String repoName = task.getRepoId() == null ? null
                 : repoRepository.findById(task.getRepoId()).map(Repo::getName).orElse(null);
@@ -269,7 +329,13 @@ public class CodeGenController extends BaseController {
         // 注意 FAILED 也可能是"生成失败"，所以状态回答不了这个问题，只能去查产物表。
         // 而 BLOCKED 同时是模式B 的阻断态。前端按状态猜就会画出「点了一定 409」的按钮，
         // 或者在真正该显示的渲染分支里根本没有它。判据只能是"库里到底有没有"。
+        //
+        // 【P0-2 同源】"能不能导出补丁包"与"能不能按文件重做"是<b>同一个事实</b>（库里有没有产物），
+        // 因此两者必须从<b>同一个方法</b>派生（FileLevelRetryService.filesAvailable → countByTask）。
+        // 之前这里直连 PatchBundleService.hasArtifacts、重做入口另查一次计数——两处查询就是两处口径，
+        // 而"今天恰好一致、明天一定分叉"正是这类代码的宿命（FAILED 既可能是没产物，也可能是
+        // 平台代 push 失败而产物完好）。前端判据也只用这一个值，不要自己再推一遍。
         return CodeGenTaskVO.of(task, repoName, retryableState,
-                patchBundleService.hasArtifacts(task.getId()));
+                fileLevelRetryService.filesAvailable(task.getId()));
     }
 }

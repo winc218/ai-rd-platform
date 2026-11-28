@@ -155,6 +155,12 @@ app:
   ai:
     # 未配置真实模型时默认走 Mock 模式
     default-mock: ${AI_DEFAULT_MOCK:true}
+    # 测试夹具模式（P0-2 按文件重做用），默认 LEGACY，禁止在生产 profile 设成 COMPLIANT/OVERREACH。
+    # 三项都是"让模型返回什么"的开关，不是业务配置：LEGACY=与改动前逐字节相同（缺省）；
+    # COMPLIANT=只返回被勾选的路径；OVERREACH=COMPLIANT + 一个未勾选且内容变了的路径（越界演示）。
+    # 只在 app.ai.default-mock=true 时才有意义；测试用 @TestPropertySource 覆盖，别在这里改。
+    # mock:
+    #   file-retry-mode: LEGACY
     # ---------- AI 多级容错解析链（#5：模型不支持结构化 JSON，对齐 07 §26） ----------
     parse:
       # 修复重试上限（#22=C：按阶段可配、默认 3；解析降至 L5 时回喂错误重试）

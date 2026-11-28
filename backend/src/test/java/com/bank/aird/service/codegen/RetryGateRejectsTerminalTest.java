@@ -357,7 +357,11 @@ class RetryGateRejectsTerminalTest {
                         org.mockito.Mockito.mock(PublishRecoveryJob.class),
                         org.mockito.Mockito.mock(ArtifactRejectionService.class),
                         outboxService,
-                        org.mockito.Mockito.mock(PatchBundleService.class));
+                        org.mockito.Mockito.mock(PatchBundleService.class),
+                        // P0-2 起 toVO 的 patchBundleAvailable 从 FileLevelRetryService.filesAvailable
+                        // 派生（与"能不能按文件重做"同源），构造签名多一个依赖。
+                        // 本例只断言 retryableState，产物可用性用 mock 的默认 false 即可。
+                        org.mockito.Mockito.mock(FileLevelRetryService.class));
         java.lang.reflect.Method toVo = com.bank.aird.controller.CodeGenController.class
                 .getDeclaredMethod("toVO", CodeGenTask.class);
         toVo.setAccessible(true);
