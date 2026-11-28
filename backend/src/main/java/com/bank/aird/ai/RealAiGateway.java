@@ -367,6 +367,55 @@ public class RealAiGateway implements AiGateway {
         return new AiResult<>(files, meta, revParsed.needsHumanConfirm(), revParsed.level());
     }
 
+    // ---------- ⑤ 前置：改动计划（P0-1） ----------
+
+    /**
+     * 真实模式下的「改动计划」：<b>一次调用，只要清单，不要正文</b>。
+     *
+     * <h3>为什么这里要重建上下文，而不是直接用传进来的 ctx</h3>
+     * <p>要换 Skill 阶段（合并阶段 → 生成阶段），只能重建。重建必须走 {@code withStages}，
+     * 然后<b>显式清空 fileRetry、显式置 planOnly</b>：
+     * <ul>
+     *   <li>清 fileRetry：计划阶段没有"上一版"；带着它会把 RETRY 块的「只输出这些路径」混进来，
+     *       而 {@code appendPlanBlock} 在两者同时为真时会整段跳过（宁可退回生成语义，
+     *       也不给模型两句打架的指令）；</li>
+     *   <li>置 planOnly：<b>这是省钱的全部依据</b>。漏了它，模型照 Skill 输出整文件内容——
+     *       一次"计划"调用付了整份生成的钱，而页面上一切正常。这类漏字段在编译期看不出来，
+     *       只有直接盯 {@code assemble} 入参的断言能发现（与 P0-2 变异 M5 同一类）。</li>
+     * </ul>
+     *
+     * <h3>为什么复用 {@code parseFiles}</h3>
+     * <p>计划与生成的外层形状相同（{@code {"files":[...]}}），{@code parseFiles} 负责的
+     * "取 files 数组 + fileName 归一化"对两者都成立；差别只在每一项里有没有 content，
+     * 而计划本来就不读 content。</p>
+     *
+     * <h3>边界（如实）</h3>
+     * <p>真实模型是否真的只给清单、不给正文，<b>本机无 key 未验证</b>。
+     * 已验的是：桩 JSON 能解析成清单；坏 JSON → 抛 {@link AiOutputInvalidException}（502），不猜。</p>
+     */
+    @Override
+    public AiResult<List<Map<String, Object>>> planFiles(AiCallContext ctx, Requirement requirement,
+                                                         UserStory story) {
+        AiCallContext planCtx = (ctx == null
+                ? new AiCallContext(SkillStageEnum.CODE_GENERATE, MergedStageEnum.CODE_GEN_REVIEW,
+                null, null, 0, null)
+                : ctx.withStages(SkillStageEnum.CODE_GENERATE, MergedStageEnum.CODE_GEN_REVIEW))
+                .withFileRetry(null)
+                .withPlanOnly(true);
+
+        CallOutcome out = invoke(planCtx, requirement,
+                req -> story == null ? null : story.getTitle(), LONG_DOC_MAX_TOKENS, true);
+        ParsedFiles parsed = parseFiles(out.response.content(), out.response.upstreamModel(),
+                requirement.getId(), MergedStageEnum.CODE_GEN_REVIEW,
+                () -> runRecorder.recordFailure(planCtx, out.assembled, AiErrorCode.AI_OUTPUT_INVALID,
+                        "模型输出无法解析为改动计划结构（" + MergedStageEnum.CODE_GEN_REVIEW.getLabel() + "）",
+                        out.latencyMs(), out.startedAt(), out.meta(null)));
+        Long runId = recordSuccess(planCtx, out, parsed.level(),
+                parsed.needsHumanConfirm(), parsed.retried());
+        return new AiResult<>(parsed.files(), out.meta(runId),
+                parsed.needsHumanConfirm(), parsed.level());
+    }
+
     // ---------- ⑪ 测试报告 ----------
 
     @Override

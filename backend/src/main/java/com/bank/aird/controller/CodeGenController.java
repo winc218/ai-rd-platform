@@ -1,6 +1,8 @@
 package com.bank.aird.controller;
 
 import com.bank.aird.common.ApiResponse;
+import com.bank.aird.dto.codegen.ChangePlanConfirmRequest;
+import com.bank.aird.dto.codegen.ChangePlanVO;
 import com.bank.aird.dto.codegen.CodeGenArtifactsRejectedVO;
 import com.bank.aird.dto.codegen.CodeGenFileVO;
 import com.bank.aird.dto.codegen.CodeGenOutboxVO;
@@ -25,6 +27,7 @@ import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.CodeGenRetryability;
+import com.bank.aird.service.codegen.ChangePlanService;
 import com.bank.aird.service.codegen.FileLevelRetryService;
 import com.bank.aird.service.codegen.LocalAgentGenCoordinator;
 import com.bank.aird.service.codegen.PatchBundleService;
@@ -64,6 +67,8 @@ public class CodeGenController extends BaseController {
     private final PatchBundleService patchBundleService;
     /** P0-2 按文件重做：产物清单 + 按路径就地合并。 */
     private final FileLevelRetryService fileLevelRetryService;
+    /** P0-1 改动计划：读 / 确认 / 放弃。 */
+    private final ChangePlanService changePlanService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -74,7 +79,8 @@ public class CodeGenController extends BaseController {
                              ArtifactRejectionService artifactRejectionService,
                              PublishOutboxService publishOutboxService,
                              PatchBundleService patchBundleService,
-                             FileLevelRetryService fileLevelRetryService) {
+                             FileLevelRetryService fileLevelRetryService,
+                             ChangePlanService changePlanService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -85,6 +91,7 @@ public class CodeGenController extends BaseController {
         this.publishOutboxService = publishOutboxService;
         this.patchBundleService = patchBundleService;
         this.fileLevelRetryService = fileLevelRetryService;
+        this.changePlanService = changePlanService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -315,6 +322,49 @@ public class CodeGenController extends BaseController {
                                                @RequestBody FileRetryRequest request) {
         User user = currentUser();
         return ApiResponse.ok(fileLevelRetryService.retryFiles(id, user.getId(), user.getName(), request));
+    }
+
+    /**
+     * 41. 读某任务的改动计划（P0-1，<b>纯读</b>）。
+     *
+     * <p><b>没有计划时返回 {@code data: null} 而不是 404</b>：开关关闭、模式B、
+     * 以及"还没出计划"都是正常形态。把它做成 404 会让前端无法区分
+     * "这个任务没有计划"与"接口坏了"，而前者不该在页面上显示任何报错。</p>
+     */
+    @GetMapping("/code-gen/tasks/{id}/change-plan")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<ChangePlanVO> changePlanOfTask(@PathVariable Long id) {
+        return ApiResponse.ok(changePlanService.getByTask(id));
+    }
+
+    /** 41a. 按 id 读改动计划；不存在 → 404。 */
+    @GetMapping("/code-gen/change-plans/{id}")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<ChangePlanVO> changePlan(@PathVariable Long id) {
+        return ApiResponse.ok(changePlanService.get(id));
+    }
+
+    /**
+     * 41b. 确认改动计划并继续生成。
+     *
+     * <p><b>幂等</b>：重复确认不会第二次生成——服务层用条件 UPDATE 抢占，
+     * 抢不到就直接返回当前状态（P0-1 设计 §3.5）。调用方不需要自己防连点，
+     * 但前端仍然要禁用按钮：让用户看见"我以为点成了两次"本身就是体验缺陷。</p>
+     */
+    @PostMapping("/code-gen/change-plans/{id}/confirm")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<ChangePlanVO> confirmChangePlan(@PathVariable Long id,
+                                                       @RequestBody ChangePlanConfirmRequest request) {
+        User user = currentUser();
+        return ApiResponse.ok(changePlanService.confirm(id, request, user.getId(), user.getName()));
+    }
+
+    /** 41c. 放弃改动计划：任务置 {@code TERMINATED}，<b>不调任何模型</b>。 */
+    @PostMapping("/code-gen/change-plans/{id}/abandon")
+    @PreAuthorize("hasAuthority('codegen:run')")
+    public ApiResponse<ChangePlanVO> abandonChangePlan(@PathVariable Long id) {
+        User user = currentUser();
+        return ApiResponse.ok(changePlanService.abandon(id, user.getId(), user.getName()));
     }
 
     private CodeGenTaskVO toVO(CodeGenTask task) {

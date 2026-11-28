@@ -58,6 +58,12 @@ public class PromptAssembler {
     /** 文件级重做的待重写文件块（P0-2）。标记名与 PRD/设计一致，便于 grep 与断言。 */
     public static final String RETRY_FILES_BEGIN = "<<<RETRY_FILES_BEGIN>>>";
     public static final String RETRY_FILES_END = "<<<RETRY_FILES_END>>>";
+    /**
+     * 改动计划块（P0-1）。带标记是为了让"计划调用到底给模型喂了什么"可 grep、可断言——
+     * 没有标记，这段指令混在长 prompt 里，谁也说不清模型是照它做的还是照 Skill 做的。
+     */
+    public static final String PLAN_BEGIN = "<<<CHANGE_PLAN_BEGIN>>>";
+    public static final String PLAN_END = "<<<CHANGE_PLAN_END>>>";
 
     private final SkillRepository skillRepository;
     private final SkillVersionRepository skillVersionRepository;
@@ -252,7 +258,43 @@ public class PromptAssembler {
                     .append(PREV_END).append("\n");
         }
         appendRetryBlock(sb, ctx);
+        appendPlanBlock(sb, ctx);
         return sb.toString();
+    }
+
+    /**
+     * 改动计划块（P0-1）：<b>只在 {@code ctx.planOnly()} 为真时追加</b>。
+     *
+     * <h3>为什么必须是"另一段"而不是改 Skill</h3>
+     * <p>Skill 是对客可配置资产（客户现场可改 SKILL.md）。把"只出计划"写进 Skill，
+     * 等于让每个客户都要维护一份变体；而这件事与"本行客户代码规范"无关，纯属平台的一次调用形态。</p>
+     *
+     * <h3>为什么这段必须写得比生成的指令更硬</h3>
+     * <p>Skill 的原文是"输出完整文件内容"。本段是<b>后置追加</b>，在 prompt 里位置更靠后，
+     * 但如果只说"请只输出清单"，模型很可能两样都给——那就等于付了整份生成的钱。
+     * 所以这里逐条列出禁止项（不得输出 content / 不得贴代码），并要求固定 JSON 形状，
+     * 让下游解析失败时能明确判"这次不算计划"，而不是把半个文件当计划收下。</p>
+     *
+     * <h3>与重做块的关系</h3>
+     * <p>两者<b>互斥</b>（{@link AiCallContext} 的 {@code planOnly} javadoc 写了理由）。
+     * 万一同时为真，两段都会进 prompt，模型会收到互相矛盾的指令——所以
+     * {@code ChangePlanPromptBlockTest} 里有一条断言：同时为真时<b>不出现</b>计划块
+     * （宁可退回生成语义，也不给模型两句打架的话）。</p>
+     */
+    private void appendPlanBlock(StringBuilder sb, AiCallContext ctx) {
+        if (ctx == null || !ctx.planOnly() || ctx.hasFileRetry()) {
+            return;
+        }
+        sb.append("\n【本次只输出改动计划，不要输出任何文件内容】\n").append(PLAN_BEGIN).append("\n");
+        sb.append("要求：\n");
+        sb.append("1. 只列出你打算新建 / 修改 / 删除的文件路径（仓库内相对路径，如 src/main/java/...），不要列出只读引用到的文件。\n");
+        sb.append("2. 每个文件给一句话意图，说明「为什么改、改成什么」；不要贴代码，不要贴 diff。\n");
+        sb.append("3. changeType 取 create / update / delete 三者之一。\n");
+        sb.append("4. 输出 JSON：{\"files\":[{\"fileName\":\"<路径>\",\"intent\":\"<一句话意图>\",\"changeType\":\"create\"}]}\n");
+        sb.append("5. 不得输出 content 字段。本次调用不产生代码，只产生计划。\n");
+        sb.append(PLAN_END).append("\n");
+        sb.append("—— 这一步的输出会先给人确认，确认之后才会真正生成代码；"
+                + "因此请把「要改哪些文件」写全、写准，漏掉的文件在生成阶段不会被补上。\n");
     }
 
     /**

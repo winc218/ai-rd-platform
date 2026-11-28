@@ -112,6 +112,16 @@ public class AiGatewayRouter implements AiGateway {
     }
 
     @Override
+    public AiResult<List<Map<String, Object>>> planFiles(AiCallContext ctx, Requirement requirement,
+                                                         UserStory story) {
+        // 计划复用「生成」阶段的 SkillStageEnum：它已经在 REAL_STAGES 名单内，
+        // 因此真实模式下真的走真实模型、演示模式下走 Mock，不需要新增阶段枚举。
+        // 「只出计划、不出内容」由 ctx.planOnly() 驱动 PromptAssembler 追加 PLAN 块来实现——
+        // 也就是说：**换的是调用形态，不是阶段**。
+        return delegate(SkillStageEnum.CODE_GENERATE).planFiles(ctx, requirement, story);
+    }
+
+    @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
                                        int totalStories, CoverageSummary coverage) {
         return delegate(SkillStageEnum.TEST_REPORT).testReport(ctx, requirement, totalStories, coverage);

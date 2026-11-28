@@ -18,6 +18,25 @@ package com.bank.aird.enums;
 public enum CodeGenStatus {
     PENDING("待启动"),
     MODE_SELECTED("模式已选择"),
+    /**
+     * 【P0-1】计划已产出，等人工确认。<b>此状态下产物为零</b>——一个文件都还没生成。
+     *
+     * <p>它落在 {@code MODE_SELECTED} 与 {@code GENERATING} 之间，表达"平台已经准备好，
+     * 但人还没按下确认"。谁把它读成"生成中"都会说错话：页面上会显示"生成中"而实际零调用，
+     * 用户会一直等一个不会来的结果。</p>
+     *
+     * <p><b>四处状态白名单的判定结论见设计 §6</b>：在途/可跨仓/可重做三处都<b>不该</b>包含它，
+     * 只有 {@code FileLevelRetryService.PRE_GENERATION_STATUSES}（决定文案）需要。</p>
+     */
+    PLAN_PENDING("待确认改动计划"),
+    /**
+     * 【P0-1】人已确认，正在生成。一般是瞬时态，很快就转 {@code GENERATED}。
+     *
+     * <p>保留它而不是"确认后直接写 GENERATING"，是因为「人确认过」这件事要在库里可查：
+     * 生成失败时任务会转 {@code FAILED}，而计划行上虽然有 {@code confirmed_by}，
+     * 但那是另一张表——排查时人会先看任务行。两个状态各自说自己那一层的事实。</p>
+     */
+    PLAN_CONFIRMED("改动计划已确认"),
     GENERATING("生成中"),
     GENERATED("已生成"),
     PUSHED("已推送分支"),

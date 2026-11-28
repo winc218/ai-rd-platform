@@ -13,6 +13,7 @@ import CodegenTemplateNotice from './CodegenTemplateNotice';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
 import PatchBundleDownloadCard from '../../components/PatchBundleDownloadCard';
 import FileRetryPanel from '../../components/FileRetryPanel';
+import ChangePlanPanel from '../../components/ChangePlanPanel';
 import { codegenBadgeText, codegenBadgeTooltip, codegenModeAToast, provenanceInputFromTask, resolveCodegenProvenance } from '../../utils/codegenTemplate';
 import { aiApi } from '../../api/ai';
 
@@ -160,8 +161,16 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
 
   const selectMode = async (m: 'PLATFORM' | 'LOCAL') => {
     try {
-      await codeGenApi.create({ requirementId: reqId, mode: m });
-      message.success(m === 'PLATFORM' ? codegenModeAToast(provenance) : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
+      const resp: any = await codeGenApi.create({ requirementId: reqId, mode: m });
+      // 【P0-1】开关打开时，这一次调用只出了「改动计划」，一个文件都没生成。
+      // 此时仍弹"已选择模式A"会让用户以为已经在跑了——而页面上那条任务其实在等人确认。
+      // 判据取任务真实状态，不猜配置。
+      const planPending = (resp?.data?.data || []).some((t: any) => t?.status === 'PLAN_PENDING');
+      if (planPending) {
+        message.success('已生成改动计划：请在下方勾选要改的文件并确认，确认后才会真正生成');
+      } else {
+        message.success(m === 'PLATFORM' ? codegenModeAToast(provenance) : '已选择模式B 本地 Agent 生成（流程阻断，请登记分支）');
+      }
     } catch {
       /* 错误提示由全局拦截器统一弹，这里不重复弹 */
     } finally {
@@ -378,6 +387,13 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
 
           空产物时这里什么都不出（组件内部只留一句说明，不画按钮）：
           纯自动闭环 ④→⑧ 只写 artifact_result，code_gen_file 零行是正常形态。 */}
+      {/* P0-1 改动计划：挂在 isA / else 之外，与 FileRetryPanel 同一条理由——
+          "有没有计划"只取决于库里的计划行，与模式分支无关；挂进分支就会在模式B 上
+          渲染出一块永远为空的计划面板。
+          没有计划时组件返回 null（开关关闭 / 模式B / 未出计划都是正常形态），
+          所以这里不需要外层再判一次。 */}
+      {tasks[0] && <ChangePlanPanel task={tasks[0]} onDone={load} />}
+
       {tasks[0] && <FileRetryPanel task={tasks[0]} onDone={load} />}
 
       {isA ? (

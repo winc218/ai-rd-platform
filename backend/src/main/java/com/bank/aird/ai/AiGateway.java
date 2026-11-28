@@ -50,6 +50,24 @@ public interface AiGateway {
                                                     int round, boolean forceBlockFile);
 
     /**
+     * ⑤ 前置：生成前的「改动计划」（P0-1）。
+     *
+     * <p><b>为什么单独一个方法，而不是给 {@link #fileResults} 加一个 boolean</b>：
+     * 两者产出<b>不同类的东西</b>——计划只有路径/意图/变更类型，没有正文；生成有正文但没有意图。
+     * 用 boolean 复用同一个方法，调用方要记住"这个模式下 content 是空的"，
+     * 而下游（{@code ModelArtifactAdapter}）对空正文是<b>按阻断处理</b>的（提交空文件等于制造半截代码）。
+     * 分成两个方法，类型上就不可能出现"拿计划当产物"。</p>
+     *
+     * <p><b>为什么计划不跑评审</b>：评审的输入是"这一版代码对不对"，计划里没有代码。
+     * 硬塞一次评审 = 多付一次 token 换一句"无法评价"。</p>
+     *
+     * @param ctx 调用上下文（<b>实现须标记 {@code planOnly}</b>，否则模型会照 Skill 输出整文件）
+     * @param story 本次出计划的故事（模型一次只处理一个故事）
+     * @return 每项含 {@code fileName} / {@code intent}（可缺，缺就是没给）/ {@code changeType}
+     */
+    AiResult<List<Map<String, Object>>> planFiles(AiCallContext ctx, Requirement requirement, UserStory story);
+
+    /**
      * ⑪ 测试报告生成。
      *
      * <p>覆盖率用 {@link CoverageSample} 传：<b>「没采集到」与「测了是 0」必须在类型上分开</b>。

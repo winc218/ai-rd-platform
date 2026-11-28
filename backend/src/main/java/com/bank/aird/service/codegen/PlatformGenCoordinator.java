@@ -7,6 +7,8 @@ import com.bank.aird.ai.AiRunMeta;
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.common.IdGenerator;
 import com.bank.aird.common.JsonUtil;
+import com.bank.aird.entity.CodeGenChangePlan;
+import com.bank.aird.entity.CodeGenChangePlanItem;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.CommitIdentitySnapshot;
@@ -25,6 +27,8 @@ import com.bank.aird.enums.OutboxState;
 import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.infra.CommitFileActions;
 import com.bank.aird.infra.CommitPublisher;
+import com.bank.aird.repository.CodeGenChangePlanItemRepository;
+import com.bank.aird.repository.CodeGenChangePlanRepository;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.CommitIdentitySnapshotRepository;
 import com.bank.aird.repository.ReqRepoLinkRepository;
@@ -45,6 +49,7 @@ import com.bank.aird.service.repo.RepoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -105,6 +110,22 @@ public class PlatformGenCoordinator {
     private final CodeGenClaimService codeGenClaimService;
     private final GitIdentityResolver gitIdentityResolver;
     private final CommitIdentitySnapshotRepository commitIdentitySnapshotRepository;
+
+    /**
+     * 「改动计划」层开关（P0-1）。<b>默认关闭</b>。
+     *
+     * <p>为什么默认关：它多一次人工动作。客户要"少打扰"的场景（批量/夜间生成），这个闸门就是负担。
+     * 默认关 + 显式打开，比默认开再教人怎么关要诚实（PRD §11）。</p>
+     *
+     * <p><b>关闭时对本类的影响必须是零</b>：{@link ChangePlanScope#NONE} 一路传下去，
+     * 不写计划表、不改状态、不过滤产物——{@code ChangePlanDisabledTest} 守这一条。</p>
+     */
+    @Value("${app.codegen.plan.enabled:false}")
+    private boolean changePlanEnabled = false;
+
+    /** 改动计划（P0-1）：一个任务一份，靠 {@code (task_id)} 唯一约束兜住。 */
+    private final CodeGenChangePlanRepository changePlanRepository;
+    private final CodeGenChangePlanItemRepository changePlanItemRepository;
     private final AuditLogService auditLogService;
     private final IdGenerator idGenerator;
     /**
@@ -153,6 +174,8 @@ public class PlatformGenCoordinator {
                                   IdGenerator idGenerator,
                                   ArtifactRejectionService artifactRejectionService,
                                   GeneratedFileStore generatedFileStore,
+                                  CodeGenChangePlanRepository changePlanRepository,
+                                  CodeGenChangePlanItemRepository changePlanItemRepository,
                                   PlatformTransactionManager transactionManager) {
         this.requirementRepository = requirementRepository;
         this.userStoryRepository = userStoryRepository;
@@ -179,6 +202,8 @@ public class PlatformGenCoordinator {
         this.idGenerator = idGenerator;
         this.artifactRejectionService = artifactRejectionService;
         this.generatedFileStore = generatedFileStore;
+        this.changePlanRepository = changePlanRepository;
+        this.changePlanItemRepository = changePlanItemRepository;
         this.failureTx = new TransactionTemplate(transactionManager);
         // REQUIRES_NEW：调用方（CrossRepoCoordinator.submitCrossRepo）带着事务，
         // 用默认的 REQUIRED 会加入它的事务，然后随它的异常一起回滚掉——等于没留痕。
@@ -223,6 +248,11 @@ public class PlatformGenCoordinator {
         }
 
         CodeGenMode mode = modeResolver.resolve(CodeGenMode.PLATFORM);
+        // 【P0-1】计划层：开关打开 **且** 模式A 才生效。
+        // 模式B 的代码由本地 Agent 生成（LocalAgentGenCoordinator），平台没有"生成前"这个时刻可拦，
+        // 这里判模式而不是只判开关，正是为了不让"开了开关但模式B 没反应"看起来像坏了（AC16）。
+        ChangePlanScope planScope = (changePlanEnabled && mode == CodeGenMode.PLATFORM)
+                ? ChangePlanScope.PLAN : ChangePlanScope.NONE;
         // 与状态机衔接：进入 ⑤ 代码生成+评审（幂等）。
         // 默认卡死：不合法的来源状态抛 409，不再静默放行——静默放行等于绕过 ④ 的人工确认，
         // 实测一次绕过烧掉 42.9 万 token 并直接推进了需求状态。
@@ -264,7 +294,7 @@ public class PlatformGenCoordinator {
             for (Long repoId : targets) {
                 try {
                     tasks.add(runOne(requirement, repoId, mode, handle.workspacePath(), xrepoGroupId,
-                            operatorId, operatorName, stageEntry));
+                            operatorId, operatorName, stageEntry, planScope));
                 } catch (RuntimeException e) {
                     // 失败必须先落到可见处再往外抛：否则用户只看到 500，页面上连「哪个仓库失败了」都没有
                     markTaskFailed(requirement.getId(), repoId, operatorId, operatorName, e);
@@ -346,7 +376,7 @@ public class PlatformGenCoordinator {
 
     private CodeGenTask runOne(Requirement requirement, Long repoId, CodeGenMode mode, String workspacePath,
                                String xrepoGroupId, Long operatorId, String operatorName,
-                               StateMachineService.StageEntry stageEntry) {
+                               StateMachineService.StageEntry stageEntry, ChangePlanScope planScope) {
         Repo repo = repoService.getOrThrow(repoId);
         String branchName = "feature/" + requirement.getCode();
 
@@ -383,6 +413,33 @@ public class PlatformGenCoordinator {
         task.setUpdatedAt(Instant.now());
         task = codeGenTaskRepository.save(task);
 
+        // 【P0-1】计划模式：建完任务行、拿到上下文就停在这里，不生成、不推送。
+        // 早退点选在「① 上下文」之后、「② 生成」之前——②之后每一步都依赖"真的生成了什么"，
+        // 插在那些位置等于要构造一套假产物（现状地图 §2.3）。
+        if (planScope != null && planScope.planOnly()) {
+            return createChangePlan(requirement, repo, task, operatorId, operatorName);
+        }
+        return publishInto(requirement, repo, repoId, task, mode, xrepoGroupId, branchName,
+                operatorId, operatorName, planScope);
+    }
+
+    /**
+     * ⑤ 的后半程：<b>生成 → 冲突预检 → 落库 → 身份解析 → 建分支/提交/建 MR</b>。
+     *
+     * <h3>为什么从 {@code runOne} 切出来</h3>
+     * <p>P0-1 的确认动作要"在已存在的任务上继续跑后半程"：任务行在出计划时就建好了，
+     * 确认之后不能重新建一条（那会出现两条任务、且计划指向的那条永远停在计划态）。
+     * 把后半程做成独立方法，两条入口（直接生成 / 确认后生成）共用同一段代码，
+     * 而不是复制一份——复制的那份迟早会漏掉一次修复。</p>
+     *
+     * <h3>切分的纪律（等价性判据）</h3>
+     * <p>方法体是<b>原样搬移</b>，一行未改：不放宽校验、不调整顺序、不合并审计。
+     * {@code PlatformGenExtractTest#j04_publishOrderUnchanged} 用 InOrder 盯住
+     * "落库 → 建分支"的相对顺序，防止某次重构把两步顺序调换（那会让提交的内容与库里的不一致）。</p>
+     */
+    private CodeGenTask publishInto(Requirement requirement, Repo repo, Long repoId, CodeGenTask task,
+                                    CodeGenMode mode, String xrepoGroupId, String branchName,
+                                    Long operatorId, String operatorName, ChangePlanScope planScope) {
         // ① 组装上下文（档案锁定仓库/模块 → RAG 取片段）
         String query = requirement.getTitle() + " "
                 + (requirement.getContentText() == null ? "" : requirement.getContentText());
@@ -395,6 +452,25 @@ public class PlatformGenCoordinator {
         //    这里要的是「生成」，不是「评审」。
         ArtifactOutcome outcome = generateArtifacts(requirement, repo, task, operatorId, operatorName);
         List<GenArtifact> artifacts = outcome.artifacts();
+
+        // 【P0-1】计划范围过滤：确认清单之外的一律丢弃并记账。
+        // 位置是刻意的：必须在冲突预检与 saveForTask **之前**——晚一步，越界文件已经进库，
+        // 导出补丁包会带上它，而"未勾选的文件逐字节不动"这句话就不成立了。
+        // 空清单（开关关闭 / 非计划路径）时 filter 返回**同一个引用**，一个字节都不动。
+        if (planScope != null && planScope.hasKeepPaths()) {
+            PlanScopeFilter.Result filtered = PlanScopeFilter.filter(artifacts, planScope.keepPaths());
+            if (filtered.hasDiscarded()) {
+                artifacts = filtered.kept();
+                recordDiscardedFromPlan(requirement, task, filtered.discarded(), operatorId, operatorName);
+            }
+            if (artifacts.isEmpty()) {
+                // 计划内一个都没产出：不能往下走。往下走会得到"生成成功但产物为空"，
+                // 而 saveForTask 空列表等于把该任务已有产物整批删掉（它是整任务替换语义）。
+                throw BusinessException.conflict(
+                        "模型没有产出任何计划内的文件（确认保留的 " + planScope.keepPaths().size()
+                                + " 个文件全部未返回），本次未落库任何产物。");
+            }
+        }
 
         // ③ 冲突预检 → conflictReportJson
         List<ConflictPrecheckService.GenFile> genFiles = artifacts.stream()
@@ -573,6 +649,278 @@ public class PlatformGenCoordinator {
         // T08：建 MR 成功后进入认领卡点（卡点⑥，阶段⑤尾段）——置 WAIT_APPROVE、记等待起始时间、待办（§18.2）
         codeGenClaimService.enterClaimGate(task.getId());
         return task;
+    }
+
+    /**
+     * 按已确认的改动计划继续生成（P0-1 的「确认后」那一段）。
+     *
+     * <h3>为什么锁要在这里重新取</h3>
+     * <p>出计划时 {@code run()} 已经返回，锁在它出口就释放了（现状地图 §4.2）。
+     * 确认不是"接着上次的执行栈"，而是<b>一次新的受锁保护的执行</b>——
+     * 不重新取锁，两个人同时确认就能产生两次生成、两份 token。</p>
+     *
+     * <h3>为什么任务状态先置 {@code PLAN_CONFIRMED}</h3>
+     * <p>让人在库里能查到"这份计划确实被人确认过、生成确实开始过"。生成失败会转 {@code FAILED}，
+     * 那是另一层事实；两个状态各自说自己那一层，不互相覆盖。</p>
+     *
+     * @param taskId     计划所属任务
+     * @param keepPaths  确认保留的路径（生成时清单外一律丢弃；<b>服务层已保证非空且是子集</b>）
+     * @param operatorId 操作人
+     * @param operatorName 操作人姓名
+     * @return 生成并推送完成后的任务（终态通常 {@code REVIEWING}）
+     */
+    public CodeGenTask continueWithConfirmedPlan(Long taskId, List<String> keepPaths,
+                                                 Long operatorId, String operatorName) {
+        CodeGenTask task = codeGenTaskRepository.findById(taskId)
+                .orElseThrow(() -> BusinessException.notFound("代码生成任务不存在: " + taskId));
+        // 先取成 final 局部变量：下面的 task 会被 save() 的返回值重新赋值，
+        // 直接在 lambda 里引用 task 会编译不过（"必须是最终变量"）。
+        Long requirementId = task.getRequirementId();
+        Requirement requirement = requirementRepository.findById(requirementId)
+                .orElseThrow(() -> BusinessException.notFound("需求不存在: " + requirementId));
+        Repo repo = repoService.getOrThrow(task.getRepoId());
+
+        task.setStatus(CodeGenStatus.PLAN_CONFIRMED);
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        String reqCode = requirement.getCode();
+        String planCode = requirement.getPlanId() == null ? "PLAN" : String.valueOf(requirement.getPlanId());
+        CodeGenConcurrencyService.LockHandle handle = concurrencyService.acquire(planCode, reqCode);
+        try {
+            return publishInto(requirement, repo, task.getRepoId(), task,
+                    task.getMode() == null ? CodeGenMode.PLATFORM : task.getMode(),
+                    task.getXrepoGroupId() == null ? "XREQ-" + requirement.getId() : task.getXrepoGroupId(),
+                    task.getBranchName() == null ? "feature/" + reqCode : task.getBranchName(),
+                    operatorId, operatorName, ChangePlanScope.keep(keepPaths));
+        } catch (RuntimeException e) {
+            // 与 run() 同一口径：失败必须先落到可见处（独立事务），再往外抛。
+            markTaskFailed(requirement.getId(), task.getRepoId(), operatorId, operatorName, e);
+            throw e;
+        } finally {
+            concurrencyService.release(handle);
+        }
+    }
+
+    /**
+     * 记下"模型多改的、被计划丢弃的"文件（P0-1）。
+     *
+     * <p><b>为什么一定要记账，而不是静默丢掉</b>：这批路径是模型真实意图的一部分。
+     * 丢掉不记，用户下次还会遇到同一个"少了几个文件"的疑问，而平台没有任何线索可查。
+     * 与 P0-2 的 {@code extraDiscarded} 是同一条口径：<b>丢弃可以，不能无声。</b></p>
+     *
+     * <p><b>为什么写进计划行而不是 {@code errorMessage}</b>：{@code error_message} 是"任务失败原因"，
+     * 而这一次是<b>成功</b>的。写进去会让一个成功的任务在列表里显示成失败，
+     * 用户会去重新生成——白花钱正是本需求要省下的那笔。</p>
+     */
+    private void recordDiscardedFromPlan(Requirement requirement, CodeGenTask task,
+                                         List<String> discarded, Long operatorId, String operatorName) {
+        String column = truncateJoined(discarded);
+        try {
+            changePlanRepository.findByTaskId(task.getId()).ifPresent(plan -> {
+                plan.setExtraDiscarded(column);
+                plan.setUpdatedAt(Instant.now());
+                changePlanRepository.save(plan);
+            });
+        } catch (RuntimeException e) {
+            // 记账失败不能让一次已经成功的生成变成 500：产物是真的，账可以补人工查审计。
+            log.error("写改动计划的越界清单失败（生成本身已继续）：taskId={} discarded={}",
+                    task.getId(), discarded, e);
+        }
+        auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                "CODEGEN_CHANGE_PLAN_EXTRA_DISCARDED", CodeGenStatus.GENERATED.name(),
+                CodeGenStatus.GENERATED.name(),
+                Map.of("taskId", String.valueOf(task.getId()),
+                        "count", String.valueOf(discarded.size()),
+                        "paths", discarded));
+    }
+
+    /**
+     * 越界路径压成列值：{@code 、}分隔，超 {@code code_gen_plan.extra_discarded} 列宽时截断并写「等 N 个」。
+     *
+     * <p>与 V46 的 {@code file_retry_extra_files} 同一条规则（含理由）：不截断会在 MySQL 严格模式下抛错，
+     * 让一次<b>成功</b>的生成因为"记账太长"而失败；而截断后不写"还有几个"，
+     * 读的人会以为清单是完整的。</p>
+     */
+    private static String truncateJoined(List<String> paths) {
+        if (paths == null || paths.isEmpty()) {
+            return "";
+        }
+        final int max = 2000;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < paths.size(); i++) {
+            String next = (sb.length() == 0 ? "" : "、") + paths.get(i);
+            String suffix = "等 " + paths.size() + " 个";
+            if (sb.length() + next.length() + suffix.length() > max) {
+                sb.append("等 ").append(paths.size() - i).append(" 个");
+                break;
+            }
+            sb.append(next);
+        }
+        return sb.length() <= max ? sb.toString() : sb.substring(0, max);
+    }
+
+    /**
+     * 出改动计划（P0-1）：<b>逐故事调一次模型，只要清单，不生成任何文件</b>。
+     *
+     * <h3>为什么逐故事调</h3>
+     * <p>与 {@code generateArtifacts} 同一条理由：模型的输入单位是故事。
+     * 一次塞进三个故事，产出的路径会互相串（{@code unknown-0} 就是这么来的），
+     * 而且失败范围说不清是哪个故事。</p>
+     *
+     * <h3>校验口径：不信就整批拒绝，不落半份计划</h3>
+     * <ul>
+     *   <li>路径不可信（空 / 绝对路径 / 含 {@code ..}）→ 整批拒绝。
+     *       跳过它继续写，用户会看到一份"少了几个文件"的计划，而他不知道少了；
+     *       生成时那几个文件因为不在清单里，<b>反而会被丢弃</b>——错一次，错两处。</li>
+     *   <li>{@code storyId} 给了但不在本需求下 → 整批拒绝（它说明模型把别的需求的东西混进来了）。</li>
+     *   <li>全部故事合计 0 条 → 任务 {@code FAILED}，文案要说"没有给出任何要改的文件"，
+     *       不能说"计划已确认、无需改动"（那是把一次失败说成一次成功）。</li>
+     * </ul>
+     *
+     * <h3>为什么状态是 {@code PLAN_PENDING} 而不是 {@code GENERATED}</h3>
+     * <p>此状态下产物为零。写 {@code GENERATED} 会让页面显示"已生成"，
+     * 而用户点开产物列表是空的——那是本轮 P0-2 反复强调过的那类「说了一件没发生的事」。</p>
+     */
+    private CodeGenTask createChangePlan(Requirement requirement, Repo repo, CodeGenTask task,
+                                         Long operatorId, String operatorName) {
+        List<UserStory> stories = userStoryRepository.findByRequirementId(requirement.getId());
+        if (stories == null || stories.isEmpty()) {
+            // 与 generateArtifacts 同一条 fail-closed：没有故事就没有"要实现什么"，计划也无从谈起。
+            throw BusinessException.conflict(
+                    "本需求还没有确认的特性故事，无法生成改动计划。请先完成 ④ 特性故事拆分与确认。");
+        }
+        java.util.Set<Long> requirementStoryIds = stories.stream()
+                .map(UserStory::getId).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+
+        // 路径去重按首次出现：两个故事都要改同一个文件时，计划里只留一行。
+        // 不合并会把 (plan_id, file_path) 的唯一约束撞掉——那是一次 500，而不是一条提示。
+        java.util.LinkedHashMap<String, Object[]> byPath = new java.util.LinkedHashMap<>();
+        Long lastRunId = null;
+        String lastModel = null;
+        for (UserStory story : stories) {
+            AiCallContext ctx = new AiCallContext(SkillStageEnum.CODE_GENERATE, MergedStageEnum.CODE_GEN_REVIEW,
+                    requirement.getId(), null, 0, task.getId()).withPlanOnly(true);
+            AiResult<List<Map<String, Object>>> result = aiGateway.planFiles(ctx, requirement, story);
+            if (result == null || result.value() == null) {
+                throw BusinessException.badRequest("模型没有返回改动计划（故事 " + story.getCode() + "）");
+            }
+            if (result.meta() != null) {
+                lastRunId = result.meta().runId() == null ? lastRunId : result.meta().runId();
+                lastModel = result.meta().modelName() == null ? lastModel : result.meta().modelName();
+            }
+            for (Map<String, Object> item : result.value()) {
+                String path = item == null ? null : trimToNull(String.valueOf(item.get("fileName")));
+                if (path == null) {
+                    path = item == null ? null : trimToNull(String.valueOf(item.get("path")));
+                }
+                if (!isTrustedPlanPath(path)) {
+                    throw BusinessException.conflict("模型给出的改动计划里有不可信的路径（" + path
+                            + "），已整批拒绝。本次没有生成任何文件，请重新发起。");
+                }
+                Object rawStory = item.get("storyId");
+                Long storyId = rawStory == null ? story.getId() : parseLong(rawStory);
+                if (storyId != null && !requirementStoryIds.contains(storyId)) {
+                    throw BusinessException.conflict("模型给出的改动计划引用了不属于本需求的故事（storyId="
+                            + storyId + "），已整批拒绝。本次没有生成任何文件，请重新发起。");
+                }
+                byPath.putIfAbsent(path, new Object[]{
+                        path, trimToNull(String.valueOf(item.get("intent"))),
+                        storyId, normalizeChangeType(item.get("changeType"))});
+            }
+        }
+
+        if (byPath.isEmpty()) {
+            // 这里是"模型什么都没给"，不是"不需要改"。两者引导完全不同，文案不能混。
+            throw BusinessException.conflict(
+                    "模型没有给出任何要改的文件，本次没有生成计划，也没有生成代码。请重新发起或改用整任务生成。");
+        }
+
+        Instant now = Instant.now();
+        CodeGenChangePlan plan = new CodeGenChangePlan();
+        plan.setId(idGenerator.nextId());
+        plan.setTaskId(task.getId());
+        plan.setStatus(CodeGenChangePlan.PENDING);
+        plan.setSkillRunId(lastRunId);
+        plan.setModelName(lastModel);
+        plan.setCreatedAt(now);
+        plan.setUpdatedAt(now);
+        plan = changePlanRepository.save(plan);
+
+        List<CodeGenChangePlanItem> items = new ArrayList<>(byPath.size());
+        for (Object[] row : byPath.values()) {
+            CodeGenChangePlanItem item = new CodeGenChangePlanItem();
+            item.setId(idGenerator.nextId());
+            item.setPlanId(plan.getId());
+            item.setFilePath((String) row[0]);
+            item.setIntent((String) row[1]);
+            item.setStoryId((Long) row[2]);
+            item.setChangeType((String) row[3]);
+            item.setKept(Boolean.TRUE);
+            items.add(item);
+        }
+        changePlanItemRepository.saveAll(items);
+
+        task.setStatus(CodeGenStatus.PLAN_PENDING);
+        if (task.getSkillRunId() == null) {
+            task.setSkillRunId(lastRunId);
+        }
+        task.setUpdatedAt(Instant.now());
+        task = codeGenTaskRepository.save(task);
+
+        // 留痕：谁发起的、出了几个文件、哪个故事。计划本身可查，但"这次调用花了多少"只有留痕里有。
+        auditLogService.logRequiresNew(requirement.getId(), operatorId, operatorName,
+                "CODEGEN_CHANGE_PLAN_CREATED", CodeGenStatus.MODE_SELECTED.name(),
+                CodeGenStatus.PLAN_PENDING.name(),
+                Map.of("taskId", String.valueOf(task.getId()),
+                        "planId", String.valueOf(plan.getId()),
+                        "repoId", String.valueOf(repo.getId()),
+                        "fileCount", String.valueOf(items.size()),
+                        "storyCount", String.valueOf(stories.size())));
+        return task;
+    }
+
+    /** 计划路径可信判定：仓库内相对路径，非绝对、无上跳。**不猜**，不可信就整批拒绝。 */
+    private static boolean isTrustedPlanPath(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        if (path.startsWith("/") || path.startsWith("\\") || path.contains("..")) {
+            return false;
+        }
+        return path.contains("/") || path.contains(".");
+    }
+
+    /** 变更类型归一；不认识的取值按 {@code update} 记账，不让一个拼写把整份计划打挂。 */
+    private static String normalizeChangeType(Object raw) {
+        String v = raw == null ? null : String.valueOf(raw).trim().toLowerCase(java.util.Locale.ROOT);
+        if ("create".equals(v) || "add".equals(v) || "new".equals(v)) {
+            return "create";
+        }
+        if ("delete".equals(v) || "remove".equals(v)) {
+            return "delete";
+        }
+        return "update";
+    }
+
+    private static Long parseLong(Object raw) {
+        if (raw instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(raw).trim());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
     }
 
     /**

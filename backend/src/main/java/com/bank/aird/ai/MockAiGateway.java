@@ -201,6 +201,21 @@ public class MockAiGateway implements AiGateway {
         return AiResult.of(files, recordMock(ctx, requirement.getId(), com.bank.aird.common.JsonUtil.toJson(files), System.currentTimeMillis() - start));
     }
 
+    /**
+     * ⑤ 前置：改动计划（P0-1）。
+     *
+     * <p>Mock 的产出与生成阶段的路径逐字一致（见 {@code MockAiService#generateChangePlan}），
+     * 这样演示态能真的走完「出计划 → 确认 → 生成」，而不会因为"计划外一律丢弃"把产物全丢掉。</p>
+     */
+    @Override
+    public AiResult<List<Map<String, Object>>> planFiles(AiCallContext ctx, Requirement requirement,
+                                                         UserStory story) {
+        long start = System.currentTimeMillis();
+        List<Map<String, Object>> files = mockAiService.generateChangePlan(requirement, story);
+        return AiResult.of(files, recordMock(ctx, requirement.getId(),
+                com.bank.aird.common.JsonUtil.toJson(files), System.currentTimeMillis() - start));
+    }
+
     @Override
     public AiResult<String> testReport(AiCallContext ctx, Requirement requirement,
                                        int totalStories, CoverageSummary coverage) {

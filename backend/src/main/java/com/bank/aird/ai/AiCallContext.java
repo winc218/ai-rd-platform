@@ -17,6 +17,11 @@ import java.util.List;
  * @param round           轮次（0 = 首次；自闭环重跑时递增）
  * @param generationTaskId 生成任务 ID（可空）
  * @param fileRetry       文件级重做的指令（<b>永不为 null</b>；未重做时是空作用域）
+ * @param planOnly        本次调用只要「改动计划」、不要文件内容（P0-1）。
+ *                        <b>与 {@code fileRetry} 互斥</b>：计划阶段没有任何"上一版"，
+ *                        重做阶段已经有产物、不需要再出计划。构造上不会同时为真。
+ *                        （判据见 {@code PromptAssembler#appendPlanBlock} 与
+ *                        {@code ChangePlanPromptBlockTest}。）
  *
  * <h3>为什么把「文件级重做」放在这里，而不是给 {@code fileResults} 加第 7 个参数</h3>
  * <p>{@code AiGateway.fileResults} 的 6 参签名被 25 处 Mockito stub 与
@@ -34,7 +39,7 @@ import java.util.List;
  */
 public record AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedStage,
                             Long requirementId, String rejectReason, int round,
-                            Long generationTaskId, FileRetryScope fileRetry) {
+                            Long generationTaskId, FileRetryScope fileRetry, boolean planOnly) {
 
     /** 紧凑构造器：把 null 规范成空作用域，下游永不做 null 判断。 */
     public AiCallContext {
@@ -51,7 +56,16 @@ public record AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedSta
      */
     public AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedStage, Long requirementId,
                          String rejectReason, int round, Long generationTaskId) {
-        this(skillStage, mergedStage, requirementId, rejectReason, round, generationTaskId, null);
+        this(skillStage, mergedStage, requirementId, rejectReason, round, generationTaskId, null, false);
+    }
+
+    /**
+     * 【兼容构造器】7 参（P0-2 的调用点，{@code FileLevelRetryService}）——同样一行不用改，
+     * {@code planOnly} 默认 false。
+     */
+    public AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedStage, Long requirementId,
+                         String rejectReason, int round, Long generationTaskId, FileRetryScope fileRetry) {
+        this(skillStage, mergedStage, requirementId, rejectReason, round, generationTaskId, fileRetry, false);
     }
 
     /** 首次调用（无打回意见）。 */
@@ -79,7 +93,7 @@ public record AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedSta
      */
     public AiCallContext withStages(SkillStageEnum skillStage, MergedStageEnum mergedStage) {
         return new AiCallContext(skillStage, mergedStage, requirementId, rejectReason, round,
-                generationTaskId, fileRetry);
+                generationTaskId, fileRetry, planOnly);
     }
 
     /**
@@ -93,7 +107,7 @@ public record AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedSta
      */
     public AiCallContext withStages(SkillStageEnum skillStage, MergedStageEnum mergedStage, int round) {
         return new AiCallContext(skillStage, mergedStage, requirementId, rejectReason, round,
-                generationTaskId, fileRetry);
+                generationTaskId, fileRetry, planOnly);
     }
 
     /**
@@ -113,7 +127,21 @@ public record AiCallContext(SkillStageEnum skillStage, MergedStageEnum mergedSta
      */
     public AiCallContext withFileRetry(FileRetryScope fileRetry) {
         return new AiCallContext(skillStage, mergedStage, requirementId, rejectReason, round,
-                generationTaskId, fileRetry);
+                generationTaskId, fileRetry, planOnly);
+    }
+
+    /**
+     * 标记「本次只要改动计划、不要文件内容」（P0-1）。
+     *
+     * <p><b>为什么这个标记必须被 {@link #withStages} 带下去</b>：真实网关在调用前会重建上下文
+     * （换 Skill 阶段）。漏带它的后果不是编译错误，而是<b>模型照旧输出整文件内容</b>——
+     * 一次"计划"调用付了整份生成的钱，而页面上看起来一切正常。
+     * 这与 P0-2 变异 M5（{@code withFileRetry(null)} 误用到生成那次）是同一类：
+     * <b>只有直接盯住 {@code assemble} 入参的断言才能发现</b>，行为层面的用例全绿。</p>
+     */
+    public AiCallContext withPlanOnly(boolean planOnly) {
+        return new AiCallContext(skillStage, mergedStage, requirementId, rejectReason, round,
+                generationTaskId, fileRetry, planOnly);
     }
 
     /**

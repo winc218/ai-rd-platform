@@ -610,6 +610,41 @@ public class MockAiService {
         return "Story";
     }
 
+    // ---------- ⑤ 前置：改动计划（P0-1） ----------
+
+    /**
+     * 演示模式下的「改动计划」：<b>路径与生成阶段的产出逐字一致</b>。
+     *
+     * <p>为什么必须一致：演示态下人要能端到端走完"出计划 → 确认 → 生成 → 看产物"。
+     * 如果计划里写 A 三个文件、生成出来是 B 三个文件，那么"计划外一律丢弃"这条规则
+     * 会把<b>全部产物都丢掉</b>，页面显示"什么都没生成"——看起来像功能坏了，其实是夹具在骗人。
+     * 所以这里复用 {@link #generateLegacyFileResults} 的命名规则
+     * （{@code topicRootOf(需求标题 + 故事标题) + storyId} + 三个后缀）。</p>
+     *
+     * <p><b>意图文案里必须带"演示模式（Mock）"</b>：它是平台造的文本，不是模型的分析。
+     * 不带标识，人会把"补齐该故事的入口/编排/持久化职责"当成模型的判断依据。</p>
+     *
+     * @param req   需求
+     * @param story 故事（模型一次处理一个故事，Mock 同口径）
+     * @return 每项 {@code fileName / intent / changeType / storyId}
+     */
+    public List<Map<String, Object>> generateChangePlan(Requirement req, UserStory story) {
+        String baseName = topicRootOf(req.getTitle() + " " + story.getTitle()) + story.getId();
+        String[] suffixes = {"Service.java", "Controller.java", "Repository.java"};
+        List<Map<String, Object>> out = new ArrayList<>(suffixes.length);
+        for (String suffix : suffixes) {
+            String path = MOCK_CODE_ROOT + baseName + suffix;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("fileName", path);
+            item.put("intent", "演示模式（Mock）：为故事「" + story.getTitle() + "」新增 " + baseName + suffix
+                    + "，承担该故事的入口 / 编排 / 持久化职责占位；未调用真实模型，意图为占位文本。");
+            item.put("changeType", "create");
+            item.put("storyId", story.getId());
+            out.add(item);
+        }
+        return out;
+    }
+
     // ---------- ⑧ 测试报告 ----------
     /**
      * 测试报告（Mock 模板）。

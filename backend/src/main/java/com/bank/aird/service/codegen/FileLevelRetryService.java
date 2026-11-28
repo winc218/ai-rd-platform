@@ -90,9 +90,16 @@ public class FileLevelRetryService {
      *
      * <p>单独分出来<b>只是为了文案</b>（判定一律走白名单）：对这类任务说"新建任务重生成"是废话
      * ——它本来就没有产物，用户需要的是"等它跑完"。</p>
+     *
+     * <p><b>【P0-1】为什么把 {@code PLAN_PENDING} / {@code PLAN_CONFIRMED} 也放进来</b>：
+     * 计划态同样是"零产物"。若不放，用户点『按文件重做』会收到 {@link #PUSHED_GUIDANCE} 那段
+     * 「已推送/已建 MR…两条出路是新建任务重新生成」——而任务连生成都还没开始，
+     * 那两句出路全是错的话术，用户会被指着走错路。
+     * 判据：{@code ChangePlanStatusCopyTest#j20} 断言响应里<b>不出现</b>"已推送"。</p>
      */
     private static final Set<CodeGenStatus> PRE_GENERATION_STATUSES = EnumSet.of(
-            CodeGenStatus.PENDING, CodeGenStatus.MODE_SELECTED, CodeGenStatus.GENERATING);
+            CodeGenStatus.PENDING, CodeGenStatus.MODE_SELECTED, CodeGenStatus.GENERATING,
+            CodeGenStatus.PLAN_PENDING, CodeGenStatus.PLAN_CONFIRMED);
 
     /**
      * 状态被白名单挡下时给出的<b>两条出口</b>。
@@ -344,6 +351,13 @@ public class FileLevelRetryService {
         // 文案必须按"为什么不能"分岔：还没生成的任务与已推进仓库的任务，用户的下一步动作完全不同。
         // 对"还没生成"说"你去新建任务重生成"是废话（它本来就没有产物），对"已推送"说"等它跑完"是误导。
         if (status != null && PRE_GENERATION_STATUSES.contains(status)) {
+            // 【P0-1】计划态要单独说，不能共用"等它跑完"：这时平台<b>在等人点确认</b>，
+            // 不是在自己跑。对用户说"等代码生成跑完"，他会一直等一个不会来的结果。
+            if (status == CodeGenStatus.PLAN_PENDING || status == CodeGenStatus.PLAN_CONFIRMED) {
+                throw BusinessException.conflict("当前任务状态为 " + current
+                        + "，还没有可重做的产物。本次是「改动计划」阶段：请先在页面上确认改动计划"
+                        + "（确认并开始生成）并等产物落库，之后即可按文件重做。");
+            }
             throw BusinessException.conflict("当前任务状态为 " + current
                     + "，还没有可重做的产物。请先让本次代码生成跑完（产物落库后即可按文件重做）；"
                     + "若要重新发起整任务生成，用 POST /api/v1/code-gen/tasks。");

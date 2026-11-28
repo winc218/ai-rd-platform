@@ -149,6 +149,36 @@ export interface FileRetryVO {
   missing: string[];
 }
 
+/**
+ * 改动计划（P0-1）。
+ *
+ * <p><b>字段叫 `changePlanId` 不叫 `planId`</b>：任务上的 `planId` 是**投产计划**，
+ * 两者是完全不同的东西，同名会在日志与代码里互相冒充。</p>
+ */
+export interface ChangePlanVO {
+  id: number;
+  taskId: number;
+  /** `PENDING`（等确认）/ `CONFIRMED`（已确认，正在或已经生成）/ `ABANDONED`（人放弃）。 */
+  status: string;
+  items: ChangePlanItemVO[];
+  /** 生成时被丢弃的越界路径（`、`分隔）；未生成时为 null。 */
+  extraDiscarded?: string | null;
+  modelName?: string | null;
+  confirmedBy?: string | null;
+  confirmedAt?: string | null;
+  createdAt?: string | null;
+}
+
+/** 计划里的一行。 */
+export interface ChangePlanItemVO {
+  path: string;
+  /** 模型给的一句话意图；**为 null 就是"未说明"**，界面不许用路径反推。 */
+  intent?: string | null;
+  storyId?: number | null;
+  changeType?: string | null;
+  kept: boolean;
+}
+
 /** 代码生成双模式 + 回查 + 身份/元数据 + 系统配置。 */
 export const codeGenApi = {
   // ---- 任务（接口 31~33） ----
@@ -260,6 +290,31 @@ export const codeGenApi = {
   retryFiles: (id: number, body: FileRetryParams) =>
     client.post<{ data: FileRetryVO }>(`/code-gen/tasks/${id}/retry-files`, body, { silent: true } as any),
 
+  // ---- P0-1 改动计划 ----
+  /**
+   * 读某任务的改动计划。
+   *
+   * <p><b>`data` 为 `null` 是正常形态</b>：开关关闭、模式B、还没出计划，都返回 null。
+   * 调用方据此「什么都不渲染」，不要当成错误弹提示——那会让每一次刷新都报一次假故障。</p>
+   */
+  changePlanOfTask: (id: number) =>
+    client.get<{ data: ChangePlanVO | null }>(`/code-gen/tasks/${id}/change-plan`),
+  /**
+   * 确认改动计划并继续生成。
+   *
+   * <p>`silent: true`：409 的 `message` 里写着两条出路（绑定凭据 / 导出补丁包），
+   * 要让面板常驻显示，不能被全局拦截器弹成一条会消失的 toast。</p>
+   *
+   * <p>服务端**幂等**（条件 UPDATE 抢占），但前端仍要禁用按钮：
+   * 让用户看见"我以为点成了两次"本身就是体验缺陷。</p>
+   */
+  confirmChangePlan: (id: number, paths: string[], reason?: string) =>
+    client.post<{ data: ChangePlanVO }>(`/code-gen/change-plans/${id}/confirm`, { paths, reason },
+      { silent: true } as any),
+  /** 放弃改动计划：任务置 TERMINATED，不调任何模型。 */
+  abandonChangePlan: (id: number) =>
+    client.post<{ data: ChangePlanVO }>(`/code-gen/change-plans/${id}/abandon`, {}, { silent: true } as any),
+
   // ---- 提交身份 / 元数据（接口 53~54） ----
   commitMetaPreview: (id: number) => client.get(`/code-gen/tasks/${id}/commit-meta/preview`),
   identitySnapshot: (id: number) => client.get(`/code-gen/tasks/${id}/identity-snapshot`),
@@ -294,6 +349,10 @@ export const CODEGEN_STATUS_LABEL: Record<string, string> = {
   CLAIMED: '已认领',
   CLAIM_EXCEPTION: '认领异常',
   COMMIT_UNCONFIRMED: '提交待核对',
+  // P0-1 改动计划：这两个状态**产物为零**。标签必须与后端 label 一致，
+  // 差异会让人以为是两条不同的任务（一个说"待确认"，一个说"计划已确认"）。
+  PLAN_PENDING: '待确认改动计划',
+  PLAN_CONFIRMED: '改动计划已确认',
   FAILED: '失败',
   TERMINATED: '已终止',
 };
