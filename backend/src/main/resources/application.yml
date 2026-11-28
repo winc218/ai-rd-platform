@@ -85,6 +85,28 @@ server:
   port: ${SERVER_PORT:8080}
 
 app:
+  # ---------- 交付前验收核验开关（v1.5） ----------
+  # app.acceptance.gate.enabled —— 唯一开关，横跨四处，不是一个只管 ⑧ 的开关：
+  #   ① AC 验收入口（是否强制表态 + 写哪种门禁标记）
+  #   ② ⑧ 确认前的门禁校验（是否阻断）
+  #   ③ ⑧ 审批行的门禁结论（GATE_OFF / GATE_ALLOWED）
+  #   ④ 依据查询接口是否暴露（关闭时 /acceptance-summary 返回 404「验收核验未启用」）
+  #
+  # 默认 false：关闭 = 与升级前逐字节一致（⑧ 不读 AC、不数 AC、/detail 一字不改）。
+  # 这是银行部署场景下的硬性质，别为了「演示一下」把它改成 true。
+  #
+  # 【不要把它理解成「关掉 ⑧ 就恢复」】关掉它，⑧ 确实不拦截了，但验收侧同样不再要求依据——
+  # 两件事是同一个布尔的两面，没有「只关阻断、保留要求依据」的组合（PRD v1.5 §6 明确不留该键）。
+  #
+  # 【打开它之前先看种子数据】种子里有一条需求正停在 ⑧ 待确认（DataInitializer），
+  # 其 AC 全部未澄清未验收 —— 改成 true，演示环境第一次点 ⑧ 就会被 409 拒。
+  #
+  # 覆盖方式（不要改这个文件）：命令行 --app.acceptance.gate.enabled=true，
+  # 或环境变量 APP_ACCEPTANCE_GATE_ENABLED=true。
+  # 代码读取点：backend/src/main/java/com/bank/aird/config/AcceptanceConfig.java
+  acceptance:
+    gate:
+      enabled: ${APP_ACCEPTANCE_GATE_ENABLED:false}
   # ---------- 数据目录（v1.3：H2 库路径确定化） ----------
   # 目标：同一台机器上不管从哪个目录启动，都连同一个库，并且能看出连的是哪个文件。
   #
