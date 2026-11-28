@@ -172,6 +172,53 @@ public class CodeGenTask {
     @Column(nullable = false)
     private Integer retryRound = 0;
 
+    // ---------- P0-2 按文件重做（V46） ----------
+
+    /**
+     * 该任务已被「按文件重做」成功合并的次数（V46）。
+     *
+     * <p><b>与 {@link #retryRound} 是两笔账</b>：{@code retryRound} 是"整任务生成重试了几轮"，
+     * 由整任务重新生成驱动、重新生成时归零；本列是"人在这个任务的产物上单点补了几次"。
+     * 共用一个数会让"改一个数同时动两件事"（PRD §3.6 明确要求分开）。
+     * 因此本需求<b>不复用</b> {@code app.codegen.retry-default}，另立
+     * {@code app.codegen.file-retry.max-rounds}。</p>
+     *
+     * <p><b>为什么 NOT NULL DEFAULT 0 不是编造</b>：历史任务确实从未被按文件重做过，
+     * 次数必然是 0（详见 V46 注释第二节）。相比 NULL，NOT NULL 让"达上限 → 409"的比较点
+     * 不必写 coalesce —— 漏一处就是"上限永不生效"，而那正是 PRD §3.6 要防的形态。</p>
+     *
+     * <p><b>只在合并成功时 +1</b>：额度是给"人决定再试一次"的预算，不是对"模型抽风"的罚款。
+     * 按失败计数，用户会被自己无法控制的原因扣光额度。</p>
+     */
+    @Column(name = "file_retry_round", nullable = false)
+    private Integer fileRetryRound = 0;
+
+    /**
+     * 上一次按文件重做时<b>被丢弃的越界路径清单</b>（{@code 、}分隔，V46）。
+     *
+     * <p>存的是"模型还想改、但用户没勾，因此没有落库"的路径。用户需要看到它，
+     * 才能决定"那几个要不要也勾上重做一次"（PRD H2 的第三态）。</p>
+     *
+     * <p><b>绝不写进 {@link #errorMessage}</b>：那一列是"任务失败原因"，写进去会让一个
+     * <b>成功</b>的任务在列表里显示成失败，用户会去重新生成 —— 白花的正是本需求要省的钱。
+     * 写入端负责截断到 2000 字符（超了写「等 N 个」），见 V46 注释第三节。</p>
+     *
+     * <p>{@code null} = 没有记录（从未重做过，或历史任务），<b>不等于</b>「上次没有越界」。
+     * 上一次越界为零时写入端应写空串而不是 NULL，让"记录了、一条都没有"与"没记录"可区分。</p>
+     */
+    @Column(name = "file_retry_extra_files", length = 2000)
+    private String fileRetryExtraFiles;
+
+    /**
+     * 上一次按文件重做成功合并的时间（V46）。
+     *
+     * <p>{@code null} = 从未按文件重做过。历史行<b>不回填</b>：回填等于替它们编造
+     * "上次重做发生在什么时候"。与 {@link #fileRetryRound} 的 0 同源——
+     * 0 是必然为真的事实，NULL 是"没采集过"，两者不矛盾。</p>
+     */
+    @Column(name = "file_retry_at")
+    private Instant fileRetryAt;
+
     // ---------- v1.1 扩展（对齐 §15.2.7：⑥ 认领子态） ----------
 
     /** 该仓库解析出的牵头人（=提交责任人=认领人）。 */
