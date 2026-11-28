@@ -70,12 +70,26 @@ public class FeatureService {
         });
     }
 
+    /**
+     * 更新特性。
+     *
+     * <p><b>leaderPresent 是「有没有这个键」，不是「值是不是 null」</b>：{@code PUT {"leaderId": null}}
+     * 是一个明确的表态（清空牵头人），必须真的写 null；而请求里<b>根本没带</b> {@code leaderId}
+     * 表示不表态，必须原值保留。把两者混在一起（旧实现 {@code if (leader != null)}）的后果是
+     * 接口返回 200 success 但库里一个字节都没变——比报错更糟：报错人会重试，假成功人不会。</p>
+     *
+     * @param leaderPresent 请求体里是否出现了 {@code leaderId} 键
+     * @param leader        {@code leaderPresent=true} 时生效的值（可为 null = 清空）
+     */
     @Transactional
-    public Feature update(Long id, String name, String description, Long leader) {
+    public Feature update(Long id, String name, String description, Long leader, boolean leaderPresent) {
         Feature f = getOrThrow(id);
         if (name != null) f.setName(name);
         if (description != null) f.setDescription(description);
-        if (leader != null) f.setLeader(leader);
+        if (leaderPresent) {
+            // 显式传了 → 写下去，哪怕值是 null（这就是「清空」）
+            f.setLeader(leader);
+        }
         f.setSource(SourceEnum.MANUAL_EDITED);
         f.setUpdatedAt(Instant.now());
         return featureRepository.save(f);

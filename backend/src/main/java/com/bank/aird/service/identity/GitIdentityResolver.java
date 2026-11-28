@@ -9,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * 提交身份解析服务（决策A，对齐 07 §16.1 / §16.2 / §16.5）。
  *
@@ -31,17 +33,30 @@ public class GitIdentityResolver {
     private final GitIdentityValidator validator;
     private final IdentityPathSelector pathSelector;
     private final GitCredentialService gitCredentialService;
+    private final com.bank.aird.service.RbacService rbacService;
+
+    /**
+     * 「导出补丁包」入口（前端按钮 + 后端端点）共同要求的权限点。
+     *
+     * <p>前端 {@code PatchBundleDownloadCard} 判 {@code codegen:run} 或 {@code codegen:verify-branch}，
+     * 后端 {@code CodeGenController} 的补丁包端点也是这两个之一。两边口径必须一致：只要这里判「有」，
+     * 阻断文案才允许说「直接点本任务的导出补丁包」。</p>
+     */
+    private static final List<String> PATCH_BUNDLE_PERMISSIONS =
+            List.of("codegen:run", "codegen:verify-branch");
 
     public GitIdentityResolver(RepoLeaderService repoLeaderService,
                                UserRepository userRepository,
                                GitIdentityValidator validator,
                                IdentityPathSelector pathSelector,
-                               GitCredentialService gitCredentialService) {
+                               GitCredentialService gitCredentialService,
+                               com.bank.aird.service.RbacService rbacService) {
         this.repoLeaderService = repoLeaderService;
         this.userRepository = userRepository;
         this.validator = validator;
         this.pathSelector = pathSelector;
         this.gitCredentialService = gitCredentialService;
+        this.rbacService = rbacService;
     }
 
     /**
@@ -93,10 +108,7 @@ public class GitIdentityResolver {
             // → 回来登记分支并回查。所以绝不能说"尚未实现"——那会把人往"只能去绑 PAT"这一条路上赶，
             // 而他此刻其实就能把活干完。仍然不变的是：绝不以服务账号代 push（60-3）。
             throw new IdentityUnresolvedException(IdentityCheckResult.CREDENTIAL_MISSING,
-                    "牵头人未绑定 Git 个人凭据，平台不会以服务账号代 push（60-3）。有两条路："
-                            + "① 在『我的 Git 凭据』绑定 PAT/OAuth（scope 含 write_repository），平台直接代提交；"
-                            + "② 直接点本任务的「导出补丁包」，在本机 apply 后自行 commit/push，"
-                            + "再回来登记分支并回查。");
+                    patchOrCredentialGuidance(leader.leaderId()));
         }
 
         ResolvedIdentity resolved = new ResolvedIdentity(user.getId(), leader.source(), user.getName(),
@@ -132,14 +144,12 @@ public class GitIdentityResolver {
                         leader, user, email, domain, hasCredential);
             }
             IdentityPath path = pathSelector.selectPath(hasCredential);
-            // 【P0】未绑定凭据（且未获服务账号特例授权 → 路径C）→ 预览即阻断，但**必须同时给出两条出路**：
-            // 绑凭据（路径A）或 导出补丁包本机提交（路径C 形态1）。只说"去绑凭据"会让人以为没别的办法。
+            // 【P0】未绑定凭据（且未获服务账号特例授权 → 路径C）→ 预览即阻断，但**必须同时给出出路**：
+            // 绑凭据（路径A），以及——只有当牵头人真有权限、页面上真有那个按钮时——导出补丁包本机提交
+            // （路径C 形态1）。说「两条路」却只显示一条，比只说一条更坏。
             if (path == IdentityPath.FORCE_C) {
                 return IdentityPreview.blockedWithLeader(repoId,
-                        "牵头人未绑定 Git 个人凭据，平台不会以服务账号代 push（60-3）。有两条路："
-                                + "① 在『我的 Git 凭据』绑定 PAT/OAuth（scope 含 write_repository），平台直接代提交；"
-                                + "② 直接点本任务的「导出补丁包」，在本机 apply 后自行 commit/push，"
-                                + "再回来登记分支并回查。",
+                        patchOrCredentialGuidance(leader.leaderId()),
                         IdentityCheckResult.CREDENTIAL_MISSING, leader, user, email, domain, hasCredential);
             }
             String name = user.getGitName();
@@ -148,6 +158,57 @@ public class GitIdentityResolver {
                     path.getLabel(), hasCredential, path == IdentityPath.FORCE_B);
         } catch (IdentityUnresolvedException e) {
             return IdentityPreview.blocked(repoId, e.getMessage(), e.getCheckResult());
+        }
+    }
+
+    /**
+     * 路径C 阻断文案（{@code resolve()} 抛异常 与 {@code preview()} 回包<b>唯一来源</b>）。
+     *
+     * <p><b>为什么必须按权限分流</b>：这句文案原来无条件写「有两条路：① 绑凭据 ② 直接点本任务的
+     * 「导出补丁包」」。但 ② 的按钮在 {@code PatchBundleDownloadCard} 里是
+     * {@code usePermission('codegen:run') || usePermission('codegen:verify-branch')}，后端端点同样只授这两个；
+     * QA 与业务负责人<b>两个都没有</b>。而牵头人是不按角色过滤的——任意 {@code userId} 都能当牵头人。
+     * 于是对 QA/业务牵头的需求，这句话承诺了一个页面上根本不存在的按钮（v1.3 验收表判定的唯一一条「假话」）。</p>
+     *
+     * <p><b>甲案</b>（{@code docs/product/v1.3-路径C文案验收表-2026-11-25.md:70}）：有权限说两条路；
+     * 没权限只说 ①，并写清「补丁包需联系有权限的同事导出」——既不撒谎，也不让人以为这条路彻底不存在。</p>
+     *
+     * <p><b>同源要求</b>：口径只在这里判一次，resolve/preview 都调它。原来那句话是同一句抄了两遍，
+     * 改一处漏一处是注定的；再抄第三遍就是把同一个坑挖深。</p>
+     *
+     * @param leaderId 牵头人（可空：空则按「无权限」处理，fail-closed 到保守文案）
+     */
+    private String patchOrCredentialGuidance(Long leaderId) {
+        String head = "牵头人未绑定 Git 个人凭据，平台不会以服务账号代 push（60-3）。";
+        String bindPath = "① 在『我的 Git 凭据』绑定 PAT/OAuth（scope 含 write_repository），平台直接代提交；";
+        if (!canExportPatchBundle(leaderId)) {
+            return head + "有一条路：" + bindPath
+                    + "（「导出补丁包」需联系有 codegen 权限的同事导出，再在本机 apply 后自行 commit/push。）";
+        }
+        return head + "有两条路：" + bindPath
+                + "② 直接点本任务的「导出补丁包」，在本机 apply 后自行 commit/push，"
+                + "再回来登记分支并回查。";
+    }
+
+    /**
+     * 牵头人是否有「导出补丁包」入口的权限（与前端按钮、后端端点同一判据）。
+     *
+     * <p>拿不到用户 / 权限聚合异常时返回 {@code false}：宁可少说一条路，也不承诺一个点不到的按钮。</p>
+     */
+    private boolean canExportPatchBundle(Long leaderId) {
+        if (leaderId == null) {
+            return false;
+        }
+        try {
+            for (String permission : PATCH_BUNDLE_PERMISSIONS) {
+                if (rbacService.hasPermission(leaderId, permission)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException ex) {
+            log.warn("判定牵头人补丁包权限失败，按无权限处理（文案只说绑凭据）：leaderId={}", leaderId, ex);
+            return false;
         }
     }
 
