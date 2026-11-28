@@ -29,7 +29,13 @@ spring:
     # 同时跑两个实例就会连两个库，表现是「数据凭空消失」（实测踩过）。
     # 现在统一走 app.data.dir（默认 ${user.home}/.aird/data，绝对路径），与 cwd 无关；
     # 具体解析/旧库迁移/绝对路径打印见 DataSourcePathBootstrap。
-    url: jdbc:h2:file:${app.data.dir}/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    # 【v1.6.1：前缀从 file: 改为 wr:】wr 是 H2 的自定义文件系统前缀，
+    # 由 H2WritablePathBootstrap 注册，与 file: 只差一处——不再用 Files.isWritable
+    # 探测可写性（该 API 在部分 Windows 环境对可写目录恒返回 false，会把已存在的库
+    # 判成 readOnly，症状是「首次能写、重启后所有写入报 The database is read only」）。
+    # 除探测外全部委托 H2 原生 FilePathDisk；MySQL 与 mem: 场景不受影响。
+    # 若改回 file:，上述症状会原样复现。
+    url: jdbc:h2:wr:${app.data.dir}/aird;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password: ""

@@ -84,7 +84,15 @@
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
-            <scope>runtime</scope>
+            <!--
+              【为什么是 compile 而不是 runtime】
+              H2WritablePathBootstrap 要在编译期引用 org.h2.store.fs.FilePath /
+              FilePathWrapper（注册自定义 wr: 文件系统前缀，跳过 Files.isWritable 的可写性
+              探测；成因见该类注释）。runtime 作用域下这些类在编译期不可见。
+
+              对打包无影响：runtime 与 compile 都会进 BOOT-INF/lib，jar 体积与运行期行为
+              完全一致。生产用 MySQL 时 H2 只是躺在 classpath 里，不参与任何逻辑。
+            -->
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>

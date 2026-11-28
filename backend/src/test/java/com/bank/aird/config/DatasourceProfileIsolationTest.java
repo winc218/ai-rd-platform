@@ -60,8 +60,11 @@ class DatasourceProfileIsolationTest {
         String url = urlFrom("application.yml");
 
         assertTrue(url != null, "application.yml 里必须显式写 spring.datasource.url，不能靠默认值");
-        assertTrue(url.startsWith("jdbc:h2:file:"),
-                "运行期数据源必须是 H2 文件库，实际=" + url
+        // 接受 file: 与 wr: 两种前缀——它们都是 H2 的本地文件库，差别只在「是否用
+        // Files.isWritable 探测可写性」（wr: 由 H2WritablePathBootstrap 注册，成因见该类注释）。
+        // 这条断言守的是「文件库而非内存库」，不是「前缀必须叫 file:」。
+        assertTrue(url.startsWith("jdbc:h2:file:") || url.startsWith("jdbc:h2:wr:"),
+                "运行期数据源必须是 H2 本地文件库（file: 或 wr: 前缀），实际=" + url
                         + "\n内存库的后果是模型配置与 API key 每次重启清空，用户已为此重录三次。");
         assertFalse(url.contains(":mem:"),
                 "文件库 URL 里不该再出现 :mem: 段，实际=" + url);

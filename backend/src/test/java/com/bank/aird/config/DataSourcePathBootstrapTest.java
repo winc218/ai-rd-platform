@@ -71,7 +71,11 @@ class DataSourcePathBootstrapTest {
                 "app.data.dir 默认必须基于 ${user.home}（与 cwd 无关），实际=" + dirRaw);
         assertTrue(dirRaw.contains("AIRD_DATA_DIR"),
                 "app.data.dir 必须允许 AIRD_DATA_DIR 覆盖，实际=" + dirRaw);
-        assertTrue(urlRaw != null && urlRaw.startsWith("jdbc:h2:file:${app.data.dir}"),
+        // 前缀允许 file: 或 wr:（后者只是跳过了 Files.isWritable 探测，仍是本地文件库）；
+        // 断言守的是「必须引用 app.data.dir」，不是「前缀必须叫 file:」。
+        assertTrue(urlRaw != null
+                        && (urlRaw.startsWith("jdbc:h2:file:${app.data.dir}")
+                            || urlRaw.startsWith("jdbc:h2:wr:${app.data.dir}")),
                 "数据源 URL 必须引用 app.data.dir（否则又回到 cwd 相对路径），实际=" + urlRaw);
 
         // 模拟 Spring 的占位符解析结果（默认值语义：AIRD_DATA_DIR 未设置 → 用 ${user.home}）
@@ -80,7 +84,10 @@ class DataSourcePathBootstrapTest {
         Path dir = DataSourcePathBootstrap.resolveDataDir(resolvedDir);
         String url = urlRaw.replace("${app.data.dir}", DataSourcePathBootstrap.jdbcSafe(dir));
 
-        assertTrue(url.startsWith("jdbc:h2:file:/") || url.matches("^jdbc:h2:file:[A-Za-z]:/.*"),
+        // 前缀可能是 file: 或 wr:（后者只是跳过 Files.isWritable 探测），断言守的是
+        // 「占位符解析后必须落到绝对路径」，所以先剥前缀再判路径本身。
+        String pathPart = url.replaceFirst("^jdbc:h2:(file|wr):", "");
+        assertTrue(pathPart.startsWith("/") || pathPart.matches("^[A-Za-z]:/.*"),
                 "解析后的 JDBC URL 必须是绝对路径（以 / 或盘符开头），实际=" + url);
         assertTrue(url.contains("MODE=MySQL"), "原有连接参数不能丢：" + url);
     }
