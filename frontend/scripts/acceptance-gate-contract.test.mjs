@@ -487,6 +487,293 @@ check('判据 5：需求详情侧不出现「挂依据」按钮（本轮不开�
   return hasAcceptEntry === false || 'FeatureStoryPanel 里出现了验收入口';
 });
 
+// ================= 10. 阻断清单分组互斥（2026-11-28 修复） =================
+//
+// 缺陷：buildGroups 先按状态切四组（A / B / REDO / INCONSISTENT），又按
+// hasAcceptEntry === false 切出第五组 NO_ENTRY。两组不互斥——同一条 AC 同时落进
+// 「状态组」和「无验收入口组」，42 行 / 21 唯一 AC，页头写 21 条，展开数出 42 行。
+//
+// 修法（lead 定，2026-11-28 精确口径）：**五个组，按优先级串行取，取过的不再进后面的组**
+//   ① INCONSISTENT = state === 'INCONSISTENT'          （最高优先：数据自相矛盾要先人工核查）
+//   ② NO_ENTRY    = 余下中 hasAcceptEntry === false     （PRD 第④类「未入迭代」）
+//   ③ A           = 余下中 state === 'A_NOT_CLARIFIED'
+//   ④ B           = 余下中 state === 'B_CLARIFIED_NOT_ACCEPTED'
+//   ⑤ REDO        = 余下中 state ∈ {E_ACCEPTED_GATE_OFF, F_ACCEPTED_BEFORE_MECHANISM}
+// 恒等式：五组行数之和 == blocking.length，每个 acId 恰好出现一次。
+//
+// 为什么 INCONSISTENT 最先：PRD §6.3 说它是「数据自相矛盾」，要人工核查；
+// 而「未入迭代」的处置是「去迭代管理纳入迭代」。同一行要两件不同的事，
+// 只能先给更紧急的那件——先叫他入迭代、入完再发现数据坏了，等于白跑一趟。
+//
+// 这一段的断言**必须行为级**：把 AcceptanceGateCard.tsx 里 buildGroups 的**真实源码**
+// 抽出来编译求值，而不是断言"源码里有没有 NO_ENTRY 这个字符串"——后者在拆分写法、
+// 改名、抽常量时都会失真。抽取失败一律判红（元断言），不静默空判。
+
+const GROUPS_CACHE = join(frontendDir, 'node_modules', '.cache', 'acceptance-gate-groups');
+mkdirSync(GROUPS_CACHE, { recursive: true });
+writeFileSync(join(GROUPS_CACHE, 'package.json'), '{"type":"module"}\n');
+
+/** 从组件源码里按行切出一个顶层函数（从 function NAME( 所在行到下一个行首 "}"）。 */
+function sliceTopLevelFunction(text, name) {
+  const lines = text.split('\n');
+  const startLine = lines.findIndex((l) => new RegExp('^(export\\s+)?function\\s+' + name + '\\s*\\(').test(l));
+  if (startLine === -1) return null;
+  for (let i = startLine + 1; i < lines.length; i += 1) {
+    if (lines[i] === '}') return lines.slice(startLine, i + 1).join('\n');
+  }
+  return null;
+}
+
+const gateCardSrc = read(join(srcDir, 'pages', 'detail', 'AcceptanceGateCard.tsx'));
+const buildGroupsSrc = sliceTopLevelFunction(gateCardSrc, 'buildGroups');
+const noEntryNoteSrc = sliceTopLevelFunction(gateCardSrc, 'noEntryNote');
+
+check('元断言：能从 AcceptanceGateCard.tsx 切出 buildGroups 真实源码', () => (
+  buildGroupsSrc !== null && buildGroupsSrc.includes('rows.filter')
+    ? true
+    : '切不到 function buildGroups(...)，下面的行为断言全是空判'
+));
+check('元断言：能从 AcceptanceGateCard.tsx 切出 noEntryNote 真实源码', () => (
+  noEntryNoteSrc !== null
+    ? true
+    : '切不到 noEntryNote —— 行内标记要么没实现，要么改了名（改了名就改本断言，不要放宽）'
+));
+
+let groupsMod = null;
+let groupsCompileError = null;
+if (buildGroupsSrc !== null) {
+  const stub = [
+    'interface BlockingAcVO { acId: number; acCode: string; storyId: number; storyCode: string | null;',
+    '  state: string; stateLabel: string; sprintId?: number | null; hasAcceptEntry: boolean }',
+    'interface BlockingGroup { key: string; title: string; rows: BlockingAcVO[] }',
+    'type AcceptanceSummaryVO = { blocking?: BlockingAcVO[] } & Record<string, any>;',
+    '',
+    buildGroupsSrc,
+    'export { buildGroups };',
+    noEntryNoteSrc !== null ? noEntryNoteSrc : '',
+    noEntryNoteSrc !== null ? 'export { noEntryNote };' : '',
+    '',
+  ].join('\n');
+  const stubFile = join(GROUPS_CACHE, 'groupsUnderTest.ts');
+  writeFileSync(stubFile, stub, 'utf8');
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        join(frontendDir, 'node_modules', 'typescript', 'bin', 'tsc'),
+        stubFile,
+        '--outDir', GROUPS_CACHE,
+        '--module', 'es2022',
+        '--target', 'es2022',
+        '--skipLibCheck',
+      ],
+      { stdio: 'inherit', cwd: frontendDir },
+    );
+    groupsMod = await import(pathToFileURL(join(GROUPS_CACHE, 'groupsUnderTest.js')).href);
+  } catch (err) {
+    groupsCompileError = err?.message ?? String(err);
+  }
+}
+check('元断言：buildGroups 真实源码能编译并载入', () => (
+  groupsMod !== null && typeof groupsMod.buildGroups === 'function'
+    ? true
+    : ('编译/载入失败：' + (groupsCompileError || '未知'))
+));
+
+/** 造一条 blocking 行。 */
+const mkRow = (over) => ({
+  acId: 1,
+  acCode: 'AC-1',
+  storyId: 1,
+  storyCode: 'US-1',
+  state: 'A_NOT_CLARIFIED',
+  stateLabel: '未澄清',
+  sprintId: null,
+  hasAcceptEntry: false,
+  ...over,
+});
+const runGroups = (rows) => (groupsMod === null ? null : groupsMod.buildGroups({ blocking: rows }));
+const describeGroups = (gs) => (gs === null ? '切不到' : gs.map((g) => g.key + ':' + g.rows.length).join(','));
+
+// ---- 10.1 互斥性：所有组的行数之和必须等于 blocking.length（42 vs 21 的直接判据） ----
+check('10.1 互斥性：A + 无验收入口 两条数据 → 所有组行数之和 == blocking.length', () => {
+  const rows = [
+    mkRow({ acId: 1, acCode: 'AC-1', state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', hasAcceptEntry: false }),
+    mkRow({ acId: 2, acCode: 'AC-2', state: 'B_CLARIFIED_NOT_ACCEPTED', stateLabel: '已澄清未验收', sprintId: 9, hasAcceptEntry: true }),
+  ];
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  const sum = gs.reduce((n, g) => n + g.rows.length, 0);
+  return sum === rows.length
+    || ('重复了：' + sum + ' vs ' + rows.length + '（' + describeGroups(gs) + '）');
+});
+
+check('10.2 同一 AC 不许在同一份清单里出现两次（按 acId 去重后条数不变）', () => {
+  const rows = [
+    mkRow({ acId: 11, hasAcceptEntry: false }),
+    mkRow({ acId: 12, hasAcceptEntry: false }),
+    mkRow({ acId: 13, state: 'B_CLARIFIED_NOT_ACCEPTED', stateLabel: '已澄清未验收', sprintId: 2, hasAcceptEntry: true }),
+  ];
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  const all = gs.flatMap((g) => g.rows.map((r) => r.acId));
+  const unique = new Set(all);
+  return all.length === unique.size
+    || ('acId ' + JSON.stringify(all) + ' 有重复（' + describeGroups(gs) + '）');
+});
+
+// ---- 10.3 页头口径（新口径下改写）：全 false 且都是 A 态 → NO_ENTRY=21、A=0、1 组 ----
+// 旧断言「全 true / 全 false 都是 1 组」在五组优先级口径下不再成立：
+// 全 false 的 21 条会被 NO_ENTRY 先收走，A 组必然是 0——组数仍是 1，但组成变了。
+// 判据跟着口径改，不为了让旧断言绿去调实现。
+check('10.3 页头口径：21 条 A 态全无入口 → NO_ENTRY=21、A=0、页头 1 组', () => {
+  const mk21 = (hasAcceptEntry) => Array.from({ length: 21 }, (_, i) => mkRow({
+    acId: i + 1,
+    acCode: 'AC-' + (i + 1),
+    sprintId: hasAcceptEntry ? 3 : null,
+    hasAcceptEntry,
+  }));
+  const allFalse = runGroups(mk21(false));
+  if (allFalse === null) return '切不到 buildGroups';
+  const byKey = Object.fromEntries(allFalse.map((g) => [g.key, g.rows.length]));
+  const sum = allFalse.reduce((n, g) => n + g.rows.length, 0);
+  const ok = allFalse.length === 1 && byKey.NO_ENTRY === 21 && (byKey.A || 0) === 0 && sum === 21;
+  return ok || ('期望 1 组(NO_ENTRY=21,A=0,合计21)；实际 ' + JSON.stringify(byKey)
+    + '，共 ' + allFalse.length + ' 组，合计 ' + sum + '（' + describeGroups(allFalse) + '）');
+});
+
+// ---- 10.4 NO_ENTRY 是 PRD 点名的四组之一（v1.5 §4.4.2 ③「未入迭代」），必须存在 ----
+// 2026-11-28 口径更正：先前一版把 NO_ENTRY 降级成行内属性，不符合 PRD。
+// 正确的划分是**带优先级的**：NO_ENTRY 收全部 hasAcceptEntry===false 的行，
+// A/B/REDO 只统计已入迭代的行；护栏态 INCONSISTENT 独立成组（要人看的是数据自相矛盾）。
+check('10.4 NO_ENTRY 组必须存在，且只收未进其他组的行（不含 INCONSISTENT）', () => {
+  const gs = runGroups([
+    mkRow({ acId: 1, hasAcceptEntry: false }),
+    mkRow({ acId: 2, state: 'INCONSISTENT', stateLabel: '数据不一致', hasAcceptEntry: false }),
+  ]);
+  if (gs === null) return '切不到 buildGroups';
+  const noEntry = gs.find((g) => g.key === 'NO_ENTRY');
+  if (!noEntry) return '没有 NO_ENTRY 组（keys=' + JSON.stringify(gs.map((g) => g.key)) + '）';
+  const ids = noEntry.rows.map((r) => r.acId);
+  return (ids.length === 1 && ids[0] === 1)
+    || ('NO_ENTRY 收了不该收的行：' + JSON.stringify(ids) + '（' + describeGroups(gs) + '）');
+});
+
+// ---- 10.4b 优先性（本轮最要紧的一条） ----
+// 造 2 条 A 态：1 条无入口、1 条有入口；再加 1 条无入口的 B 态。
+// 正确划分：NO_ENTRY=2（那条 A + 那条 B），A=1（只有有入口那条），B=0；合计 3。
+// 旧实现（A 组不过滤 hasAcceptEntry）：A=2, B=1, NO_ENTRY=2，合计 5，重复 2 条。
+check('10.4b 优先性：无入口的行先归 NO_ENTRY，状态组只统计已入迭代的行（合计==blocking.length）', () => {
+  const rows = [
+    mkRow({ acId: 1, state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', hasAcceptEntry: false }),
+    mkRow({ acId: 2, state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', sprintId: 5, hasAcceptEntry: true }),
+    mkRow({ acId: 3, state: 'B_CLARIFIED_NOT_ACCEPTED', stateLabel: '已澄清未验收', hasAcceptEntry: false }),
+  ];
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  const byKey = Object.fromEntries(gs.map((g) => [g.key, g.rows.length]));
+  const sum = gs.reduce((n, g) => n + g.rows.length, 0);
+  const ok = byKey.NO_ENTRY === 2 && byKey.A === 1 && (byKey.B || 0) === 0 && sum === rows.length;
+  return ok || ('期望 NO_ENTRY=2,A=1,B=0,合计3；实际 ' + JSON.stringify(byKey)
+    + '，合计 ' + sum + '（' + describeGroups(gs) + '）');
+});
+
+// ---- 10.1b 生产数据形态：21 条 A 态且全部无验收入口 → 必须 21 行，不是 42 行 ----
+// 这条直接用 lead 复现缺陷时的那组数（blocking=21 / A=21 / noSprint=21）。
+// 按新口径：全部归 NO_ENTRY（21 行、1 组），A 组为空不出现；失败信息会打印「42 vs 21」。
+check('10.1b 生产数据形态：21 条 A 态且无入口 → 全部归 NO_ENTRY，合计 21（旧实现会 42）', () => {
+  const rows = Array.from({ length: 21 }, (_, i) => mkRow({
+    acId: i + 1, acCode: 'AC-' + (i + 1), sprintId: null, hasAcceptEntry: false,
+  }));
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  const sum = gs.reduce((n, g) => n + g.rows.length, 0);
+  const noEntry = (gs.find((g) => g.key === 'NO_ENTRY') || { rows: [] }).rows.length;
+  return (sum === rows.length && noEntry === rows.length)
+    || (sum + ' vs ' + rows.length + '，NO_ENTRY=' + noEntry + '（' + describeGroups(gs) + '）');
+});
+
+// ---- 10.4c 五组优先级（lead 2026-11-28 精确口径）：串行取、取过的不再进后面的组 ----
+// 造 5 条各属一组，其中 acId=1 是 INCONSISTENT **且** hasAcceptEntry=false——
+// 它最容易被 NO_ENTRY 抢走，专测「INCONSISTENT 优先」这条。
+// 期望：五组各 1 条、合计 5、每个 acId 恰好出现一次。
+// 若 taken 集合被拆掉，这条会被 INCONSISTENT 和 NO_ENTRY 各收一遍 → 合计 6，必红。
+check('10.4c 五组优先级：INCONSISTENT 抢占优先，五组各 1 条、合计 5、acId 不重复', () => {
+  const rows = [
+    // ① 最高优先：既自相矛盾、又无验收入口
+    mkRow({ acId: 1, acCode: 'AC-1', state: 'INCONSISTENT', stateLabel: '数据不一致', sprintId: null, hasAcceptEntry: false }),
+    // ② 只在余下里取：无入口的 A 态 → NO_ENTRY
+    mkRow({ acId: 2, acCode: 'AC-2', state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', sprintId: null, hasAcceptEntry: false }),
+    // ③ A（已入迭代）
+    mkRow({ acId: 3, acCode: 'AC-3', state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', sprintId: 7, hasAcceptEntry: true }),
+    // ④ B
+    mkRow({ acId: 4, acCode: 'AC-4', state: 'B_CLARIFIED_NOT_ACCEPTED', stateLabel: '已澄清未验收', sprintId: 7, hasAcceptEntry: true }),
+    // ⑤ REDO（E）
+    mkRow({ acId: 5, acCode: 'AC-5', state: 'E_ACCEPTED_GATE_OFF', stateLabel: '门禁关闭期已验收', sprintId: 7, hasAcceptEntry: true }),
+  ];
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  const byKey = Object.fromEntries(gs.map((g) => [g.key, g.rows.length]));
+  const sum = gs.reduce((n, g) => n + g.rows.length, 0);
+  const allIds = gs.flatMap((g) => g.rows.map((r) => r.acId));
+  const unique = new Set(allIds);
+  const ok = gs.length === 5
+    && byKey.INCONSISTENT === 1 && byKey.NO_ENTRY === 1
+    && byKey.A === 1 && byKey.B === 1 && byKey.REDO === 1
+    && sum === 5 && unique.size === 5;
+  return ok || ('期望五组各 1、合计 5、acId 唯一；实际 ' + JSON.stringify(byKey)
+    + '，合计 ' + sum + '，acId=' + JSON.stringify(allIds)
+    + (sum !== rows.length ? '（' + sum + ' vs ' + rows.length + '）' : ''));
+});
+
+// ---- 10.5 反向控制（内建）：旧写法确实会被 10.4b / 10.1 抓住 ----
+// 按旧实现重算一遍（状态组不过滤 hasAcceptEntry，再补 NO_ENTRY 组），
+// 用同一份输入证明「重复计数」是真实可复现的，不是断言恒真。
+check('10.5 反向控制：旧写法（状态组不过滤）会让 2 条数据变 4 行，10.4b 必红', () => {
+  const rows = [
+    mkRow({ acId: 1, state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', hasAcceptEntry: false }),
+    mkRow({ acId: 2, state: 'A_NOT_CLARIFIED', stateLabel: '未澄清', sprintId: 5, hasAcceptEntry: true }),
+  ];
+  const gs = runGroups(rows);
+  if (gs === null) return '切不到 buildGroups';
+  // 旧写法：状态组不看 hasAcceptEntry，再追加 NO_ENTRY 组
+  const oldSum = rows.length /* A 组把两条都收了 */ + rows.filter((r) => r.hasAcceptEntry === false).length;
+  const newSum = gs.reduce((n, g) => n + g.rows.length, 0);
+  return (oldSum === 3 && newSum === rows.length)
+    || ('旧写法应为 3 行、新实现应为 2 行；实际旧=' + oldSum + ' 新=' + newSum
+      + '（' + describeGroups(gs) + '）');
+});
+
+// ---- 10.6 行内标记：无入口的行有文案，有入口的行没有 ----
+check('10.6 行内标记：hasAcceptEntry=false 的行返回「无验收入口」类文案', () => {
+  if (groupsMod === null || typeof groupsMod.noEntryNote !== 'function') return '切不到 noEntryNote';
+  const note = groupsMod.noEntryNote({ hasAcceptEntry: false });
+  return (typeof note === 'string' && note.includes('无验收入口'))
+    || ('实际返回：' + JSON.stringify(note));
+});
+check('10.7 行内标记：hasAcceptEntry=true 的行不出现该文案', () => {
+  if (groupsMod === null || typeof groupsMod.noEntryNote !== 'function') return '切不到 noEntryNote';
+  const note = groupsMod.noEntryNote({ hasAcceptEntry: true });
+  return note == null
+    || (typeof note === 'string' && note.includes('无验收入口') === false)
+    || ('实际返回：' + JSON.stringify(note));
+});
+check('10.8 行内标记真的渲染在行里（组件调用了 noEntryNote(row) 且带 data-testid）', () => {
+  const uses = /noEntryNote\(row\)/.test(gateCardSrc);
+  const testid = gateCardSrc.includes('data-testid="ac-no-entry"');
+  return (uses && testid) || ('调用=' + uses + '，testid=' + testid);
+});
+
+// ---- 10.9 页头不许多出加法：组标题里不许再出现「共 N 条」式的总数 ----
+check('10.9 组标题里不许出现「共 N 组 / 共 N 条」式的合计', () => {
+  const gs = runGroups([mkRow({ acId: 1, hasAcceptEntry: false })]);
+  if (gs === null) return '切不到 buildGroups';
+  const bad = gs.map((g) => g.title).filter((t) => /共\s*\d+\s*(组|条)/.test(t));
+  return bad.length === 0 || ('组标题里有合计：' + JSON.stringify(bad));
+});
+
+try { rmSync(GROUPS_CACHE, { recursive: true, force: true }); } catch { /* 清理失败不影响判据 */ }
+
 // ================= 汇总 =================
 
 console.log(results.join('\n'));

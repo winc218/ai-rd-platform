@@ -46,11 +46,26 @@ interface BlockingGroup {
 }
 
 /**
- * 把 `blocking` 分成四组（PRD §4.4.2 ③ 的"四组分别计数与分组呈现"）。
+ * 把 `blocking` 分成五组（PRD v1.5 §4.4.2 ③、§4.6 第 4 条、§6.3）。
  *
- * <p>第四组（故事不在迭代中）是**横切视图**：它与其他三组有交集，因为"没有验收入口"
- * 是一个独立性事实（PRD §5.3 登记的产品耦合），不是第五种状态。所以同一行可能在两组里
- * 各出现一次，行内都带 `stateLabel`，不构成歧义。</p>
+ * <p><b>2026-11-28 修复（缺陷：同一 AC 被列两次，42 行 / 21 唯一）</b>：
+ * 旧实现先按状态切 A / B / REDO，再按 `hasAcceptEntry === false` 切出 NO_ENTRY，
+ * 两组不互斥——同一条 AC 既在状态组里、又在无入口组里，21 条阻断渲染成 42 行。</p>
+ *
+ * <p>正确划分是<b>五个组、按优先级串行取、取过的不再进后面的组</b>：</p>
+ * <ol>
+ *   <li>{@code INCONSISTENT}：{@code state === 'INCONSISTENT'}（最高优先，数据自相矛盾要先人工核查）；</li>
+ *   <li>{@code NO_ENTRY}：余下中 {@code hasAcceptEntry === false}（PRD 第④类「未入迭代」）；</li>
+ *   <li>{@code A}：余下中 {@code A_NOT_CLARIFIED}；</li>
+ *   <li>{@code B}：余下中 {@code B_CLARIFIED_NOT_ACCEPTED}；</li>
+ *   <li>{@code REDO}：余下中 {@code E_ACCEPTED_GATE_OFF} / {@code F_ACCEPTED_BEFORE_MECHANISM}。</li>
+ * </ol>
+ *
+ * <p>为什么 INCONSISTENT 最先：PRD §6.3 说它是「数据自相矛盾」，要的是人工核查；
+ * 而「未入迭代」的处置是「去迭代管理纳入迭代」。同一行要两件不同的事，
+ * 只能先给更紧急的那件——先叫他入迭代、入完再发现数据坏了，等于白跑一趟。</p>
+ *
+ * <p><b>恒等式：五组行数之和 == `blocking.length`，每个 acId 恰好出现一次。</b></p>
  */
 function buildGroups(summary: AcceptanceSummaryVO | null | undefined): BlockingGroup[] {
   const rows = Array.isArray(summary?.blocking) ? summary!.blocking : [];
@@ -59,35 +74,54 @@ function buildGroups(summary: AcceptanceSummaryVO | null | undefined): BlockingG
     const labels = Array.from(new Set(subset.map((row) => row.stateLabel).filter(Boolean)));
     return `${labels.join(' / ')} ${subset.length} 条`;
   };
-  const pick = (states: string[]) => rows.filter((row) => states.includes(row.state));
+  // 已消费集合：天然互斥。不写五份互斥条件——写五份条件正是这次出错的形态。
+  const taken = new Set<number>();
+  const take = (predicate: (row: BlockingAcVO) => boolean): BlockingAcVO[] => {
+    const picked = rows.filter((row) => !taken.has(row.acId) && predicate(row));
+    picked.forEach((row) => taken.add(row.acId));
+    return picked;
+  };
 
   const groups: BlockingGroup[] = [];
-  const a = pick(['A_NOT_CLARIFIED']);
+  // ① 护栏态最先摘走：数据自相矛盾，要人工核查（PRD §6.3）
+  const inconsistent = take((row) => row.state === 'INCONSISTENT');
+  if (inconsistent.length > 0) {
+    groups.push({ key: 'INCONSISTENT', title: titleOf(inconsistent), rows: inconsistent });
+  }
+  // ② 故事没入迭代 = 界面上没有验收入口（PRD §4.4.2 ③④）
+  const noEntry = take((row) => row.hasAcceptEntry === false);
+  if (noEntry.length > 0) {
+    groups.push({ key: 'NO_ENTRY', title: titleOf(noEntry), rows: noEntry });
+  }
+  // ③ A 态（状态文案一律由服务端 stateLabel 给，本文件不写中文枚举）
+  const a = take((row) => row.state === 'A_NOT_CLARIFIED');
   if (a.length > 0) {
     groups.push({ key: 'A', title: titleOf(a), rows: a });
   }
-  const b = pick(['B_CLARIFIED_NOT_ACCEPTED']);
+  // ④ 已澄清待验态
+  const b = take((row) => row.state === 'B_CLARIFIED_NOT_ACCEPTED');
   if (b.length > 0) {
     groups.push({ key: 'B', title: titleOf(b), rows: b });
   }
-  // E 与 F 给用户合并成一组（PRD 禁令 2：两者要做的事完全相同），但标签仍是服务端各自给的
-  const redo = pick(['E_ACCEPTED_GATE_OFF', 'F_ACCEPTED_BEFORE_MECHANISM']);
+  // ⑤ E 与 F 给用户合并成一组（PRD 禁令 2：两者要做的事完全相同），标签仍是服务端各自给的
+  const redo = take((row) => row.state === 'E_ACCEPTED_GATE_OFF' || row.state === 'F_ACCEPTED_BEFORE_MECHANISM');
   if (redo.length > 0) {
     groups.push({ key: 'REDO', title: titleOf(redo), rows: redo });
   }
-  const guard = pick(['INCONSISTENT']);
-  if (guard.length > 0) {
-    groups.push({ key: 'INCONSISTENT', title: titleOf(guard), rows: guard });
-  }
-  const noEntry = rows.filter((row) => row.hasAcceptEntry === false);
-  if (noEntry.length > 0) {
-    groups.push({
-      key: 'NO_ENTRY',
-      title: `故事不在迭代中，当前没有验收入口 ${noEntry.length} 条`,
-      rows: noEntry,
-    });
-  }
   return groups;
+}
+
+/**
+ * 行内标记：该行的故事没有迭代 → 界面上没有验收入口（PRD §4.4.2 ④⑥）。
+ *
+ * <p>只标事实，指路交给同一行里已有的「先去迭代管理纳入迭代」链接——
+ * 验收只能在迭代详情页逐条做（PRD §5.3 登记的产品耦合），所以先把故事纳入迭代。
+ * 本函数不新造计数：页头仍只显示 `blockingCount` 与 `groups.length`。</p>
+ *
+ * @returns 需要显示时返回文案，否则返回 `null`
+ */
+function noEntryNote(row: BlockingAcVO): string | null {
+  return row.hasAcceptEntry === false ? '当前无验收入口' : null;
 }
 
 export default function AcceptanceGateCard({
@@ -217,7 +251,10 @@ export default function AcceptanceGateCard({
                         {row.hasAcceptEntry ? (
                           <a onClick={() => onNavigate?.(`/sprints/${row.sprintId}`)}>去迭代详情逐条验收</a>
                         ) : (
-                          <a onClick={() => onNavigate?.('/sprints')}>先去迭代管理纳入迭代</a>
+                          <>
+                            <span data-testid="ac-no-entry" style={{ color: '#8a9bb0' }}>{noEntryNote(row)}</span>
+                            <a onClick={() => onNavigate?.('/sprints')}>先去迭代管理纳入迭代</a>
+                          </>
                         )}
                       </div>
                     ))}
