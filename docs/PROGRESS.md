@@ -3,6 +3,13 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-11-28 17:56 校准（基线 `f16d18e`，PM 每日巡检实跑）**：本块只写"现在是什么"，不改下面的历史数字。
+> - **后端全量**：`mvn -o -B test -DargLine="-Djava.io.tmpdir=$PWD/target/tmp"` → **`Tests run: 1597, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS（1 分 45 秒）**。⚠️ 这台机器上 `mvn` 不在 bash 的 PATH 里，必须用 `tools/apache-maven-3.9.9/bin/mvn.cmd` 并显式 `export JAVA_HOME=tools/jdk-17.0.13+11`，否则报 `mvn: command not found`。
+> - **这个数按对账法自核过**：261 份 `TEST-*.xml` 逐份求和 = 1597/0/0/5，与聚合行逐项相等。
+> - ⚠️ **同一目录里曾躺着一份陈旧报告** `TEST-…TempRetryVerifyTest.xml`（7 条，时间是当天 11:41），**源码里没有这个类**（`git log --all` 无记录）——它是某次临时探针留下的。连带影响：不清目录时求和是 **1604**，与实跑的 1597 差 7，正好等于这份。**已删除**。教训与 §六 第 2 条同型：**"目录里有什么"不等于"这轮跑了什么"**。
+> - **迁移到 V47**（`codegen_change_plan` + `_item`）；P0-1 改动计划层与 P0-2 文件级重做均已落地，默认关闭（`app.codegen.plan.enabled`）。
+> - **真机**（`18082`，带 `--app.acceptance.gate.enabled=true --app.codegen.plan.enabled=true --app.ai.mock.file-retry-mode=OVERREACH`）：模式A 发起生成 → 任务停在 `PLAN_PENDING`「待确认改动计划」，计划 21 条、`code_gen_file` **0 行**——"先看计划再花 token"这一条成立。
+>
 > **2026-11-15 15:23 校准（基线 `72e6fc3`）**：11-15 单日新增 172 个提交，本文多处说法已过期。已在三处就地标注（真实接入范围、AI 生成表格行、8.3 第 4 条），**未改动 v1.2/v1.1/v1.0 的历史验收数字**——那是当时 commit 上的事实，不该被新的数覆盖。
 >
 > **当前基线（本机全量实跑，非转述）**：
