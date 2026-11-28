@@ -85,6 +85,70 @@ export interface CodegenConfigVO {
   configLoadedFromDb?: boolean;
 }
 
+/**
+ * 一条已落库的生成产物（`GET /api/v1/code-gen/tasks/{id}/files` 的列表项）。
+ *
+ * <p><b>不含正文</b>：这个端点的语义是「清单」（勾选用），不是内容接口。正文仍由
+ * `patch-bundle` 负责——那里有成套的护栏（整包、按 manifest 逐文件比 sha256）。</p>
+ */
+export interface CodeGenFileVO {
+  /** 仓库内相对路径（`(task_id, file_path)` 唯一）。 */
+  path: string;
+  /** 内容 SHA-256（小写十六进制）；重做前用作 `expectedSha256` 乐观校验。 */
+  sha256: string;
+  /** `create` / `update` / `delete` / `BINARY_UNSUPPORTED`（后者<b>不可被选为重做目标</b>）。 */
+  changeHint: string;
+  /**
+   * 内容字节数（UTF-8）。<b>为空内容是 `null`，不是 `0`</b>：`content == null` 有二进制行与
+   * 删除项两种情形，它们不是「零字节的空文件」。渲染成 `0 B` 会让人以为这个文件可以随便重做，
+   * 而它恰恰是不能重做的那一类。所以调用方必须把 null 显示成「未知」，不能兜底成 0。
+   */
+  size: number | null;
+}
+
+/** 「按文件重做」请求体（对齐后端 `FileRetryRequest`）。 */
+export interface FileRetryParams {
+  /** 要重做的仓库内相对路径；必须都在该任务的产物里（空白/重复项由服务端归一后丢弃）。 */
+  paths: string[];
+  /**
+   * <b>可选</b>的乐观校验：`path → 期望的 sha256`（映射，不是单个字符串）。
+   *
+   * <p>为什么是映射：一次可以勾多个文件，单个值只能覆盖一个；只勾一个时这份映射就一个键，
+   * 成本为零。传了就要求库内当前 sha256 与之逐字相同，不同即 409「产物已被改变」——
+   * 它挡的是「清单是几分钟前读的，期间别人重做过一轮」。不传 = 不做该校验。</p>
+   */
+  expectedSha256?: Record<string, string>;
+  /** 为什么重做这几个文件。<b>只进审计</b>，不参与任何判定。 */
+  reason?: string;
+}
+
+/**
+ * 「按文件重做」结果（对齐后端 `FileRetryVO`）。
+ *
+ * <p><b>三态不能压成「成功/失败」</b>：`PARTIAL` 是「勾选的有文件没回来，但已更新的照常合并、
+ * 不回滚」——做成「要么全成要么全不动」会让用户白等一轮模型调用。反过来，
+ * <b>「未返回」绝不等于「完成」</b>：漏掉的那个文件在导出包里缺席，直到 `git apply` 后回查
+ * 才判缺失，那时人已经把 commit 推上去了。</p>
+ *
+ * <p>字段粒度也是刻意的：`updated` / `unchanged` 是数（用户只需知道改了几个），
+ * `extraDiscarded` / `missing` 是<b>路径清单</b>（对应两个不同动作：再点一次 / 把那几个也勾上）。
+ * 只给数字，用户无从下手。</p>
+ */
+export interface FileRetryVO {
+  /** `SUCCESS`（missing 空）/ `PARTIAL`（missing 非空）/ `FAILED`（模型返回空或异常）。 */
+  result: string;
+  /** 本次之后该任务的 `file_retry_round`（<b>只在真的写入时 +1</b>）。 */
+  round: number;
+  /** 实际写入并被采纳的路径数。 */
+  updated: number;
+  /** 模型返回了、但内容与旧行逐字节相同（因此<b>没有写库</b>）的路径数。 */
+  unchanged: number;
+  /** 模型返回了、但用户没勾且内容真的变了、因此被丢弃的路径（未落库）。 */
+  extraDiscarded: string[];
+  /** 用户勾了、但模型没返回的路径（行保持原样，`result` 因此不是 SUCCESS）。 */
+  missing: string[];
+}
+
 /** 代码生成双模式 + 回查 + 身份/元数据 + 系统配置。 */
 export const codeGenApi = {
   // ---- 任务（接口 31~33） ----
@@ -164,6 +228,37 @@ export const codeGenApi = {
   terminate: (id: number, reason?: string) =>
     client.post(`/code-gen/tasks/${id}/terminate`, { reason }),
   retry: (id: number) => client.post(`/code-gen/tasks/${id}/retry`),
+
+  // ---- 按文件粒度重做（P0-2，接口 40/40b） ----
+  /**
+   * 该任务已落库的产物清单（**纯读**：不改状态、不写审计、不动 `updated_at`）。
+   *
+   * <p><b>返回码三档写死</b>：任务不存在 → 404；任务存在但零产物 → 200 + `[]`；
+   * 有产物 → 200 + 列表。所以「空数组」是<b>正常形态</b>而不是错误——纯自动闭环 ④→⑧
+   * 只写 `artifact_result`，根本不进 `code_gen_file`。调用方必须把 `[]` 渲染成
+   * 「该任务没有落库的产物」，<b>不许</b>画一个点了必 409 的按钮。</p>
+   *
+   * <p>`silent`：清单读不出来时由面板就地说明并给「重新读取」入口，不弹一条会飘走的 toast。</p>
+   */
+  listFiles: (id: number) =>
+    client.get<{ data: CodeGenFileVO[] }>(`/code-gen/tasks/${id}/files`, { silent: true } as any),
+
+  /**
+   * 按文件粒度重做：勾选 1..N 个路径，只让模型重写这几个，再就地合并回同一批产物。
+   *
+   * <p><b>与 `retry`（39）是两件事</b>：那一条重置轮次、把<b>全部</b>产物换成新的一版；
+   * 这一条只动被勾选的路径，未勾选行<b>逐字节不动</b>。</p>
+   *
+   * <p><b>这个接口不是幂等的</b>：连点两次 = 花两次 token、改两遍（第二次是在第一次结果上再改），
+   * 调用方必须 `disabled={submitting}`，并且点击路径本身也要挡（`disabled` 只挡指针）。</p>
+   *
+   * <p><b>`silent` 是必须的</b>：五类 409（已推送 / 无产物 / 取不到上一版 / 额度用尽 /
+   * 同需求正在生成）的 `message` 里写着<b>两条出路</b>，例如「…两条出路：① 新建一个代码生成
+   * 任务重新生成…② 直接在特性分支上改完自行提交…」。这类文案必须<b>原样、常驻</b>显示，
+   * 交给一条 3 秒就消失的 toast 等于把出路弄丢了。前端也不许自己总结成「操作失败」。</p>
+   */
+  retryFiles: (id: number, body: FileRetryParams) =>
+    client.post<{ data: FileRetryVO }>(`/code-gen/tasks/${id}/retry-files`, body, { silent: true } as any),
 
   // ---- 提交身份 / 元数据（接口 53~54） ----
   commitMetaPreview: (id: number) => client.get(`/code-gen/tasks/${id}/commit-meta/preview`),

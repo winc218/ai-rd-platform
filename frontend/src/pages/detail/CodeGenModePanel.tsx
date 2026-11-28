@@ -12,6 +12,7 @@ import GitLabVerifyPanel from './GitLabVerifyPanel';
 import CodegenTemplateNotice from './CodegenTemplateNotice';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
 import PatchBundleDownloadCard from '../../components/PatchBundleDownloadCard';
+import FileRetryPanel from '../../components/FileRetryPanel';
 import { codegenBadgeText, codegenBadgeTooltip, codegenModeAToast, provenanceInputFromTask, resolveCodegenProvenance } from '../../utils/codegenTemplate';
 import { aiApi } from '../../api/ai';
 
@@ -365,6 +366,19 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
           ]}
         />
       </Card>
+
+      {/* P0-2 按文件重做：**在这里挂且只挂一次**。
+          不放进 isA / else 两个分支——那样同一屏会出现两块勾选表格（模式A 一块、模式B 一块），
+          而"能不能按文件重做"与任务状态机无关，只取决于库里的产物行数
+          （后端由 FileLevelRetryService.filesAvailable 统一派生，前端判据也只用清单本身）。
+          也不按 task 循环：一次重做的语义是"就在这一任务的产物上就地合并"，
+          页面上同时摆 N 个仓库各一块勾选表，人分不清点的是哪一个。
+          目标任务沿用本组件既有约定 tasks[0]（已由接口层定死"最新在前"，
+          与上方状态条 / 徽标说的是同一条任务）。
+
+          空产物时这里什么都不出（组件内部只留一句说明，不画按钮）：
+          纯自动闭环 ④→⑧ 只写 artifact_result，code_gen_file 零行是正常形态。 */}
+      {tasks[0] && <FileRetryPanel task={tasks[0]} onDone={load} />}
 
       {isA ? (
         <>
