@@ -45,6 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -69,6 +72,7 @@ class ChangePlanModeBTest {
     private static final String LOGIN_URL = "/api/v1/auth/login";
     private static final String PLAN_PATH = "src/main/java/com/bank/gen/PlannedService.java";
     private static final String PLAN_CONTENT = "package com.bank.gen;\n\npublic class PlannedService {\n}\n";
+    private static final String PLAN_SECOND_PATH = "src/main/java/com/bank/gen/PlannedRepository.java";
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -307,6 +311,81 @@ class ChangePlanModeBTest {
                 "门槛上要显示人看得懂的标签，而不是枚举名：" + item.taskStatusLabel());
     }
 
+    // ---------- AC7 / AC8：确认之后，计划外一律丢弃（端到端） ----------
+
+    @Test
+    @DisplayName("AC7 确认只保留 1 个 → 模型多产出的两个不落库，且记进 extra_discarded")
+    void ac7OutOfPlanArtifactsAreDiscardedEndToEnd() {
+        // 计划：两个文件；人只保留 A
+        when(aiGateway.planFiles(any(), any(), any())).thenReturn(AiResult.of(List.of(
+                item(PLAN_PATH, "保留它", "create"),
+                item(PLAN_SECOND_PATH, "把它去掉", "create")), null));
+        post("/api/v1/code-gen/tasks", login("admin"),
+                Map.of("requirementId", requirementId, "mode", "PLATFORM"));
+        Long taskId = onlyTaskId();
+        Long planId = jdbcTemplate.queryForObject(
+                "select id from code_gen_plan where task_id = ?", Long.class, taskId);
+
+        // 生成时会产出三个：A（保留）、B（计划里有但没保留）、C（计划里根本没有）
+        when(aiGateway.fileResults(any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(AiResult.of(List.of(
+                        genFile(PLAN_PATH),
+                        genFile(PLAN_SECOND_PATH),
+                        genFile("src/main/java/com/bank/gen/NotInPlan.java")), null));
+
+        ResponseEntity<byte[]> confirm = post("/api/v1/code-gen/change-plans/" + planId + "/confirm",
+                login("admin"), Map.of("paths", List.of(PLAN_PATH)));
+        // 演示夹具没有绑定 Git 凭据 → 生成后会在提交身份那一步 fail-closed。
+        // 本用例关心的不是它成不成功，而是"落库前发生了什么"。
+        assertTrue(confirm.getStatusCode().value() >= 400, body(confirm));
+
+        // ★ 产物只有被保留的那一个
+        List<String> persisted = jdbcTemplate.queryForList(
+                "select file_path from code_gen_file where task_id = ? order by file_path",
+                String.class, taskId);
+        assertEquals(List.of(PLAN_PATH), persisted,
+                "计划外（B）与计划里没有的（C）都不许落库：" + persisted);
+
+        // ★ 丢弃要记账（丢弃可以，不能无声）
+        String extra = jdbcTemplate.queryForObject(
+                "select extra_discarded from code_gen_plan where id = ?", String.class, planId);
+        assertNotNull(extra, "越界清单必须落列（空也要写空串，不能是 NULL）");
+        assertTrue(extra.contains(PLAN_SECOND_PATH), "计划里有但没保留的那条要记账：" + extra);
+        assertTrue(extra.contains("NotInPlan.java"), "计划外新造的那条也要记账：" + extra);
+    }
+
+    @Test
+    @DisplayName("AC8 模型只产出了计划外的文件 → 一个都不落库，并点名'计划内全是未返回'")
+    void ac8AllKeptPathsMissingPersistsNothing() {
+        when(aiGateway.planFiles(any(), any(), any())).thenReturn(AiResult.of(List.of(
+                item(PLAN_PATH, null, "create"),
+                item(PLAN_SECOND_PATH, null, "create")), null));
+        post("/api/v1/code-gen/tasks", login("admin"),
+                Map.of("requirementId", requirementId, "mode", "PLATFORM"));
+        Long taskId = onlyTaskId();
+        Long planId = jdbcTemplate.queryForObject(
+                "select id from code_gen_plan where task_id = ?", Long.class, taskId);
+
+        // 模型只给了计划外的那个
+        when(aiGateway.fileResults(any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(AiResult.of(List.of(
+                        genFile("src/main/java/com/bank/gen/NotInPlan.java")), null));
+
+        ResponseEntity<byte[]> confirm = post("/api/v1/code-gen/change-plans/" + planId + "/confirm",
+                login("admin"), Map.of("paths", List.of(PLAN_PATH, PLAN_SECOND_PATH)));
+
+        assertEquals(409, confirm.getStatusCode().value(), body(confirm));
+        assertTrue(body(confirm).contains("没有产出任何计划内的文件"), body(confirm));
+
+        // ★ 一个都不落库。这条比"报错"更重要：saveForTask 是**整任务替换**语义，
+        //   空列表会把该任务已有产物整批删掉——所以必须在它之前就拦住。
+        assertEquals(0, count("select count(*) from code_gen_file where task_id = ?", taskId),
+                "模型只给了计划外的文件时，落库必须是 0 行");
+        String extra = jdbcTemplate.queryForObject(
+                "select extra_discarded from code_gen_plan where id = ?", String.class, planId);
+        assertTrue(extra != null && extra.contains("NotInPlan.java"), "被丢弃的路径仍要记账：" + extra);
+    }
+
     // ---------- 小工具 ----------
 
     private int count(String sql, Long id) {
@@ -321,6 +400,15 @@ class ChangePlanModeBTest {
         m.put("intent", intent);
         m.put("changeType", changeType);
         return m;
+    }
+
+    /** 生成阶段的产出（模型侧）：只给路径、内容、变更类型，与 PlatformGenRealInputTest 同口径。 */
+    private Map<String, Object> genFile(String path) {
+        Map<String, Object> f = new java.util.LinkedHashMap<>();
+        f.put("fileName", path);
+        f.put("content", "package com.bank.gen;\n\npublic class GenProbe {\n}\n");
+        f.put("changeType", "CREATE");
+        return f;
     }
 
     /** 本需求下唯一那条任务 id（前提：一个用例一次创建）。 */
