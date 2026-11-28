@@ -811,12 +811,16 @@ public class PlatformGenCoordinator {
                 lastModel = result.meta().modelName() == null ? lastModel : result.meta().modelName();
             }
             for (Map<String, Object> item : result.value()) {
-                String path = item == null ? null : trimToNull(String.valueOf(item.get("fileName")));
-                if (path == null) {
-                    path = item == null ? null : trimToNull(String.valueOf(item.get("path")));
+                // 【别用 String.valueOf(item.get(...))】它把 null 变成字符串 "null"：
+                // 模型没给 intent 时，库里会存下 "null" 这四个字母，而页面会显示"null"——
+                // 那不是"未说明"，是一句假话。必须先判 null 再取值。
+                Object rawName = item == null ? null : item.get("fileName");
+                if (rawName == null && item != null) {
+                    rawName = item.get("path");
                 }
+                String path = rawName == null ? null : trimToNull(String.valueOf(rawName));
                 if (!isTrustedPlanPath(path)) {
-                    throw BusinessException.conflict("模型给出的改动计划里有不可信的路径（" + path
+                    throw BusinessException.conflict("模型给出的改动计划里有不可信的路径（" + rawName
                             + "），已整批拒绝。本次没有生成任何文件，请重新发起。");
                 }
                 Object rawStory = item.get("storyId");
@@ -825,9 +829,10 @@ public class PlatformGenCoordinator {
                     throw BusinessException.conflict("模型给出的改动计划引用了不属于本需求的故事（storyId="
                             + storyId + "），已整批拒绝。本次没有生成任何文件，请重新发起。");
                 }
+                Object rawIntent = item.get("intent");
+                String intent = rawIntent == null ? null : trimToNull(String.valueOf(rawIntent));
                 byPath.putIfAbsent(path, new Object[]{
-                        path, trimToNull(String.valueOf(item.get("intent"))),
-                        storyId, normalizeChangeType(item.get("changeType"))});
+                        path, intent, storyId, normalizeChangeType(item.get("changeType"))});
             }
         }
 
