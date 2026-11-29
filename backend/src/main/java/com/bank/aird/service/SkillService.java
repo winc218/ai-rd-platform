@@ -8,6 +8,8 @@ import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.repository.SkillExecutionLogRepository;
 import com.bank.aird.repository.SkillRepository;
 import com.bank.aird.repository.SkillVersionRepository;
+import com.bank.aird.service.skill.SkillManifest;
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -106,12 +108,20 @@ public class SkillService {
 
     /**
      * 上传 Markdown 技能包（SKILL.md：YAML front-matter + Prompt 模板正文）。
-     * front-matter 约定：name / description / stage / version。
+     *
+     * <p>front-matter 约定：name / description / stage / version，外加能力清单
+     * （provides / outputs 必填，requires / inputs / apiRange 选填，见 {@link SkillManifest}）。</p>
+     *
+     * <p><b>顺序是有意的：parse → validate → stage → 查重 → 落库</b>。校验必须早于任何写操作，
+     * 否则「400 但库里留下空壳 Skill」——用户重试撞 409「编码已存在」，而那条脏数据没有任何
+     * 界面能解释它从哪来。</p>
      */
     @Transactional
     public Skill upload(String skillCode, String markdown, String stageOverride, String owner) {
-        Map<String, String> meta = parseFrontMatter(markdown);
-        String stageName = stageOverride != null ? stageOverride : meta.get("stage");
+        SkillManifest manifest = SkillManifest.parse(markdown);
+        // 能力清单校验：provides / outputs 缺失或不是列表 → 400（在任何写库/写存储之前）
+        SkillManifest.validate(manifest);
+        String stageName = stageOverride != null ? stageOverride : manifest.scalar("stage");
         SkillStageEnum stage;
         try {
             stage = SkillStageEnum.valueOf(stageName);
@@ -121,12 +131,12 @@ public class SkillService {
         if (skillRepository.existsBySkillCode(skillCode)) {
             throw BusinessException.conflict("Skill 编码已存在：" + skillCode);
         }
-        String version = meta.getOrDefault("version", "1.0.0");
+        String version = defaultIfBlank(manifest.scalar("version"), "1.0.0");
         Skill skill = new Skill();
         skill.setId(idGenerator.nextId());
         skill.setSkillCode(skillCode);
-        skill.setName(meta.getOrDefault("name", skillCode));
-        skill.setDescription(meta.getOrDefault("description", ""));
+        skill.setName(defaultIfBlank(manifest.scalar("name"), skillCode));
+        skill.setDescription(defaultIfBlank(manifest.scalar("description"), ""));
         skill.setStage(stage);
         skill.setDefaultVersion(version);
         skill.setLatestVersion(version);
@@ -144,50 +154,66 @@ public class SkillService {
         // 存储 SKILL.md 到对象存储抽象（默认本地磁盘）
         String objectKey = "skills/" + skillCode + "/" + version + "/SKILL.md";
         storageService.store(markdown.getBytes(java.nio.charset.StandardCharsets.UTF_8), objectKey);
-        saveVersion(skill, version, markdown, meta, objectKey);
+        saveVersion(skill, version, markdown, manifest, objectKey);
         return skill;
     }
 
+    /** null/空白兜底（front-matter 里 {@code name:} 留空是常态，不能把空串写进库）。 */
+    private static String defaultIfBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
     private void saveVersion(Skill skill, String version, String markdown,
-                             Map<String, String> meta, String objectKey) {
+                             SkillManifest manifest, String objectKey) {
         SkillVersion sv = new SkillVersion();
         sv.setId(idGenerator.nextId());
         sv.setSkillId(skill.getId());
         sv.setVersion(version);
         sv.setStatus("ENABLED");
         sv.setObsObjectKey(objectKey);
-        sv.setFrontMatterJson(com.bank.aird.common.JsonUtil.toJson(meta));
+        // 存**完整结构化**清单（标量 + 列表 + 嵌套映射）：详情页要按「提供能力/输出/依赖」分组展示，
+        // 只存平铺标量的话前端拿不到 provides/outputs，只能把原始 YAML 糊在屏幕上。
+        sv.setFrontMatterJson(com.bank.aird.common.JsonUtil.toJson(manifest.raw()));
         sv.setPromptTemplate(stripFrontMatter(markdown));
         sv.setContentSha256(sha256(markdown));
         skillVersionRepository.save(sv);
     }
 
-    /** 极简 YAML front-matter 解析（--- 包裹的 key: value 行）。 */
+    /**
+     * 极简 front-matter 解析（保留 public 签名：返回<b>标量视图</b> Map&lt;String,String&gt;）。
+     *
+     * <p>实现委托给 {@link SkillManifest}，避免仓库里存在两份解析逻辑——两份逻辑迟早对不上，
+     * 那种不一致只会在「上传成功但详情页空白」时暴露。</p>
+     */
     public Map<String, String> parseFrontMatter(String markdown) {
         Map<String, String> meta = new LinkedHashMap<>();
-        if (markdown == null || !markdown.startsWith("---")) {
-            return meta;
-        }
-        int end = markdown.indexOf("\n---", 3);
-        if (end < 0) {
-            return meta;
-        }
-        String fm = markdown.substring(3, end).trim();
-        for (String line : fm.split("\n")) {
-            int idx = line.indexOf(':');
-            if (idx > 0) {
-                meta.put(line.substring(0, idx).trim(), line.substring(idx + 1).trim().replaceAll("^[\"']|[\"']$", ""));
+        for (Map.Entry<String, Object> entry : SkillManifest.parse(markdown).raw().entrySet()) {
+            if (entry.getValue() instanceof String scalar) {
+                meta.put(entry.getKey(), scalar);
+            } else {
+                meta.put(entry.getKey(), com.bank.aird.common.JsonUtil.toJson(entry.getValue()));
             }
         }
         return meta;
     }
 
+    /**
+     * 去掉 front-matter，只留 Prompt 正文。
+     *
+     * <p>开头若有 UTF-8 BOM（{@code \uFEFF}）先剥掉：不剥的话 {@code startsWith("---")} 为 false，
+     * 整段 front-matter 会被当成提示词发给模型——上传是成功的，但模型从此看到一堆
+     * {@code name: / provides:} 元数据。这与 {@link SkillManifest#parse} 里剥 BOM 是同一个原因。</p>
+     */
     private String stripFrontMatter(String markdown) {
-        if (markdown == null || !markdown.startsWith("---")) {
-            return markdown;
+        if (markdown == null) {
+            return null;
         }
-        int end = markdown.indexOf("\n---", 3);
-        return end < 0 ? markdown : markdown.substring(end + 4).trim();
+        String text = markdown.startsWith("\uFEFF") ? markdown.substring(1) : markdown;
+        if (!text.startsWith("---")) {
+            return text;
+        }
+        int end = text.indexOf("\n---", 3);
+        return end < 0 ? text : text.substring(end + 4).trim();
     }
 
     private String sha256(String text) {
@@ -319,6 +345,13 @@ public class SkillService {
         skillRepository.delete(skill);
     }
 
+    /**
+     * 版本列表（详情抽屉）：{@code manifest} 为结构化清单，{@code frontMatter} 保留原字符串形态。
+     *
+     * <p>两个字段并存不是冗余：新前端按 {@code manifest} 分组展示（提供能力/输出/依赖），
+     * {@code frontMatter} 是历史数据的兼容位——内置 Skill 是种子直接播种的，
+     * 没有清单可展示，它们的 {@code frontMatterJson} 只是老的平铺标量。</p>
+     */
     public List<Map<String, Object>> versionsOf(Long id) {
         return skillVersionRepository.findBySkillIdOrderByIdDesc(id).stream().map(v -> {
             Map<String, Object> vo = new LinkedHashMap<String, Object>();
@@ -326,10 +359,17 @@ public class SkillService {
             vo.put("version", v.getVersion());
             vo.put("status", v.getStatus());
             vo.put("frontMatter", v.getFrontMatterJson());
+            vo.put("manifest", parseManifestJson(v.getFrontMatterJson()));
             vo.put("promptTemplate", v.getPromptTemplate());
             vo.put("contentSha256", v.getContentSha256());
             return vo;
         }).toList();
+    }
+
+    /** 只接受 JSON 对象：历史/异常数据（非对象或解析失败）一律给 null，前端按「未声明清单」降级。 */
+    private static Map<String, Object> parseManifestJson(String json) {
+        return com.bank.aird.common.JsonUtil.fromJson(json, new TypeReference<Map<String, Object>>() {
+        });
     }
 
     public Skill getOrThrow(Long id) {

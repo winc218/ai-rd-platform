@@ -6,6 +6,7 @@ import {
 import { FileMarkdownOutlined, UploadOutlined } from '@ant-design/icons';
 import { skillApi } from '../api';
 import { formatTime } from '../api/reject';
+import { SkillManifestView } from '../components/SkillManifestView';
 
 /**
  * Skill 管理（仅平台管理员）。
@@ -478,7 +479,10 @@ export default function SkillManage() {
             <Upload.Dragger beforeUpload={() => false} maxCount={1} accept=".md,.markdown">
               <p className="ant-upload-drag-icon"><FileMarkdownOutlined /></p>
               <p className="ant-upload-text">点击或拖拽 SKILL.md 到此上传</p>
-              <p className="ant-upload-hint">格式：YAML front-matter（name/stage/version）+ Markdown Prompt 模板</p>
+              <p className="ant-upload-hint">
+                front-matter 必填 name / stage / version，以及能力清单 provides（提供什么）与
+                outputs（产出什么，写成 `- name: xxx` + `type: yyy`）；requires / inputs / apiRange 选填。
+              </p>
             </Upload.Dragger>
           </Form.Item>
         </Form>
@@ -539,6 +543,14 @@ export default function SkillManage() {
               {versions.length === 0 && <div style={{ color: '#8a9bb0', fontSize: 12 }}>暂无版本记录</div>}
               {versions.map((v) => (
                 <Card key={v.id} size="small" type="inner" title={`v${v.version}（${v.status}）`} style={{ marginBottom: 8 }}>
+                  {/* 能力清单：提供能力 / 输出默认展开，依赖平台能力 / 输入可展开；
+                      apiRange 不展示（平台没有对外版本号，见组件注释）。
+                      manifest 缺失时组件自己用 frontMatter 降级解析，解析失败按空态处理。 */}
+                  <SkillManifestView
+                    manifest={v.manifest}
+                    frontMatter={v.frontMatter}
+                    builtin={detailOf?.builtin === true}
+                  />
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, maxHeight: 300, overflow: 'auto' }}>
                     {v.promptTemplate}
                   </pre>
