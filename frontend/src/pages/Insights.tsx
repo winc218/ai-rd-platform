@@ -23,6 +23,12 @@ import {
   formatSampleSize,
   isEmptyCard,
 } from '../components/insights/formatValue';
+import {
+  COMPLETED_HINT,
+  IN_PROGRESS_HINT,
+  THROUGHPUT_NOTE,
+  throughputTitle,
+} from '../components/insights/throughputCopy';
 
 /**
  * 用量与质量看板（`/insights`）。
@@ -207,9 +213,15 @@ export default function Insights() {
       {/* ---------- 一区 ---------- */}
       <section className="insights-section">
         <h3 className="insights-section-title">一、需求吞吐</h3>
+        {/* 标题带时态 + 这一行说明，是 D5 的修法：三个数没有错，错在排成一排让人做减法。
+            文案真值在 components/insights/throughputCopy.ts，由契约断言钉住。
+            说明必须放在可见文本里（不进 tooltip）：做减法发生在扫视阶段，扫视不读浮层。 */}
+        <div className="insights-muted" data-testid="insights-throughput-note" style={{ marginBottom: 8 }}>
+          {THROUGHPUT_NOTE}
+        </div>
         <div className="insights-cards">
           <MetricCard
-            title="新建需求"
+            title={throughputTitle('created', params.windowDays)}
             value={throughput ? (isEmptyCard(throughput.created) ? null : formatCardValue(throughput.created)) : null}
             emptyText={throughput?.created.emptyText ?? '暂无数据'}
             deltaText={throughput?.created.deltaText}
@@ -219,25 +231,27 @@ export default function Insights() {
             onRetry={() => load(params)}
           />
           <MetricCard
-            title="完成需求"
+            title={throughputTitle('completed', params.windowDays)}
             value={throughput ? (isEmptyCard(throughput.completed) ? null : formatCardValue(throughput.completed)) : null}
             emptyText={throughput?.completed.emptyText ?? '暂无数据'}
             deltaText={throughput?.completed.deltaText}
+            hint={COMPLETED_HINT}
             meta={throughput?.completed.meta}
             loading={loading && !throughput}
           />
           <MetricCard
-            title="在办存量"
+            title={throughputTitle('inProgress', params.windowDays)}
             value={
               throughput ? (isEmptyCard(throughput.inProgress) ? null : formatCardValue(throughput.inProgress)) : null
             }
             emptyText={throughput?.inProgress.emptyText ?? '暂无数据'}
             isSnapshot
+            hint={IN_PROGRESS_HINT}
             meta={throughput?.inProgress.meta}
             loading={loading && !throughput}
           />
           <MetricCard
-            title="平均交付周期"
+            title={throughputTitle('avgCycleDays', params.windowDays)}
             value={throughput ? (isEmptyCard(throughput.avgCycleDays) ? null : formatDays(throughput.avgCycleDays)) : null}
             emptyText={throughput?.avgCycleDays.emptyText ?? '暂无数据'}
             deltaText={throughput?.avgCycleDays.deltaText}

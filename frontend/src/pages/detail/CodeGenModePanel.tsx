@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Space, Table, Tag, Tooltip, theme, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { codeGenApi, CODEGEN_STATUS_LABEL, MODE_A_STEPS, MODE_B_STEPS } from '../../api/codeGen';
+import { codeGenApi, MODE_A_STEPS, MODE_B_STEPS } from '../../api/codeGen';
+import { statusLabel, verifyColumnLabel } from '../../utils/statusText';
 import { repoLinkApi, repoScopeApi } from '../../api/repo';
 import ModeRadios from '../../components/ModeRadios';
+import ModeStatusBar from '../../components/ModeStatusBar';
 import ConflictReportCard from '../../components/ConflictReportCard';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
@@ -252,15 +254,10 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
     <div style={{ marginBottom: 12 }}>
       <Card size="small" style={{ marginBottom: 12 }}>
         <Space wrap>
-          <b>当前模式：</b>
-          {isA ? (
-            <Tag color="blue">模式A 平台自动生成 CodeGenMode.PLATFORM</Tag>
-          ) : (
-            <Tag color="orange">模式B 本地 Agent 生成 CodeGenMode.LOCAL</Tag>
-          )}
-          <span style={{ fontSize: 12, color: '#8a9bb0' }}>
-            状态 <code>CodeGenStatus.{tasks[0]?.status || 'PENDING'}</code>
-          </span>
+          {/* 模式与状态的中文/枚举名分流在 ModeStatusBar 里：正文只留中文，
+              枚举名进浮层。改回内联会把技术标识重新拼进"状态"这个业务字段，
+              由 scripts/visible-copy-contract.test.mjs 钉住。 */}
+          <ModeStatusBar isA={isA} status={tasks[0]?.status} />
           {isA && (
             /* 产出归属三态：真实（绿）/ 演示（警示黄）/ 未确认（中性灰）。
                颜色不是装饰——真实态还用警示色，用户就会以为代码有问题。
@@ -333,7 +330,7 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
           locale={{ emptyText: loading ? '加载中…' : '暂无任务' }}
           columns={[
             { title: '仓库', dataIndex: 'repoName', width: 180, render: (v: string, t: any) => <span><b>{v || t.repoId}</b></span> },
-            { title: '状态', dataIndex: 'status', width: 150, render: (v: string) => <Tag>{CODEGEN_STATUS_LABEL[v] || v}</Tag> },
+            { title: '状态', dataIndex: 'status', width: 150, render: (v: string) => <Tag>{statusLabel(v)}</Tag> },
             { title: '分支', dataIndex: 'branchName', width: 260, ellipsis: { showTitle: true }, render: (v: string) => (v ? <code style={{ fontSize: 11.5 }}>{v}</code> : <span style={{ color: '#8a9bb0' }}>待登记</span>) },
             {
               title: 'MR', width: 160,
@@ -344,7 +341,19 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
                   <span style={{ color: '#8a9bb0' }}>待创建</span>
                 ),
             },
-            { title: '回查', dataIndex: 'gitlabVerified', width: 90, render: (v: boolean) => (v ? <Tag color="green">已通过</Tag> : <Tag>未通过</Tag>) },
+            /* 三态：已通过 / 未通过 / —（还没到回查这一步）。
+               真机上抓到过「待确认改动计划」（产物零行、分支都没建）却写「未通过」——
+               那是把"还没查"说成"查不过"了，和"报告缺失 ≠ 测试没通过"同一条纪律。 */
+            {
+              title: '回查', dataIndex: 'gitlabVerified', width: 90,
+              render: (v: boolean, t: any) => {
+                const label = verifyColumnLabel(v, t.status);
+                if (label === '已通过') {
+                  return <Tag color="green">已通过</Tag>;
+                }
+                return label === '—' ? <span style={{ color: '#8a9bb0' }}>—</span> : <Tag>未通过</Tag>;
+              },
+            },
             {
               // 回查结论（V36）：原来只有「未通过」两个字，开发不知道该改什么——
               // 真正的原因（分支不存在 / 凭据无权 / 实际 vs 应为）只活在那次 verify 的响应里。

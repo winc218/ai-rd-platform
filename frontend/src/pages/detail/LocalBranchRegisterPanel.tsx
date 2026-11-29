@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Input, Space, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Input, Space, Tag, Tooltip, Typography, message } from 'antd';
 import { codeGenApi, CODEGEN_STATUS_LABEL } from '../../api/codeGen';
+import { statusTech } from '../../utils/statusText';
 import { usePermission } from '../../stores/auth';
 import { suggestBranch } from '../../utils/branch';
 import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
@@ -273,8 +274,14 @@ export default function LocalBranchRegisterPanel({
           style={{ marginBottom: 10 }}
           message={
             <span>
-              流程已<b>阻断</b>（<code>CodeGenStatus.BLOCKED</code>）。下一步进入「<b>待登记分支</b>」环节
-              （<code>WAIT_REGISTER</code>）后，方可填写分支名。
+              流程已<b>阻断</b>。下一步进入「<b>待登记分支</b>」环节后，方可填写分支名。
+              {/* 枚举名进浮层：正文只给人话；要报障的人 hover 一下就能拿到可对齐的技术标识。
+                  这一条与 ⑤ 顶部那一行同源，由 scripts/visible-copy-contract.test.mjs 钉住。 */}
+              <Tooltip title={`阻断时的任务状态：${statusTech('BLOCKED')}；可填分支的状态：${statusTech('WAIT_REGISTER')}`}>
+                <span style={{ marginLeft: 6, color: '#8a9bb0', cursor: 'help', fontSize: 12 }}>
+                  技术标识
+                </span>
+              </Tooltip>
             </span>
           }
         />
