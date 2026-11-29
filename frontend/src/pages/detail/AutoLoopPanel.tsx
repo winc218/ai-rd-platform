@@ -9,6 +9,7 @@ import {
 import { requirementApi } from '../../api';
 import { usePermission } from '../../stores/auth';
 import type { DetailContext } from '../RequirementDetail';
+import AutoLoopFreshness from './AutoLoopFreshness';
 
 const STAGE_LABELS: Record<string, string> = {
   CODE_GEN_REVIEW: '代码生成+评审',
@@ -247,6 +248,9 @@ export default function AutoLoopPanel({ ctx, stage }: { ctx: DetailContext; stag
                 valueStyle={{ color: data.summary?.allPassed ? '#3f8600' : '#cf1322' }}
               />
             </Space>
+            {/* 这行结论是"最近一次执行"的，不是"此刻这次"的。2026-11-29 真机上一条计划待确认、
+                产物零行、分支都没建的任务，这里仍写着 7/7 全部达标——不标时间就是在替旧结果背书。 */}
+            <AutoLoopFreshness lastUpdatedAt={data.summary?.lastUpdatedAt} />
           </Card>
           <Collapse
             defaultActiveKey={data.groups.map((g: any) => String(g.userStoryId))}

@@ -15,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 文件级结果服务：幂等 upsert + 按阶段+故事分组查询 + 达标聚合 + 明细懒加载。
@@ -98,19 +100,11 @@ public class ArtifactResultService {
      * 否则 ④ 重生成后 ⑤⑥⑦ 面板会显示已废弃故事的旧文件级结果。</p>
      */
     public List<Map<String, Object>> groupByStory(Long requirementId, MergedStageEnum stage) {
-        List<ArtifactResult> all = artifactResultRepository
-                .findByRequirementIdAndStageOrderByUserStoryIdAscFileNameAsc(requirementId, stage);
-        Map<Long, List<ArtifactResult>> byStory = new LinkedHashMap<>();
-        for (ArtifactResult ar : all) {
-            byStory.computeIfAbsent(ar.getUserStoryId(), k -> new ArrayList<>()).add(ar);
-        }
+        Map<Long, UserStory> stories = new LinkedHashMap<>();
+        Map<Long, List<ArtifactResult>> byStory = activeByStory(requirementId, stage, stories);
         List<Map<String, Object>> groups = new ArrayList<>();
         for (Map.Entry<Long, List<ArtifactResult>> entry : byStory.entrySet()) {
-            UserStory story = userStoryRepository.findById(entry.getKey()).orElse(null);
-            // 历史版本故事（active=false）不参与当前面板展示
-            if (story != null && !story.isActiveVersion()) {
-                continue;
-            }
+            UserStory story = stories.get(entry.getKey());
             boolean storyPassed = entry.getValue().stream().allMatch(ArtifactResult::getPassed);
             Map<String, Object> group = new LinkedHashMap<>();
             group.put("userStoryId", entry.getKey());
@@ -133,7 +127,31 @@ public class ArtifactResultService {
         return groups;
     }
 
-    /** 阶段级汇总（达标故事数/总故事数）。 */
+    /**
+     * 当前版本故事下的产物行（active=false 的历史版本不参与展示，也不参与汇总）。
+     *
+     * <p>抽出来是为了让 {@link #groupByStory} 与 {@link #summary} 共用同一份过滤：
+     * 版本化纪律（系统设计 §2.4）只改一处，另一个调用方就会把已废弃故事算进去。</p>
+     *
+     * @param storiesOut 顺带带出故事实体，避免上层为拿标题再查一次库
+     */
+    private Map<Long, List<ArtifactResult>> activeByStory(Long requirementId, MergedStageEnum stage,
+                                                          Map<Long, UserStory> storiesOut) {
+        List<ArtifactResult> all = artifactResultRepository
+                .findByRequirementIdAndStageOrderByUserStoryIdAscFileNameAsc(requirementId, stage);
+        Map<Long, List<ArtifactResult>> byStory = new LinkedHashMap<>();
+        for (ArtifactResult ar : all) {
+            UserStory story = userStoryRepository.findById(ar.getUserStoryId()).orElse(null);
+            if (story != null && !story.isActiveVersion()) {
+                continue;
+            }
+            storiesOut.putIfAbsent(ar.getUserStoryId(), story);
+            byStory.computeIfAbsent(ar.getUserStoryId(), k -> new ArrayList<>()).add(ar);
+        }
+        return byStory;
+    }
+
+    /** 阶段级汇总（达标故事数/总故事数 + 最近一次记录时间）。 */
     public Map<String, Object> summary(Long requirementId, MergedStageEnum stage) {
         List<Map<String, Object>> groups = groupByStory(requirementId, stage);
         long passed = groups.stream().filter(g -> Boolean.TRUE.equals(g.get("storyPassed"))).count();
@@ -141,6 +159,15 @@ public class ArtifactResultService {
         m.put("totalStories", groups.size());
         m.put("passedStories", passed);
         m.put("allPassed", groups.size() > 0 && passed == groups.size());
+        // 面板把这行结论顶在标题下面，读的人默认它是"这次的结果"。不给时间，就无法分辨旧的：
+        // 2026-11-29 真机上一条计划待确认、产物零行、分支都没建的任务，面板仍写着 7/7 全部达标。
+        Instant last = activeByStory(requirementId, stage, new LinkedHashMap<>()).values().stream()
+                .flatMap(List::stream)
+                .map(ArtifactResult::getUpdatedAt)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        m.put("lastUpdatedAt", last == null ? null : last.toString());
         return m;
     }
 

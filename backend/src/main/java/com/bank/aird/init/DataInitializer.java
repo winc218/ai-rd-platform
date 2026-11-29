@@ -303,7 +303,7 @@ public class DataInitializer implements ApplicationRunner {
         reviewOf(r7);
         specOf(r7);
         List<UserStory> r7Stories = seedFeaturesStories(r7, dev, reqm, true);
-        fullApprovals(r7, reqm, dev);
+        fullApprovals(r7, reqm, dev, qa);
         passAllAutoLoopStages(r7, r7Stories);
         testReportOf(r7);
         // R8 已完成（投产 business 版数据源 + Backlog）
@@ -312,7 +312,7 @@ public class DataInitializer implements ApplicationRunner {
         reviewOf(r8);
         specOf(r8);
         List<UserStory> r8Stories = seedFeaturesStories(r8, dev, reqm, true);
-        fullApprovals(r8, reqm, dev);
+        fullApprovals(r8, reqm, dev, qa);
         passAllAutoLoopStages(r8, r8Stories);
         testReportOf(r8);
         // R9/R10 已归档
@@ -888,11 +888,18 @@ public class DataInitializer implements ApplicationRunner {
         stageApprovalRepository.save(sa);
     }
 
-    private void fullApprovals(Requirement r, User reqm, User dev) {
+    /**
+     * 演示数据的"已完工"审批链。
+     *
+     * <p>⑧ 测试报告的确认人必须是 <b>QA</b>：V18 迁移已把 {@code report:confirm}(menu 33)
+     * 从开发人员（role_id=3）收回、只授给 QA。这里若沿用 {@code dev}，演示库里就会出现
+     * "确认人=张开发"这种看似越权、实则造数据选错人的画面（2026-11-29 查清）。</p>
+     */
+    private void fullApprovals(Requirement r, User reqm, User dev, User qa) {
         approval(r, MergedStageEnum.REQUIREMENT_REVIEW, StageAction.APPROVE, reqm, "评审通过");
         approval(r, MergedStageEnum.SPEC_REVIEW, StageAction.APPROVE, dev, "确认需规");
         approval(r, MergedStageEnum.FEATURE_STORY, StageAction.APPROVE, reqm, "确认特性与故事");
-        approval(r, MergedStageEnum.TEST_REPORT, StageAction.APPROVE, dev, "确认完成全流程");
+        approval(r, MergedStageEnum.TEST_REPORT, StageAction.APPROVE, qa, "确认完成全流程");
     }
 
     private void blockRecord(Requirement r, MergedStageEnum stage, String reason, int retry, int max) {

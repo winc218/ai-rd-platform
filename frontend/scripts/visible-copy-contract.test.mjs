@@ -254,6 +254,59 @@ checkTrue(
 );
 
 // ============================================================
+// 第五部分：自闭环结果的新鲜度（D7，2026-11-29 真机抓到）
+// ============================================================
+// 现象：一条停在「待确认改动计划」、产物零行、分支都没建的任务，⑤ 面板上仍写着
+// 「达标故事 7/7 · 阶段结论 全部达标」。那是**上一次**执行的遗留行，界面上没有任何
+// 一个字说"这是旧的"。判据不能只断言"有这行字"——改之前面板是空的，加一行谁都绿；
+// 所以断言落在三件事上：有时间戳才写、没时间戳不许编、这行真的被渲染出来。
+let fresh;
+try {
+  fresh = await bundle('src/pages/detail/autoLoopCopy.ts', 'autoLoopCopy.mjs');
+} catch (e) {
+  console.log(`FAIL 无法编译 src/pages/detail/autoLoopCopy.ts：${e.message}`);
+  process.exit(1);
+}
+
+checkContains('5.1 点明这是"最近一次"的结果', fresh.freshnessLine('2026-11-29T14:30:00'), '最近一次执行结果');
+check('5.2 时间戳格式化成月日时分', fresh.freshnessLine('2026-11-29T14:30:00'), '以上为最近一次执行结果（11-29 14:30）');
+check('5.3 没有时间戳就不编造', fresh.freshnessLine(null), null);
+check('5.4 空串同样不编造', fresh.freshnessLine(''), null);
+check('5.5 时间串坏掉时也不抛异常', fresh.freshnessLine('not-a-date'), null);
+checkContains('5.6 说明点明"上一次"', fresh.FRESHNESS_CAVEAT, '上一次');
+checkNotContains('5.7 说明里不许写"缓存"', fresh.FRESHNESS_CAVEAT, '缓存');
+checkNotContains('5.8 说明里不许写"快照"', fresh.FRESHNESS_CAVEAT, '快照');
+
+// 光查源码里有没有字符串是假判据：把渲染那行删掉，"freshnessLine(" 还留在注释/属性里，照样绿。
+// 所以真把组件渲染出来，判"看得见的字"。
+const freshMod = await bundle('src/pages/detail/AutoLoopFreshness.tsx', 'AutoLoopFreshness.mjs');
+const renderFresh = (props) => {
+  const html = renderToStaticMarkup(React.createElement(freshMod.default, props));
+  return { html, text: visibleText(html) };
+};
+const f1 = renderFresh({ lastUpdatedAt: '2026-11-29T14:30:00' });
+checkContains('5.9 有时间戳：正文点明这是最近一次', f1.text, '最近一次执行结果');
+checkContains('5.10 有时间戳：带上具体时间', f1.text, '11-29 14:30');
+checkContains('5.11 有时间戳：提醒这是上一次', f1.text, '上一次的结果');
+const f2 = renderFresh({ lastUpdatedAt: null });
+check('5.12 没有时间戳：一个字都不渲染', f2.text.trim(), '');
+const f3 = renderFresh({ lastUpdatedAt: 'not-a-date' });
+check('5.13 坏时间：同样一个字都不渲染', f3.text.trim(), '');
+
+const autoLoopSrc = readSrc('src/pages/detail/AutoLoopPanel.tsx');
+checkTrue(
+  '5.14 ⑤⑥⑦ 面板真的挂上了这行',
+  autoLoopSrc.includes('<AutoLoopFreshness'),
+  'AutoLoopPanel.tsx 里没找到 <AutoLoopFreshness',
+);
+const arsSrc = readSrc('../backend/src/main/java/com/bank/aird/service/ArtifactResultService.java');
+checkTrue(
+  '5.15 后端 summary 真的给出了记录时间（否则前端只能编）',
+  arsSrc.includes('lastUpdatedAt'),
+  'ArtifactResultService.java 里没找到 lastUpdatedAt',
+);
+
+// ============================================================
 console.log(`\n合计 ${total} 条，失败 ${failures}`);
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures === 0 ? 0 : 1);
