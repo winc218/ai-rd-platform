@@ -3,6 +3,23 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-11-29 09:59 校准（PM 每日巡检，基线 `0bad8ab`）**
+> - **后端全量**：`mvn -o -B clean test` → **`Tests run: 1597, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS（1 分 50 秒）**，与 11-28 同数（这两天没有新增后端用例）。
+> - ⚠️ **11-28 记的跑法不完整，按那个跑会得到 1082 个 errors**。`-DargLine=-Djava.io.tmpdir=…` **只影响被测 JVM**；surefire 自己的 `ForkStarter` 用的是 **Maven 进程**的 `java.io.tmpdir`，本机 `%TEMP%` 写不进去 → 症状有两层：
+>   - `dumpstream`：`ForkStarter IOException: Unable to create temporary file …\AppData\Local\Temp\surefire-winc2\stdout-…_Ndeferred`
+>   - 报告里：`Could not initialize plugin: interface org.mockito.plugins.MockMaker`（**满屏上千条，看起来像代码炸了，其实是临时目录**）
+>   **正确跑法（本机实测绿）**：
+>   ```bash
+>   cd backend && export JAVA_HOME=<工作区>/tools/jdk-17.0.13+11
+>   export MAVEN_OPTS="-Djava.io.tmpdir=<仓库>/tmp/mvn-test-tmp"      # ← 这一行是关键，11-28 漏了
+>   <工作区>/tools/apache-maven-3.9.9/bin/mvn.cmd -o -B clean test \
+>     -DargLine="-Djava.io.tmpdir=<仓库>/tmp/mvn-test-tmp"
+>   ```
+>   `tools/` 在**工作区级**（`…/default-workspace/tools`），不在仓库里；`mvn` / `java` 都不在 bash 的 PATH 里，必须全路径。
+> - **前端契约脚本已 21 个**（11-28 记的"16 个 / 1194 条"过期）：`scripts/*.test.mjs` **20 个** + `verify-insights-format.mjs` 1 个，新增 `change-plan-contract`、`file-retry-contract`、`acceptance-gate-contract`、`visible-copy-contract`（48 条）等，**21/21 全部 exit=0**。
+> - **真机新增验证**：⑤「改动计划」面板**页面侧首次验通**（21 行可勾选、取消 1 行后底部计数 `已保留 20 个 / 共 21 个`、确认/放弃按钮存在、面板外如实写着"该任务没有落库的产物"）——11-28 那条"页面侧算未验证"可以关掉。
+> - **今日修的三个界面缺陷**（都不是后端问题）：D4 枚举名泄漏进正文、D5 看板三个数缺时态、D6 「还没回查」被写成「未通过」。判据脚本 `frontend/scripts/visible-copy-contract.test.mjs`（48 条，6 个变异全部实测变红）。
+>
 > **2026-11-28 17:56 校准（基线 `f16d18e`，PM 每日巡检实跑）**：本块只写"现在是什么"，不改下面的历史数字。
 > - **后端全量**：`mvn -o -B test -DargLine="-Djava.io.tmpdir=$PWD/target/tmp"` → **`Tests run: 1597, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS（1 分 45 秒）**。⚠️ 这台机器上 `mvn` 不在 bash 的 PATH 里，必须用 `tools/apache-maven-3.9.9/bin/mvn.cmd` 并显式 `export JAVA_HOME=tools/jdk-17.0.13+11`，否则报 `mvn: command not found`。
 > - **这个数按对账法自核过**：261 份 `TEST-*.xml` 逐份求和 = 1597/0/0/5，与聚合行逐项相等。
