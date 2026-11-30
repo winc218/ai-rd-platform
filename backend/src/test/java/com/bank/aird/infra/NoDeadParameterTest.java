@@ -123,6 +123,9 @@ class NoDeadParameterTest {
                     Category.framework, "CommandLineRunner.run(ApplicationArguments) 接口签名，删了就不实现该接口"),
             new Entry("com/bank/aird/service/GenerationTaskRecovery.java", "run", "args",
                     Category.framework, "CommandLineRunner.run(ApplicationArguments) 接口签名，删了就不实现该接口"),
+            new Entry("com/bank/aird/service/skill/SkillBaselineBackfill.java", "run", "args",
+                    Category.framework, "CommandLineRunner.run(ApplicationArguments) 接口签名，删了就不实现该接口"
+                            + "（回填逻辑在 backfill() 里，单测直接调它，不经过启动参数）"),
 
             // ---------- debt：真死形参，还没轮到修 ----------
             new Entry("com/bank/aird/ai/AiRunMeta.java", "withReview", "reviewRunId",
