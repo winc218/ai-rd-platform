@@ -35,6 +35,9 @@ public class GlobalExceptionHandler {
             case 403 -> HttpStatus.FORBIDDEN;
             case 404 -> HttpStatus.NOT_FOUND;
             case 409 -> HttpStatus.CONFLICT;
+            // P0-2 / A4：Skill 模板完整性拒绝。请求本身合法，是服务端那条配置与自己的上传记录
+            // 不一致——落到 default -> 400 会和"你参数传错了"混在一起，用户与监控都认不出来。
+            case 422 -> HttpStatus.UNPROCESSABLE_ENTITY;
             case 429 -> HttpStatus.TOO_MANY_REQUESTS;
             // v1.2：AI 上游故障必须与"请求参数不合法"区分开。
             // 502 = 上游返回了不可用产物（解析未收敛/被截断）；503 = 上游不可达（网络/限流/5xx/超时）。

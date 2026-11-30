@@ -1052,6 +1052,10 @@ public class DataInitializer implements ApplicationRunner {
             sv.setFrontMatterJson(com.bank.aird.common.JsonUtil.toJson(
                     Map.of("name", def.name(), "stage", def.stage().name(), "version", "1.0.0")));
             sv.setPromptTemplate(def.prompt());
+            // 内置 Skill 也要写校验基线（P0-2 / A4）：新库启动后默认执行的就是这几条，
+            // 漏写等于"平台自带的那 11 个 Skill 永远不被校验"，而这件事没有任何页面能看出来。
+            // contentSha256 保持 "builtin" 不动：它不是真实哈希，是"种子数据"的标记，改它会动到既有口径。
+            sv.setTemplateSha256(com.bank.aird.service.skill.SkillContentHash.sha256(def.prompt()));
             sv.setContentSha256("builtin");
             skillVersionRepository.save(sv);
         }

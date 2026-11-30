@@ -7,6 +7,7 @@ import { FileMarkdownOutlined, UploadOutlined } from '@ant-design/icons';
 import { skillApi } from '../api';
 import { formatTime } from '../api/reject';
 import { SkillManifestView } from '../components/SkillManifestView';
+import { SkillFingerprint } from '../components/SkillFingerprint';
 
 /**
  * Skill 管理（仅平台管理员）。
@@ -28,6 +29,27 @@ import { SkillManifestView } from '../components/SkillManifestView';
  *   `yyyy-MM-dd HH:mm:ss` 格式的 updatedAt（任何写操作——上传/改绑阶段/设默认/启停/改名——都会刷新）；
  * - 「已被流程引用」=> 列表接口无引用标记字段，故在删除被后端以 409 拒绝后于行内提示。
  */
+
+/**
+ * 版本列表项（后端 `SkillService#versionsOf` 的 VO）。
+ *
+ * 只声明页面真的读的字段——写成 `any` 时，后端漏回一个字段不会有任何编译期提示，
+ * 界面就会安静地显示成「未记录」，看起来像"这条版本本来就没基线"，与"接口没给"没法区分。
+ *
+ * `templateSha256` 为空/缺失 = 该版本未采集正文基线（内置种子、或 V48 之前落库的历史版本），
+ * 由 `SkillFingerprint` 显示「未记录」。
+ */
+interface SkillVersion {
+  id: number;
+  version: string;
+  status: string;
+  frontMatter?: string | null;
+  manifest?: Record<string, any> | null;
+  promptTemplate?: string;
+  contentSha256?: string;
+  templateSha256?: string;
+}
+
 export default function SkillManage() {
   const [groups, setGroups] = useState<any[]>([]);
   /** 是否已完成首次加载（区分「还没加载」与「加载完确实为空」）。 */
@@ -37,7 +59,7 @@ export default function SkillManage() {
   const [stageFilter, setStageFilter] = useState<string>('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [detailOf, setDetailOf] = useState<any>(null);
-  const [versions, setVersions] = useState<any[]>([]);
+  const [versions, setVersions] = useState<SkillVersion[]>([]);
   const [editOf, setEditOf] = useState<any>(null);
   const [dragSkill, setDragSkill] = useState<any>(null);
   const [dragOverStage, setDragOverStage] = useState<string>('');
@@ -551,6 +573,9 @@ export default function SkillManage() {
                     frontMatter={v.frontMatter}
                     builtin={detailOf?.builtin === true}
                   />
+                  {/* 内容指纹：紧贴清单下方，一眼看出这条版本有没有采集过正文基线。
+                      只说「记录 / 未记录」——比对只发生在装配那一刻，不替它背书。 */}
+                  <SkillFingerprint templateSha256={v.templateSha256} />
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, maxHeight: 300, overflow: 'auto' }}>
                     {v.promptTemplate}
                   </pre>

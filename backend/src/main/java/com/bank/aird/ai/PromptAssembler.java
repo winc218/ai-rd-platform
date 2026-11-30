@@ -7,6 +7,7 @@ import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.repository.SkillRepository;
 import com.bank.aird.repository.SkillVersionRepository;
 import com.bank.aird.service.parse.AiPromptEnhancer;
+import com.bank.aird.service.skill.SkillContentHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -94,6 +95,12 @@ public class PromptAssembler {
         Skill skill = resolveSkill(stage);
         VersionPick pick = resolveVersion(skill, stage);
         SkillVersion version = pick.version();
+        // 完整性校验必须夹在「取到版本」之后、「渲染 / 调模型」之前（P0-2 / A4）。
+        // 放在更后面就没有意义了：渲染出来的 systemPrompt 已经带着被改过的正文，
+        // 而 prompt 一旦进了模型调用，钱和结论都已经花出去，此时再拒绝等于"事后喊停"。
+        // 放在版本定位里也不行——那段代码的职责是"找哪一条"，混淆之后
+        // 「找不到版本」与「版本内容不可信」会变成同一个出口，用户不知道该去改配置还是改内容。
+        SkillContentHash.verify(version, skill.getName());
 
         AiPromptVars.Vars vars = promptVars.of(stage, ctx, requirement, prevStageOutput);
         RenderResult rendered = render(version.getPromptTemplate(), vars.asMap());
@@ -106,11 +113,20 @@ public class PromptAssembler {
                 systemPrompt, userContent, rendered.unknownVars(), vars.inputTruncated());
     }
 
-    /** 只取 Skill/版本信息（Mock 模式留痕对照用，不装配 prompt）。 */
+    /**
+     * 只取 Skill/版本信息（Mock 模式留痕对照用，不装配 prompt）。
+     *
+     * <p><b>只吞 {@link AiSkillMissingException}，不许写成 {@code catch (RuntimeException)}</b>：
+     * 这个 {@code Optional.empty()} 的原意是"本阶段没有可用 Skill"，调用方据此降级。
+     * 若继续用宽口子，<b>完整性拒绝（422）会在这里凭空消失</b>——它同样是 RuntimeException，
+     * 被吞掉之后调用方拿到的是 {@code Optional.empty()}，于是对外表现为"本阶段无 Skill"，
+     * 而真因（库里的正文被改过）再也不会出现在任何日志或页面上。
+     * 换句话说：宽口子会让 A4 的拦截在"只看描述"的这条链上被静默取消。</p>
+     */
     public Optional<Assembled> describe(SkillStageEnum stage, AiCallContext ctx, Requirement requirement) {
         try {
             return Optional.of(assemble(stage, ctx, requirement, null));
-        } catch (RuntimeException e) {
+        } catch (AiSkillMissingException e) {
             return Optional.empty();
         }
     }

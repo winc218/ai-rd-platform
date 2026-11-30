@@ -8,17 +8,16 @@ import com.bank.aird.enums.SkillStageEnum;
 import com.bank.aird.repository.SkillExecutionLogRepository;
 import com.bank.aird.repository.SkillRepository;
 import com.bank.aird.repository.SkillVersionRepository;
+import com.bank.aird.service.skill.SkillContentHash;
 import com.bank.aird.service.skill.SkillManifest;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,7 +174,12 @@ public class SkillService {
         // 只存平铺标量的话前端拿不到 provides/outputs，只能把原始 YAML 糊在屏幕上。
         sv.setFrontMatterJson(com.bank.aird.common.JsonUtil.toJson(manifest.raw()));
         sv.setPromptTemplate(stripFrontMatter(markdown));
-        sv.setContentSha256(sha256(markdown));
+        // 档案指纹：上传原件（含 front-matter）的哈希，只作备查，不参与执行期比对
+        sv.setContentSha256(SkillContentHash.sha256(markdown));
+        // 校验基线：可执行正文的哈希。与上面一个是**两份不同字节**的哈希，
+        // 执行时读的是这一列（PromptAssembler 用它对 promptTemplate 重算比对）。
+        // 漏写这一行的后果没有报错：该版本从此被当作"未记录基线"永远放过校验。
+        sv.setTemplateSha256(SkillContentHash.sha256(sv.getPromptTemplate()));
         skillVersionRepository.save(sv);
     }
 
@@ -214,15 +218,6 @@ public class SkillService {
         }
         int end = text.indexOf("\n---", 3);
         return end < 0 ? text : text.substring(end + 4).trim();
-    }
-
-    private String sha256(String text) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            return "";
-        }
     }
 
     @Transactional
@@ -351,6 +346,11 @@ public class SkillService {
      * <p>两个字段并存不是冗余：新前端按 {@code manifest} 分组展示（提供能力/输出/依赖），
      * {@code frontMatter} 是历史数据的兼容位——内置 Skill 是种子直接播种的，
      * 没有清单可展示，它们的 {@code frontMatterJson} 只是老的平铺标量。</p>
+     *
+     * <p>{@code templateSha256} 供管理页版本卡片的「内容指纹」行使用：装配期校验只拦得住
+     * 「正文被改」，但管理员打开详情页时看不到任何线索——既不告知这条版本有没有采集过基线，
+     * 也不给出一个可肉眼比对的短指纹，报错 422 之后无从核对。空值语义是「未采集基线」
+     * （内置种子 / V48 之前落库的历史版本），前端据此显示「未记录」，不得当成校验通过。</p>
      */
     public List<Map<String, Object>> versionsOf(Long id) {
         return skillVersionRepository.findBySkillIdOrderByIdDesc(id).stream().map(v -> {
@@ -362,6 +362,7 @@ public class SkillService {
             vo.put("manifest", parseManifestJson(v.getFrontMatterJson()));
             vo.put("promptTemplate", v.getPromptTemplate());
             vo.put("contentSha256", v.getContentSha256());
+            vo.put("templateSha256", v.getTemplateSha256());
             return vo;
         }).toList();
     }
