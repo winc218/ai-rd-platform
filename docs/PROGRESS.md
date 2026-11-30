@@ -3,6 +3,17 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-01 01:30 校准（P0-2 完整性校验落地，本会话实跑，非引用）**
+> - **后端全量**：`mvn -o -B clean test` → **`Tests run: 1631, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 11-30 的 1622 **+9**（`SkillContentIntegrityTest` 7 条 + 回填 2 条）。
+> - **Flyway 当前是 V48**（`V48__skill_template_sha256.sql`）。
+> - **前端契约脚本 23 个**（`scripts/*.test.mjs` 21 + `verify-*.mjs` 2），新增 `skill-integrity-contract.test.mjs` **80 条**，全部 exit=0。
+> - **P0-2 / A4 落地**：装配前用 `skill_version.template_sha256` 重算比对，不一致抛 `SkillIntegrityException`（**422**），文案单行且只给产品内真实路径。
+>   ⚠️ **原判据复用 `content_sha256` 是错的**：它算的是含 front-matter 的整份 SKILL.md，而执行读的是剥掉 front-matter 的正文，重算必然全红——所以 V48 必须新增一列。
+> - **真机（18082，REAL 模式）变异对照**：直接改库一个字段 → `http=422` + `「需规评审」v1.0.0 的模板内容与上传时记录不一致，已拒绝执行；…`；把正文改回 → `http=503`（越过装配、卡在上游 key）。两次同一接口，差别只在内容是否一致。
+> - ⚠️ **真机发现一个单测抓不到的问题（已修）**：新数据目录启动时 `DataSourcePathBootstrap` 会把仓库自带的 `data/aird.mv.db` 迁过去，那是 11-08 的库、`template_sha256` 全 NULL，而 `DataInitializer` 在用户已存在时直接 return → **A4 在默认部署里等于没上线**。已加 `SkillBaselineBackfill`（启动时只给 NULL 行签名一次，已有基线一律不动，防止篡改被重启洗白）。真机复验：启动日志 `为 11 条未采集基线的历史 Skill 版本建立基线（V48 升级回填）`。
+> - **真机界面**：Skill 详情抽屉版本卡片渲染出 `内容指纹 351e5628…`（8 位 + 省略号，无完整哈希、无「校验通过」）；历史 NULL 行显示 `内容指纹 未记录`。
+> - ⚠️ **Mock 模式不走 `PromptAssembler`**：`app.ai.default-mock` 默认 true 时 `MockAiService` 直接返回占位结果，完整性校验不会被触发。要验 A4 必须 `--app.ai.default-mock=false` 且默认模型 `base_url` 非 `mock://`（见 `AiModeService.decide()`）。
+>
 > **2026-11-30 14:27 校准（基线 `e9c0f06`，本会话实跑，非引用）**
 > - **后端全量**：`mvn -o -B clean test` → **`Tests run: 1622, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS（2 分 10 秒）**。较 11-29 的 1597 **+25**（11-30 的 Skill manifest 落地贡献 `SkillManifestTest` 19 条 + `SkillManifestUploadTest` 3 条，余 3 条来自同批其他用例）。
 > - **Flyway 当前是 V47**（`V47__codegen_change_plan.sql`），不是 §10.3 表里的 V22——那张表是 v1.1 的历史结论，见下方 §10.3 的提示。
