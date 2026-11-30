@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +32,15 @@ import java.util.Map;
  *   <li><b>仅库为空时执行一次</b>：5 角色用户 / 2 需求计划 / 10 条需求覆盖各阶段 / 迭代与 Backlog /
  *       投产双状态 / 阻断示例 / 里程碑预警 / 内置 11 阶段 Skill / 默认模板 / Mock 模型配置。</li>
  * </ul>
+ * <p><b>为什么显式写 {@code @Order}（原来没有）</b>：Runner 的默认序是
+ * {@link Ordered#LOWEST_PRECEDENCE}，而 {@code SkillBaselineBackfill}（V48 升级回填）必须排在本类
+ * <b>之后</b>——它要扫的是「库里已有的版本行」，空库场景下由本类播种出来的行不该被它抢先扫到。
+ * 但 {@code LOWEST_PRECEDENCE} 已是 int 上界，后者无法靠「数值更大」排到后面，
+ * 所以在这里明确让出 100：{@code 本类 < SkillBaselineBackfill = LOWEST_PRECEDENCE}。
+ * 顺序由数值确定，不再依赖 Bean 的注册顺序（那在扫描下是未定义的）。</p>
  */
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE - 100)
 public class DataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
