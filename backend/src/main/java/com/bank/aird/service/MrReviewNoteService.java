@@ -281,9 +281,11 @@ public class MrReviewNoteService {
      *   <li><b>方法本身不是 {@code @Transactional}</b>：{@code @Transactional} 方法内部
      *       catch 不到"已被标 rollback-only"的事务，兜底必须站在事务边界<b>外面</b>——
      *       这是那次 500 的根因，不是风格问题。</li>
-     *   <li><b>事务外层再 catch 一次 {@link DataIntegrityViolationException} → 同一个 409</b>：
-     *       进程内锁在多实例部署下无效，这条是跨实例的兜底。<b>绝不能让它冒成 500</b>——
-     *       那样 H2 的原文（表名、约束名、列名、内部雪花 id）会直接出现在界面上。</li>
+     *   <li><b>事务外层 catch {@link DataIntegrityViolationException} → 先整批重试一次 → 仍撞才 409</b>：
+     *       进程内锁在多实例部署下无效，重试是跨实例<b>唯一能静默成功</b>的手段
+     *       （收敛成 {@code inserted=0}，正是 AC9 要的结果），409 只留给重试后又撞的病态争用。
+     *       <b>绝不能让它冒成 500</b>——那样 H2 的原文（表名、约束名、列名、内部雪花 id）
+     *       会直接出现在界面上。详见 {@link #writeWithRetry}。</li>
      * </ol>
      *
      * <p><b>本版不做 60s 限流</b>：AC9 要求"紧接着再同步一次"必须成功（返回 inserted=0/updated=0），
@@ -314,17 +316,8 @@ public class MrReviewNoteService {
             // ① 拉取：事务外、网络调用。失败即抛，一行未写（AC11）。
             GitLabApiClient.DiscussionsResult result =
                     gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
-            // ② 写入：整批一个事务。
-            WriteCounts counts;
-            try {
-                counts = writeInTx(ref, result.notes(), new AuthorIndex());
-            } catch (DataIntegrityViolationException violation) {
-                // 锁是进程内的，跨实例时挡不住。这条兜底保证"最坏也只是让用户再点一次"，
-                // 而不是把库结构吐到界面上。明细只进日志。
-                log.error("MR 评审意见同步撞唯一键（疑似跨实例并发写入），本次拒绝：repo={} mr={} 原因={}",
-                        ref.repoId(), ref.mrIid(), rootMessage(violation));
-                throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
-            }
+            // ② 写入：整批一个独立事务；撞唯一键先整批重试一次，仍撞才 409。
+            WriteCounts counts = writeWithRetry(ref, result.notes());
             return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
                     result.skippedSystem(), result.failed(), Instant.now().toString());
         } catch (InterruptedException interrupted) {
@@ -340,6 +333,48 @@ public class MrReviewNoteService {
                 }
                 return entry.waiters.decrementAndGet() <= 0 && !entry.lock.isLocked() ? null : current;
             });
+        }
+    }
+
+    /**
+     * 整批写入，<b>撞唯一键先整批重试一次</b>，仍撞才 409。
+     *
+     * <h3>为什么"锁已经在了"还要重试（这一段不许当成冗余删掉）</h3>
+     * <p>锁是<b>进程内</b>的（见 {@link #syncLocks}），跨实例部署时形同虚设：
+     * 两个实例各自持有自己的锁表，谁也看不见谁。此时<b>唯一能让同步静默成功的手段就是重试</b>——
+     * 第二次的"先查后写"会看见对方已提交的行，退化为 {@code update}，对外是
+     * {@code inserted=0}（这正是 AC9 要的结果）。没有重试，跨实例双击就只剩 409，
+     * 比 AC9 要求的"再点一次应该成功"更差。</p>
+     *
+     * <h3>三层各司其职</h3>
+     * <ul>
+     *   <li><b>锁</b>：单实例下省掉重复的全量拉取与重复写入（快速路径）；</li>
+     *   <li><b>重试</b>：跨实例下的<b>正确性</b>——让竞态收敛成 {@code inserted=0} 而不是报错；</li>
+     *   <li><b>409</b>：病态争用（重试后又撞）的兜底，文案见 {@link #SYNC_BUSY_MESSAGE}。</li>
+     * </ul>
+     *
+     * <p><b>注意：单实例并发用例走不到这里。</b>锁会把两个线程串行化，第二个进入时对方已提交，
+     * "先查后写"直接命中、根本不会撞键。要证明这条重试真的有效，必须用
+     * "两个 service 实例（锁表互不可见，等价两个部署实例）"或"在 find 与 insert 之间插入竞争行"
+     * 的方式构造——`MrReviewNoteSyncTest` 里各有一条。</p>
+     */
+    private WriteCounts writeWithRetry(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes) {
+        // 作者缓存跨两次尝试复用：它只依赖 users 表，与本次写入成败无关。
+        AuthorIndex authors = new AuthorIndex();
+        try {
+            return writeInTx(ref, notes, authors);
+        } catch (DataIntegrityViolationException first) {
+            log.warn("MR 评审意见同步撞唯一键，整批重试一次：repo={} mr={} 原因={}",
+                    ref.repoId(), ref.mrIid(), rootMessage(first));
+            try {
+                return writeInTx(ref, notes, authors);
+            } catch (DataIntegrityViolationException again) {
+                // 重试后仍撞 = 持续争用。绝不在 throw 里拼异常原文：
+                // 那会把表名、约束名、列名与主键值带到界面上（QA 在 500 里见过一次）。
+                log.error("MR 评审意见同步重试后仍撞唯一键，放弃本次同步：repo={} mr={}",
+                        ref.repoId(), ref.mrIid(), again);
+                throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
+            }
         }
     }
 
