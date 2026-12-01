@@ -44,7 +44,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ol>
  *   <li><b>正文两个字段名</b>：REST 的 discussions 接口叫 {@code body}、webhook 事件叫 {@code note}。
  *       客户端两种都读，而 webhook 分支只读 {@code note}。本类把"只给 body / 都不给"的结果钉住，
- *       免得将来有人把两条路的容错口径调成不一致却没人发现。</li>
+ *       免得将来有人把两条路的容错口径调成不一致却没人发现。
+ *       <b>2026-12-01 更新</b>：本类第一版钉住的现状是"REST 侧缺正文 → 落一条空正文"，
+ *       与 webhook 侧的"判 MALFORMED 丢弃"不一致。QA 报上来后口径统一为<b>两边都判失败</b>
+ *       （空正文在页面上只是"写得短"，但审计证据已经丢了），用例随之改成断言新口径。</li>
  *   <li><b>时间缺失/不可解析</b>：时间列 NOT NULL，猜 now 等于把"平台何时看见"写成"GitLab 何时写的"。
  *       本类验证两条路的结论一致：<b>整条丢弃</b>（不是落一条时间为空的行）。</li>
  *   <li><b>created_at 缺失但 updated_at 在</b>：实现里两者互为兜底，本类钉住这个兜底真的生效。</li>
@@ -111,8 +114,8 @@ class MrReviewNotePayloadEdgeTest {
     }
 
     @Test
-    @DisplayName("REST 侧两个字段都不给 → 现状是落库但正文为空串（与 webhook 侧口径不同，见报告）")
-    void restWithoutAnyBodyLandsEmptyBody() {
+    @DisplayName("REST 侧两个字段都不给 → 计 failed、一行不落（与 webhook 侧 MALFORMED 同一口径）")
+    void restWithoutAnyBodyIsCountedFailed() {
         ObjectNode note = mapper.createObjectNode();
         note.put("id", 6003L);
         note.putObject("author").put("username", "reviewer.li");
@@ -128,11 +131,11 @@ class MrReviewNotePayloadEdgeTest {
 
         Map<?, ?> sync = postSync(createTask(String.valueOf(MR_IID)));
 
-        assertEquals(1, ((Number) sync.get("inserted")).intValue(), "缺正文时客户端不丢条，照常落库");
-        assertEquals("", jdbcTemplate.queryForObject(
-                        "select body from mr_review_note where repo_id = ? and gitlab_note_id = ?",
-                        String.class, repo.getId(), 6003L),
-                "现状：正文为空串（TEXT NOT NULL 允许空串）。注意这与 webhook 侧「判 MALFORMED 丢弃」不一致");
+        assertEquals(0, ((Number) sync.get("inserted")).intValue(),
+                "缺正文的那条不该落库：正文是审计证据，空串只是「看起来像一条短意见」");
+        assertEquals(1, ((Number) sync.get("failed")).intValue(),
+                "但要计入回执的 failed —— 否则用户只看到「少了 1 条」，只能怀疑平台丢数据");
+        assertEquals(0, countNotes(), "一条空壳行都不该留下（与 webhook 侧 MALFORMED 同结论）");
     }
 
     @Test

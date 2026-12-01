@@ -20,7 +20,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,9 +55,12 @@ import java.util.Objects;
  *   <tr><td>project 映射不到仓库</td><td>ignored=UNKNOWN_PROJECT</td></tr>
  * </table>
  * <p>为什么不返 4xx：GitLab 对非 2xx 会重试，连续失败可能<b>自动禁用 hook</b>——
- * 一次"这条 Issue 评论与我无关"就把整个集成搞停，代价远大于收益（PRD P0-2）。
- * 所以本类<b>永不抛 {@link BusinessException}</b>；只有真正的存储故障会向上抛（那不是 4xx，
- * 且必须让 GitLab 重投，静默吞掉等于永久丢意见）。</p>
+ * 一次"这条 Issue 评论与我无关"就把整个集成搞停，代价远大于收益（PRD P0-2）。</p>
+ *
+ * <p><b>{@link #ingestFromWebhook} 永不抛 {@link BusinessException}</b>（上面四种"与我无关"全部走
+ * ignored）；只有真正的存储故障会向上抛——那不是 4xx，且必须让 GitLab 重投，静默吞掉等于永久丢意见。
+ * <b>{@link #syncForTask} 是人对界面的操作，出口不同</b>：任务不存在 404、没有 MR 409、
+ * 持续并发争用 409，其余上游失败由客户端抛 502/503。两者别混着读。</p>
  */
 @Service
 public class MrReviewNoteService {
@@ -90,18 +95,34 @@ public class MrReviewNoteService {
     private final GitLabSyncService gitLabSyncService;
     private final IdGenerator idGenerator;
 
+    /**
+     * 批量写入专用事务（<b>REQUIRES_NEW</b>）。
+     *
+     * <p>为什么不用 {@code @Transactional} 标在 {@link #syncForTask} 上：那样"撞唯一键"会把
+     * 外层事务直接标成 rollback-only，catch 里的回查 + 转 update 全部失效——这正是 QA 并发探针
+     * 打出 500 的那条路径。拆成独立事务后，撞键 = 这一批干净回滚，可以整批重来一次。</p>
+     *
+     * <p>为什么 REQUIRES_NEW 而不是 REQUIRED：拉取（网络）在事务外完成，写入必须是<b>一段自己
+     * 说了算</b>的事务；REQUIRED 会挂到调用方（例如某个被 {@code @Transactional} 包住的入口）上，
+     * 那时重试拿不到干净的会话，重试也就形同虚设。</p>
+     */
+    private final TransactionTemplate writeTx;
+
     public MrReviewNoteService(MrReviewNoteRepository noteRepository,
                                RepoRepository repoRepository,
                                CodeGenTaskRepository taskRepository,
                                UserRepository userRepository,
                                GitLabSyncService gitLabSyncService,
-                               IdGenerator idGenerator) {
+                               IdGenerator idGenerator,
+                               PlatformTransactionManager transactionManager) {
         this.noteRepository = noteRepository;
         this.repoRepository = repoRepository;
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
         this.gitLabSyncService = gitLabSyncService;
         this.idGenerator = idGenerator;
+        this.writeTx = new TransactionTemplate(transactionManager);
+        this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -134,6 +155,7 @@ public class MrReviewNoteService {
      */
     public IngestResult ingestFromWebhook(Map<String, Object> payload) {
         Map<String, Object> body = payload == null ? Map.of() : payload;
+        AuthorIndex authors = new AuthorIndex();
         Map<String, Object> attrs = mapOf(body.get("object_attributes"));
         if (attrs.isEmpty()) {
             return ignore(IGNORED_MALFORMED, "缺 object_attributes", null);
@@ -196,7 +218,9 @@ public class MrReviewNoteService {
         incoming.setFilePath(diffNote ? (newPath != null ? newPath : oldPath) : null);
         incoming.setLineNumber(diffNote ? lineOf(position) : null);
         incoming.setAuthorUsername(author);
-        incoming.setAuthorIsPlatformUser(userRepository.existsByGitAccountRef(author));
+        // 作者查库走"本次调用内一次"的缓存：git_account_ref 在 V11 只有 ADD COLUMN、没有索引，
+        // 每条 note 查一次就是一次全表扫描（手工同步 250 条 = 250 次）。用户表小，但没必要。
+        incoming.setAuthorIsPlatformUser(authors.isPlatformUser(author));
         incoming.setBody(text);
         // "不适用"不是 false：GitLab 没给可解决语义（整体评论）时留 null（PRD U2）。
         incoming.setResolved(isTrue(attrs.get("resolvable")) ? Boolean.valueOf(isTrue(attrs.get("resolved"))) : null);
@@ -204,7 +228,7 @@ public class MrReviewNoteService {
         incoming.setGitlabCreatedAt(createdAt);
         incoming.setGitlabUpdatedAt(updatedAt);
 
-        UpsertOutcome outcome = upsert(incoming);
+        UpsertOutcome outcome = upsertStandalone(incoming);
         return new IngestResult(1, outcome.inserted(), outcome.updated(), null);
     }
 
@@ -213,8 +237,21 @@ public class MrReviewNoteService {
     /**
      * 按任务拉取一次并落库（幂等）。
      *
-     * <p><b>先拉完再写</b>：{@code listMergeRequestDiscussions} 失败会直接抛，一条都不写；
-     * 加上方法级 {@code @Transactional}，AC11 的"无半截写入"有双重保证。</p>
+     * <p><b>先拉完再写，且写在自己的独立事务里（{@code REQUIRES_NEW} + 撞键重试一次）</b>：
+     * 拉取在事务之外完成，失败直接抛、一条都不写（AC11）；写入整批一个事务，失败全回滚
+     * （不会留半截）。<b>不把整个方法标 {@code @Transactional}</b>——那是 QA 的并发探针
+     * 打出 500 的根因：唯一键冲突一旦发生，外层事务已被 Spring 标成 rollback-only，
+     * catch 里的"回查 + 转 update"救不回来，只能整批失败，而 {@code GlobalExceptionHandler}
+     * 会把 H2 的原文（表名 + 索引名 + 值）当普通异常抛到界面上。</p>
+     *
+     * <p>所以并发路径现在是：<b>撞键 → 整批重来一次</b>。第二次的"先查后写"会命中
+     * 另一线程/另一实例刚提交的行，退化为 {@code update}，对外表现为
+     * {@code inserted=0, updated=0}（与 AC9 的"紧接着再同步一次"同一形态），而不是 500。
+     * 重试仍撞（罕见的持续争用）→ 409 业务错误，<b>绝不把 SQL / schema 原文抛给用户</b>。</p>
+     *
+     * <p>为什么用重试而不是加锁：进程内锁在多实例部署下不成立（本仓
+     * {@code CodeGenConcurrencyService} 就为这件事要求生产配 Redis）；而"撞了重来一次"
+     * 的正确性与实例数无关，且不会像锁那样把一次慢请求变成别人的等待。</p>
      *
      * <p><b>本版不做 60s 限流</b>：AC9 要求"紧接着再同步一次"必须成功（返回 inserted=0/updated=0），
      * 与"同任务 60s 内最多一次"直接冲突。AC12 本次标"否"，限流留 P1（设计 §八-2）。</p>
@@ -222,24 +259,63 @@ public class MrReviewNoteService {
      * @param taskId 任务 id
      * @return 六项回执
      */
-    @Transactional
     public MrReviewNoteSyncVO syncForTask(Long taskId) {
         TaskRef ref = resolveTaskRef(taskId);
+        // ① 先拉完：这一步在事务之外。失败即抛，后续一行都不会写（AC11）。
         GitLabApiClient.DiscussionsResult result =
                 gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
-        List<MrReviewNote> incoming = new ArrayList<>();
-        for (GitLabApiClient.DiscussionNote note : result.notes()) {
-            incoming.add(fromDiscussion(ref.repoId(), ref.mrIid(), note));
-        }
-        int inserted = 0;
-        int updated = 0;
-        for (MrReviewNote note : incoming) {
-            UpsertOutcome outcome = upsert(note);
-            inserted += outcome.inserted();
-            updated += outcome.updated();
-        }
-        return new MrReviewNoteSyncVO(result.notes().size(), inserted, updated,
+        // ② 再写：整批一个独立事务，撞键整批重来一次。
+        AuthorIndex authors = new AuthorIndex();
+        WriteCounts counts = writeWithRetry(ref, result.notes(), authors);
+        return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
                 result.skippedSystem(), result.failed(), Instant.now().toString());
+    }
+
+    /**
+     * 整批写入，撞唯一键重试一次。
+     *
+     * <p>重试不用同一个实体列表：第一次回滚后那些实体已是游离态，`save` 会走 merge
+     * （额外 SELECT），重建反而更干净——映射本身是纯函数。</p>
+     */
+    private WriteCounts writeWithRetry(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes,
+                                       AuthorIndex authors) {
+        try {
+            return writeOnce(ref, notes, authors);
+        } catch (DataIntegrityViolationException first) {
+            // 并发重复（另一线程点同步 / webhook 同一秒插了同一条）。整批重来一次即可，
+            // 因为第二次的"先查后写"一定能看见对方已提交的行。
+            log.warn("MR 评审意见同步撞唯一键（并发重复投递），整批重试一次：repo={} mr={} 原因={}",
+                    ref.repoId(), ref.mrIid(), rootMessage(first));
+            try {
+                return writeOnce(ref, notes, authors);
+            } catch (DataIntegrityViolationException again) {
+                // 不能把 SQL / schema 原文（含表名、索引名、主键值）抛给用户：
+                // 那是内部结构，既不安全也没法让用户做任何有用的事。
+                log.error("MR 评审意见同步重试后仍撞唯一键，放弃本次同步：repo={} mr={}",
+                        ref.repoId(), ref.mrIid(), again);
+                throw BusinessException.conflict("该 MR 的评审意见正在被另一次同步写入，请稍后刷新查看。");
+            }
+        }
+    }
+
+    /** 一次完整的批量写入（一个事务）。任何一条失败都整批回滚。 */
+    private WriteCounts writeOnce(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes,
+                                  AuthorIndex authors) {
+        WriteCounts counts = writeTx.execute(status -> {
+            int inserted = 0;
+            int updated = 0;
+            for (GitLabApiClient.DiscussionNote note : notes) {
+                UpsertOutcome outcome = upsertInBatch(fromDiscussion(ref.repoId(), ref.mrIid(), note, authors));
+                inserted += outcome.inserted();
+                updated += outcome.updated();
+            }
+            return new WriteCounts(inserted, updated);
+        });
+        return counts == null ? new WriteCounts(0, 0) : counts;
+    }
+
+    /** 一次批量写入的计数。 */
+    private record WriteCounts(int inserted, int updated) {
     }
 
     /**
@@ -291,40 +367,59 @@ public class MrReviewNoteService {
     }
 
     /**
-     * 幂等写入：<b>先查后写为主，唯一键兜底为辅（两层都要）</b>。
+     * 幂等写入的总口径：<b>先查后写为主，唯一键兜底为辅（两层都要，但两条路的"救法"不同）</b>。
      *
      * <p>为什么不能只留一层：</p>
      * <ul>
-     *   <li><b>只靠先查后写</b>：webhook 是并发来源（同一 MR 多条意见同秒投递、GitLab 会重投），
-     *       两个线程同时查到"没有"就会各插一次 → 唯一键异常一路冒到 500，
+     *   <li><b>只靠先查后写</b>：两个线程同时查到"没有"就会各插一次 → 唯一键异常一路冒到 500，
      *       而 GitLab 看到 500 会重试，于是形成"越失败越重投"的循环。</li>
      *   <li><b>只靠唯一键</b>：正常的重复投递（AC2 每天都在发生）也走异常路径，
      *       日志里全是 ERROR，真故障反而被淹掉。</li>
      * </ul>
-     * <p>两层叠加后：常规路径干净，竞态退化为一次 update 而不是失败。</p>
+     *
+     * <p><b>两条路的兜底不可能写成同一份</b>（QA 并发探针发现的那条坑）：</p>
+     * <ul>
+     *   <li>webhook（{@link #upsertStandalone}）：无外层事务，每行自成事务，撞键可<b>当场</b>回查转 update；</li>
+     *   <li>批量同步（{@link #upsertInBatch}）：整批一个事务，撞键会把它标成 rollback-only，
+     *       当场救是死代码，只能整批重来一次（{@link #writeWithRetry}）。</li>
+     * </ul>
      *
      * <p><b>什么时候真的写库</b>：只有"有变化"才写——{@code resolved} 变了、
      * {@code gitlab_updated_at} 变了、或来源变了（webhook ↔ 手工同步）。
      * 这直接决定 AC2/AC9 的计数：同一条意见重投/重拉时 {@code inserted=0, updated=0}，
      * 且 {@code created_at} 一个字都不动。</p>
+     *
+     * <p>单行写入（<b>批量事务内</b>用）：撞唯一键直接抛，由 {@link #writeWithRetry} 整批重来。
+     *
+     * <p>为什么不在这里 catch：事务内的唯一键冲突会把这个事务标成 rollback-only，
+     * 在这里"回查 + 转 update"是死代码（第二次写必然以 rollback 收场）。要救只能整批重来，
+     * 因为冲突的另一方是<b>别的</b>已完成事务，而不是本批里的另一条。</p>
      */
-    private UpsertOutcome upsert(MrReviewNote incoming) {
+    private UpsertOutcome upsertInBatch(MrReviewNote incoming) {
         MrReviewNote existing = noteRepository
                 .findFirstByRepoIdAndGitlabNoteId(incoming.getRepoId(), incoming.getGitlabNoteId())
                 .orElse(null);
         if (existing == null) {
-            Instant now = Instant.now();
-            incoming.setId(idGenerator.nextId());
-            incoming.setFetchedAt(now);
-            incoming.setCreatedAt(now);
-            incoming.setUpdatedAt(now);
-            if (incoming.getAuthorIsPlatformUser() == null) {
-                incoming.setAuthorIsPlatformUser(Boolean.FALSE);
-            }
+            insertRow(incoming);
+            return new UpsertOutcome(1, 0);
+        }
+        return applyUpdate(existing, incoming) ? new UpsertOutcome(0, 1) : new UpsertOutcome(0, 0);
+    }
+
+    /**
+     * 单行写入（<b>webhook 路径</b>用）：本方法不在事务里，每行自成事务，撞键可当场救回。
+     *
+     * <p>webhook 是并发来源（同一 MR 多条意见同秒投递、GitLab 会重投）。两个线程同时查到
+     * "没有"就会各插一次；here 的 catch 能把它退化成一次 update，因为
+     * {@code saveAndFlush} 已经提交完、异常抛出时事务边界就在这一行上，不需要重来整批。</p>
+     */
+    private UpsertOutcome upsertStandalone(MrReviewNote incoming) {
+        MrReviewNote existing = noteRepository
+                .findFirstByRepoIdAndGitlabNoteId(incoming.getRepoId(), incoming.getGitlabNoteId())
+                .orElse(null);
+        if (existing == null) {
             try {
-                // saveAndFlush：让唯一键冲突<b>在这里</b>浮现，而不是等到事务提交时才炸
-                // （那时已经出了 try，兜底分支永远进不去）。
-                noteRepository.saveAndFlush(incoming);
+                insertRow(incoming);
                 return new UpsertOutcome(1, 0);
             } catch (DataIntegrityViolationException e) {
                 MrReviewNote raced = noteRepository
@@ -340,6 +435,19 @@ public class MrReviewNoteService {
             }
         }
         return applyUpdate(existing, incoming) ? new UpsertOutcome(0, 1) : new UpsertOutcome(0, 0);
+    }
+
+    /** 真插入一行（补齐 id 与三个时间；{@code saveAndFlush} 让唯一键冲突在这一行上浮现）。 */
+    private void insertRow(MrReviewNote incoming) {
+        Instant now = Instant.now();
+        incoming.setId(idGenerator.nextId());
+        incoming.setFetchedAt(now);
+        incoming.setCreatedAt(now);
+        incoming.setUpdatedAt(now);
+        if (incoming.getAuthorIsPlatformUser() == null) {
+            incoming.setAuthorIsPlatformUser(Boolean.FALSE);
+        }
+        noteRepository.saveAndFlush(incoming);
     }
 
     /**
@@ -380,7 +488,8 @@ public class MrReviewNoteService {
     }
 
     /** 客户端解析结果 → 待落库实体（来源记为手工同步）。 */
-    private MrReviewNote fromDiscussion(Long repoId, Integer mrIid, GitLabApiClient.DiscussionNote note) {
+    private MrReviewNote fromDiscussion(Long repoId, Integer mrIid, GitLabApiClient.DiscussionNote note,
+                                        AuthorIndex authors) {
         MrReviewNote entity = new MrReviewNote();
         entity.setRepoId(repoId);
         entity.setMrIid(mrIid);
@@ -390,13 +499,45 @@ public class MrReviewNoteService {
         entity.setFilePath(note.filePath());
         entity.setLineNumber(note.lineNumber());
         entity.setAuthorUsername(note.authorUsername());
-        entity.setAuthorIsPlatformUser(userRepository.existsByGitAccountRef(note.authorUsername()));
+        entity.setAuthorIsPlatformUser(authors.isPlatformUser(note.authorUsername()));
         entity.setBody(note.body() == null ? "" : note.body());
         entity.setResolved(note.resolved());
         entity.setSource(MrReviewNote.SOURCE_MANUAL_SYNC);
         entity.setGitlabCreatedAt(note.gitlabCreatedAt());
         entity.setGitlabUpdatedAt(note.gitlabUpdatedAt() == null ? note.gitlabCreatedAt() : note.gitlabUpdatedAt());
         return entity;
+    }
+
+    // ==================== 作者 → 是否平台用户 ====================
+
+    /**
+     * 「该 GitLab 账号是不是平台用户」的<b>单次调用内缓存</b>。
+     *
+     * <p>判据只有一处：{@code users.git_account_ref}（可空、<b>非唯一</b>，见 V11:357），
+     * 结果<b>仅用于展示标记</b>，任何地方不得据此授权（PRD U5）。</p>
+     *
+     * <p>为什么要缓存：这一列在 V11 里只 ADD COLUMN、没有索引，每条 note 查一次就是一次全表扫描
+     * （手工同步 250 条 = 250 次）。用户表小，但一次同步里同一个作者往往出现几十次，
+     * 按作者去重后通常只剩 3~5 次查询。第二段若要按作者做统计，得先给这一列补索引。</p>
+     */
+    private final class AuthorIndex {
+
+        private final Map<String, Boolean> cache = new LinkedHashMap<>();
+
+        /** 该账号名是否已登记；{@code null}/{@code 空白} 一律 false（未登记不是错误）。 */
+        private boolean isPlatformUser(String authorUsername) {
+            String key = authorUsername == null ? "" : authorUsername.trim();
+            if (key.isEmpty()) {
+                return false;
+            }
+            Boolean cached = cache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            boolean exists = userRepository.existsByGitAccountRef(key);
+            cache.put(key, exists);
+            return exists;
+        }
     }
 
     // ==================== 任务 → (repoId, mrIid) ====================
@@ -520,5 +661,20 @@ public class MrReviewNoteService {
         }
         String text = str(value);
         return text != null && Boolean.parseBoolean(text);
+    }
+
+    /**
+     * 取最内层异常消息（H2 的唯一键原文在 cause 链最深处）。
+     *
+     * <p><b>只进日志，不进响应体</b>：那段原文里带表名、索引名和主键值，
+     * 抛给用户既泄露内部结构，也帮不了他做任何事。</p>
+     */
+    private static String rootMessage(Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String message = root.getMessage();
+        return message == null ? root.getClass().getSimpleName() : message;
     }
 }

@@ -825,6 +825,13 @@ public class GitLabApiClient {
                 if (author == null) {
                     throw new IllegalArgumentException("缺 author.username");
                 }
+                String body = noteBody(note);
+                if (body.isBlank()) {
+                    // 与 webhook 分支同一个口径：缺正文 = 这一条不可用（MALFORMED / failed），
+                    // 而不是"落一条空正文"。空正文在页面上看起来只是"这条意见写得短"，
+                    // 实际上审计证据已经丢了——两条路给出不同结论更糟。
+                    throw new IllegalArgumentException("缺正文（body / note 两个字段都没有内容）");
+                }
                 Instant createdAt = parseGitLabTime(textOf(note, "created_at"));
                 if (createdAt == null) {
                     throw new IllegalArgumentException("created_at 缺失或不可解析");
@@ -848,7 +855,7 @@ public class GitLabApiClient {
                     lineNumber = lineOf(position);
                 }
                 out.add(new DiscussionNote(noteId, discussionId, noteType, filePath, lineNumber, author,
-                        noteBody(note), resolved, createdAt, updatedAt));
+                        body, resolved, createdAt, updatedAt));
             } catch (RuntimeException e) {
                 tally.failed++;
                 log.warn("GitLab discussion note 解析失败（跳过该条，其余照常）：discussion={} 原因={}",
@@ -883,6 +890,10 @@ public class GitLabApiClient {
      *
      * <p>两个都读、按 {@code body} 优先：只认一个的话，换一端（webhook ↔ 手工同步）
      * 同一批意见就会有一半落成空正文——而正文是审计证据，空字符串在页面上看起来只是"这条意见写得短"。</p>
+     *
+     * <p><b>两个都没有 → 调用方按解析失败处理（{@code failed++}）</b>，与 webhook 侧
+     * 「缺 note → MALFORMED」同一口径。曾有一版这里是"落一条空正文"，
+     * 于是同一条 note 从 webhook 进来被丢掉、从手工同步进来却留下一行空壳——两条路两个结论。</p>
      */
     private static String noteBody(JsonNode note) {
         String body = note.path("body").asText("");

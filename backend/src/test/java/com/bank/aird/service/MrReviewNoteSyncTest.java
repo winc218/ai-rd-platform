@@ -29,6 +29,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -193,6 +198,41 @@ class MrReviewNoteSyncTest {
                 () -> mrReviewNoteService.syncForTask(dirty.getId()));
         assertEquals(409, dirtyEx.getCode(), "脏数据与「没有 MR」同出口：不新增第二种文案（设计 §八-6）");
         assertEquals(ex.getMessage(), dirtyEx.getMessage());
+    }
+
+    @Test
+    @DisplayName("并发：两个线程同时同步同一 MR → 都不报错、不产生重复行、每条恰好插入一次")
+    void concurrentSyncsDoNotFailAndDoNotDuplicate() throws Exception {
+        gitLabApiClient.simulateMockDiscussions(PROJECT_ID, MR_IID, discussions(3, "并发"));
+        // 同一 MR 上两个任务（同一 (repoId, mrIid)，这是合法形态：一个 MR 只对应一条任务行，
+        // 但不同需求/重跑都可能各有一条）。两个线程各同步一条，落到同一批 note 上。
+        Long otherTask = createTask(MR_IID).getId();
+
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<MrReviewNoteSyncVO> first = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return mrReviewNoteService.syncForTask(taskId);
+            });
+            Future<MrReviewNoteSyncVO> second = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return mrReviewNoteService.syncForTask(otherTask);
+            });
+            // get() 会把线程里的异常抛成 ExecutionException —— 修复前这里拿到的就是
+            // DataIntegrityViolationException（对外 HTTP 500 + SQL 原文）。断言"不抛"正是本用例的目的。
+            MrReviewNoteSyncVO a = first.get(60, TimeUnit.SECONDS);
+            MrReviewNoteSyncVO b = second.get(60, TimeUnit.SECONDS);
+
+            assertEquals(3, noteRepository.countByRepoIdAndMrIid(repo.getId(), 7),
+                    "并发下必须仍是 3 行：唯一键 + 撞键重试的最终结果，不是 6 行也不是 0 行");
+            assertEquals(3, a.inserted() + b.inserted(),
+                    "每条 note 整体只被插入一次（谁先谁后由调度决定，两种顺序都满足这条）");
+            assertEquals(0, a.updated() + b.updated(),
+                    "另一方看到的已是同样的数据 → 一次 update 都不该发生（AC9 的同一口径）");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     // ==================== 脚手架 ====================
