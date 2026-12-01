@@ -1,0 +1,46 @@
+{
+  "_comment": "AC4 夹具：Issue 上的评论（noteable_type=Issue）。与平台无关，必须 200 + ignored=NOT_MERGE_REQUEST_NOTE + 0 行 —— GitLab 对非 2xx 会重试、连续失败可能自动禁用 hook，所以这里绝不能返 4xx。",
+  "object_kind": "note",
+  "event_type": "note",
+  "user": {
+    "id": 21,
+    "name": "赵产品",
+    "username": "pm.zhao",
+    "email": "pm.zhao@example.com"
+  },
+  "project_id": 9900,
+  "project": {
+    "id": 9900,
+    "name": "订单服务后端",
+    "web_url": "http://gitlab.intra/order/order-backend"
+  },
+  "object_attributes": {
+    "id": 1300,
+    "note": "这个 Issue 的验收标准还要再补一条。",
+    "noteable_type": "Issue",
+    "author_id": 21,
+    "created_at": "2024-05-06 11:00:00 UTC",
+    "updated_at": "2024-05-06 11:00:00 UTC",
+    "project_id": 9900,
+    "attachment": null,
+    "line_code": null,
+    "commit_id": null,
+    "noteable_id": 4100,
+    "system": false,
+    "url": "http://gitlab.intra/order/order-backend/-/issues/31#note_1300",
+    "type": null,
+    "position": null,
+    "noteable_iid": 31,
+    "resolvable": false
+  },
+  "repository": {
+    "name": "order-backend",
+    "url": "git@gitlab.intra:order/order-backend.git",
+    "homepage": "http://gitlab.intra/order/order-backend"
+  },
+  "issue": {
+    "id": 4100,
+    "iid": 31,
+    "title": "支付回调偶发重复扣款"
+  }
+}

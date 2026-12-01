@@ -1,0 +1,52 @@
+{
+  "_comment": "AC7 夹具：整体评论（individual_note，无 position）。merge_request.iid 故意缺失，只能由 object_attributes.noteable_iid 兜底；resolvable=false（整体评论在 GitLab 侧不可解决）→ 平台 resolved 必须落 NULL 而不是 false。",
+  "object_kind": "note",
+  "event_type": "note",
+  "user": {
+    "id": 11,
+    "name": "李评审",
+    "username": "reviewer.li",
+    "avatar_url": "http://gitlab.intra/uploads/-/system/user/avatar/11/avatar.png",
+    "email": "reviewer.li@example.com"
+  },
+  "project_id": 9900,
+  "project": {
+    "id": 9900,
+    "name": "订单服务后端",
+    "web_url": "http://gitlab.intra/order/order-backend"
+  },
+  "object_attributes": {
+    "id": 1245,
+    "note": "整体方向不对：这次不该改结算，接口签名建议换一种，别按这个改。",
+    "noteable_type": "MergeRequest",
+    "author_id": 11,
+    "created_at": "2024-05-06 10:01:07 UTC",
+    "updated_at": "2024-05-06 10:01:07 UTC",
+    "project_id": 9900,
+    "attachment": null,
+    "line_code": null,
+    "commit_id": null,
+    "noteable_id": 3001,
+    "system": false,
+    "st_diff": null,
+    "url": "http://gitlab.intra/order/order-backend/-/merge_requests/7#note_1245",
+    "type": null,
+    "position": null,
+    "iid": 8888,
+    "noteable_iid": 7,
+    "resolvable": false
+  },
+  "repository": {
+    "name": "order-backend",
+    "url": "git@gitlab.intra:order/order-backend.git",
+    "homepage": "http://gitlab.intra/order/order-backend"
+  },
+  "merge_request": {
+    "id": 3001,
+    "iid": null,
+    "title": "feat: 支付回调幂等",
+    "state": "opened",
+    "source_branch": "feature/REQ-1001",
+    "target_branch": "main"
+  }
+}

@@ -7,6 +7,7 @@ import com.bank.aird.dto.claim.ClaimDetailVO;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.repository.RepoRepository;
+import com.bank.aird.service.MrReviewNoteService;
 import com.bank.aird.service.claim.CodeGenClaimService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.when;
 class GitLabMrWebhookControllerTest {
 
     private CodeGenClaimService codeGenClaimService;
+    private MrReviewNoteService mrReviewNoteService;
     private RepoRepository repoRepository;
     private GitLabConfig gitLabConfig;
     private GitLabMrWebhookController controller;
@@ -36,9 +38,11 @@ class GitLabMrWebhookControllerTest {
     @BeforeEach
     void setUp() {
         codeGenClaimService = mock(CodeGenClaimService.class);
+        mrReviewNoteService = mock(MrReviewNoteService.class);
         repoRepository = mock(RepoRepository.class);
         gitLabConfig = new GitLabConfig();
-        controller = new GitLabMrWebhookController(codeGenClaimService, repoRepository, gitLabConfig);
+        controller = new GitLabMrWebhookController(codeGenClaimService, mrReviewNoteService,
+                repoRepository, gitLabConfig);
     }
 
     @Test
@@ -69,12 +73,37 @@ class GitLabMrWebhookControllerTest {
     }
 
     @Test
+    void unconfiguredSecretRejectsNoteEventBeforeAnyParsing() {
+        gitLabConfig.setWebhookSecret("");
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> controller.mrApproval("any-token", Map.of("object_kind", "note",
+                        "object_attributes", Map.of("note", "x", "noteable_type", "MergeRequest"))));
+        assertEquals(403, ex.getCode(), "note 事件同样 fail-closed：secret 未配置即拒");
+        verifyNoInteractions(mrReviewNoteService);
+        verifyNoInteractions(codeGenClaimService);
+    }
+
+    @Test
+    void noteEventGoesToReviewNoteServiceNotClaimService() {
+        gitLabConfig.setWebhookSecret("sec");
+        when(mrReviewNoteService.ingestFromWebhook(any()))
+                .thenReturn(new MrReviewNoteService.IngestResult(1, 1, 0, null));
+
+        ApiResponse<?> resp = controller.mrApproval("sec", Map.of("object_kind", "note",
+                "object_attributes", Map.of("id", 1, "note", "x", "noteable_type", "MergeRequest")));
+
+        assertEquals(0, resp.code());
+        verify(mrReviewNoteService).ingestFromWebhook(any());
+        verifyNoInteractions(codeGenClaimService);
+    }
+
+    @Test
     void correctTokenWithExplicitRepoTriggersClaim() {
         gitLabConfig.setWebhookSecret("sec");
         when(codeGenClaimService.onMrApprovalEvent(eq(7L), eq("3"), any()))
                 .thenReturn(ClaimDetailVO.of(new CodeGenTask(), null, null, null, null));
 
-        ApiResponse<ClaimDetailVO> resp = controller.mrApproval("sec",
+        ApiResponse<?> resp = controller.mrApproval("sec",
                 Map.of("repo_id", 7L, "mr_iid", 3));
 
         assertEquals(0, resp.code());
@@ -90,7 +119,7 @@ class GitLabMrWebhookControllerTest {
         when(codeGenClaimService.onMrApprovalEvent(eq(5L), eq("12"), any()))
                 .thenReturn(ClaimDetailVO.of(new CodeGenTask(), null, null, null, null));
 
-        ApiResponse<ClaimDetailVO> resp = controller.mrApproval("sec",
+        ApiResponse<?> resp = controller.mrApproval("sec",
                 Map.of("project", Map.of("id", 99), "object_attributes", Map.of("iid", 12)));
 
         assertEquals(0, resp.code());

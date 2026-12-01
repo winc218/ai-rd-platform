@@ -12,6 +12,8 @@ import com.bank.aird.dto.codegen.CommitVerifyVO;
 import com.bank.aird.dto.codegen.ConfirmLocalRequest;
 import com.bank.aird.dto.codegen.FileRetryRequest;
 import com.bank.aird.dto.codegen.FileRetryVO;
+import com.bank.aird.dto.codegen.MrReviewNotePageVO;
+import com.bank.aird.dto.codegen.MrReviewNoteSyncVO;
 import com.bank.aird.dto.codegen.RegisterBranchRequest;
 import com.bank.aird.dto.codegen.TerminateRequest;
 import com.bank.aird.dto.codegen.VerifyRecordVO;
@@ -24,6 +26,7 @@ import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.service.GitLabSyncService;
+import com.bank.aird.service.MrReviewNoteService;
 import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.CodeGenRetryability;
@@ -43,6 +46,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -69,6 +73,8 @@ public class CodeGenController extends BaseController {
     private final FileLevelRetryService fileLevelRetryService;
     /** P0-1 改动计划：读 / 确认 / 放弃。 */
     private final ChangePlanService changePlanService;
+    /** P0-3 MR 评审意见：读列表 / 手工同步一次（只读镜像，不写 GitLab、不改任务状态）。 */
+    private final MrReviewNoteService mrReviewNoteService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -80,7 +86,8 @@ public class CodeGenController extends BaseController {
                              PublishOutboxService publishOutboxService,
                              PatchBundleService patchBundleService,
                              FileLevelRetryService fileLevelRetryService,
-                             ChangePlanService changePlanService) {
+                             ChangePlanService changePlanService,
+                             MrReviewNoteService mrReviewNoteService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -92,6 +99,7 @@ public class CodeGenController extends BaseController {
         this.patchBundleService = patchBundleService;
         this.fileLevelRetryService = fileLevelRetryService;
         this.changePlanService = changePlanService;
+        this.mrReviewNoteService = mrReviewNoteService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -365,6 +373,52 @@ public class CodeGenController extends BaseController {
     public ApiResponse<ChangePlanVO> abandonChangePlan(@PathVariable Long id) {
         User user = currentUser();
         return ApiResponse.ok(changePlanService.abandon(id, user.getId(), user.getName()));
+    }
+
+    /**
+     * 42. 读某任务的 MR 评审意见（P0-3，<b>纯读</b>）。
+     *
+     * <p><b>只读的三条纪律</b>：不写 {@code code_gen_task}（{@code status}/{@code updated_at} 调前调后
+     * 必须一致，AC18）、不写 {@code mr_review_note}、不向 GitLab 发任何请求。
+     * 一个"看一眼意见"就留下痕迹、改了任务行的端点，会让"这个任务什么时候被动过"永远说不清。</p>
+     *
+     * <p><b>数据来自哪里</b>：只读库里已镜像的行。GitLab 上已有、平台还没收到（webhook 漏收）时，
+     * 本接口<b>看不到</b>它们——那是 {@code POST .../mr-review-notes/sync} 的职责。
+     * 页面必须把这两件事分开显示（"0 条意见" ≠ "读失败了"）。</p>
+     *
+     * <p><b>任务没有关联 MR</b> → 409 + 一句可执行的出路，不是空列表：
+     * 空列表会让面板显示"这条 MR 上暂时没有评审意见"，而此刻根本还没有 MR。</p>
+     *
+     * <p><b>权限点 {@code codegen:review-note:read} 与同步共用</b>：能看的人本来就能点同步，
+     * 分成两个权限点只会让客户在角色配置里勾两次、漏勾一次就"看得到但不能刷新"。
+     * 注意它是<b>三段式</b>（本仓首次破例），迁移 V49 里写了理由，不要"顺手改回两段式"。</p>
+     */
+    @GetMapping("/code-gen/tasks/{taskId}/mr-review-notes")
+    @PreAuthorize("hasAuthority('codegen:review-note:read')")
+    public ApiResponse<MrReviewNotePageVO> mrReviewNotes(@PathVariable Long taskId,
+                                                         @RequestParam(defaultValue = "1") int page,
+                                                         @RequestParam(defaultValue = "50") int size) {
+        return ApiResponse.ok(mrReviewNoteService.listForTask(taskId, page, size));
+    }
+
+    /**
+     * 43. 手工同步一次（P0-3）：按任务拉 GitLab discussions 并幂等落库。
+     *
+     * <p><b>幂等</b>：重复点不出重复行（AC9：紧接着再点一次返回 {@code inserted=0, updated=0}）；
+     * <b>本版没有 60s 限流</b>——AC9 要求第二次必须成功，与"同任务 60s 最多一次"直接互斥，
+     * 限流留 P1（设计 §八-2）。</p>
+     *
+     * <p><b>失败不写半截</b>：服务层一次事务内"先拉完再写"，拉取失败直接抛，
+     * 响应 {@code data:null}（因此天然不含 {@code syncedAt}），页面据这一点区分
+     * "同步失败"与"同步成功但 0 条"（AC11）。</p>
+     *
+     * <p><b>不写 {@code code_gen_task}</b>：本接口不推进任何状态（AC18）。它的产物只有
+     * {@code mr_review_note} 的行，以及那行上的 {@code source=MANUAL_SYNC} 标记（US4）。</p>
+     */
+    @PostMapping("/code-gen/tasks/{taskId}/mr-review-notes/sync")
+    @PreAuthorize("hasAuthority('codegen:review-note:read')")
+    public ApiResponse<MrReviewNoteSyncVO> syncMrReviewNotes(@PathVariable Long taskId) {
+        return ApiResponse.ok(mrReviewNoteService.syncForTask(taskId));
     }
 
     private CodeGenTaskVO toVO(CodeGenTask task) {
