@@ -1,0 +1,162 @@
+[
+  {
+    "_case": "① 行内 · 新增行（new_line 有值，old_line 为 null）",
+    "id": "d0000000000000000000000000000000000000001",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 2001,
+        "type": "DiffNote",
+        "body": "新增的这行没判空，orderId 为 null 会 NPE。",
+        "author": { "id": 11, "name": "李评审", "username": "reviewer.li" },
+        "created_at": "2024-05-06T09:12:31.000Z",
+        "updated_at": "2024-05-06T09:12:31.000Z",
+        "system": false,
+        "noteable_id": 3001,
+        "noteable_type": "MergeRequest",
+        "resolvable": true,
+        "resolved": false,
+        "noteable_iid": 7,
+        "position": {
+          "base_sha": "1111111111111111111111111111111111111111",
+          "start_sha": "2222222222222222222222222222222222222222",
+          "head_sha": "3333333333333333333333333333333333333333",
+          "old_path": "src/main/java/com/bank/order/pay/PayService.java",
+          "new_path": "src/main/java/com/bank/order/pay/PayService.java",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 42
+        }
+      }
+    ]
+  },
+  {
+    "_case": "② 行内 · 删除行（只有 old_line；new_path 缺失 → 文件路径回退 old_path）",
+    "id": "d0000000000000000000000000000000000000002",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 2002,
+        "type": "DiffNote",
+        "body": "这行删掉之后，上面的 try/catch 就没有意义了。",
+        "author": { "id": 12, "name": "张架构", "username": "arch.zhang" },
+        "created_at": "2024-05-06T09:20:00.000Z",
+        "updated_at": "2024-05-06T09:20:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "position": {
+          "old_path": "src/main/java/com/bank/order/settle/SettleService.java",
+          "new_path": null,
+          "position_type": "text",
+          "old_line": 15,
+          "new_line": null
+        }
+      }
+    ]
+  },
+  {
+    "_case": "③ 已有讨论里的后续回复（同一 discussion 两条 note，必须落成两行）",
+    "id": "d0000000000000000000000000000000000000003",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 2003,
+        "type": "DiffNote",
+        "body": "这里的超时时间写死 3 秒，客户环境可能不够。",
+        "author": { "id": 11, "name": "李评审", "username": "reviewer.li" },
+        "created_at": "2024-05-06T09:31:00.000Z",
+        "updated_at": "2024-05-06T09:31:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": true,
+        "position": {
+          "old_path": "src/main/java/com/bank/order/pay/PayController.java",
+          "new_path": "src/main/java/com/bank/order/pay/PayController.java",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 88
+        }
+      },
+      {
+        "id": 2004,
+        "type": "DiffNote",
+        "body": "已改为配置项 order.pay.timeout-seconds，默认 10 秒。",
+        "author": { "id": 3, "name": "王开发", "username": "dev.wang" },
+        "created_at": "2024-05-06T10:02:00.000Z",
+        "updated_at": "2024-05-06T10:02:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": true,
+        "position": {
+          "old_path": "src/main/java/com/bank/order/pay/PayController.java",
+          "new_path": "src/main/java/com/bank/order/pay/PayController.java",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 88
+        }
+      }
+    ]
+  },
+  {
+    "_case": "④ 整体评论（individual_note=true，无 position；不可解决 → resolved 必须为 null 而不是 false）",
+    "id": "d0000000000000000000000000000000000000004",
+    "individual_note": true,
+    "notes": [
+      {
+        "id": 2005,
+        "type": null,
+        "body": "整体方向不对：这次不该动结算，接口签名建议换一种。",
+        "author": { "id": 12, "name": "张架构", "username": "arch.zhang" },
+        "created_at": "2024-05-06T10:10:00.000Z",
+        "updated_at": "2024-05-06T10:10:00.000Z",
+        "system": false,
+        "resolvable": false,
+        "noteable_iid": 7,
+        "position": null
+      }
+    ]
+  },
+  {
+    "_case": "⑤ 系统消息（system=true → skippedSystem++，不进结果）",
+    "id": "d0000000000000000000000000000000000000005",
+    "individual_note": true,
+    "notes": [
+      {
+        "id": 2006,
+        "type": null,
+        "body": "added 1 commit\n\n<ul><li>7c9f2a1b - fix: 补判空</li></ul>",
+        "author": { "id": 3, "name": "王开发", "username": "dev.wang" },
+        "created_at": "2024-05-06T10:20:00.000Z",
+        "updated_at": "2024-05-06T10:20:00.000Z",
+        "system": true,
+        "resolvable": false,
+        "position": null
+      }
+    ]
+  },
+  {
+    "_case": "⑥ 结构异常（note 缺 id → failed++，只丢该条，整批不抛）",
+    "id": "d0000000000000000000000000000000000000006",
+    "individual_note": false,
+    "notes": [
+      {
+        "type": "DiffNote",
+        "body": "这条 note 没有 id，无法幂等，只能丢掉并 WARN。",
+        "author": { "id": 11, "name": "李评审", "username": "reviewer.li" },
+        "created_at": "2024-05-06T10:30:00.000Z",
+        "updated_at": "2024-05-06T10:30:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "position": {
+          "old_path": "src/main/java/com/bank/order/pay/PayService.java",
+          "new_path": "src/main/java/com/bank/order/pay/PayService.java",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 60
+        }
+      }
+    ]
+  }
+]

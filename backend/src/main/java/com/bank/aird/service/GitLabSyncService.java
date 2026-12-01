@@ -161,6 +161,30 @@ public class GitLabSyncService {
     }
 
     /**
+     * MR 评审意见（discussions）拉取（P0-3，<b>只读</b>）。
+     *
+     * <p><b>为什么必须走这里而不是让新服务直接持有 {@link GitLabApiClient}</b>：
+     * "仓库 → 项目引用"、"凭据怎么取"、"provider 怎么分派"三件事全平台只应有一处实现
+     * （{@link #resolveToken} / {@link #projectRef}）。新服务自己再写一份，
+     * 今天两份一样、明天一定分叉——分叉的那次表现是"手工同步拿不到 token，于是永远 0 条"。</p>
+     *
+     * <p><b>GitHub 仓库显式拒绝（400），不返空列表</b>：本版只有 GitLab 实现。
+     * 返回空列表会让页面显示"该仓库上没有评审意见"——那是一句<b>假话</b>，
+     * 与"这个能力还没接"是两件事。宁可让人看到明确的未支持说明（PRD §八-7）。</p>
+     *
+     * @param repoId 平台仓库 id
+     * @param mrIid  MR iid
+     * @return 解析后的意见与计数（不落库，落库由调用方负责）
+     */
+    public GitLabApiClient.DiscussionsResult listMergeRequestDiscussions(Long repoId, String mrIid) {
+        Repo repo = repoService.getOrThrow(repoId);
+        if (isGitHub(repo)) {
+            throw new BusinessException(400, "该仓库托管在 GitHub；本版只回流 GitLab MR 评审意见");
+        }
+        return gitLabApiClient.getMergeRequestDiscussions(projectRef(repo), mrIid, resolveToken(repo));
+    }
+
+    /**
      * 回查 MR 的 approve 状态（认领感知唯一依据，对齐 07 §18.4 / §16.7.2）。
      *
      * <p>CE 14.10.5：{@code GET /projects/:id/merge_requests/:iid/approvals} 可回查 {@code approved} 状态，

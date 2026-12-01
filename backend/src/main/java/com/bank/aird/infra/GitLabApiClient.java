@@ -2,6 +2,7 @@ package com.bank.aird.infra;
 
 import com.bank.aird.common.BusinessException;
 import com.bank.aird.config.GitLabConfig;
+import com.bank.aird.entity.MrReviewNote;
 import com.bank.aird.enums.AncestryState;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,6 +21,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +55,19 @@ public class GitLabApiClient {
     /** 翻页上限：一个 commit 最多 100 页 × 100 条，超过只可能是上游异常地把同一页反复返回。 */
     private static final int MAX_DIFF_PAGES = 100;
 
+    /** discussions 每页条数：GitLab 默认 20，取 100 减少往返（AC20 的"250 条 → 3 次请求"按它算）。 */
+    private static final int DISCUSSION_PAGE_SIZE = 100;
+
+    /**
+     * discussions 翻页上限（护栏思路同 {@link #MAX_DIFF_PAGES}）。
+     *
+     * <p>为什么必须有：{@code callDiscussionPages} 的终止条件之一是"本页不满即停"，
+     * 它依赖上游<b>如实</b>按 per_page 切片。若某个版本忽略 per_page 永远返满页，
+     * 没有上限就是死循环——一次同步把线程和连接全占住。50 页 × 100 条 = 5000 条，
+     * 远超单个 MR 的意见量，触顶即 WARN 并停，按"部分结果"返回。</p>
+     */
+    private static final int MAX_DISCUSSION_PAGES = 50;
+
     private final GitLabConfig gitLabConfig;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -64,6 +83,17 @@ public class GitLabApiClient {
     private final Map<String, String> mockMrSources = new ConcurrentHashMap<>();
     /** MR approve 状态快照（mock：供认领感知测试驱动 approve/unapprove）。 */
     private final Map<String, ApprovalsInfo> mockMrApprovals = new ConcurrentHashMap<>();
+    /**
+     * MR discussions 原始 JSON（mock：键 discussionKey）。
+     *
+     * <p><b>为什么存 raw {@link JsonNode} 而不是解析好的 {@link DiscussionNote}</b>：
+     * 若 mock 直接给出解析结果，解析那段代码在 mock 模式下<b>一次都不会执行</b>——
+     * 于是字段读错（例如把 {@code author.username} 读成 {@code user.username}）在 100%
+     * 的 mock 用例里全绿，只有上真机才炸。存原始 JSON，mock 与真实模式共用同一段解析。</p>
+     */
+    private final Map<String, List<JsonNode>> mockDiscussions = new ConcurrentHashMap<>();
+    /** discussions 失败注入（mock：键 discussionKey → 错误原因），供"拉取失败不写半截"用例。 */
+    private final Map<String, String> mockDiscussionErrors = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> mockMrSeq = new ConcurrentHashMap<>();
     /** compare 结果（mock：键 compareKey）。V37 起回查判「相对基线有没有交付」，测试要能驱动它。 */
     private final Map<String, CompareInfo> mockCompares = new ConcurrentHashMap<>();
@@ -634,6 +664,286 @@ public class GitLabApiClient {
                 node.path("state").asText(null), approvedBy);
     }
 
+    // ---------- 能力：MR 评审意见（discussions，只读） ----------
+
+    /**
+     * 拉取某个 MR 的全部评审意见（{@code GET /projects/:id/merge_requests/:iid/discussions}）。
+     *
+     * <p><b>为什么是 discussions 而不是 notes</b>：GitLab 的 discussions 接口一次覆盖两类意见——
+     * 带 {@code position} 的行内评论与 {@code individual_note} 的整体评论；只调 notes 会丢
+     * {@code position}，于是"哪一行"这个第二段唯一的定位依据就没有了（PRD P0-3）。</p>
+     *
+     * <p><b>这是一个纯读能力</b>：本类中不存在任何向 MR 写 note / 建 discussion 的方法，
+     * 平台对 GitLab 只做镜像（PRD §一 非目标；契约见 {@code MrReviewNoteNoWriteContractTest}）。</p>
+     *
+     * <p><b>分页三重终止</b>（见 {@link #callDiscussionPages}）：本页不满 per_page 即停 /
+     * 本页为空即停 / 达 {@link #MAX_DISCUSSION_PAGES} 页 WARN 后停。
+     * <b>不能复用 {@code callArrayPaged}</b>：那个方法完全靠 {@code X-Next-Page} 页头判断下一页，
+     * 而 mock 模式不过 HTTP、拿不到页头，只会请求 1 次——AC20 的"250 条 → 3 次请求"
+     * 会静默退化成"只拉了 100 条"，且没有任何报错。</p>
+     *
+     * <p><b>容错（U1 未实测的兜底）</b>：单条 note 解析失败只丢该条 + WARN，整批不抛；
+     * {@code system=true} 的系统消息（"added 1 commit"）计入 {@code skippedSystem} 不进结果；
+     * {@code position} 缺失或为空对象一律降级为整体评论，<b>不丢弃</b>。</p>
+     *
+     * @param projectRef 项目 id 或 path
+     * @param mrIid      MR iid（空 → 直接返回空结果，不发请求）
+     * @param token      读凭据
+     */
+    public DiscussionsResult getMergeRequestDiscussions(String projectRef, String mrIid, String token) {
+        if (mrIid == null || mrIid.isBlank()) {
+            return new DiscussionsResult(List.of(), 0, 0, 0);
+        }
+        if (isMock()) {
+            record("getMergeRequestDiscussions " + projectRef + " " + mrIid);
+            String key = discussionKey(projectRef, mrIid);
+            String injected = mockDiscussionErrors.get(key);
+            if (injected != null) {
+                // 抛错而不是返回空列表：空列表在页面上会被读成"这条 MR 上没有意见"，
+                // 而真相是"我们没取到"。AC11 的"失败不写半截"也依赖它真的抛。
+                throw new BusinessException(502, injected);
+            }
+            // 切片模拟分页：让循环与三重终止条件在 mock 下被真实执行一遍，
+            // 否则"翻页"这段代码在 CI 里永远是没跑过的死代码。
+            return callDiscussionPages("mock:" + key, DISCUSSION_PAGE_SIZE,
+                    (page, perPage) -> mockDiscussionPage(key, page, perPage));
+        }
+        String url = base() + "/projects/" + enc(projectRef) + "/merge_requests/"
+                + enc(String.valueOf(mrIid)) + "/discussions";
+        return callDiscussionPages(pathOf(url), DISCUSSION_PAGE_SIZE,
+                (page, perPage) -> fetchDiscussionPage(url, token, page, perPage));
+    }
+
+    /** 一页的取数方式：真实模式走 HTTP，mock 模式走内存切片。两者共用同一段翻页与解析。 */
+    @FunctionalInterface
+    private interface DiscussionPageFetcher {
+        List<JsonNode> fetch(int page, int perPage);
+    }
+
+    /**
+     * 分页拉 discussions 并解析（三重终止条件，缺一不可）。
+     *
+     * <ol>
+     *   <li><b>本页条数 &lt; perPage → 停</b>：250 条按 100/页 切成 100/100/50，第 3 次拿到 50 即停
+     *       （AC20 的"共请求 3 次"就是按这条算的）。</li>
+     *   <li><b>本页为空 → 停</b>：上游按页头翻到尽头时会返回空数组，不必再多打一次。</li>
+     *   <li><b>页数达 {@link #MAX_DISCUSSION_PAGES} → WARN + 停</b>：防上游忽略 per_page 永远返满页。</li>
+     * </ol>
+     *
+     * <p>不加 {@code X-Next-Page} 判断：这个方法的契约是"按 per_page 切片"，mock 与真实都能满足；
+     * 若同时看页头，mock 模式下页头为空会让第 1 页就停，反而破坏 AC20 的一致性。</p>
+     */
+    private DiscussionsResult callDiscussionPages(String label, int perPage, DiscussionPageFetcher fetcher) {
+        List<DiscussionNote> notes = new ArrayList<>();
+        ParseTally tally = new ParseTally();
+        int page = 1;
+        int pagesFetched = 0;
+        while (true) {
+            if (pagesFetched >= MAX_DISCUSSION_PAGES) {
+                log.warn("GitLab discussions 分页达到上限 {} 页，停止翻页（{}）：已取 {} 条，可能仍有未取到的意见",
+                        MAX_DISCUSSION_PAGES, label, notes.size());
+                break;
+            }
+            List<JsonNode> discussions = fetcher.fetch(page, perPage);
+            pagesFetched++;
+            if (discussions == null || discussions.isEmpty()) {
+                break;
+            }
+            for (JsonNode discussion : discussions) {
+                parseDiscussion(discussion, notes, tally);
+            }
+            if (discussions.size() < perPage) {
+                break;
+            }
+            page++;
+        }
+        return new DiscussionsResult(List.copyOf(notes), tally.skippedSystem, tally.failed, pagesFetched);
+    }
+
+    /** 取一页 discussions（真实 HTTP）。非 2xx 一律抛：静默返回空页会把"没取到"写成"没有意见"。 */
+    private List<JsonNode> fetchDiscussionPage(String url, String token, int page, int perPage) {
+        String pageUrl = url + "?per_page=" + perPage + "&page=" + page;
+        try (Response resp = exec("GET", pageUrl, null, token)) {
+            String body = resp.body() == null ? "" : resp.body().string();
+            if (!resp.isSuccessful()) {
+                throw upstreamFailure("GET", pageUrl, resp.code(), body);
+            }
+            JsonNode node = body.isBlank() ? mapper.createArrayNode() : mapper.readTree(body);
+            if (!node.isArray()) {
+                throw new BusinessException(500, "GitLab 返回的 discussions 不是数组：" + pathOf(pageUrl));
+            }
+            List<JsonNode> list = new ArrayList<>();
+            for (JsonNode d : node) {
+                list.add(d);
+            }
+            return list;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("GitLab discussions 分页调用异常 {}", pageUrl, e);
+            throw new BusinessException(503, "GitLab discussions 分页调用失败：" + e.getMessage());
+        }
+    }
+
+    /** mock 下按 per_page 切片（与上游的切片语义一致，才能让"本页不满即停"真的被触发）。 */
+    private List<JsonNode> mockDiscussionPage(String key, int page, int perPage) {
+        List<JsonNode> all = mockDiscussions.getOrDefault(key, List.of());
+        int from = (page - 1) * perPage;
+        if (from < 0 || from >= all.size()) {
+            return List.of();
+        }
+        return new ArrayList<>(all.subList(from, Math.min(from + perPage, all.size())));
+    }
+
+    /**
+     * 解析一条 discussion（内含 1..N 条 note），<b>单条失败不拖垮整批</b>。
+     *
+     * <p>WARN 里只记 discussion id 与原因，<b>不记 body</b>：意见正文是客户的代码评审内容，
+     * 落进平台日志等于把审计证据复制到日志系统，而日志的访问面比库大得多。</p>
+     */
+    private void parseDiscussion(JsonNode discussion, List<DiscussionNote> out, ParseTally tally) {
+        String discussionId = textOf(discussion, "id");
+        JsonNode notes = discussion.path("notes");
+        if (!notes.isArray()) {
+            tally.failed++;
+            log.warn("GitLab discussion 结构异常（缺 notes 数组），跳过整个讨论：discussion={}", discussionId);
+            return;
+        }
+        for (JsonNode note : notes) {
+            try {
+                if (note.path("system").asBoolean(false)) {
+                    // 系统消息（added 1 commit / changed the description）不是人写的意见，
+                    // 留存会淹没列表（AC4）。计入单独计数，不落库也不报错。
+                    tally.skippedSystem++;
+                    continue;
+                }
+                if (!note.hasNonNull("id")) {
+                    throw new IllegalArgumentException("缺 note.id");
+                }
+                long noteId = note.path("id").asLong();
+                String author = noteAuthor(note);
+                if (author == null) {
+                    throw new IllegalArgumentException("缺 author.username");
+                }
+                Instant createdAt = parseGitLabTime(textOf(note, "created_at"));
+                if (createdAt == null) {
+                    throw new IllegalArgumentException("created_at 缺失或不可解析");
+                }
+                Instant updatedAt = parseGitLabTime(textOf(note, "updated_at"));
+                if (updatedAt == null) {
+                    updatedAt = createdAt;
+                }
+                boolean resolvable = note.path("resolvable").asBoolean(false);
+                // "不适用"不是 false：GitLab 没给可解决语义（整体评论）时留 null（PRD U2）。
+                Boolean resolved = resolvable ? Boolean.valueOf(note.path("resolved").asBoolean(false)) : null;
+                String noteType = MrReviewNote.TYPE_OVERALL;
+                String filePath = null;
+                Integer lineNumber = null;
+                JsonNode position = note.path("position");
+                String newPath = position.path("new_path").asText("");
+                String oldPath = position.path("old_path").asText("");
+                if (!newPath.isBlank() || !oldPath.isBlank()) {
+                    noteType = MrReviewNote.TYPE_DIFF;
+                    filePath = !newPath.isBlank() ? newPath : oldPath;
+                    lineNumber = lineOf(position);
+                }
+                out.add(new DiscussionNote(noteId, discussionId, noteType, filePath, lineNumber, author,
+                        noteBody(note), resolved, createdAt, updatedAt));
+            } catch (RuntimeException e) {
+                tally.failed++;
+                log.warn("GitLab discussion note 解析失败（跳过该条，其余照常）：discussion={} 原因={}",
+                        discussionId, e.getMessage());
+            }
+        }
+    }
+
+    /** 行号：{@code new_line} → 空则 {@code old_line} → 都空则 null（删除行的意见只有 old_line）。 */
+    private static Integer lineOf(JsonNode position) {
+        if (position.hasNonNull("new_line")) {
+            return position.path("new_line").asInt();
+        }
+        if (position.hasNonNull("old_line")) {
+            return position.path("old_line").asInt();
+        }
+        return null;
+    }
+
+    /** note 的作者名：discussions 接口用 {@code author.username}，个别版本/形状给 {@code user.username}。 */
+    private static String noteAuthor(JsonNode note) {
+        String author = note.path("author").path("username").asText("");
+        if (!author.isBlank()) {
+            return author;
+        }
+        String user = note.path("user").path("username").asText("");
+        return user.isBlank() ? null : user;
+    }
+
+    /**
+     * 意见正文：REST 的 discussions 接口字段名是 {@code body}，webhook 事件里是 {@code note}。
+     *
+     * <p>两个都读、按 {@code body} 优先：只认一个的话，换一端（webhook ↔ 手工同步）
+     * 同一批意见就会有一半落成空正文——而正文是审计证据，空字符串在页面上看起来只是"这条意见写得短"。</p>
+     */
+    private static String noteBody(JsonNode note) {
+        String body = note.path("body").asText("");
+        if (!body.isEmpty()) {
+            return body;
+        }
+        return note.path("note").asText("");
+    }
+
+    private static String textOf(JsonNode node, String field) {
+        JsonNode v = node.path(field);
+        return v.isValueNode() && !v.isNull() ? v.asText() : null;
+    }
+
+    /**
+     * 解析 GitLab 的时间字面量（<b>只认事实，认不出就返回 null，绝不猜 now</b>）。
+     *
+     * <p>为什么必须容忍多种形状：webhook payload 给的是 {@code "2024-01-02 03:04:05 UTC"}，
+     * REST 接口给的是 ISO-8601（{@code 2024-01-02T03:04:05.123Z}），个别版本还带
+     * {@code +08:00} 偏移。只认一种就会把一半事件判成"时间不可解析"，
+     * 而时间列是 NOT NULL——那等于整个功能在客户环境里一条都收不进来。
+     * 返回 null 由调用方决定是"整条丢弃 + WARN"（解析侧）还是"补一个缺省"（落库侧）。</p>
+     */
+    public static Instant parseGitLabTime(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String value = raw.trim();
+        try {
+            return Instant.parse(value);
+        } catch (RuntimeException ignored) {
+            // 继续尝试其它形状
+        }
+        try {
+            return OffsetDateTime.parse(value).toInstant();
+        } catch (RuntimeException ignored) {
+            // 继续尝试其它形状
+        }
+        for (String pattern : TIME_PATTERNS) {
+            try {
+                return LocalDateTime.parse(value, DateTimeFormatter.ofPattern(pattern))
+                        .toInstant(ZoneOffset.UTC);
+            } catch (RuntimeException ignored) {
+                // 继续尝试下一个形状
+            }
+        }
+        return null;
+    }
+
+    /** {@link #parseGitLabTime} 支持的"无偏移"字面量形状（按出现概率排序）。 */
+    private static final List<String> TIME_PATTERNS = List.of(
+            "yyyy-MM-dd HH:mm:ss 'UTC'",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss");
+
+    /** 解析计数（解析是"逐条跳过、整批不抛"，计数器必须是可累加的外部状态）。 */
+    private static final class ParseTally {
+        private int skippedSystem;
+        private int failed;
+    }
+
     /** 获取仓库归档（tarball/zip）。Mock 模式返回内置样例源码树归档。 */
     public byte[] getProjectArchive(String projectRef, String ref, String format, String token) {
         if (isMock()) {
@@ -827,6 +1137,48 @@ public class GitLabApiClient {
         record("simulateMrMerged " + projectRef + " " + mrIid);
     }
 
+    /**
+     * Mock：播种某 MR 的 discussions（<b>原始 JSON</b>，不是解析好的结果）。
+     *
+     * <p>为什么播 raw JSON：让 mock 与真实模式<b>共用同一段解析代码</b>。若直接播种
+     * {@link DiscussionNote}，解析逻辑在 mock 下永远不执行，字段读错也能全绿——
+     * 这个仓已经在 {@code getCommit} 上栽过一次（单 commit 响应里没有 {@code diff}，
+     * mock 里怎么塞代码就怎么读，两边一起错，直到实机才暴露）。</p>
+     *
+     * <p>播种数量决定分页次数：250 条 + per_page=100 → 100/100/50 共 3 次请求（AC20）。
+     * 超过 {@link #MAX_DISCUSSION_PAGES} 页的部分不会被取到（护栏生效，与真实模式一致）。</p>
+     *
+     * @param projectRef   项目
+     * @param mrIid        MR iid
+     * @param discussions  原始 discussion 数组（每个元素形如 {@code {"id":..,"notes":[..]}}）
+     */
+    public void simulateMockDiscussions(String projectRef, String mrIid, List<JsonNode> discussions) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockDiscussions.put(discussionKey(projectRef, mrIid),
+                discussions == null ? List.of() : List.copyOf(discussions));
+    }
+
+    /**
+     * Mock：让某 MR 的 discussions 读取失败（模拟上游 500 / 超时）。
+     *
+     * <p>用它验证 AC11：失败必须<b>抛</b>，不能落成空列表——空列表会让页面显示
+     * "这条 MR 上暂时没有评审意见"，而真相是没取到。</p>
+     */
+    public void simulateMockDiscussionsFailure(String projectRef, String mrIid, String error) {
+        if (!isMock()) {
+            throw BusinessException.conflict("非 Mock 模式不可使用模拟钩子");
+        }
+        mockDiscussionErrors.put(discussionKey(projectRef, mrIid),
+                error == null || error.isBlank() ? "模拟 discussions 读取失败" : error);
+    }
+
+    /** discussions mock 的键（项目 + MR iid）。 */
+    private static String discussionKey(String projectRef, String mrIid) {
+        return projectRef + "#" + mrIid;
+    }
+
     /** 调用记录快照（Mock 模式断言用）。 */
     public List<String> callLog() {
         synchronized (callLog) {
@@ -852,6 +1204,8 @@ public class GitLabApiClient {
         mockMrSources.clear();
         mockMrApprovals.clear();
         mockMrSeq.clear();
+        mockDiscussions.clear();
+        mockDiscussionErrors.clear();
         synchronized (callLog) {
             callLog.clear();
         }
@@ -1214,5 +1568,37 @@ public class GitLabApiClient {
 
     /** GitLab 用户信息（凭据校验 / 邮箱映射）。 */
     public record UserInfo(boolean valid, String username) {
+    }
+
+    /**
+     * 一条 MR 评审意见（discussions 里的一个 note 解析后的形状）。
+     *
+     * @param gitlabNoteId    GitLab note id（幂等键的一半：与 repoId 组成唯一键）
+     * @param discussionId    GitLab discussion id（可空：不是所有版本都在 payload 里给）
+     * @param noteType        {@code DIFF_NOTE}（带 position）/ {@code OVERALL_NOTE}（无 position）
+     * @param filePath        {@code position.new_path}，空则 {@code old_path}；整体评论为 null
+     * @param lineNumber      {@code position.new_line} → 空则 {@code old_line} → 都空则 null
+     * @param authorUsername  GitLab 账号名
+     * @param body            意见原文，<b>不截断、不改写</b>
+     * @param resolved        <b>照抄</b> GitLab；{@code null} = 不适用（GitLab 未给可解决语义），
+     *                        不是"未解决"。填 false 等于平台替评审人做了判定（PRD U2）
+     * @param gitlabCreatedAt GitLab 侧创建时间
+     * @param gitlabUpdatedAt GitLab 侧更新时间，只作"要不要刷 body"的判据
+     */
+    public record DiscussionNote(long gitlabNoteId, String discussionId, String noteType, String filePath,
+                                 Integer lineNumber, String authorUsername, String body, Boolean resolved,
+                                 Instant gitlabCreatedAt, Instant gitlabUpdatedAt) {
+    }
+
+    /**
+     * 一次 discussions 拉取的结果。
+     *
+     * @param notes         解析成功的意见（保持上游顺序）
+     * @param skippedSystem 被跳过的系统消息条数（{@code system=true}，不是人写的意见）
+     * @param failed        单条解析失败的条数（只丢该条 + WARN，整批不抛）
+     * @param pagesFetched  实际请求的页数（AC20 断言"250 条 → 3 次"，也用于排障时说明"只取到几页"）
+     */
+    public record DiscussionsResult(List<DiscussionNote> notes, int skippedSystem, int failed,
+                                    int pagesFetched) {
     }
 }
