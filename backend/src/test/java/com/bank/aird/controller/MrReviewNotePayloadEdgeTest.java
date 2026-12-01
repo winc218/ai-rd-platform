@@ -45,9 +45,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li><b>正文两个字段名</b>：REST 的 discussions 接口叫 {@code body}、webhook 事件叫 {@code note}。
  *       客户端两种都读，而 webhook 分支只读 {@code note}。本类把"只给 body / 都不给"的结果钉住，
  *       免得将来有人把两条路的容错口径调成不一致却没人发现。
- *       <b>2026-12-01 更新</b>：本类第一版钉住的现状是"REST 侧缺正文 → 落一条空正文"，
- *       与 webhook 侧的"判 MALFORMED 丢弃"不一致。QA 报上来后口径统一为<b>两边都判失败</b>
- *       （空正文在页面上只是"写得短"，但审计证据已经丢了），用例随之改成断言新口径。</li>
+ *       <b>2026-12-01 更新（QA 报口径分叉后统一）</b>：两处结论都变了，且现在两侧一致——
+ *       ① 两个字段<b>都认</b>（顺序 {@code note} → {@code body}）：只给 {@code body} 的 payload
+ *       也能落库，不再是"webhook 丢、REST 存"；
+ *       ② 两个都没有 → 两侧<b>都丢弃</b>（webhook 计 MALFORMED、REST 计 failed），
+ *       不再出现"REST 落一条空正文"。空正文在页面上只是"写得短"，但审计证据已经丢了。</li>
  *   <li><b>时间缺失/不可解析</b>：时间列 NOT NULL，猜 now 等于把"平台何时看见"写成"GitLab 何时写的"。
  *       本类验证两条路的结论一致：<b>整条丢弃</b>（不是落一条时间为空的行）。</li>
  *   <li><b>created_at 缺失但 updated_at 在</b>：实现里两者互为兜底，本类钉住这个兜底真的生效。</li>
@@ -94,14 +96,17 @@ class MrReviewNotePayloadEdgeTest {
     }
 
     @Test
-    @DisplayName("正文只在 body 字段（webhook 形状用错字段名）→ MALFORMED、0 行：宁可 WARN 也别落空正文")
-    void webhookWithBodyFieldOnlyIsMalformed() throws Exception {
+    @DisplayName("正文只在 body 字段 → 照常落库（note / body 两个字段名都认，顺序 note → body）")
+    void webhookWithBodyFieldOnlyIsAccepted() throws Exception {
         JsonNode data = postNote(notePayload(6001L, "只看 body 的正文", "2024-05-06 09:12:31 UTC", false));
 
-        assertEquals(0, data.path("stored").asInt(), "没有 note 字段 = 拿不到正文");
-        assertEquals("MALFORMED", data.path("ignored").asText(),
-                "webhook 分支只读 object_attributes.note；缺正文判 MALFORMED 而不是落一条空正文");
-        assertEquals(0, countNotes(), "一行都不该落");
+        assertEquals(1, data.path("stored").asInt(),
+                "两个字段名都认：只认 note 会让这类 payload 整条丢掉，而 REST 侧同一条却能落库");
+        assertEquals(1, countNotes());
+        assertEquals("只看 body 的正文", jdbcTemplate.queryForObject(
+                        "select body from mr_review_note where repo_id = ? and gitlab_note_id = ?",
+                        String.class, repo.getId(), 6001L),
+                "正文要原样落进来，不能因为字段名不同就落空");
     }
 
     @Test

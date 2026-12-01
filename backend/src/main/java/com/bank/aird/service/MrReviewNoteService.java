@@ -18,7 +18,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -26,11 +25,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * MR 评审意见镜像服务（P0-3 第一段：<b>只做「看见」</b>）。
@@ -88,6 +90,23 @@ public class MrReviewNoteService {
     /** 单页上限：面板一次最多 200 条，防"size=100000"这类入参把整表拉进内存。 */
     private static final int MAX_PAGE_SIZE = 200;
 
+    /**
+     * 同一 MR 并发同步时后来者最多等多久。
+     *
+     * <p>5 秒是"够一次正常同步收完（拉取 + 写 250 行）+ 又不会被用户当成卡死"的量级，
+     * 与既有 {@code GitLabApiClient} 的读超时同数量级。超时即 409，不排队。</p>
+     */
+    private static final long SYNC_LOCK_WAIT_SECONDS = 5L;
+
+    /**
+     * 并发/争用时对外的<b>唯一</b>文案（409）。
+     *
+     * <p><b>不含任何表名、约束名、列名、内部 id</b>：这几个词一个都不能进用户视野
+     * （QA 在并发探针里看到的 500 文案把这些全泄了）。要改这句话，
+     * {@code MrReviewNoteSyncTest} 会逐词断言。</p>
+     */
+    static final String SYNC_BUSY_MESSAGE = "该 MR 正在同步中，请稍后再试。";
+
     private final MrReviewNoteRepository noteRepository;
     private final RepoRepository repoRepository;
     private final CodeGenTaskRepository taskRepository;
@@ -107,6 +126,15 @@ public class MrReviewNoteService {
      * 那时重试拿不到干净的会话，重试也就形同虚设。</p>
      */
     private final TransactionTemplate writeTx;
+
+    /**
+     * 同步串行化锁表，键 = {@code repoId:mrIid}。
+     *
+     * <p>只保护<b>同一仓库的同一个 MR</b>：不同 MR 的同步互不影响（没有理由让两个仓库排队）。
+     * 进程内锁挡不住跨实例并发，那条由事务外层的 {@link DataIntegrityViolationException}
+     * 兜底转 409。</p>
+     */
+    private final Map<String, SyncLock> syncLocks = new ConcurrentHashMap<>();
 
     public MrReviewNoteService(MrReviewNoteRepository noteRepository,
                                RepoRepository repoRepository,
@@ -158,38 +186,44 @@ public class MrReviewNoteService {
         AuthorIndex authors = new AuthorIndex();
         Map<String, Object> attrs = mapOf(body.get("object_attributes"));
         if (attrs.isEmpty()) {
-            return ignore(IGNORED_MALFORMED, "缺 object_attributes", null);
+            return ignore(IGNORED_MALFORMED, "缺 object_attributes", null, null);
         }
         String noteableType = str(attrs.get("noteable_type"));
         if (!"MergeRequest".equals(noteableType)) {
             return ignore(IGNORED_NOT_MERGE_REQUEST_NOTE,
-                    "noteable_type=" + (noteableType == null ? "<空>" : noteableType), null);
+                    "noteable_type=" + (noteableType == null ? "<空>" : noteableType), null, null);
         }
         if (isTrue(attrs.get("system"))) {
-            return ignore(IGNORED_SYSTEM_NOTE, "系统消息不是人写的意见", null);
+            return ignore(IGNORED_SYSTEM_NOTE, "系统消息不是人写的意见", null, null);
         }
         Long gitlabNoteId = longOf(attrs.get("id"));
         Integer mrIid = noteMrIid(body, attrs);
         if (gitlabNoteId == null || mrIid == null) {
             return ignore(IGNORED_MALFORMED,
-                    "缺 note id 或 MR iid（note id=" + gitlabNoteId + "，mrIid=" + mrIid + "）", null);
+                    "缺 note id 或 MR iid（note id=" + gitlabNoteId + "，mrIid=" + mrIid + "）", mrIid, gitlabNoteId);
         }
         Long projectId = projectIdOf(body);
         if (projectId == null) {
-            return ignore(IGNORED_MALFORMED, "缺 project.id", mrIid);
+            return ignore(IGNORED_MALFORMED, "缺 project.id", mrIid, gitlabNoteId);
         }
         Repo repo = repoRepository.findFirstByProjectId(String.valueOf(projectId)).orElse(null);
         if (repo == null) {
             // 没有页面能展示它：落库只会留下一行谁也看不见的数据（AC6）。
-            return ignore(IGNORED_UNKNOWN_PROJECT, "project.id=" + projectId + " 未映射到平台仓库", mrIid);
+            return ignore(IGNORED_UNKNOWN_PROJECT, "project.id=" + projectId + " 未映射到平台仓库", mrIid, gitlabNoteId);
         }
         String author = noteAuthor(body, attrs);
         if (author == null) {
-            return ignore(IGNORED_MALFORMED, "缺 user.username", mrIid);
+            return ignore(IGNORED_MALFORMED, "缺 user.username", mrIid, gitlabNoteId);
         }
+        // 正文两个字段名都认：webhook 事件用 `note`，REST 的 discussions 用 `body`。
+        // 只认 `note` 会让"客户端把 payload 转手给 REST 形状"这类情况整条丢掉，
+        // 而 REST 侧只认 `body` 又会把同一条落成空正文——两条路两个结论（QA 报的口径分叉）。
         String text = str(attrs.get("note"));
         if (text == null) {
-            return ignore(IGNORED_MALFORMED, "缺 object_attributes.note（正文）", mrIid);
+            text = str(attrs.get("body"));
+        }
+        if (text == null) {
+            return ignore(IGNORED_MALFORMED, "缺正文（note / body 两个字段都没有内容）", mrIid, gitlabNoteId);
         }
         Instant createdAt = GitLabApiClient.parseGitLabTime(str(attrs.get("created_at")));
         Instant updatedAt = GitLabApiClient.parseGitLabTime(str(attrs.get("updated_at")));
@@ -202,7 +236,7 @@ public class MrReviewNoteService {
         if (createdAt == null) {
             // 时间列 NOT NULL。猜一个 now() 会让"平台第一次看见它"和"GitLab 侧什么时候写的"
             // 混成同一个数，而这两个数正是 US4 审计口径的全部内容。
-            return ignore(IGNORED_MALFORMED, "created_at/updated_at 缺失或不可解析", mrIid);
+            return ignore(IGNORED_MALFORMED, "created_at/updated_at 缺失或不可解析", mrIid, gitlabNoteId);
         }
 
         MrReviewNote incoming = new MrReviewNote();
@@ -237,69 +271,80 @@ public class MrReviewNoteService {
     /**
      * 按任务拉取一次并落库（幂等）。
      *
-     * <p><b>先拉完再写，且写在自己的独立事务里（{@code REQUIRES_NEW} + 撞键重试一次）</b>：
-     * 拉取在事务之外完成，失败直接抛、一条都不写（AC11）；写入整批一个事务，失败全回滚
-     * （不会留半截）。<b>不把整个方法标 {@code @Transactional}</b>——那是 QA 的并发探针
-     * 打出 500 的根因：唯一键冲突一旦发生，外层事务已被 Spring 标成 rollback-only，
-     * catch 里的"回查 + 转 update"救不回来，只能整批失败，而 {@code GlobalExceptionHandler}
-     * 会把 H2 的原文（表名 + 索引名 + 值）当普通异常抛到界面上。</p>
-     *
-     * <p>所以并发路径现在是：<b>撞键 → 整批重来一次</b>。第二次的"先查后写"会命中
-     * 另一线程/另一实例刚提交的行，退化为 {@code update}，对外表现为
-     * {@code inserted=0, updated=0}（与 AC9 的"紧接着再同步一次"同一形态），而不是 500。
-     * 重试仍撞（罕见的持续争用）→ 409 业务错误，<b>绝不把 SQL / schema 原文抛给用户</b>。</p>
-     *
-     * <p>为什么用重试而不是加锁：进程内锁在多实例部署下不成立（本仓
-     * {@code CodeGenConcurrencyService} 就为这件事要求生产配 Redis）；而"撞了重来一次"
-     * 的正确性与实例数无关，且不会像锁那样把一次慢请求变成别人的等待。</p>
+     * <h3>并发结构（QA 并发探针打出的 500 就是这里修掉的）</h3>
+     * <ol>
+     *   <li><b>按 {@code (repoId, mrIid)} 串行化</b>：{@code tryLock(5s)}。拿到就干，
+     *       <b>拿不到直接 409</b>（{@link #SYNC_BUSY_MESSAGE}）——不排队、不硬扛、更不 500。</li>
+     *   <li><b>拉取在事务外</b>：网络调用不该占着事务与连接。拉取失败直接抛，此时一行未写
+     *       （AC11 的"无半截写入"比之前更强：连事务都还没开）。</li>
+     *   <li><b>写入在 {@code TransactionTemplate} 里</b>：整批一个事务，失败全回滚。</li>
+     *   <li><b>方法本身不是 {@code @Transactional}</b>：{@code @Transactional} 方法内部
+     *       catch 不到"已被标 rollback-only"的事务，兜底必须站在事务边界<b>外面</b>——
+     *       这是那次 500 的根因，不是风格问题。</li>
+     *   <li><b>事务外层再 catch 一次 {@link DataIntegrityViolationException} → 同一个 409</b>：
+     *       进程内锁在多实例部署下无效，这条是跨实例的兜底。<b>绝不能让它冒成 500</b>——
+     *       那样 H2 的原文（表名、约束名、列名、内部雪花 id）会直接出现在界面上。</li>
+     * </ol>
      *
      * <p><b>本版不做 60s 限流</b>：AC9 要求"紧接着再同步一次"必须成功（返回 inserted=0/updated=0），
-     * 与"同任务 60s 内最多一次"直接冲突。AC12 本次标"否"，限流留 P1（设计 §八-2）。</p>
+     * 与"同任务 60s 内最多一次"直接冲突。AC12 本次标"否"，限流留 P1（设计 §八-2）。
+     * 注意"同一时刻只允许一个在跑"与"60s 内只允许一次"是两件事：前者是并发控制，
+     * 后者是限流；串行化后的第二次请求会正常返回 inserted=0，AC9 依然成立。</p>
      *
      * @param taskId 任务 id
      * @return 六项回执
      */
     public MrReviewNoteSyncVO syncForTask(Long taskId) {
         TaskRef ref = resolveTaskRef(taskId);
-        // ① 先拉完：这一步在事务之外。失败即抛，后续一行都不会写（AC11）。
-        GitLabApiClient.DiscussionsResult result =
-                gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
-        // ② 再写：整批一个独立事务，撞键整批重来一次。
-        AuthorIndex authors = new AuthorIndex();
-        WriteCounts counts = writeWithRetry(ref, result.notes(), authors);
-        return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
-                result.skippedSystem(), result.failed(), Instant.now().toString());
-    }
-
-    /**
-     * 整批写入，撞唯一键重试一次。
-     *
-     * <p>重试不用同一个实体列表：第一次回滚后那些实体已是游离态，`save` 会走 merge
-     * （额外 SELECT），重建反而更干净——映射本身是纯函数。</p>
-     */
-    private WriteCounts writeWithRetry(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes,
-                                       AuthorIndex authors) {
+        String lockKey = lockKey(ref);
+        // 引用计数：等待者归零时把锁从表里摘掉，否则同步过的每个 MR 都留一把锁，map 只增不减。
+        SyncLock entry = syncLocks.compute(lockKey, (key, current) -> {
+            SyncLock target = current == null ? new SyncLock() : current;
+            target.waiters.incrementAndGet();
+            return target;
+        });
+        boolean locked = false;
         try {
-            return writeOnce(ref, notes, authors);
-        } catch (DataIntegrityViolationException first) {
-            // 并发重复（另一线程点同步 / webhook 同一秒插了同一条）。整批重来一次即可，
-            // 因为第二次的"先查后写"一定能看见对方已提交的行。
-            log.warn("MR 评审意见同步撞唯一键（并发重复投递），整批重试一次：repo={} mr={} 原因={}",
-                    ref.repoId(), ref.mrIid(), rootMessage(first));
-            try {
-                return writeOnce(ref, notes, authors);
-            } catch (DataIntegrityViolationException again) {
-                // 不能把 SQL / schema 原文（含表名、索引名、主键值）抛给用户：
-                // 那是内部结构，既不安全也没法让用户做任何有用的事。
-                log.error("MR 评审意见同步重试后仍撞唯一键，放弃本次同步：repo={} mr={}",
-                        ref.repoId(), ref.mrIid(), again);
-                throw BusinessException.conflict("该 MR 的评审意见正在被另一次同步写入，请稍后刷新查看。");
+            locked = entry.lock.tryLock(SYNC_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!locked) {
+                log.warn("同一 MR 的同步正在运行，{}s 内未拿到锁，拒绝本次请求：repo={} mr={}",
+                        SYNC_LOCK_WAIT_SECONDS, ref.repoId(), ref.mrIid());
+                throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
             }
+            // ① 拉取：事务外、网络调用。失败即抛，一行未写（AC11）。
+            GitLabApiClient.DiscussionsResult result =
+                    gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
+            // ② 写入：整批一个事务。
+            WriteCounts counts;
+            try {
+                counts = writeInTx(ref, result.notes(), new AuthorIndex());
+            } catch (DataIntegrityViolationException violation) {
+                // 锁是进程内的，跨实例时挡不住。这条兜底保证"最坏也只是让用户再点一次"，
+                // 而不是把库结构吐到界面上。明细只进日志。
+                log.error("MR 评审意见同步撞唯一键（疑似跨实例并发写入），本次拒绝：repo={} mr={} 原因={}",
+                        ref.repoId(), ref.mrIid(), rootMessage(violation));
+                throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
+            }
+            return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
+                    result.skippedSystem(), result.failed(), Instant.now().toString());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
+        } finally {
+            if (locked) {
+                entry.lock.unlock();
+            }
+            syncLocks.compute(lockKey, (key, current) -> {
+                if (current != entry) {
+                    return current;
+                }
+                return entry.waiters.decrementAndGet() <= 0 && !entry.lock.isLocked() ? null : current;
+            });
         }
     }
 
-    /** 一次完整的批量写入（一个事务）。任何一条失败都整批回滚。 */
-    private WriteCounts writeOnce(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes,
+    /** 一次完整的批量写入（一个独立事务）。任何一条失败都整批回滚。 */
+    private WriteCounts writeInTx(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes,
                                   AuthorIndex authors) {
         WriteCounts counts = writeTx.execute(status -> {
             int inserted = 0;
@@ -312,6 +357,22 @@ public class MrReviewNoteService {
             return new WriteCounts(inserted, updated);
         });
         return counts == null ? new WriteCounts(0, 0) : counts;
+    }
+
+    /** 锁表的键：<b>同一仓库的同一个 MR</b> 才互斥，不同 MR 互不影响。 */
+    private static String lockKey(TaskRef ref) {
+        return ref.repoId() + ":" + ref.mrIid();
+    }
+
+    /**
+     * 一把同步锁 + 等待者计数。
+     *
+     * <p>计数只用于"没人等了就摘掉"，不能让表随 MR 数量无限增长；
+     * 增删都在 {@code ConcurrentHashMap.compute} 里完成，因此计数不会读到别人的中间态。</p>
+     */
+    private static final class SyncLock {
+        private final ReentrantLock lock = new ReentrantLock();
+        private final AtomicInteger waiters = new AtomicInteger(0);
     }
 
     /** 一次批量写入的计数。 */
@@ -335,15 +396,15 @@ public class MrReviewNoteService {
                 ref.repoId(), ref.mrIid(), PageRequest.of(safePage - 1, safeSize));
         long total = noteRepository.countByRepoIdAndMrIid(ref.repoId(), ref.mrIid());
         long resolvedCount = noteRepository.countByRepoIdAndMrIidAndResolvedTrue(ref.repoId(), ref.mrIid());
-        // 「最近同步」必须取<b>全体行</b> updated_at 的最大值，不能取当前页的最大值：
+        // 「最近同步」取<b>全体行</b> updated_at 的最大值，不能取当前页的最大值：
         // 意见是按 GitLab 创建时间排序的，最近被写入的那条未必落在当前页——按页取会让
         // 用户翻到第二页时看到"最近同步"比第一页更早，从而以为同步在倒退。
-        List<MrReviewNote> all = noteRepository.findByRepoIdAndMrIidOrderByGitlabCreatedAtAscIdAsc(
-                ref.repoId(), ref.mrIid(), Pageable.unpaged()).getContent();
-        MrReviewNote latest = all.stream()
-                .max(Comparator.comparing(MrReviewNote::getUpdatedAt,
-                        Comparator.nullsFirst(Comparator.naturalOrder())))
-                .orElse(null);
+        // 但也不能为了算这个最大值把 5000 行全水合出来（上一版就是这么写的，翻第 2/3 页照做）：
+        // 一条聚合查询 + 一条"取最新那一行"的查询即可，反正只需要它俩。
+        Instant lastSyncedAt = noteRepository.findLastWrittenAt(ref.repoId(), ref.mrIid());
+        String lastSource = lastSyncedAt == null ? null
+                : noteRepository.findFirstByRepoIdAndMrIidOrderByUpdatedAtDesc(ref.repoId(), ref.mrIid())
+                        .map(MrReviewNote::getSource).orElse(null);
 
         List<MrReviewNoteVO> diffNotes = new ArrayList<>();
         List<MrReviewNoteVO> overallNotes = new ArrayList<>();
@@ -355,9 +416,7 @@ public class MrReviewNoteService {
             }
         }
         return new MrReviewNotePageVO(ref.mrIidText(), total, resolvedCount,
-                latest == null ? null : MrReviewNoteVO.iso(latest.getUpdatedAt()),
-                latest == null ? null : latest.getSource(),
-                diffNotes, overallNotes, safePage, safeSize);
+                MrReviewNoteVO.iso(lastSyncedAt), lastSource, diffNotes, overallNotes, safePage, safeSize);
     }
 
     // ==================== 幂等写入 ====================
@@ -565,10 +624,19 @@ public class MrReviewNoteService {
 
     // ==================== 解析辅助 ====================
 
-    private IngestResult ignore(String reason, String detail, Integer mrIid) {
-        // 一律 WARN 而不是 ERROR：这是"这条事件与我无关"的正常形态，不是故障。
-        // 日志里带 mrIid（有的话）便于事后回答"那条意见为什么没进来"。
-        log.warn("GitLab note 事件未处理：reason={} detail={} mrIid={}", reason, detail, mrIid);
+    /**
+     * 记一笔"这条事件与我无关"并返回 ignored 结果。
+     *
+     * <p><b>note id 必须进日志</b>（有则记）：出问题时人手里只有 GitLab 页面上那串 note id，
+     * 拿它才能在日志里定位"到底是哪一条被丢了、为什么"。只记 mrIid 的话，
+     * 一个 MR 上几十条意见里丢了一条，等于查不出来。</p>
+     *
+     * <p>一律 WARN 而不是 ERROR：这是"这条事件与我无关"的正常形态，不是故障。
+     * <b>绝不记 body</b>——评审正文是客户内容，日志的访问面比库大得多。</p>
+     */
+    private IngestResult ignore(String reason, String detail, Integer mrIid, Long gitlabNoteId) {
+        log.warn("GitLab note 事件未处理：reason={} detail={} mrIid={} noteId={}",
+                reason, detail, mrIid, gitlabNoteId);
         return new IngestResult(0, 0, 0, reason);
     }
 

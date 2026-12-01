@@ -886,21 +886,23 @@ public class GitLabApiClient {
     }
 
     /**
-     * 意见正文：REST 的 discussions 接口字段名是 {@code body}，webhook 事件里是 {@code note}。
+     * 意见正文：webhook 事件字段名是 {@code note}，REST 的 discussions 接口是 {@code body}。
      *
-     * <p>两个都读、按 {@code body} 优先：只认一个的话，换一端（webhook ↔ 手工同步）
-     * 同一批意见就会有一半落成空正文——而正文是审计证据，空字符串在页面上看起来只是"这条意见写得短"。</p>
+     * <p><b>两个都读，顺序 {@code note} → {@code body}</b>，与 webhook 分支逐字同一套规则：
+     * 同一条意见从两条路进来必须得到同一个结论。只认一个的话，换一端（webhook ↔ 手工同步）
+     * 同一批意见就会有一半落成空正文——而正文是审计证据，空字符串在页面上看起来只是
+     * "这条意见写得短"。</p>
      *
-     * <p><b>两个都没有 → 调用方按解析失败处理（{@code failed++}）</b>，与 webhook 侧
-     * 「缺 note → MALFORMED」同一口径。曾有一版这里是"落一条空正文"，
+     * <p><b>两个都没有 → 按解析失败处理（{@code failed++}）</b>，与 webhook 侧
+     * 「缺正文 → MALFORMED」同一口径。曾有一版这里是"落一条空正文"，
      * 于是同一条 note 从 webhook 进来被丢掉、从手工同步进来却留下一行空壳——两条路两个结论。</p>
      */
     private static String noteBody(JsonNode note) {
-        String body = note.path("body").asText("");
-        if (!body.isEmpty()) {
-            return body;
+        String text = note.path("note").asText("");
+        if (!text.isBlank()) {
+            return text;
         }
-        return note.path("note").asText("");
+        return note.path("body").asText("");
     }
 
     private static String textOf(JsonNode node, String field) {

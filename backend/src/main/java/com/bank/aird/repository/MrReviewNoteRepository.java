@@ -4,7 +4,9 @@ import com.bank.aird.entity.MrReviewNote;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -37,4 +39,25 @@ public interface MrReviewNoteRepository extends JpaRepository<MrReviewNote, Long
 
     /** 其中 GitLab 侧已标记 resolved=true 的条数（页面"已解决 N"）。 */
     long countByRepoIdAndMrIidAndResolvedTrue(Long repoId, Integer mrIid);
+
+    /**
+     * 该 MR 最后一次被写入的时间（面板恒定显示的「最近同步」）。
+     *
+     * <p><b>为什么必须是一条聚合查询</b>：上一版用 {@code Pageable.unpaged()} 把该 MR 的全量行
+     * 水合出来只为取一个最大值——单 MR 上限 5000 行（50 页 × 100），翻第 2/3 页还会再来一次。
+     * 取一个标量不该付出把整表读进内存的代价。</p>
+     *
+     * <p>返回 {@code null} = 该 MR 一行都没有（从未同步过），页面据此显示"还没有同步过"，
+     * 而不是编一个时间。</p>
+     */
+    @Query("select max(n.updatedAt) from MrReviewNote n where n.repoId = ?1 and n.mrIid = ?2")
+    Instant findLastWrittenAt(Long repoId, Integer mrIid);
+
+    /**
+     * 最后一次被写入的那一行（只为拿它的 {@code source}）。
+     *
+     * <p>只取 1 行（{@code findFirst}），不再水合全量。同一时刻被写多行时取其一——它们的来源
+     * 必然相同（一次同步只用一个 source），所以取哪一行都不影响结论。</p>
+     */
+    Optional<MrReviewNote> findFirstByRepoIdAndMrIidOrderByUpdatedAtDesc(Long repoId, Integer mrIid);
 }
