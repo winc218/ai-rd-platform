@@ -3,6 +3,17 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-01 22:51 校准（P0-3 第一段「看见」落地，基线 `3fd86f1`）**
+> - **后端全量**：**`Tests run: 1684, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**（QA 在独占环境独立跑，非工程师自报）。较 12-01 凌晨的 1631 **+53**。
+> - **Flyway 当前是 V49**（`V49__mr_review_note.sql`）。V48 被 P0-2 的 Skill 模板基线占用，V49 是 MR 评审意见表 + 新权限点。
+> - **前端契约脚本 24 个**（`*.test.mjs` 22 + `verify-*.mjs` 2），新增 `mr-review-note-contract.test.mjs` **118 条**；`tsc --noEmit` 0 错误。
+> - **P0-3 第一段交付**：webhook 收 note/discussion → `mr_review_note` 落库 → 任务详情页「评审意见」面板（按文件/行号/作者/内容/是否已解决展示）+ 手工「同步一次」补齐。**零侵入**：不改任何既有写入路径、不新增任务状态、不向 GitLab 写任何东西。
+> - ⚠️ **本段最大陷阱（已写进代码注释，勿踩）**：GitLab note 事件里 `object_attributes.iid` 是**这条 note 自己的 iid**，不是 MR 的 iid。既有 `resolveMrIid` 读的正是它，复用会把意见**静默挂到错误的 MR**、不报错不告警。取值顺序必须是 `merge_request.iid` → `object_attributes.noteable_iid` → 缺失判 MALFORMED（200 + WARN，不落库）。
+> - ⚠️ **第二段（AI 响应评审意见）被 P0-2 护栏正面挡住**：`FileLevelRetryService` 只接受 `GENERATED/FAILED/BLOCKED/TERMINATED`（`:84-86`），已推进仓库的一律拒绝，理由见 `PUSHED_GUIDANCE`（`:110-113`）"不允许只改库不重推，否则两份真相"。要做"改完推回同一 MR"，必须先引入**同一任务第 n 版产物**的概念，不是接条链的事。
+> - **并发写入的定案形态**：拉取（事务外）→ `writeWithRetry`（撞唯一键整批重试一次）→ 仍撞才 409。**刻意不加进程内锁**，依据是变异实验：把锁短路成"形同虚设"后全部用例仍绿，而 `tryLock` 5 秒超时会给大 MR 的慢同步新增一个 409。代码注释里写了"为什么没有锁"，防止后人好心加回来。
+> - **防泄露守卫的正确形态**：409 文案只许引用**全大写常量**（`^[A-Z][A-Z0-9_]*$`），判据按**括号配对**取实参，出现 `+`/方法调用/`String.format`/多参即失败；且**守卫自带自检用例**（把泄露写法喂给判据必须判违规）。教训：早先版本靠"枚举坏变量名"（`getMessage`/`cause`），换个形参名（`again`）就绕过去了。
+> - **未做 / 不可宣称**：**AC21 真机未验证**——需客户 GitLab CE 14.10.5 上写 1 条行内 + 1 条整体评论，确认 30 秒内落库、且**挂在正确的 MR 上**（同仓库第二条 MR 不串挂）。mock 全绿替代不了，因此当前状态是**可进联调、不可交付客户**。交付动作另有一步在客户端：GitLab webhook 勾上 `Comments`（URL 与 Secret 不改），漏勾等于功能没上线。
+>
 > **2026-12-01 01:30 校准（P0-2 完整性校验落地，本会话实跑，非引用）**
 > - **后端全量**：`mvn -o -B clean test` → **`Tests run: 1631, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 11-30 的 1622 **+9**（`SkillContentIntegrityTest` 7 条 + 回填 2 条）。
 > - **Flyway 当前是 V48**（`V48__skill_template_sha256.sql`）。
