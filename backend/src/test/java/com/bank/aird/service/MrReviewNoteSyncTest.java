@@ -8,6 +8,7 @@ import com.bank.aird.dto.repo.RepoCreateRequest;
 import com.bank.aird.entity.CodeGenTask;
 import com.bank.aird.entity.MrReviewNote;
 import com.bank.aird.entity.Repo;
+import com.bank.aird.entity.User;
 import com.bank.aird.enums.CodeGenMode;
 import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.RepoType;
@@ -433,8 +434,17 @@ class MrReviewNoteSyncTest {
         }
     }
 
+    /**
+     * <b>这条只守「措辞」，不是「不泄露」的守卫</b>（QA 的提醒，2026-12-01）。
+     *
+     * <p>它检查的是常量字符串本身长什么样，对<b>抛出处</b>永远无感——
+     * 有人把 throw 改成 {@code conflict(SYNC_BUSY_MESSAGE + rootMessage(again))}，这条照样绿。
+     * 真正的守卫是 {@code MrReviewNoteNoLeakContractTest.conflictThrowSitesAreBareConstants}
+     * （判据为"实参必须是裸常量"，并自带守卫自检）。两条分工：这里管文案好不好读，
+     * 那里管结构上泄露不了。</p>
+     */
     @Test
-    @DisplayName("并发被拒的唯一文案：不含表名 / 约束名 / 内部 id（QA 看到的 500 文案把这些全泄了）")
+    @DisplayName("并发被拒的文案措辞：不含表名 / 约束名 / 内部 id（结构上的守卫在 NoLeakContractTest）")
     void busyMessageLeaksNoInternalDetail() {
         assertNoInternalDetail(MrReviewNoteService.SYNC_BUSY_MESSAGE);
         assertTrue(MrReviewNoteService.SYNC_BUSY_MESSAGE.contains("正在同步中"),
@@ -449,6 +459,60 @@ class MrReviewNoteSyncTest {
             assertFalse(text.contains(leaked),
                     "错误文案里出现了库内部字样「" + leaked + "」：" + text);
         }
+    }
+
+    @Test
+    @DisplayName("作者是平台登记的 GitLab 账号 → author_is_platform_user=true（该字段只作展示，不参与授权）")
+    void platformAuthorIsFlagged() {
+        // 用一个本次运行独有的账号名，保证 true 只能来自这一行用户（而不是库里别人的映射）
+        String gitLabUsername = "note-author-" + System.nanoTime();
+        User author = new User();
+        author.setId(idGenerator.nextId());
+        author.setUsername("mr-note-user-" + System.nanoTime());
+        author.setPasswordHash("not-a-real-hash");
+        author.setName("李评审");
+        author.setRole("DEVELOPER");
+        author.setGitAccountRef(gitLabUsername);
+        author.setActive(true);
+        author.setCreatedAt(Instant.now());
+        author.setUpdatedAt(Instant.now());
+        userRepository.save(author);
+        try {
+            gitLabApiClient.simulateMockDiscussions(PROJECT_ID, MR_IID,
+                    List.of(oneNoteDiscussion(960L, "平台用户写的意见", gitLabUsername)));
+
+            mrReviewNoteService.syncForTask(taskId);
+
+            MrReviewNote stored = noteRepository
+                    .findFirstByRepoIdAndGitlabNoteId(repo.getId(), 960L).orElseThrow();
+            assertTrue(Boolean.TRUE.equals(stored.getAuthorIsPlatformUser()),
+                    "作者在 users.git_account_ref 里能对上 → 必须标 true，否则页面会对着平台用户显示"
+                            + "「该账号未在平台登记」");
+            assertEquals(gitLabUsername, stored.getAuthorUsername(), "标记改了也不能改作者名本身");
+        } finally {
+            userRepository.deleteById(author.getId());
+        }
+    }
+
+    /** 造一条指定作者的行内意见。 */
+    private JsonNode oneNoteDiscussion(long noteId, String body, String authorUsername) {
+        ObjectNode note = mapper.createObjectNode();
+        note.put("id", noteId);
+        note.put("body", body);
+        note.putObject("author").put("username", authorUsername);
+        note.put("created_at", "2024-05-06T09:12:31.000Z");
+        note.put("updated_at", "2024-05-06T09:12:31.000Z");
+        note.put("system", false);
+        note.put("resolvable", true);
+        note.put("resolved", false);
+        ObjectNode position = note.putObject("position");
+        position.put("old_path", "src/main/java/com/bank/order/pay/PayService.java");
+        position.put("new_path", "src/main/java/com/bank/order/pay/PayService.java");
+        position.put("new_line", 20);
+        ObjectNode discussion = mapper.createObjectNode();
+        discussion.put("id", "d" + noteId);
+        discussion.putArray("notes").add(note);
+        return discussion;
     }
 
     // ==================== 脚手架 ====================

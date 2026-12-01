@@ -9,27 +9,34 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 「内部信息不泄露」的<b>结构性</b>契约（QA 变异 M10 暴露的缺口）。
+ * 「内部信息不泄露」的<b>结构性</b>契约。
  *
  * <h3>为什么不能只断言那句文案常量</h3>
  * <p>只断言 {@code SYNC_BUSY_MESSAGE} 的内容，管不住<b>抛出处</b>有没有把异常原文拼进去：
  * 把 {@code throw BusinessException.conflict(SYNC_BUSY_MESSAGE)} 改成
- * {@code conflict(SYNC_BUSY_MESSAGE + e.getMessage())}，常量断言照样绿，而界面上又会出现
- * 表名 / 约束名 / 列名 / 内部雪花 id —— QA 在并发探针里见过的那段 500 文案。
- * 所以这里断言的不是"文案长什么样"，而是"文案<u>只能</u>来自常量"。</p>
+ * {@code conflict(SYNC_BUSY_MESSAGE + rootMessage(again))}，常量断言照样绿，而界面上又会出现
+ * 表名 / 约束名 / 列名 / 内部雪花 id —— QA 在并发探针里见过的那段 500 文案。</p>
  *
- * <h3>三条判据</h3>
- * <ol>
- *   <li>全类<b>没有任何</b> {@code conflict("…")} 字面量：409 的文案只能引用常量；</li>
- *   <li>任何 {@code BusinessException} 抛出点都不拼 {@code getMessage()} / 异常变量；</li>
- *   <li>任何 {@code log.*} 调用都不带正文（评审正文是客户内容，日志访问面比库大），
- *       且客户端解析失败的 WARN 里只记 discussion id 与原因。</li>
- * </ol>
+ * <h3>第一版为什么失效（QA 的 M10 就是打穿它）</h3>
+ * <p>第一版按<b>变量名字样</b>判断（{@code getMessage} / {@code getCause} / {@code violation} /
+ * {@code exception} / {@code cause}）——那是枚举，枚举永远漏。M10 写的是
+ * {@code conflict(SYNC_BUSY_MESSAGE + rootMessage(again))}：形参叫 {@code again}、
+ * 取根因的 helper 叫 {@code rootMessage}，<b>五个词一个都没命中</b>，
+ * 四条契约全绿而界面照泄。</p>
+ *
+ * <p>现在的判据不看"里面出现了什么"，只看<b>实参长什么样</b>：
+ * 必须是一个<b>裸常量标识符</b>（{@code ^[A-Z][A-Z0-9_]*$}）。拼接、字面量、方法调用
+ * 一律违规 —— <b>拼接在结构上无处可写</b>。另有一条：取根因的 helper 只许出现在 {@code log.} 语句里。</p>
+ *
+ * <p>这两条判据自带<b>守卫自检</b>（本类最后两个用例）：把 M10 的写法喂给判据，必须判违规。
+ * 没有这一步，守卫自己失效时没人知道——QA 就是这么发现第一版是空壳的。</p>
  */
 class MrReviewNoteNoLeakContractTest {
 
@@ -38,46 +45,37 @@ class MrReviewNoteNoLeakContractTest {
     private static final Path CLIENT =
             Path.of("src/main/java/com/bank/aird/infra/GitLabApiClient.java");
 
+    /** 所有 {@code BusinessException.conflict(...)} 调用（单行断言够用：本类里没有跨行的 throw）。 */
+    private static final Pattern CONFLICT_CALL =
+            Pattern.compile("BusinessException\\.conflict\\(([^)]*)\\)");
+
+    /** 允许的实参形态：全大写常量标识符，别无他物。 */
+    private static final Pattern BARE_CONSTANT = Pattern.compile("[A-Z][A-Z0-9_]*");
+
     @Test
-    @DisplayName("409 文案只能来自常量：服务里不存在 conflict(\"…\") 这样的字面量")
-    void conflictMessageMustComeFromAConstant() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (String line : codeLinesOnly(read(SERVICE))) {
-            // conflict(" 开头的实参 = 现场拼字符串。允许 conflict(CONSTANT)。
-            if (line.contains("conflict(\"")) {
-                offenders.add(line.trim());
-            }
-        }
+    @DisplayName("409 的实参必须是裸常量：拼接、字面量、方法调用一律违规")
+    void conflictThrowSitesAreBareConstants() throws IOException {
+        List<String> offenders = conflictViolations(codeLinesOnly(read(SERVICE)));
         assertTrue(offenders.isEmpty(),
-                "409 的文案出现了字面量，意味着有人可以在 throw 处现场拼异常原文：\n"
+                "409 的抛出点实参不是裸常量 —— 只要允许「常量 + 别的什么」，"
+                        + "就一定能拼出表名/约束名/内部 id：\n" + String.join("\n", offenders));
+    }
+
+    @Test
+    @DisplayName("取根因的 helper 只许出现在 log 语句里：它出现在 throw 里就等于泄露")
+    void rootCauseHelperNeverReachesTheUser() throws IOException {
+        List<String> offenders = rootMessageOutsideLogs(codeLinesOnly(read(SERVICE)));
+        assertTrue(offenders.isEmpty(),
+                "rootMessage(...) 跑出了日志（它取的是 H2 原文，含表名/索引名/主键值）：\n"
                         + String.join("\n", offenders));
     }
 
     @Test
-    @DisplayName("抛出点不拼异常原文：BusinessException 那几行不许出现 getMessage / 异常变量")
-    void throwSitesDoNotConcatenateExceptionDetail() throws IOException {
-        List<String> offenders = new ArrayList<>();
-        for (String line : codeLinesOnly(read(SERVICE))) {
-            if (!line.contains("BusinessException.")) {
-                continue;
-            }
-            for (String leaked : List.of("getMessage", "getCause", "violation", "exception", "cause")) {
-                if (line.contains(leaked)) {
-                    offenders.add(line.trim() + "   ← 含 " + leaked);
-                }
-            }
-        }
-        assertTrue(offenders.isEmpty(),
-                "抛出点把异常细节拼进了用户可见的错误信息（会把表名/约束名/内部 id 带到界面上）：\n"
-                        + String.join("\n", offenders));
-    }
-
-    @Test
-    @DisplayName("并发文案只有一个常量，且被三个出口共用")
+    @DisplayName("并发文案只有一个常量，且被多个出口共用")
     void busyMessageIsSingleConstant() throws IOException {
         String source = read(SERVICE);
         int declarations = count(source, "static final String SYNC_BUSY_MESSAGE");
-        assertTrue(declarations == 1, "并发文案应当只有一个常量声明，实际 " + declarations + " 处");
+        assertEquals(1, declarations, "并发文案应当只有一个常量声明");
         int usages = count(source, "BusinessException.conflict(SYNC_BUSY_MESSAGE)");
         assertTrue(usages >= 2,
                 "「拿不到锁」与「重试后仍撞」两个出口要共用同一个常量，实际引用 " + usages + " 处");
@@ -101,7 +99,107 @@ class MrReviewNoteNoLeakContractTest {
                 "日志里出现了评审正文（或取正文的调用）：\n" + String.join("\n", offenders));
     }
 
+    // ==================== 守卫自检 ====================
+
+    @Test
+    @DisplayName("守卫自检：M10 的写法（常量 + rootMessage(again)）必须被判违规")
+    void guardCatchesTheMutationThatSlippedThroughNameBasedChecks() {
+        assertEquals(List.of(),
+                conflictViolations(List.of("throw BusinessException.conflict(SYNC_BUSY_MESSAGE);")),
+                "裸常量必须放行");
+        assertEquals(List.of(),
+                conflictViolations(List.of("throw BusinessException.conflict(NO_MR_MESSAGE);")),
+                "另一个合法常量也要放行");
+
+        List<String> m10 = conflictViolations(List.of(
+                "throw BusinessException.conflict(SYNC_BUSY_MESSAGE + rootMessage(again));"));
+        assertEquals(1, m10.size(),
+                "M10 的写法必须被判违规。第一版按「变量名叫不叫 getMessage/violation」判断，"
+                        + "而实际形参叫 again、helper 叫 rootMessage —— 词表一个都没命中，"
+                        + "4 条契约全绿而界面照泄");
+
+        assertEquals(1, conflictViolations(List.of(
+                        "throw BusinessException.conflict(\"现场拼的文案\");")).size(),
+                "字面量也要判违规（文案必须来自常量）");
+        assertEquals(1, conflictViolations(List.of(
+                        "throw BusinessException.conflict(rootMessage(e));")).size(),
+                "直接拿根因当文案同样违规");
+    }
+
+    @Test
+    @DisplayName("守卫自检：rootMessage 出现在 throw 里要判违规，出现在 log 里要放行")
+    void guardKnowsWhereRootCauseHelperIsAllowed() {
+        assertEquals(1, rootMessageOutsideLogs(List.of(
+                "throw new IllegalStateException(rootMessage(again));")).size(), "throw 里必须判违规");
+        assertEquals(0, rootMessageOutsideLogs(List.of(
+                "log.error(\"撞键：\", rootMessage(again));")).size(), "日志里放行");
+        assertEquals(0, rootMessageOutsideLogs(List.of(
+                "private static String rootMessage(Throwable error) {")).size(), "声明行放行");
+        assertEquals(0, rootMessageOutsideLogs(List.of(
+                "            log.warn(\"撞键：repo={}\",",
+                "                    ref.repoId(), rootMessage(first));")).size(),
+                "跨行调用（参数换行）也要放行 —— 第一版按行判断会把这种正确写法误判成违规");
+    }
+
+    // ==================== 判据（真实文件与"守卫自检"共用同一份实现） ====================
+
+    /**
+     * 找出"409 文案不是裸常量"的调用。
+     *
+     * <p>判据看的是<b>实参长什么样</b>而不是"实参里出现了哪些词"：后者是枚举，枚举永远漏
+     * （见类注释）。这里只接受 {@code ^[A-Z][A-Z0-9_]*$}，于是拼接在结构上无处可写。</p>
+     */
+    static List<String> conflictViolations(List<String> codeLines) {
+        List<String> offenders = new ArrayList<>();
+        for (String line : codeLines) {
+            Matcher matcher = CONFLICT_CALL.matcher(line);
+            while (matcher.find()) {
+                String argument = matcher.group(1).trim();
+                if (!BARE_CONSTANT.matcher(argument).matches()) {
+                    offenders.add(line.trim() + "   ← 实参是「" + argument + "」");
+                }
+            }
+        }
+        return offenders;
+    }
+
+    /**
+     * 找出"取根因的 helper 跑出了日志"的调用。
+     *
+     * <p><b>按语句而不是按行判断</b>：真实代码里 {@code rootMessage(first)} 位于一行 log 调用的
+     * 参数换行上，按行看它所属的那一行并没有 {@code log.} —— 第一版把这种正确写法误判成违规。
+     * 这里回看到上一个分号，整段语句里出现 {@code log.} 才放行。</p>
+     */
+    static List<String> rootMessageOutsideLogs(List<String> codeLines) {
+        String code = String.join("\n", codeLines);
+        List<String> offenders = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int at = code.indexOf("rootMessage(", from);
+            if (at < 0) {
+                return offenders;
+            }
+            from = at + "rootMessage(".length();
+            String prefix = code.substring(Math.max(0, at - 40), at);
+            if (prefix.contains("String ")) {
+                // 声明本身，不是调用
+                continue;
+            }
+            int statementStart = code.lastIndexOf(';', at) + 1;
+            String statement = code.substring(Math.min(statementStart, at), at);
+            if (!statement.contains("log.")) {
+                offenders.add(lineAt(code, at));
+            }
+        }
+    }
+
     // ==================== 脚手架 ====================
+
+    private static String lineAt(String code, int at) {
+        int start = code.lastIndexOf('\n', at) + 1;
+        int end = code.indexOf('\n', at);
+        return code.substring(start, end < 0 ? code.length() : end).trim();
+    }
 
     /**
      * 只看代码行，跳过注释：注释里写着"会把表名/约束名带到界面上"，
