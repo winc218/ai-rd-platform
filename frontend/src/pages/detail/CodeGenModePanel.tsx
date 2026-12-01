@@ -16,6 +16,7 @@ import CodegenCommitStatusCard from '../../components/CodegenCommitStatusCard';
 import PatchBundleDownloadCard from '../../components/PatchBundleDownloadCard';
 import FileRetryPanel from '../../components/FileRetryPanel';
 import ChangePlanPanel from '../../components/ChangePlanPanel';
+import MrReviewNotePanel from '../../components/MrReviewNotePanel';
 import { codegenBadgeText, codegenBadgeTooltip, codegenModeAToast, provenanceInputFromTask, resolveCodegenProvenance } from '../../utils/codegenTemplate';
 import { aiApi } from '../../api/ai';
 
@@ -402,6 +403,13 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
           没有计划时组件返回 null（开关关闭 / 模式B / 未出计划都是正常形态），
           所以这里不需要外层再判一次。 */}
       {tasks[0] && <ChangePlanPanel task={tasks[0]} onDone={load} />}
+
+      {/* P0-3 MR 评审意见：与上面两块同一个挂载理由——"有没有评审意见"只取决于库里的
+          mr_review_note 行，与模式分支无关（模式B 的任务同样会被人在 MR 上评审）。
+          挂进 isA / else 分支就会在另一半模式上永远看不到意见。
+          组件内部按权限点 codegen:review-note:read 自行决定是否渲染（无权限返回 null），
+          所以这里不需要外层再判一次。 */}
+      {tasks[0] && <MrReviewNotePanel task={tasks[0]} onDone={load} />}
 
       {tasks[0] && <FileRetryPanel task={tasks[0]} onDone={load} />}
 

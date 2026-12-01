@@ -179,6 +179,68 @@ export interface ChangePlanItemVO {
   kept: boolean;
 }
 
+/**
+ * 一条 MR 评审意见（P0-3，只读镜像）。
+ *
+ * <p><b>`resolved` 是三态</b>：`true` 已解决 / `false` 未解决 / `null` <b>不适用</b>
+ * （整体评论在 GitLab 侧不可 resolve）。<b>null 不能显示成"未解决"</b>——
+ * 那是平台替 GitLab 判定，与 PRD U2 冲突。</p>
+ *
+ * <p>`authorIsPlatformUser` 只是展示标记（作者能否对上平台账号），<b>不表示授权</b>。</p>
+ */
+export interface MrReviewNoteVO {
+  id: number;
+  /** `DIFF_NOTE`（带文件与行号）/ `OVERALL_NOTE`（整体评论）。 */
+  noteType: string;
+  filePath?: string | null;
+  lineNumber?: number | null;
+  authorUsername: string;
+  authorIsPlatformUser: boolean;
+  /** 意见原文，后端不截断；界面按行数折叠，不改写。 */
+  body: string;
+  resolved?: boolean | null;
+  /** 最近一次写入来源：`WEBHOOK` / `MANUAL_SYNC`。 */
+  source: string;
+  gitlabCreatedAt?: string | null;
+}
+
+/**
+ * 面板数据（P0-3）。
+ *
+ * <p><b>`total` / `resolvedCount` 是整个 MR 的口径，不是当前页</b>：翻页时这两个数不该变。
+ * 拿当前页数组长度去算，会让"已解决 2 / 总 5"随翻页跳来跳去，用户以为意见凭空增减。</p>
+ *
+ * <p>两组意见由服务端分好（`diffNotes` / `overallNotes`）：前端再按 `noteType` 过滤一遍，
+ * 就是两处口径，一旦出现第三种类型，它会在两边都消失。</p>
+ */
+export interface MrReviewNotePageVO {
+  mrIid: string;
+  total: number;
+  resolvedCount: number;
+  /** 最近一次写入时间（全体行 updated_at 的最大值）；null = 从未同步。 */
+  lastSyncedAt?: string | null;
+  lastSource?: string | null;
+  diffNotes: MrReviewNoteVO[];
+  overallNotes: MrReviewNoteVO[];
+  page: number;
+  size: number;
+}
+
+/**
+ * 【同步一次】的回执（六项一个不缺）。
+ *
+ * <p>失败时后端整体不返回本对象（走业务异常），所以响应里<b>天然没有 `syncedAt`</b>——
+ * 前端据此区分"同步失败"与"同步成功但 0 条"。</p>
+ */
+export interface MrReviewNoteSyncVO {
+  fetched: number;
+  inserted: number;
+  updated: number;
+  skippedSystem: number;
+  failed: number;
+  syncedAt: string;
+}
+
 /** 代码生成双模式 + 回查 + 身份/元数据 + 系统配置。 */
 export const codeGenApi = {
   // ---- 任务（接口 31~33） ----
@@ -314,6 +376,30 @@ export const codeGenApi = {
   /** 放弃改动计划：任务置 TERMINATED，不调任何模型。 */
   abandonChangePlan: (id: number) =>
     client.post<{ data: ChangePlanVO }>(`/code-gen/change-plans/${id}/abandon`, {}, { silent: true } as any),
+
+  // ---- P0-3 MR 评审意见（只读镜像 + 按任务同步一次） ----
+  /**
+   * 读某任务的 MR 评审意见（分页；两组已由服务端分好）。
+   *
+   * <p><b>读失败与"0 条意见"是两件事</b>：本方法读失败会 reject，调用方必须把失败
+   * 与 `total === 0` 分开渲染。把两者混成一块空态，会让用户以为"这条 MR 真没意见"，
+   * 而实际上只是没读到。</p>
+   */
+  listMrReviewNotes: (taskId: number, page = 1, size = 50) =>
+    client.get<{ data: MrReviewNotePageVO }>(`/code-gen/tasks/${taskId}/mr-review-notes`, {
+      params: { page, size },
+    }),
+
+  /**
+   * 按任务拉取一次（幂等：重复点不出重复行）。
+   *
+   * <p><b>`silent: true` 是必须的</b>：失败时后端给的是 502/503 且 message 里带着上游原因，
+   * 面板要把它<b>常驻</b>显示（"拉取失败：<原因>。<按钮名>重试"）。交给一条 3 秒就消失的
+   * toast，等于把"具体原因 + 出路"一起弄丢——AC11 要的正是这两样。</p>
+   */
+  syncMrReviewNotes: (taskId: number) =>
+    client.post<{ data: MrReviewNoteSyncVO }>(`/code-gen/tasks/${taskId}/mr-review-notes/sync`, {},
+      { silent: true } as any),
 
   // ---- 提交身份 / 元数据（接口 53~54） ----
   commitMetaPreview: (id: number) => client.get(`/code-gen/tasks/${id}/commit-meta/preview`),
