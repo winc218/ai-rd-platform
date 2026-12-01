@@ -29,10 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * MR 评审意见镜像服务（P0-3 第一段：<b>只做「看见」</b>）。
@@ -91,14 +87,6 @@ public class MrReviewNoteService {
     private static final int MAX_PAGE_SIZE = 200;
 
     /**
-     * 同一 MR 并发同步时后来者最多等多久。
-     *
-     * <p>5 秒是"够一次正常同步收完（拉取 + 写 250 行）+ 又不会被用户当成卡死"的量级，
-     * 与既有 {@code GitLabApiClient} 的读超时同数量级。超时即 409，不排队。</p>
-     */
-    private static final long SYNC_LOCK_WAIT_SECONDS = 5L;
-
-    /**
      * 并发/争用时对外的<b>唯一</b>文案（409）。
      *
      * <p><b>不含任何表名、约束名、列名、内部 id</b>：这几个词一个都不能进用户视野
@@ -127,14 +115,6 @@ public class MrReviewNoteService {
      */
     private final TransactionTemplate writeTx;
 
-    /**
-     * 同步串行化锁表，键 = {@code repoId:mrIid}。
-     *
-     * <p>只保护<b>同一仓库的同一个 MR</b>：不同 MR 的同步互不影响（没有理由让两个仓库排队）。
-     * 进程内锁挡不住跨实例并发，那条由事务外层的 {@link DataIntegrityViolationException}
-     * 兜底转 409。</p>
-     */
-    private final Map<String, SyncLock> syncLocks = new ConcurrentHashMap<>();
 
     public MrReviewNoteService(MrReviewNoteRepository noteRepository,
                                RepoRepository repoRepository,
@@ -273,90 +253,66 @@ public class MrReviewNoteService {
      *
      * <h3>并发结构（QA 并发探针打出的 500 就是这里修掉的）</h3>
      * <ol>
-     *   <li><b>按 {@code (repoId, mrIid)} 串行化</b>：{@code tryLock(5s)}。拿到就干，
-     *       <b>拿不到直接 409</b>（{@link #SYNC_BUSY_MESSAGE}）——不排队、不硬扛、更不 500。</li>
      *   <li><b>拉取在事务外</b>：网络调用不该占着事务与连接。拉取失败直接抛，此时一行未写
      *       （AC11 的"无半截写入"比之前更强：连事务都还没开）。</li>
      *   <li><b>写入在 {@code TransactionTemplate} 里</b>：整批一个事务，失败全回滚。</li>
      *   <li><b>方法本身不是 {@code @Transactional}</b>：{@code @Transactional} 方法内部
      *       catch 不到"已被标 rollback-only"的事务，兜底必须站在事务边界<b>外面</b>——
      *       这是那次 500 的根因，不是风格问题。</li>
-     *   <li><b>事务外层 catch {@link DataIntegrityViolationException} → 先整批重试一次 → 仍撞才 409</b>：
-     *       进程内锁在多实例部署下无效，重试是跨实例<b>唯一能静默成功</b>的手段
-     *       （收敛成 {@code inserted=0}，正是 AC9 要的结果），409 只留给重试后又撞的病态争用。
+     *   <li><b>撞 {@link DataIntegrityViolationException} → 先整批重试一次 → 仍撞才 409</b>：
+     *       重试让并发收敛成 {@code inserted=0}（正是 AC9 要的结果），409 只留给重试后又撞的病态争用。
      *       <b>绝不能让它冒成 500</b>——那样 H2 的原文（表名、约束名、列名、内部雪花 id）
      *       会直接出现在界面上。详见 {@link #writeWithRetry}。</li>
      * </ol>
      *
+     * <h3>为什么<b>没有</b>进程内串行化（加过一版，按证据撤掉了）</h3>
+     * <p>QA 的 M9 变异把「先加锁」那一步短路成永远成功（等价多实例部署），
+     * 结果<b>10/10 全绿</b>：撞键照样被"整批重试一次"吸收成 {@code inserted=0}，
+     * 无 409、无重复行。由此三条：</p>
+     * <ol>
+     *   <li><b>它不改变任何可观察结果</b>——重试已经覆盖了它想解决的问题；</li>
+     *   <li><b>它唯一的实际影响是新增一个失败模式</b>：等锁 5 秒，
+     *       而 250~5000 条的同步在慢库上完全可能超 5 秒，于是<b>单实例双击也会 409</b>——
+     *       这个 409 在没有它的版本里根本不存在；</li>
+     *   <li>它<b>没有任何用例守护</b>（去掉它全绿），属"不可验证的复杂度"。</li>
+     * </ol>
+     * <p>所以这里只留两层：<b>重试（正确性）+ 409（病态争用兜底）</b>。
+     * 并发用例仍在（单实例一条、双实例一条），它们现在都会真的走到重试分支。</p>
+     *
      * <p><b>本版不做 60s 限流</b>：AC9 要求"紧接着再同步一次"必须成功（返回 inserted=0/updated=0），
-     * 与"同任务 60s 内最多一次"直接冲突。AC12 本次标"否"，限流留 P1（设计 §八-2）。
-     * 注意"同一时刻只允许一个在跑"与"60s 内只允许一次"是两件事：前者是并发控制，
-     * 后者是限流；串行化后的第二次请求会正常返回 inserted=0，AC9 依然成立。</p>
+     * 与"同任务 60s 内最多一次"直接冲突。AC12 本次标"否"，限流留 P1（设计 §八-2）。</p>
      *
      * @param taskId 任务 id
      * @return 六项回执
      */
     public MrReviewNoteSyncVO syncForTask(Long taskId) {
         TaskRef ref = resolveTaskRef(taskId);
-        String lockKey = lockKey(ref);
-        // 引用计数：等待者归零时把锁从表里摘掉，否则同步过的每个 MR 都留一把锁，map 只增不减。
-        SyncLock entry = syncLocks.compute(lockKey, (key, current) -> {
-            SyncLock target = current == null ? new SyncLock() : current;
-            target.waiters.incrementAndGet();
-            return target;
-        });
-        boolean locked = false;
-        try {
-            locked = entry.lock.tryLock(SYNC_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
-            if (!locked) {
-                log.warn("同一 MR 的同步正在运行，{}s 内未拿到锁，拒绝本次请求：repo={} mr={}",
-                        SYNC_LOCK_WAIT_SECONDS, ref.repoId(), ref.mrIid());
-                throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
-            }
-            // ① 拉取：事务外、网络调用。失败即抛，一行未写（AC11）。
-            GitLabApiClient.DiscussionsResult result =
-                    gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
-            // ② 写入：整批一个独立事务；撞唯一键先整批重试一次，仍撞才 409。
-            WriteCounts counts = writeWithRetry(ref, result.notes());
-            return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
-                    result.skippedSystem(), result.failed(), Instant.now().toString());
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw BusinessException.conflict(SYNC_BUSY_MESSAGE);
-        } finally {
-            if (locked) {
-                entry.lock.unlock();
-            }
-            syncLocks.compute(lockKey, (key, current) -> {
-                if (current != entry) {
-                    return current;
-                }
-                return entry.waiters.decrementAndGet() <= 0 && !entry.lock.isLocked() ? null : current;
-            });
-        }
+        // ① 拉取：事务外、网络调用。失败即抛，一行未写（AC11）。
+        GitLabApiClient.DiscussionsResult result =
+                gitLabSyncService.listMergeRequestDiscussions(ref.repoId(), ref.mrIidText());
+        // ② 写入：整批一个独立事务；撞唯一键先整批重试一次，仍撞才 409。
+        WriteCounts counts = writeWithRetry(ref, result.notes());
+        return new MrReviewNoteSyncVO(result.notes().size(), counts.inserted(), counts.updated(),
+                result.skippedSystem(), result.failed(), Instant.now().toString());
     }
 
     /**
      * 整批写入，<b>撞唯一键先整批重试一次</b>，仍撞才 409。
      *
-     * <h3>为什么"锁已经在了"还要重试（这一段不许当成冗余删掉）</h3>
-     * <p>锁是<b>进程内</b>的（见 {@link #syncLocks}），跨实例部署时形同虚设：
-     * 两个实例各自持有自己的锁表，谁也看不见谁。此时<b>唯一能让同步静默成功的手段就是重试</b>——
-     * 第二次的"先查后写"会看见对方已提交的行，退化为 {@code update}，对外是
-     * {@code inserted=0}（这正是 AC9 要的结果）。没有重试，跨实例双击就只剩 409，
+     * <h3>这一层是并发正确性的<b>唯一</b>依靠（不再有锁）</h3>
+     * <p>第二次的"先查后写"会看见对方已提交的行，退化为 {@code update}，对外是
+     * {@code inserted=0}（这正是 AC9 要的结果）。没有它，双击同步就只剩 409，
      * 比 AC9 要求的"再点一次应该成功"更差。</p>
      *
-     * <h3>三层各司其职</h3>
+     * <h3>两层各司其职</h3>
      * <ul>
-     *   <li><b>锁</b>：单实例下省掉重复的全量拉取与重复写入（快速路径）；</li>
-     *   <li><b>重试</b>：跨实例下的<b>正确性</b>——让竞态收敛成 {@code inserted=0} 而不是报错；</li>
+     *   <li><b>重试</b>：并发下的<b>正确性</b>——让竞态收敛成 {@code inserted=0} 而不是报错；</li>
      *   <li><b>409</b>：病态争用（重试后又撞）的兜底，文案见 {@link #SYNC_BUSY_MESSAGE}。</li>
      * </ul>
      *
-     * <p><b>注意：单实例并发用例走不到这里。</b>锁会把两个线程串行化，第二个进入时对方已提交，
-     * "先查后写"直接命中、根本不会撞键。要证明这条重试真的有效，必须用
-     * "两个 service 实例（锁表互不可见，等价两个部署实例）"或"在 find 与 insert 之间插入竞争行"
-     * 的方式构造——`MrReviewNoteSyncTest` 里各有一条。</p>
+     * <p><b>怎么证明这一层真被执行了</b>：`MrReviewNoteSyncTest` 里两条并发用例（单实例 / 双实例）
+     * 都会真的撞键；另有一条<b>确定性</b>用例（在 find 与 insert 之间从独立连接插竞争行）用
+     * "日志里必须出现「整批重试一次」"直接钉住分支被执行。</p>
      */
     private WriteCounts writeWithRetry(TaskRef ref, List<GitLabApiClient.DiscussionNote> notes) {
         // 作者缓存跨两次尝试复用：它只依赖 users 表，与本次写入成败无关。
@@ -392,22 +348,6 @@ public class MrReviewNoteService {
             return new WriteCounts(inserted, updated);
         });
         return counts == null ? new WriteCounts(0, 0) : counts;
-    }
-
-    /** 锁表的键：<b>同一仓库的同一个 MR</b> 才互斥，不同 MR 互不影响。 */
-    private static String lockKey(TaskRef ref) {
-        return ref.repoId() + ":" + ref.mrIid();
-    }
-
-    /**
-     * 一把同步锁 + 等待者计数。
-     *
-     * <p>计数只用于"没人等了就摘掉"，不能让表随 MR 数量无限增长；
-     * 增删都在 {@code ConcurrentHashMap.compute} 里完成，因此计数不会读到别人的中间态。</p>
-     */
-    private static final class SyncLock {
-        private final ReentrantLock lock = new ReentrantLock();
-        private final AtomicInteger waiters = new AtomicInteger(0);
     }
 
     /** 一次批量写入的计数。 */

@@ -45,11 +45,18 @@ class MrReviewNoteNoLeakContractTest {
     private static final Path CLIENT =
             Path.of("src/main/java/com/bank/aird/infra/GitLabApiClient.java");
 
-    /** 所有 {@code BusinessException.conflict(...)} 调用（单行断言够用：本类里没有跨行的 throw）。 */
-    private static final Pattern CONFLICT_CALL =
-            Pattern.compile("BusinessException\\.conflict\\(([^)]*)\\)");
+    /** 扫描锚点：本仓所有 409 都经由它抛出。 */
+    private static final String CONFLICT_PREFIX = "BusinessException.conflict(";
 
-    /** 允许的实参形态：全大写常量标识符，别无他物。 */
+    /**
+     * 允许的"标识符"形态：<b>全大写常量名</b>。
+     *
+     * <p>为什么不接受任意标识符（例如 {@code message}）：team-lead 的原话是"纯标识符或字符串字面量"，
+     * 但小写标识符通常是<b>局部变量</b>，{@code conflict(message)} 里那个 {@code message}
+     * 完全可能在上一行被赋成 {@code e.getMessage()}——那就又成了泄露通道。
+     * Java 的常量约定是全大写，本类里两个 409 常量（{@code SYNC_BUSY_MESSAGE} /
+     * {@code NO_MR_MESSAGE}）都符合。**限制在常量名上，是往安全的方向收紧。**</p>
+     */
     private static final Pattern BARE_CONSTANT = Pattern.compile("[A-Z][A-Z0-9_]*");
 
     @Test
@@ -71,14 +78,15 @@ class MrReviewNoteNoLeakContractTest {
     }
 
     @Test
-    @DisplayName("并发文案只有一个常量，且被多个出口共用")
+    @DisplayName("并发文案只有一个常量声明，且 409 出口引用它而不是现场写一句")
     void busyMessageIsSingleConstant() throws IOException {
         String source = read(SERVICE);
         int declarations = count(source, "static final String SYNC_BUSY_MESSAGE");
         assertEquals(1, declarations, "并发文案应当只有一个常量声明");
+        // 撤掉进程内锁之后，"拿不到锁"那个出口不存在了，只剩"重试后仍撞"一处。
         int usages = count(source, "BusinessException.conflict(SYNC_BUSY_MESSAGE)");
-        assertTrue(usages >= 2,
-                "「拿不到锁」与「重试后仍撞」两个出口要共用同一个常量，实际引用 " + usages + " 处");
+        assertTrue(usages >= 1,
+                "409 出口要引用常量而不是现场写一句，实际引用 " + usages + " 处");
     }
 
     @Test
@@ -118,12 +126,39 @@ class MrReviewNoteNoLeakContractTest {
                         + "而实际形参叫 again、helper 叫 rootMessage —— 词表一个都没命中，"
                         + "4 条契约全绿而界面照泄");
 
-        assertEquals(1, conflictViolations(List.of(
+        // 单个字面量<b>放行</b>（team-lead 的口径：字面量不含拼接就不可能泄露内部结构）；
+        // 真正要挡的是"拼接/调用/多参"，下面几条就是它们。
+        assertEquals(0, conflictViolations(List.of(
                         "throw BusinessException.conflict(\"现场拼的文案\");")).size(),
-                "字面量也要判违规（文案必须来自常量）");
+                "单个字面量放行：它不可能含表名/约束名/主键值");
         assertEquals(1, conflictViolations(List.of(
                         "throw BusinessException.conflict(rootMessage(e));")).size(),
                 "直接拿根因当文案同样违规");
+        assertEquals(1, conflictViolations(List.of(
+                        "throw BusinessException.conflict(String.format(\"%s\", rootMessage(e)));")).size(),
+                "String.format 也要判违规");
+        assertEquals(1, conflictViolations(List.of(
+                        "throw BusinessException.conflict(SYNC_BUSY_MESSAGE, rootMessage(e));")).size(),
+                "多参（逗号）也要判违规");
+        assertEquals(1, conflictViolations(List.of(
+                        "throw BusinessException.conflict(message);")).size(),
+                "小写标识符通常是局部变量（可能被赋成 e.getMessage()）→ 判违规，常量必须全大写");
+
+        // 嵌套括号：必须在配对的右括号处截断，不能在内层 ')' 上截断
+        assertEquals(1, conflictViolations(List.of(
+                "throw BusinessException.conflict(rootMessage(wrap(e)));")).size(),
+                "嵌套两层括号也要判违规（拆解见 argumentOf）");
+        assertEquals("rootMessage(wrap(e))",
+                argumentOf("x(BusinessException.conflict(rootMessage(wrap(e)));", "x(BusinessException.conflict".length()),
+                "实参提取必须做括号配对，否则 rootMessage(wrap(e 这种残片会被误当成标识符");
+
+        // 允许的两种形态
+        assertEquals(0, conflictViolations(List.of(
+                "throw BusinessException.conflict(\"该 MR 正在同步中，请稍后再试。\");")).size(),
+                "单个字符串字面量放行（团队约定：字面量不含拼接就不会泄露）");
+        assertEquals(0, conflictViolations(List.of(
+                "throw BusinessException.conflict(\"含括号 ) 与逗号 , 的字面量\");")).size(),
+                "字面量里的括号/逗号不能把括号配对搞乱");
     }
 
     @Test
@@ -150,17 +185,101 @@ class MrReviewNoteNoLeakContractTest {
      * （见类注释）。这里只接受 {@code ^[A-Z][A-Z0-9_]*$}，于是拼接在结构上无处可写。</p>
      */
     static List<String> conflictViolations(List<String> codeLines) {
+        String code = String.join("\n", codeLines);
         List<String> offenders = new ArrayList<>();
-        for (String line : codeLines) {
-            Matcher matcher = CONFLICT_CALL.matcher(line);
-            while (matcher.find()) {
-                String argument = matcher.group(1).trim();
-                if (!BARE_CONSTANT.matcher(argument).matches()) {
-                    offenders.add(line.trim() + "   ← 实参是「" + argument + "」");
+        int from = 0;
+        while (true) {
+            int at = code.indexOf(CONFLICT_PREFIX, from);
+            if (at < 0) {
+                return offenders;
+            }
+            int open = at + CONFLICT_PREFIX.length() - 1;
+            from = open + 1;
+            String argument = argumentOf(code, open);
+            if (argument == null) {
+                offenders.add(lineAt(code, at) + "   ← 括号不配对，无法判定");
+            } else if (!isSafeConflictArgument(argument)) {
+                offenders.add(lineAt(code, at) + "   ← 实参是「" + argument.trim() + "」");
+            }
+        }
+    }
+
+    /**
+     * 从 {@code openParen}（指向 {@code '('}）取到配对 {@code ')'} 之间的实参文本。
+     *
+     * <p><b>必须做括号配对，不能用 {@code indexOf(')')}</b>：实参里可能含方法调用
+     * （{@code rootMessage(again)}），简单找右括号会在内层 {@code ')'} 处截断，
+     * 于是 {@code rootMessage(e} 这种残片反而"看起来像一个标识符"，守卫又被绕过。
+     * 同时要跳过字符串/字符字面量里的括号（{@code conflict("a) b")} 是合法的单参调用）。</p>
+     */
+    static String argumentOf(String code, int openParen) {
+        int depth = 0;
+        boolean inString = false;
+        boolean inChar = false;
+        for (int i = openParen; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (inChar) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '\'') {
+                    inChar = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+            } else if (c == '\'') {
+                inChar = true;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return code.substring(openParen + 1, i);
                 }
             }
         }
-        return offenders;
+        return null;
+    }
+
+    /** 实参只允许两种形态：全大写常量名，或<b>单个</b>字符串字面量。出现拼接/调用/多参即违规。 */
+    static boolean isSafeConflictArgument(String rawArgument) {
+        String argument = rawArgument.trim();
+        if (argument.isEmpty()) {
+            return false;
+        }
+        if (BARE_CONSTANT.matcher(argument).matches()) {
+            return true;
+        }
+        return isSingleStringLiteral(argument);
+    }
+
+    /** 整个实参就是一个字符串字面量（闭合引号必须在末尾，容得下转义与字面量里的括号/逗号）。 */
+    static boolean isSingleStringLiteral(String argument) {
+        if (!argument.startsWith("\"")) {
+            return false;
+        }
+        int i = 1;
+        while (i < argument.length()) {
+            char c = argument.charAt(i);
+            if (c == '\\') {
+                i += 2;
+                continue;
+            }
+            if (c == '"') {
+                return i == argument.length() - 1;
+            }
+            i++;
+        }
+        return false;
     }
 
     /**

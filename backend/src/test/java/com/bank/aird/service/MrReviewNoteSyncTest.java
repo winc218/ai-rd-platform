@@ -248,14 +248,14 @@ class MrReviewNoteSyncTest {
             assertFalse(accepted.isEmpty(), "两个同步全被拒了：串行化的意义是「排队」，不是「都别做」");
             // ② 行数正确、无重复
             assertEquals(3, noteRepository.countByRepoIdAndMrIid(repo.getId(), 7),
-                    "并发下必须仍是 3 行：先查后写 + 唯一键 + 串行化，不该是 6 行，也不该是 0 行");
+                    "并发下必须仍是 3 行：先查后写 + 唯一键 + 撞键重试，不该是 6 行，也不该是 0 行");
             // 每条 note 整体只被插入一次
             assertEquals(3, accepted.stream().mapToInt(MrReviewNoteSyncVO::inserted).sum(),
                     "每条 note 恰好插入一次（谁先谁后由调度决定，两种顺序都满足）");
             if (rejected.isEmpty()) {
-                // 同一 JVM 内被锁串行化后，第二个看到的已是同样的数据 → 一次 update 都不该发生
+                // 后到的一方（或重试后的那一批）看到的已是同样的数据 → 一次 update 都不该发生
                 assertEquals(0, accepted.stream().mapToInt(MrReviewNoteSyncVO::updated).sum(),
-                        "串行化之后不该有 update（AC9 的同一口径）");
+                        "收敛之后不该有 update（AC9 的同一口径）");
             }
             // ③ 被拒的必须是 409，且文案不含任何库内部字样
             for (Throwable failure : rejected) {
@@ -270,10 +270,11 @@ class MrReviewNoteSyncTest {
     }
 
     /**
-     * 造一个"另一个部署实例"的 service：依赖全部相同，<b>锁表互不可见</b>。
+     * 造一个"另一个部署实例"的 service：依赖全部相同、状态互不共享。
      *
-     * <p>这是 {@code syncLocks} 是实例字段这件事的直接利用：两个实例等价于两台机器，
-     * 进程内锁谁也挡不住谁——正是重试那层要负责的场景。</p>
+     * <p>撤锁之后两个实例与一个实例在行为上等价（这正是撤锁的依据：QA 的 M9 证明锁不改变
+     * 任何可观察结果）。保留这条"跨实例形态"的用例是为了让"两台机器同时点同步"这个
+     * 部署场景在用例名下仍被显式覆盖，且它断言的侧重与单实例那条不同（见方法注释）。</p>
      */
     private MrReviewNoteService anotherInstance() {
         return new MrReviewNoteService(noteRepository, repoRepository, codeGenTaskRepository,
@@ -316,7 +317,7 @@ class MrReviewNoteSyncTest {
                             + rejected.stream().map(Throwable::getMessage).toList());
             // ② 行数正确、无重复
             assertEquals(3, noteRepository.countByRepoIdAndMrIid(repo.getId(), 7),
-                    "两边各插一遍就会是 6 行 —— 唯一键 + 重试必须把它压回 3");
+                    "两边各插一遍就会是 6 行 —— 唯一键 + 整批重试必须把它压回 3");
             // ③ 每条恰好插入一次
             assertEquals(3, accepted.stream().mapToInt(MrReviewNoteSyncVO::inserted).sum());
             // ④ 后到的一方看到的是同样的数据 → 一次 update 都不该发生
