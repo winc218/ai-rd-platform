@@ -446,6 +446,150 @@ public class SkillService {
         return vo;
     }
 
+    /**
+     * 版本启停（A7 的前置能力）。
+     *
+     * <h3>为什么允许停用「正被 defaultVersion 指向」的版本</h3>
+     * <p>A7 的场景定义就是「固定版本被停用 → 阻断」。若在这里禁止，这个场景永远造不出来，
+     * 那条判据也就永远验不到。停用后下一次装配会<b>明确阻断</b>并给出「换版 / 恢复版本」两个动作——
+     * 这才是 A7 要的形态，而不是"可能用不了，所以不许停"。</p>
+     *
+     * <h3>为什么禁止停用最后一个启用版本</h3>
+     * <p>{@code PromptAssembler#resolveVersion} 在没有任何 ENABLED 版本时抛的是
+     * 「没有启用中的版本」——那不是 A7 的文案，用户会撞进一个更含糊的错误里，
+     * 而且提示里不会出现"是你刚才停掉的"这层因果。所以在这一层提前拦住，
+     * 让错误发生在操作当下、由操作者本人承担。</p>
+     *
+     * <h3>幂等</h3>
+     * <p>状态已经是目标值时只回读、不写入、不写审计——重复点击不该在审计里刷出"改了但没改"。</p>
+     *
+     * @return {@code blockedNextRun=true} 表示被停用的正是默认版本，下一次装配会阻断
+     */
+    @Transactional
+    public Map<String, Object> setVersionStatus(Long skillId, Long versionId, boolean enabled,
+                                                Long operatorId, String operatorName) {
+        Skill skill = getOrThrow(skillId);
+        SkillVersion version = requireVersionOfSkill(skillId, versionId);
+        String target = enabled ? "ENABLED" : "DISABLED";
+
+        if (target.equals(version.getStatus())) {
+            return versionStatusVO(skill, version, false);
+        }
+
+        if (!enabled) {
+            long enabledCount = skillVersionRepository.findBySkillIdOrderByIdDesc(skillId).stream()
+                    .filter(v -> "ENABLED".equals(v.getStatus()))
+                    .count();
+            if (enabledCount <= 1) {
+                throw BusinessException.conflict("「" + skill.getName()
+                        + "」只剩这一个启用版本，停用后该阶段将没有可用版本；"
+                        + "请先启用或上传其他版本，再来停用它");
+            }
+        }
+
+        String previous = version.getStatus();
+        version.setStatus(target);
+        skillVersionRepository.save(version);
+
+        Map<String, Object> vo = versionStatusVO(skill, version, true);
+        Map<String, Object> detail = new LinkedHashMap<String, Object>();
+        detail.put("skillId", skillId);
+        detail.put("versionId", versionId);
+        detail.put("version", version.getVersion());
+        detail.put("from", previous);
+        detail.put("to", target);
+        detail.put("blockedNextRun", vo.get("blockedNextRun"));
+        auditLogService.log(null, operatorId, operatorName, "SKILL_VERSION_STATUS", null, null, detail);
+        return vo;
+    }
+
+    /**
+     * 换版：把这条 Skill 的默认版本切到另一个已启用的版本（A7 的「换版需确认」）。
+     *
+     * <h3>为什么这个动作必须存在</h3>
+     * <p>{@code skill.default_version} 原本只有两处会写：初始化种子，以及
+     * <b>上传新版本</b>（{@code upload} 会把它和新版本号一起改掉）。于是"上传 v2 之后想用回 v1"
+     * 在产品里做不到，只能改库。这跟 P0-2b 之前"422 只能改库"是同一类问题——
+     * 区别在于那个是拒绝执行（看得见），这个是静默改道（看不见）。</p>
+     *
+     * <h3>为什么只能换到 ENABLED 版本</h3>
+     * <p>换到一个 DISABLED 版本等于当场把下一次装配打断。用户既然要换，就该换到能用的那条；
+     * 想用回被停用的版本，正确路径是「恢复版本」而不是「换版」，两条路各有各的语义。</p>
+     */
+    @Transactional
+    public Map<String, Object> setDefaultVersion(Long skillId, String version,
+                                                 Long operatorId, String operatorName) {
+        Skill skill = getOrThrow(skillId);
+        if (version == null || version.isBlank()) {
+            throw BusinessException.badRequest("请指定要切换到的版本号");
+        }
+        SkillVersion target = skillVersionRepository.findBySkillIdOrderByIdDesc(skillId).stream()
+                .filter(v -> version.equals(v.getVersion()))
+                .findFirst()
+                .orElseThrow(() -> BusinessException.conflict("「" + skill.getName() + "」没有版本 "
+                        + version + "，请刷新页面后从现有版本中选择"));
+
+        if (!"ENABLED".equals(target.getStatus())) {
+            throw BusinessException.conflict("版本 v" + version
+                    + " 当前已停用，不能设为默认；若要继续使用它，请先【恢复版本】");
+        }
+
+        String previous = skill.getDefaultVersion();
+        boolean changed = !target.getVersion().equals(previous);
+
+        Map<String, Object> vo = new LinkedHashMap<String, Object>();
+        vo.put("skillId", skillId);
+        vo.put("previousVersion", previous);
+        vo.put("defaultVersion", target.getVersion());
+        vo.put("changed", changed);
+        if (!changed) {
+            // 已经是这个版本：不写入、不审计。与 rebaseline 的幂等口径一致。
+            return vo;
+        }
+
+        skill.setDefaultVersion(target.getVersion());
+        skill.setUpdatedAt(Instant.now());
+        skillRepository.save(skill);
+
+        Map<String, Object> detail = new LinkedHashMap<String, Object>();
+        detail.put("skillId", skillId);
+        detail.put("from", previous);
+        detail.put("to", target.getVersion());
+        auditLogService.log(null, operatorId, operatorName, "SKILL_DEFAULT_VERSION", null, null, detail);
+        return vo;
+    }
+
+    /** 版本必须属于该 Skill：url 上两个 id 各自合法但不相配时，不能顺手改掉别人的版本。 */
+    private SkillVersion requireVersionOfSkill(Long skillId, Long versionId) {
+        SkillVersion version = skillVersionRepository.findById(versionId)
+                .orElseThrow(() -> BusinessException.notFound("Skill 版本不存在: " + versionId));
+        if (!version.getSkillId().equals(skillId)) {
+            throw BusinessException.notFound(
+                    "Skill 版本不存在: " + versionId + "（该版本不属于 Skill " + skillId + "）");
+        }
+        return version;
+    }
+
+    /**
+     * 版本状态回执。
+     *
+     * <p>{@code blockedNextRun} 只在"停用的正是默认版本"时为 true。它存在的意义是让操作者在
+     * <b>点下按钮的那一刻</b>就知道后果，而不是等到下一个需求跑挂才发现。这不是警告语气问题，
+     * 是"停用成功"与"停用后阶段立刻不可用"必须同时被看见。</p>
+     */
+    private Map<String, Object> versionStatusVO(Skill skill, SkillVersion version, boolean wrote) {
+        Map<String, Object> vo = new LinkedHashMap<String, Object>();
+        vo.put("skillId", skill.getId());
+        vo.put("versionId", version.getId());
+        vo.put("version", version.getVersion());
+        vo.put("status", version.getStatus());
+        vo.put("changed", wrote);
+        boolean blocked = !"ENABLED".equals(version.getStatus())
+                && version.getVersion().equals(skill.getDefaultVersion());
+        vo.put("blockedNextRun", blocked);
+        return vo;
+    }
+
     public Skill getOrThrow(Long id) {
         return skillRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("Skill 不存在: " + id));

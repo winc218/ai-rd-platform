@@ -102,6 +102,44 @@ public class SkillController extends BaseController {
     }
 
     /**
+     * 版本启停（A7 前置）。
+     *
+     * <p><b>为什么不复用 {@code skill:update}</b>：那个点已授给开发，语义是"改 Skill 配置"。
+     * 而版本启停直接决定下一个需求走哪个版本的提示词，是影响生产行为的开关，不该随"改配置"
+     * 一起放出去。权限点见 V51，只授平台管理员。</p>
+     *
+     * <p>回执里的 {@code blockedNextRun} 是有意设计的：停用的如果正是默认版本，
+     * 操作者必须在<b>点下按钮的那一刻</b>知道下一次装配会阻断，而不是等下一个需求跑挂。</p>
+     */
+    @PutMapping("/{id}/versions/{versionId}/status")
+    @PreAuthorize("hasAuthority('skill:version-ops')")
+    public ApiResponse<Map<String, Object>> setVersionStatus(@PathVariable Long id,
+                                                            @PathVariable Long versionId,
+                                                            @RequestBody Map<String, Object> body) {
+        return ApiResponse.ok(skillService.setVersionStatus(id, versionId,
+                Boolean.TRUE.equals(body.get("enabled")),
+                currentUser().getId(), currentUser().getName()));
+    }
+
+    /**
+     * 换版（A7 的「换版需确认」）。
+     *
+     * <p>为什么要这个端点：{@code skill.default_version} 原本只有"上传新版本"会改它，
+     * 于是"上传 v2 之后想用回 v1"在产品里做不到。这里给一个显式动作，
+     * 并且要求调用方带上 {@code version}——不提供 `/default-version/latest` 这种隐式写法，
+     * 避免"点一下就悄悄换到最新的"这种用户事后说不清的操作。</p>
+     */
+    @PutMapping("/{id}/default-version")
+    @PreAuthorize("hasAuthority('skill:version-ops')")
+    public ApiResponse<Map<String, Object>> setDefaultVersion(@PathVariable Long id,
+                                                             @RequestBody Map<String, Object> body) {
+        Object version = body == null ? null : body.get("version");
+        return ApiResponse.ok(skillService.setDefaultVersion(id,
+                version == null ? null : String.valueOf(version),
+                currentUser().getId(), currentUser().getName()));
+    }
+
+    /**
      * 重建内容基线（P0-2b）：把该版本当前库里的正文认定为合法版本，解开 422 死路。
      *
      * <p><b>权限刻意不复用 {@code skill:update}</b>：那个权限点的语义是"改配置"，

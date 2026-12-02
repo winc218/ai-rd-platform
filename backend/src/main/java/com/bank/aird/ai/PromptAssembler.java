@@ -93,8 +93,7 @@ public class PromptAssembler {
             throw new AiSkillMissingException("未指定 Skill 阶段，无法装配 prompt");
         }
         Skill skill = resolveSkill(stage);
-        VersionPick pick = resolveVersion(skill, stage);
-        SkillVersion version = pick.version();
+        SkillVersion version = resolveVersion(skill, stage);
         // 完整性校验必须夹在「取到版本」之后、「渲染 / 调模型」之前（P0-2 / A4）。
         // 放在更后面就没有意义了：渲染出来的 systemPrompt 已经带着被改过的正文，
         // 而 prompt 一旦进了模型调用，钱和结论都已经花出去，此时再拒绝等于"事后喊停"。
@@ -109,7 +108,7 @@ public class PromptAssembler {
         String userContent = buildInputBlock(stage, ctx, requirement, prevStageOutput, vars.inputTruncated());
 
         return new Assembled(stage, skill.getId(), skill.getSkillCode(), skill.getName(),
-                version.getId(), version.getVersion(), pick.fallback(),
+                version.getId(), version.getVersion(), false,
                 systemPrompt, userContent, rendered.unknownVars(), vars.inputTruncated());
     }
 
@@ -159,8 +158,29 @@ public class PromptAssembler {
         return skill;
     }
 
-    /** 版本定位：defaultVersion → latestVersion → 最新 ENABLED；均无则 409。 */
-    private VersionPick resolveVersion(Skill skill, SkillStageEnum stage) {
+    /**
+     * 版本定位：{@code defaultVersion} → {@code latestVersion} → 最新 ENABLED；均无则 409。
+     *
+     * <h3>A7：指定版本不可用时必须阻断，不许静默换一条顶上</h3>
+     * <p>旧实现对"指定版本缺失/非 ENABLED"的处理是 <b>回退到最新启用版本</b>，只把
+     * {@code fallback=true} 写进 {@code ai_run} 留痕。那等于让系统在一个用户不知情的版本上
+     * 跑完一整个阶段：出事时人会先怀疑模型、怀疑提示词，最后才发现版本被换了；
+     * 而 {@code versionFallback} 藏在运行记录里，不是给业务方看的地方。</p>
+     *
+     * <p>现在改为<b>明确失败</b>，并且文案同时给出「换版」与「恢复版本」两个动作——
+     * 这两个动作已在 {@code SkillService#setDefaultVersion} 与
+     * {@code SkillService#setVersionStatus} 落地，所以文案指向的路径真的走得通
+     * （本项目反复出现的偏差是文案指了一条走不通的路，见 D11）。</p>
+     *
+     * <p>"没指定任何版本"（{@code defaultVersion} 与 {@code latestVersion} 皆空）仍走兜底取
+     * 最新 ENABLED——那不是"指定的版本不可用"，而是"压根没指定"，报错反而更让人困惑。</p>
+     *
+     * <p><b>包级可见是为了让判据能独立验证</b>：AC7 守的是"必须在选版这一步拦住"，
+     * 若只能通过 {@code assemble} 间接验，就得先在库里造一条默认 Skill，会和种子数据争夺
+     * "每阶段只能一条默认"这个约束，测试之间互相污染。这里接收 {@code skill} 作参数、
+     * 不自己查默认 Skill，正好可以在不动全局配置的前提下精确验。</p>
+     */
+    SkillVersion resolveVersion(Skill skill, SkillStageEnum stage) {
         List<SkillVersion> versions = new ArrayList<>(
                 skillVersionRepository.findBySkillIdOrderByIdDesc(skill.getId()));
         if (versions.isEmpty()) {
@@ -169,15 +189,23 @@ public class PromptAssembler {
         String wanted = skill.getDefaultVersion() != null && !skill.getDefaultVersion().isBlank()
                 ? skill.getDefaultVersion()
                 : skill.getLatestVersion();
-        boolean fallback = false;
         SkillVersion chosen = null;
         if (wanted != null && !wanted.isBlank()) {
-            chosen = versions.stream()
-                    .filter(v -> wanted.equals(v.getVersion()) && "ENABLED".equals(v.getStatus()))
+            SkillVersion matched = versions.stream()
+                    .filter(v -> wanted.equals(v.getVersion()))
                     .findFirst().orElse(null);
-            if (chosen == null) {
-                fallback = true;   // 指定版本缺失/非 ENABLED → 回退最新 ENABLED，并在留痕标注
+            if (matched == null) {
+                throw new AiSkillMissingException("阶段「" + stage.getLabel() + "」的 Skill「"
+                        + skill.getName() + "」要用的版本 v" + wanted + " 已不存在。"
+                        + "请到 Skill 管理页【换版】到其他启用版本。");
             }
+            if (!"ENABLED".equals(matched.getStatus())) {
+                throw new AiSkillMissingException("阶段「" + stage.getLabel() + "」的 Skill「"
+                        + skill.getName() + "」要用的版本 v" + wanted
+                        + " 已停用，为避免用错版本已停止执行。"
+                        + "请到 Skill 管理页【换版】到其他启用版本，或【恢复版本】v" + wanted + "。");
+            }
+            chosen = matched;
         }
         if (chosen == null) {
             chosen = versions.stream()
@@ -192,11 +220,7 @@ public class PromptAssembler {
             throw new AiSkillMissingException("阶段「" + stage.getLabel() + "」的 Skill 版本 v"
                     + chosen.getVersion() + " 的 prompt 模板为空，请重新上传");
         }
-        return new VersionPick(chosen, fallback);
-    }
-
-    /** 版本选择结果（{@code fallback=true} 表示指定版本不可用而回退到最新启用版本）。 */
-    private record VersionPick(SkillVersion version, boolean fallback) {
+        return chosen;
     }
 
     // ---------- 渲染 ----------
@@ -368,7 +392,11 @@ public class PromptAssembler {
     /**
      * 装配结果（一次模型调用的输入）。
      *
-     * @param fallbackVersion 指定版本缺失/非 ENABLED 而回退到最新启用版本（留痕要标）
+     * @param fallbackVersion <b>自 A7 起恒为 {@code false}</b>：指定版本不可用时不再回退到最新版本，
+     *                        而是直接阻断（见 {@code resolveVersion}）。字段保留是因为
+     *                        {@code ai_run} 的历史记录里有 {@code versionFallback}，读取侧仍在解析它——
+     *                        删字段会让历史记录读出来少一项。新产生的记录一律 false，含义是
+     *                        "本次用的是配置指定的版本，没有发生过任何版本替换"。
      */
     public record Assembled(SkillStageEnum stage, Long skillId, String skillCode, String skillName,
                             Long skillVersionId, String skillVersion, boolean fallbackVersion,
