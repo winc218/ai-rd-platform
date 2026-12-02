@@ -160,20 +160,23 @@ class SkillContentIntegrityTest {
         assertTrue(msg.contains("被篡改技能"), "文案要点名 Skill（同时挂多个 Skill 时才知道改哪个），实际：" + msg);
         assertTrue(msg.contains(versionNo), "文案要点名版本号，实际：" + msg);
 
-        // ---- 文案里的动作必须与产品能力对齐（R1 的整改点）----
+        // ---- 文案里的动作必须与产品能力对齐 ----
         // 这一段守的不是"措辞好看"，而是"不要让用户去找一个不存在的按钮/命令"。
         assertFalse(msg.contains("回滚"),
-                "文案里不许出现走不通的动作（本系统没有版本回滚端点、同编码重传必 409），实际：" + msg);
+                "文案里不许出现走不通的动作（本系统没有版本回滚端点），实际：" + msg);
+        // P0-2b 之后产品里有了真正的恢复入口，文案必须把它排在第一条：
+        // 只写"重新上传"等于让管理员去走更远的路（换默认 → 删除 → 重传），而一键恢复就在同一屏。
+        assertTrue(msg.contains("重建内容基线"),
+                "文案必须给出 P0-2b 的恢复入口【重建内容基线】（POST .../rebaseline 已上线）；"
+                        + "若这里为 false，说明文案退回了 P0-2b 之前的老版本。实际：" + msg);
         assertTrue(msg.contains("重新上传"),
-                "文案必须给出产品内唯一能走通的恢复动作（换默认 → 删除 → 同编码重新上传）；"
-                        + "若这里为 false，说明文案被改成了别的动作名，实际：" + msg);
+                "文案仍要保留「重新上传」这条备选（想换内容而不是承认现状时用它）。实际：" + msg);
         assertTrue(msg.contains("解除默认绑定"),
                 "重传的前置条件必须和'重新上传'一起说：不先解除默认绑定，管理员直接重传必撞 "
                         + "SkillService.upload 的 409（existsBySkillCode），却不知道原因。实际：" + msg);
         assertFalse(msg.contains("重新发布"),
-                "「重新发布」是本轮刚删掉的、产品里不存在的动作（SkillController 无新增版本/重新发布/"
-                        + "重置基线端点，PUT /{id} 只改 name/description/owner）。"
-                        + "把文案里的「重新上传」顺手改回「重新发布」、或改成任何「一键修好」的说法，都会让这条断言红。"
+                "「重新发布」是产品里不存在的动作（SkillController 无新增版本/重新发布端点，"
+                        + "PUT /{id} 只改 name/description/owner）。把文案改成任何「一键发布」的说法都会让这条断言红。"
                         + "实际：" + msg);
         assertTrue(msg.length() <= 80,
                 "文案全量（含 Skill 名与版本号）必须 ≤ 80 字：前端全局 toast 单行展示，"
