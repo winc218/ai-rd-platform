@@ -18,6 +18,21 @@ import {
   REBASELINE_UNCHANGED_COPY,
   rebaselineDoneCopy,
 } from '../utils/skillRebaseline';
+import {
+  VERSION_DISABLE_BUTTON,
+  VERSION_DISABLE_CONFIRM_BODY,
+  VERSION_DISABLE_CONFIRM_TITLE,
+  VERSION_ENABLE_BUTTON,
+  VERSION_ENABLE_CONFIRM_BODY,
+  VERSION_ENABLE_CONFIRM_TITLE,
+  VERSION_OPS_PERMISSION,
+  VERSION_SWITCH_BUTTON,
+  VERSION_SWITCH_CONFIRM_BODY,
+  VERSION_SWITCH_CONFIRM_TITLE,
+  disabledDefaultWarnsNextRun,
+  switchDoneCopy,
+  versionStatusLabel,
+} from '../utils/skillVersionOps';
 
 /**
  * Skill 管理（仅平台管理员）。
@@ -76,6 +91,12 @@ export default function SkillManage() {
    * 一个"点了必然失败"的按钮会让人以为功能坏了。
    */
   const canRebaseline = usePermission(REBASELINE_PERMISSION);
+  /**
+   * 版本运维（换版 + 启停）的权限（V51 的 skill:version-ops，只授平台管理员）。
+   * 与 canRebaseline 同样的理由：无权限就不渲染，而不是渲染出来必然 403。
+   * 刻意不复用 skill:update——那个点开发也有，而启停会改变生产走哪个版本的提示词。
+   */
+  const canVersionOps = usePermission(VERSION_OPS_PERMISSION);
   const [editOf, setEditOf] = useState<any>(null);
   const [dragSkill, setDragSkill] = useState<any>(null);
   const [dragOverStage, setDragOverStage] = useState<string>('');
@@ -188,6 +209,43 @@ export default function SkillManage() {
       await openDetail(detailOf);
     } catch {
       /* 拦截器已提示（403 说明当前账号没有 skill:rebaseline） */
+    }
+  };
+
+  /**
+   * 版本启停（A7）。
+   *
+   * <p>停用的如果正是默认版本，用 warning 而不是 success：这不是"做完了"，
+   * 是"做完了，但下一个需求会停下来"。用 success 一闪而过，操作者根本不会读到后果。</p>
+   */
+  const toggleVersion = async (version: any, enabled: boolean) => {
+    if (!detailOf) return;
+    try {
+      const resp = await skillApi.setVersionStatus(detailOf.id, version.id, enabled);
+      const data = resp.data.data || {};
+      if (!enabled && data.blockedNextRun === true) {
+        message.warning(disabledDefaultWarnsNextRun(version.version), 8);
+      } else {
+        message.success(enabled ? `v${version.version} 已启用` : `v${version.version} 已停用`);
+      }
+      await openDetail(detailOf);
+    } catch {
+      /* 拦截器已提示（403 权限 / 409 只剩一个启用版本） */
+    }
+  };
+
+  /** 换版（A7「换版需确认」）。确认框由 Popconfirm 承担，这里只管调用与回执。 */
+  const switchVersion = async (version: any) => {
+    if (!detailOf) return;
+    try {
+      const resp = await skillApi.setDefaultVersion(detailOf.id, version.version);
+      const data = resp.data.data || {};
+      message.success(data.changed === false
+        ? `默认版本已经是 v${version.version}，未做改动。`
+        : switchDoneCopy(data.previousVersion, data.defaultVersion));
+      await openDetail(detailOf);
+    } catch {
+      /* 拦截器已提示（403 权限 / 409 该版本已停用或不存在） */
     }
   };
 
@@ -601,7 +659,16 @@ export default function SkillManage() {
             <Card size="small" title="版本列表（Prompt 模板）">
               {versions.length === 0 && <div style={{ color: '#8a9bb0', fontSize: 12 }}>暂无版本记录</div>}
               {versions.map((v) => (
-                <Card key={v.id} size="small" type="inner" title={`v${v.version}（${v.status}）`} style={{ marginBottom: 8 }}>
+                <Card
+                  key={v.id}
+                  size="small"
+                  type="inner"
+                  // 状态与"是否当前默认"直接写在标题上：这两个信息决定用户下一步点哪个按钮。
+                  // status 是 ENABLED/DISABLED 这种库里的值，页面上不许原样露出来。
+                  title={`v${v.version} · ${versionStatusLabel(v.status)}`
+                    + (detailOf?.defaultVersion === v.version ? ' · 当前默认' : '')}
+                  style={{ marginBottom: 8 }}
+                >
                   {/* 能力清单：提供能力 / 输出默认展开，依赖平台能力 / 输入可展开；
                       apiRange 不展示（平台没有对外版本号，见组件注释）。
                       manifest 缺失时组件自己用 frontMatter 降级解析，解析失败按空态处理。 */}
@@ -613,6 +680,73 @@ export default function SkillManage() {
                   {/* 内容指纹：紧贴清单下方，一眼看出这条版本有没有采集过正文基线。
                       只说「记录 / 未记录」——比对只发生在装配那一刻，不替它背书。 */}
                   <SkillFingerprint templateSha256={v.templateSha256} />
+                  {/* 版本运维（A7）：启停 + 换版。仅管理员可见；按钮名与文案同源
+                      （都取自 utils/skillVersionOps），避免出现"文案让你点【换版】但按钮叫别的"。
+                      换版做成 Popconfirm 而不是下拉框即时生效，是 A7 原文「换版需确认」的要求：
+                      它改的是整条 Skill 的默认版本，之后所有新需求都受影响，不该一键滑过。 */}
+                  {canVersionOps && (
+                    <div style={{ margin: '4px 0 8px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {v.status === 'ENABLED' ? (
+                        <Popconfirm
+                          title={VERSION_DISABLE_CONFIRM_TITLE}
+                          description={
+                            <div style={{ maxWidth: 380, whiteSpace: 'pre-wrap', fontSize: 12 }}>
+                              {VERSION_DISABLE_CONFIRM_BODY}
+                            </div>
+                          }
+                          okText="确认停用"
+                          cancelText="取消"
+                          onConfirm={() => toggleVersion(v, false)}
+                        >
+                          <Button size="small" danger data-testid={`skill-version-disable-${v.id}`}>
+                            {VERSION_DISABLE_BUTTON}
+                          </Button>
+                        </Popconfirm>
+                      ) : (
+                        <Popconfirm
+                          title={VERSION_ENABLE_CONFIRM_TITLE}
+                          description={
+                            <div style={{ maxWidth: 380, fontSize: 12 }}>
+                              {VERSION_ENABLE_CONFIRM_BODY}
+                            </div>
+                          }
+                          okText="确认启用"
+                          cancelText="取消"
+                          onConfirm={() => toggleVersion(v, true)}
+                        >
+                          <Button size="small" data-testid={`skill-version-enable-${v.id}`}>
+                            {VERSION_ENABLE_BUTTON}
+                          </Button>
+                        </Popconfirm>
+                      )}
+                      <Tooltip title={v.status === 'ENABLED'
+                        ? '把这个版本设为该 Skill 的默认版本（需确认）。'
+                        : '已停用的版本不能设为默认；请先【启用版本】。'}>
+                        <span>
+                          <Popconfirm
+                            title={VERSION_SWITCH_CONFIRM_TITLE(v.version)}
+                            description={
+                              <div style={{ maxWidth: 380, whiteSpace: 'pre-wrap', fontSize: 12 }}>
+                                {VERSION_SWITCH_CONFIRM_BODY}
+                              </div>
+                            }
+                            okText="确认换版"
+                            cancelText="取消"
+                            disabled={v.status !== 'ENABLED'}
+                            onConfirm={() => switchVersion(v)}
+                          >
+                            <Button
+                              size="small"
+                              data-testid={`skill-version-switch-${v.id}`}
+                              disabled={v.status !== 'ENABLED'}
+                            >
+                              {VERSION_SWITCH_BUTTON}
+                            </Button>
+                          </Popconfirm>
+                        </span>
+                      </Tooltip>
+                    </div>
+                  )}
                   {/* 重建基线（P0-2b）：仅管理员可见，且必须二次确认。
                       文案统一取自 utils/skillRebaseline，避免页面里出现第二份"会做什么"的说法。 */}
                   {canRebaseline && (

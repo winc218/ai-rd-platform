@@ -546,6 +546,18 @@ export const skillApi = {
    */
   rebaselineVersion: (id: number, versionId: number) =>
     client.post(`/skills/${id}/versions/${versionId}/rebaseline`),
+  /**
+   * 版本启停（A7 前置）。仅平台管理员（权限点 skill:version-ops）。
+   * 回执里的 blockedNextRun=true 表示停的正是默认版本，下一次装配会阻断。
+   */
+  setVersionStatus: (id: number, versionId: number, enabled: boolean) =>
+    client.put(`/skills/${id}/versions/${versionId}/status`, { enabled }),
+  /**
+   * 换版（A7「换版需确认」）。显式传版本号，不提供"换到最新"这种隐式写法——
+   * 用户必须知道自己换到哪一版。仅平台管理员（权限点 skill:version-ops）。
+   */
+  setDefaultVersion: (id: number, version: string) =>
+    client.put(`/skills/${id}/default-version`, { version }),
 };
 export const templateApi = {
   list: (type: string) => client.get('/templates', { params: { type } }),
