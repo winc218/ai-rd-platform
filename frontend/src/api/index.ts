@@ -540,6 +540,12 @@ export const skillApi = {
   setStatus: (id: number, enabled: boolean) => client.put(`/skills/${id}/status`, { enabled }),
   remove: (id: number) => client.delete(`/skills/${id}`),
   versions: (id: number) => client.get(`/skills/${id}/versions`),
+  /**
+   * 重建内容基线（P0-2b）：把当前库里的正文签成该版本的新基线，解开装配期 422 死路。
+   * 仅平台管理员（权限点 skill:rebaseline）。这是显式动作，后端不会自动重算。
+   */
+  rebaselineVersion: (id: number, versionId: number) =>
+    client.post(`/skills/${id}/versions/${versionId}/rebaseline`),
 };
 export const templateApi = {
   list: (type: string) => client.get('/templates', { params: { type } }),

@@ -373,6 +373,79 @@ public class SkillService {
         });
     }
 
+    /**
+     * 重建内容基线（P0-2b）：把当前库里的正文重新认定为合法版本，解开 422 死路。
+     *
+     * <h3>为什么必须有这个动作</h3>
+     * <p>V48 的 A4 会在装配前比对 {@code template_sha256}，不一致就抛 422。拦截是对的，
+     * 但在此之前<b>产品里没有任何动作能把基线更新成当前内容</b>——管理员只能直接改库。
+     * 这个方法是那条死路唯一的出口。</p>
+     *
+     * <h3>为什么它是显式的、而不是"发现不一致就自动重算"</h3>
+     * <p>自动重算等于把篡改洗白：改一次库、重启一次就合法了，A4 会退化成自动洗白机。
+     * 所以本方法<b>只会被这一个端点调用</b>，不得被启动流程、上传流程或任何定时任务调用
+     * （{@link com.bank.aird.service.skill.SkillBaselineBackfill} 只处理 {@code templateSha256} 为 null 的历史行，
+     * 那与"已被改过的行"是两件事，别合并）。</p>
+     *
+     * <h3>审计口径</h3>
+     * <p>必须记<b>旧哈希</b>。只记新值等于"证明改后是什么、证明不了改前是什么"，
+     * 出事时无法回答"被改掉的那一版长什么样"。</p>
+     *
+     * <h3>幂等</h3>
+     * <p>基线已等于当前正文时不产生任何写入、不写审计，返回 {@code changed=false}。
+     * 这样重复点击不会在审计里刷出一串"改了但没改"的记录。</p>
+     *
+     * @return 含 {@code previousSha256} / {@code templateSha256} / {@code changed} 的结果
+     */
+    @Transactional
+    public Map<String, Object> rebaseline(Long skillId, Long versionId, Long operatorId, String operatorName) {
+        getOrThrow(skillId);
+        SkillVersion version = skillVersionRepository.findById(versionId)
+                .orElseThrow(() -> BusinessException.notFound("Skill 版本不存在: " + versionId));
+        // 版本必须属于该 Skill：url 上两个 id 各自合法但不相配时，不能顺手签掉别人的版本
+        if (!version.getSkillId().equals(skillId)) {
+            throw BusinessException.notFound(
+                    "Skill 版本不存在: " + versionId + "（该版本不属于 Skill " + skillId + "）");
+        }
+
+        String body = version.getPromptTemplate();
+        if (body == null || body.isBlank()) {
+            // 空正文交给装配层报更具体的错：那里知道"哪个阶段缺模板"，这里抢答只会给一句更差的提示
+            throw BusinessException.badRequest(
+                    "该版本正文为空，无法重建基线；请重新上传一份带正文的 SKILL.md");
+        }
+
+        String previous = version.getTemplateSha256();
+        String current = SkillContentHash.sha256(body);
+        boolean changed = previous == null || !previous.equals(current);
+
+        Map<String, Object> vo = new LinkedHashMap<String, Object>();
+        vo.put("skillId", skillId);
+        vo.put("versionId", versionId);
+        vo.put("version", version.getVersion());
+        vo.put("previousSha256", previous);
+        vo.put("templateSha256", current);
+        vo.put("changed", changed);
+        if (!changed) {
+            // 已经是当前正文：不写入、不审计。重复点击不该在审计里留下噪音。
+            return vo;
+        }
+
+        version.setTemplateSha256(current);
+        skillVersionRepository.save(version);
+
+        // 审计必须带旧值：记旧哈希才能在事后证明"改前是什么"，只记新值等于没记。
+        Map<String, Object> detail = new LinkedHashMap<String, Object>();
+        detail.put("skillId", skillId);
+        detail.put("versionId", versionId);
+        detail.put("version", version.getVersion());
+        detail.put("previousSha256", previous);
+        detail.put("newSha256", current);
+        auditLogService.log(null, operatorId, operatorName, "SKILL_REBASELINE",
+                null, null, detail);
+        return vo;
+    }
+
     public Skill getOrThrow(Long id) {
         return skillRepository.findById(id)
                 .orElseThrow(() -> BusinessException.notFound("Skill 不存在: " + id));

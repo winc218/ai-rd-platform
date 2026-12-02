@@ -8,6 +8,16 @@ import { skillApi } from '../api';
 import { formatTime } from '../api/reject';
 import { SkillManifestView } from '../components/SkillManifestView';
 import { SkillFingerprint } from '../components/SkillFingerprint';
+import { usePermission } from '../stores/auth';
+import {
+  REBASELINE_BUTTON,
+  REBASELINE_CONFIRM_BODY,
+  REBASELINE_CONFIRM_TITLE,
+  REBASELINE_PERMISSION,
+  REBASELINE_TOOLTIP,
+  REBASELINE_UNCHANGED_COPY,
+  rebaselineDoneCopy,
+} from '../utils/skillRebaseline';
 
 /**
  * Skill 管理（仅平台管理员）。
@@ -60,6 +70,12 @@ export default function SkillManage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [detailOf, setDetailOf] = useState<any>(null);
   const [versions, setVersions] = useState<SkillVersion[]>([]);
+  /**
+   * 重建内容基线的权限（V50 的 skill:rebaseline，只授平台管理员）。
+   * 无权限时不渲染这个按钮——而不是渲染后让接口回 403：
+   * 一个"点了必然失败"的按钮会让人以为功能坏了。
+   */
+  const canRebaseline = usePermission(REBASELINE_PERMISSION);
   const [editOf, setEditOf] = useState<any>(null);
   const [dragSkill, setDragSkill] = useState<any>(null);
   const [dragOverStage, setDragOverStage] = useState<string>('');
@@ -152,6 +168,27 @@ export default function SkillManage() {
     await skillApi.rebindStage(skill.id, targetStage, makeDefault);
     message.success(`已移动到「${stageLabelOf(targetStage)}」分组`);
     load();
+  };
+
+  /**
+   * 重建内容基线（P0-2b）。
+   *
+   * <p>这是本页唯一一个"承认既有内容"的动作：装配期发现库里的正文与基线不一致会 422 拦截，
+   * 而在此之前产品里没有任何入口能把基线更新成当前内容。点它之前必须让管理员看清
+   * "这会让现在这份正文变成合法基线"——所以确认文案走 utils 里的单一出处，不在这里手写。</p>
+   */
+  const rebaseline = async (versionId: number) => {
+    if (!detailOf) return;
+    try {
+      const resp = await skillApi.rebaselineVersion(detailOf.id, versionId);
+      const data = resp.data.data || {};
+      message.success(data.changed === false
+        ? REBASELINE_UNCHANGED_COPY
+        : rebaselineDoneCopy(data.previousSha256, data.templateSha256));
+      await openDetail(detailOf);
+    } catch {
+      /* 拦截器已提示（403 说明当前账号没有 skill:rebaseline） */
+    }
   };
 
   const stageLabelOf = (stage: string) => {
@@ -576,6 +613,29 @@ export default function SkillManage() {
                   {/* 内容指纹：紧贴清单下方，一眼看出这条版本有没有采集过正文基线。
                       只说「记录 / 未记录」——比对只发生在装配那一刻，不替它背书。 */}
                   <SkillFingerprint templateSha256={v.templateSha256} />
+                  {/* 重建基线（P0-2b）：仅管理员可见，且必须二次确认。
+                      文案统一取自 utils/skillRebaseline，避免页面里出现第二份"会做什么"的说法。 */}
+                  {canRebaseline && (
+                    <div style={{ margin: '4px 0 8px' }}>
+                      <Popconfirm
+                        title={REBASELINE_CONFIRM_TITLE}
+                        description={
+                          <div style={{ maxWidth: 360, whiteSpace: 'pre-wrap', fontSize: 12 }}>
+                            {REBASELINE_CONFIRM_BODY}
+                          </div>
+                        }
+                        okText="确认重建"
+                        cancelText="取消"
+                        onConfirm={() => rebaseline(v.id)}
+                      >
+                        <Tooltip title={REBASELINE_TOOLTIP}>
+                          <Button size="small" data-testid={`skill-rebaseline-${v.id}`}>
+                            {REBASELINE_BUTTON}
+                          </Button>
+                        </Tooltip>
+                      </Popconfirm>
+                    </div>
+                  )}
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, maxHeight: 300, overflow: 'auto' }}>
                     {v.promptTemplate}
                   </pre>
