@@ -3,6 +3,16 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-02 20:45 校准（P0-2b 恢复入口落地，基线 `fd9f9ec`）**
+> - **后端全量**：**`Tests run: 1694, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 12-01 的 1684 **+10**（`SkillRebaselineTest` 6 + `SkillRebaselineApiTest` 4）。
+> - **Flyway 当前是 V50**（`V50__skill_rebaseline_permission.sql`，只加权限点 `skill:rebaseline`，只授管理员）。
+> - **前端契约脚本 26 个**（`*.test.mjs` 24 + `verify-*.mjs` 2），新增 `skill-rebaseline-contract.test.mjs` **21 条**；`tsc --noEmit` 0 错误。
+> - **P0-2b 解决的是什么**：V48 的 A4 把"库内正文被改"变成 422 硬拦截，但在此之前**产品里没有任何动作能把基线更新成当前内容**，管理员只能直接改库。现在有 `POST /api/v1/skills/{id}/versions/{vid}/rebaseline`（仅管理员、记审计含**旧哈希**、已是当前正文时 `changed=false` 不写审计）。
+> - **真机对照（18082→8080 实跑，四步命中）**：篡改 `spec_review` 正文 → `spec/pre-review` 得 **422** → 调 rebaseline 得 **200**（`previousSha256=63156c04…` → 新 `053a3e3d…`）→ 同一接口再调得 **503**（越过装配、卡在上游 key）；`dev` 账号调 rebaseline 得 **403**；`audit_log` 里能查到旧哈希。**重启不会洗白**：篡改后重启无任何回填日志，422 依旧（B3 真机验证）。
+> - ⚠️ **验 A4/B3 必须两个条件同时满足**：`--app.ai.default-mock=false` **且** `model_config.base_url` 非 `mock://`。只满足一个仍走 MOCK，mock 不经过 `PromptAssembler`，永远看不到 422（本轮踩过：只加 flag 时 `aiMode` 仍是 MOCK）。
+> - ⚠️ **H2 嵌入式库同一时刻只允许一个写者**：应用运行中无法用探针改库，必须先停实例。探针在 `tmp/p02probe/`（`Tamper2`/`SqlProbe`，需 `-cp classes;h2.jar;slf4j-api.jar`，且 Git Bash 下要 `MSYS2_ARG_CONV_EXCL='*'` 否则 `;` 被路径转换吃掉）。
+> - **文案同步修正（`fd9f9ec`）**：422 文案原来只指"重新上传（需先解除默认绑定）"，而那条路要先换默认再删除再重传；恢复入口上线后文案改指【重建内容基线】，并压到 ≤80 字（前端 toast 单行会截断）。测试改为断言文案必须含【重建内容基线】。
+>
 > **2026-12-01 22:51 校准（P0-3 第一段「看见」落地，基线 `3fd86f1`）**
 > - **后端全量**：**`Tests run: 1684, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**（QA 在独占环境独立跑，非工程师自报）。较 12-01 凌晨的 1631 **+53**。
 > - **Flyway 当前是 V49**（`V49__mr_review_note.sql`）。V48 被 P0-2 的 Skill 模板基线占用，V49 是 MR 评审意见表 + 新权限点。
