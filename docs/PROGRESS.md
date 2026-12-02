@@ -3,6 +3,20 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-02 21:55 校准（A7 版本运维闭环落地，基线 `f2a5544`）**
+> - **后端全量**：**`Tests run: 1723, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较同日 P0-2b 的 1694 **+29**（版本运维 23 + 追加版本 6）。
+> - **Flyway 当前是 V51**（`V51__skill_version_ops_permission.sql`，权限点 `skill:version-ops`，只授管理员）。
+> - **前端契约脚本 27 个**，新增 `skill-version-ops-contract.test.mjs` **44 条**；`tsc --noEmit` 0 错误。
+> - **A7 是什么**：`PRD:75`——「固定版本被停用 → 阻断，文案给出换版/恢复版本两个动作」。改之前这三条路**全都不存在**：
+>   `skill_version.status` 参与装配选版（`PromptAssembler#resolveVersion` 按 ENABLED 过滤）却**没有任何端点能改**；
+>   `skill.default_version` 只有"上传新版本"会写，**上传 v2 后用不回 v1**；
+>   而指定版本不可用时系统**静默回退最新版**，只把 `fallback` 写进 `ai_run` 留痕（`AiRunRecorder:243,336`）——用户在没选过的版本上跑完整个阶段，事后无从察觉。
+> - **三项一起做才成立**（缺一条另两条是空话）：`PUT /skills/{id}/versions/{vid}/status`（启停，回执 `blockedNextRun`）、`PUT /skills/{id}/default-version`（换版，显式传版本号）、选版阻断替代静默回退。文案同时给【换版】与【恢复版本】，且这两个动作本次刚落地，所以路径真的走得通。
+> - ⚠️ **最容易被忽略的前提**：`POST /skills` 对已存在编码一律 409（`SkillService:130-132`），它是唯一能新增版本的地方。于是**每条 Skill 永远只有 v1.0.0**（真机核对 11 条全部 `cnt=1`），换版没有可换的对象。已补 `POST /skills/{id}/versions`，并**刻意不动 `defaultVersion`**——上传不等于上线，否则用户没机会在新提示词生效前核对它。
+> - **真机对照（8080 实跑，11/11 步 + 阻断闭环）**：初始 1 个版本 → 停用唯一版本得 **409**「只剩这一个启用版本」→ 追加 v1.1.0 得 **200** 且 `defaultVersion` 仍 1.0.0 → 停用默认版本得 **200** + `blockedNextRun=true` → 开发换版得 **403** → 管理员换版得 **200**（`1.0.0→1.1.0`）→ 恢复得 **200**。
+>   然后切非 mock：`spec/pre-review` 得 **409**「要用的版本 v1.1.0 已停用…【换版】…【恢复版本】v1.1.0」——**此时 v1.0.0 还启用着，若仍静默回退这里会成功**，这是"不回退"最硬的证据；换版到 v1.0.0 后同一接口得 **503**（越过装配，卡上游 key）。验完数据已还原（`cnt=1`、`default=1.0.0`、模型地址回 `mock://local`）。
+> - **权限刻意拆两个点**：`skill:version-ops`（换版+启停，只授管理员，因为直接决定下一个需求走哪版提示词）与 `skill:update`（追加版本，开发本就有）。合成一个会顺手把"改生产行为"授出去。
+>
 > **2026-12-02 20:45 校准（P0-2b 恢复入口落地，基线 `fd9f9ec`）**
 > - **后端全量**：**`Tests run: 1694, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 12-01 的 1684 **+10**（`SkillRebaselineTest` 6 + `SkillRebaselineApiTest` 4）。
 > - **Flyway 当前是 V50**（`V50__skill_rebaseline_permission.sql`，只加权限点 `skill:rebaseline`，只授管理员）。
