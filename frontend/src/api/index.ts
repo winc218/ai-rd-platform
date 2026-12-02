@@ -558,6 +558,16 @@ export const skillApi = {
    */
   setDefaultVersion: (id: number, version: string) =>
     client.put(`/skills/${id}/default-version`, { version }),
+  /**
+   * 给已有 Skill 追加一个版本（A7 前置）。
+   * 注意：追加**不会**改默认版本——新版本要生效必须再调 setDefaultVersion。
+   * 用 POST /skills 是加不了版本的：那个接口对已存在的编码一律 409。
+   */
+  addVersion: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return client.post(`/skills/${id}/versions`, form);
+  },
 };
 export const templateApi = {
   list: (type: string) => client.get('/templates', { params: { type } }),

@@ -144,13 +144,31 @@ ok('停用默认版本的后果用 warning 而不是 success（必须让人读�
   /message\.warning\(\s*disabledDefaultWarnsNextRun/.test(pageSrc),
   '停用默认版本没有用 message.warning 提示后果');
 
-// ---------- 八、接口路径必须与后端一致 ----------
+// ---------- 八、追加版本：必须存在，且必须说清"还没生效" ----------
+ok('追加版本按钮名为「上传新版本」（与"上传 Skill"区分开）',
+  m.VERSION_ADD_BUTTON === '上传新版本', `实际：${m.VERSION_ADD_BUTTON}`);
+const addDone = m.addVersionDoneCopy('1.1.0', '1.0.0');
+ok('追加成功回执说明当前生效的仍是旧版本', addDone.includes('仍是') && addDone.includes('v1.0.0'),
+  `实际：${addDone}`);
+ok('追加成功回执给出【换版】这条路', addDone.includes('换版'), `实际：${addDone}`);
+ok('追加成功回执点名新版本号', addDone.includes('v1.1.0'), `实际：${addDone}`);
+ok('页面不写死「上传新版本」JSX 文本', !/>\s*上传新版本\s*</.test(pageSrc),
+  'SkillManage.tsx 里出现了写死的「上传新版本」');
+ok('页面有追加版本的入口（Upload + beforeUpload 绑定）',
+  /beforeUpload=\{addVersionFile\}/.test(pageSrc), '未找到 beforeUpload=addVersionFile');
+ok('追加版本入口带 data-testid（可在真机/脚本里定位）',
+  /data-testid="skill-version-add"/.test(pageSrc), '未找到 data-testid="skill-version-add"');
+
+// ---------- 九、接口路径必须与后端一致 ----------
 ok('api 层有 setVersionStatus 且路径为 /skills/{id}/versions/{vid}/status',
   /setVersionStatus[\s\S]{0,120}versions\/\$\{versionId\}\/status/.test(apiSrc),
   '路径与后端 SkillController 不一致');
 ok('api 层有 setDefaultVersion 且路径为 /skills/{id}/default-version',
   /setDefaultVersion[\s\S]{0,120}default-version/.test(apiSrc),
   '路径与后端 SkillController 不一致');
+ok('api 层有 addVersion 且路径为 /skills/{id}/versions',
+  /addVersion[\s\S]{0,160}skills\/\$\{id\}\/versions/.test(apiSrc),
+  '路径与后端 SkillController 不一致（不能复用 POST /skills，那个对已存在编码一律 409）');
 
 // ---------- 结果 ----------
 console.log(`\n=== ${total - failures}/${total} 条通过 ===`);

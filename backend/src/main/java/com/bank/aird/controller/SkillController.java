@@ -102,6 +102,25 @@ public class SkillController extends BaseController {
     }
 
     /**
+     * 给已有 Skill 追加一个版本（A7 前置）。
+     *
+     * <p>为什么不能靠 {@code POST /skills}：那个接口对已存在的编码一律 409，它是"建 Skill"而不是
+     * "加版本"。没有本端点，每条 Skill 永远只有一个版本，「换版」就没有可换的对象。</p>
+     *
+     * <p>权限用 {@code skill:update}（与"改配置"同级）：追加版本不改变哪一版在生效——
+     * 它只新增一个候选，生效与否要靠【换版】。真正影响生产的动作在 {@code skill:version-ops} 上。</p>
+     */
+    @PostMapping(value = "/{id}/versions", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('skill:update')")
+    public ApiResponse<Map<String, Object>> addVersion(@PathVariable Long id,
+                                                       @RequestParam("file") MultipartFile file)
+            throws IOException {
+        String markdown = new String(file.getBytes(), StandardCharsets.UTF_8);
+        return ApiResponse.ok(skillService.addVersion(id, markdown,
+                currentUser().getId(), currentUser().getName()));
+    }
+
+    /**
      * 版本启停（A7 前置）。
      *
      * <p><b>为什么不复用 {@code skill:update}</b>：那个点已授给开发，语义是"改 Skill 配置"。

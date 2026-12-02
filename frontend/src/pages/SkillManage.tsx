@@ -19,6 +19,7 @@ import {
   rebaselineDoneCopy,
 } from '../utils/skillRebaseline';
 import {
+  VERSION_ADD_BUTTON,
   VERSION_DISABLE_BUTTON,
   VERSION_DISABLE_CONFIRM_BODY,
   VERSION_DISABLE_CONFIRM_TITLE,
@@ -32,6 +33,7 @@ import {
   disabledDefaultWarnsNextRun,
   switchDoneCopy,
   versionStatusLabel,
+  addVersionDoneCopy,
 } from '../utils/skillVersionOps';
 
 /**
@@ -97,6 +99,12 @@ export default function SkillManage() {
    * 刻意不复用 skill:update——那个点开发也有，而启停会改变生产走哪个版本的提示词。
    */
   const canVersionOps = usePermission(VERSION_OPS_PERMISSION);
+  /**
+   * 追加版本的权限（skill:update）。与换版/启停分开：追加只是"多一个候选"，
+   * 不改变哪一版在生效，所以不占用 skill:version-ops 这个更敏感的点。
+   * 没有这个入口的话，每条 Skill 永远只有一个版本，换版就无从谈起。
+   */
+  const canAddVersion = usePermission('skill:update');
   const [editOf, setEditOf] = useState<any>(null);
   const [dragSkill, setDragSkill] = useState<any>(null);
   const [dragOverStage, setDragOverStage] = useState<string>('');
@@ -247,6 +255,25 @@ export default function SkillManage() {
     } catch {
       /* 拦截器已提示（403 权限 / 409 该版本已停用或不存在） */
     }
+  };
+
+  /**
+   * 追加版本（A7 前置）。
+   *
+   * <p>回执必须说"还没生效"。只说"已上传"会让用户以为新提示词已经在跑，
+   * 而下一个需求用的其实还是旧版本——那时他会去怀疑模型，而不是回来看默认版本。</p>
+   */
+  const addVersionFile = async (file: File) => {
+    if (!detailOf) return false;
+    try {
+      const resp = await skillApi.addVersion(detailOf.id, file);
+      const data = resp.data.data || {};
+      message.success(addVersionDoneCopy(data.version, data.defaultVersion));
+      await openDetail(detailOf);
+    } catch {
+      /* 拦截器已提示（409 版本号重复 / 400 清单不合法） */
+    }
+    return false;
   };
 
   const stageLabelOf = (stage: string) => {
@@ -656,7 +683,19 @@ export default function SkillManage() {
                 {updatedText(detailOf) || <Tooltip title="后端未返回更新时间字段"><span>-</span></Tooltip>}
               </p>
             </Card>
-            <Card size="small" title="版本列表（Prompt 模板）">
+            <Card
+              size="small"
+              title="版本列表（Prompt 模板）"
+              // 追加版本的入口。没有它，每条 Skill 永远只有一个版本（POST /skills 对已存在编码
+              // 一律 409），"换版"就没有可换的对象——这是 A7 能成立的前提。
+              extra={canAddVersion && detailOf ? (
+                <Upload accept=".md,.markdown" showUploadList={false} beforeUpload={addVersionFile}>
+                  <Button size="small" icon={<UploadOutlined />} data-testid="skill-version-add">
+                    {VERSION_ADD_BUTTON}
+                  </Button>
+                </Upload>
+              ) : null}
+            >
               {versions.length === 0 && <div style={{ color: '#8a9bb0', fontSize: 12 }}>暂无版本记录</div>}
               {versions.map((v) => (
                 <Card

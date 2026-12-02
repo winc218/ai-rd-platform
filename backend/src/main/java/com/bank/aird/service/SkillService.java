@@ -447,6 +447,77 @@ public class SkillService {
     }
 
     /**
+     * 给已有 Skill 追加一个版本（A7 的前置：没有第二个版本，「换版」就无从谈起）。
+     *
+     * <h3>为什么必须补这个入口</h3>
+     * <p>{@link #upload} 对已存在的 skillCode 一律 409（{@code existsBySkillCode}），而它是产品里
+     * <b>唯一</b>能新增版本的地方。于是每条 Skill 永远只有 v1.0.0 —— 换版没有可换的对象，
+     * 「固定版本被停用 → 阻断」这个场景在真实数据上根本造不出来。真机核对时 11 条 Skill
+     * 全部 {@code cnt=1}，这不是配置问题，是缺入口。</p>
+     *
+     * <h3>刻意不动 defaultVersion</h3>
+     * <p>上传一个新版本<b>不等于</b>让它立刻生效。提示词直接决定生成结果，若上传即上线，
+     * 用户没有任何机会在新版本生效前核对它——而 A7 的价值恰恰是「换版需确认」。
+     * 所以这里只更新 {@code latestVersion}，默认版本必须由 {@link #setDefaultVersion} 显式切换。</p>
+     *
+     * <h3>版本号必须由 SKILL.md 声明</h3>
+     * <p>不像 {@link #upload} 可以兜底成 1.0.0：追加时兜底必然撞上已有版本，给出的 409
+     * 会让人以为是"上传失败"而不是"你没改版本号"。</p>
+     */
+    @Transactional
+    public Map<String, Object> addVersion(Long skillId, String markdown, Long operatorId, String operatorName) {
+        Skill skill = getOrThrow(skillId);
+        SkillManifest manifest = SkillManifest.parse(markdown);
+        SkillManifest.validate(manifest);
+
+        String version = manifest.scalar("version");
+        if (version == null || version.isBlank()) {
+            throw BusinessException.badRequest("SKILL.md 的 front-matter 必须声明 version（如 version: 1.1.0）。"
+                    + "追加版本不接受默认版本号，否则会和已有版本撞上");
+        }
+        List<SkillVersion> existing = skillVersionRepository.findBySkillIdOrderByIdDesc(skillId);
+        if (existing.stream().anyMatch(v -> version.equals(v.getVersion()))) {
+            throw BusinessException.conflict("「" + skill.getName() + "」已有版本 v" + version
+                    + "，请改用新的版本号");
+        }
+
+        // 追加版本不改变 Skill 的绑定阶段（那是「移动分组」的职责）。
+        // 若 SKILL.md 里写了别的阶段，拒绝而不是静默忽略——否则用户以为自己改成功了。
+        String declaredStage = manifest.scalar("stage");
+        if (declaredStage != null && !declaredStage.isBlank()
+                && !declaredStage.equals(skill.getStage().name())) {
+            throw BusinessException.badRequest("SKILL.md 声明的阶段是 " + declaredStage
+                    + "，而这条 Skill 绑定在「" + skill.getStage().getLabel()
+                    + "」。追加版本不改绑定阶段；如需改阶段，请用「移动分组」");
+        }
+
+        String objectKey = "skills/" + skill.getSkillCode() + "/" + version + "/SKILL.md";
+        storageService.store(markdown.getBytes(java.nio.charset.StandardCharsets.UTF_8), objectKey);
+        saveVersion(skill, version, markdown, manifest, objectKey);
+
+        String previousDefault = skill.getDefaultVersion();
+        skill.setLatestVersion(version);
+        skill.setObsPrefix("skills/" + skill.getSkillCode() + "/" + version + "/");
+        skill.setUpdatedAt(Instant.now());
+        skillRepository.save(skill);
+
+        Map<String, Object> detail = new LinkedHashMap<String, Object>();
+        detail.put("skillId", skillId);
+        detail.put("version", version);
+        detail.put("defaultVersion", previousDefault);
+        auditLogService.log(null, operatorId, operatorName, "SKILL_VERSION_ADD", null, null, detail);
+
+        Map<String, Object> vo = new LinkedHashMap<String, Object>();
+        vo.put("skillId", skillId);
+        vo.put("version", version);
+        vo.put("latestVersion", skill.getLatestVersion());
+        vo.put("defaultVersion", previousDefault);
+        // 恒 false，但显式返回：前端据此说"新版本还没生效，需换版"，而不是让用户猜
+        vo.put("defaultChanged", false);
+        return vo;
+    }
+
+    /**
      * 版本启停（A7 的前置能力）。
      *
      * <h3>为什么允许停用「正被 defaultVersion 指向」的版本</h3>

@@ -66,6 +66,20 @@ export function switchDoneCopy(previous?: string | null, current?: string | null
   return `默认版本已从 ${from} 换到 v${current || '?'}`;
 }
 
+/** 追加版本按钮：与上传新 Skill 区分开，否则用户会以为又要建一条。 */
+export const VERSION_ADD_BUTTON = '上传新版本';
+
+/**
+ * 追加版本成功后的回执。
+ *
+ * <p>必须说清"还没生效"：上传不等于上线是这里最关键的一条设计。若回执只说"已上传"，
+ * 用户会以为新提示词已经在跑，而下一个需求其实还在用旧版本——那时他会怀疑模型不听话。</p>
+ */
+export function addVersionDoneCopy(version?: string | null, defaultVersion?: string | null): string {
+  const still = defaultVersion ? `v${defaultVersion}` : '原版本';
+  return `已追加 v${version || '?'}，当前生效的仍是 ${still}。要让它生效，请用【换版】切过去。`;
+}
+
 /** 契约脚本的禁用词：这些说法会让用户以为系统替他做了选择。 */
 export const VERSION_OPS_FORBIDDEN_WORDS = [
   '已自动换版',
