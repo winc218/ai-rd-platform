@@ -123,6 +123,28 @@ public class PlatformGenCoordinator {
     @Value("${app.codegen.plan.enabled:false}")
     private boolean changePlanEnabled = false;
 
+    /**
+     * 平台是否<b>代开发推送代码</b>。<b>默认关闭</b>（用户 2026-12-03 决策）。
+     *
+     * <p>关闭时的形态：平台生成代码 → 产物落 {@code code_gen_file} → <b>到此为止</b>。
+     * 不解析 Git 身份、不建分支、不提交、不建 MR。人导出补丁包（{@code POST /code-gen/tasks/{id}/patch-bundle}）
+     * 在本机 apply/commit/push，再回平台「核对提交」（{@code verify} / {@code verify-commit}）。</p>
+     *
+     * <p><b>为什么默认关</b>：平台用自己的方式写别人的分支，代价是「同一需求两个人的产物互相覆盖」
+     * 与「推送失败后状态语义含混」两件难事。不写分支，这两件根本不会发生。
+     * 打开它仍是要支持既有部署（{@code CODEGEN_PLATFORM_PUSH_ENABLED=true}），不是留后门。</p>
+     *
+     * <p><b>短路点必须在「产物已落库」之后</b>：那一行（{@code generatedFileStore.saveForTask}）
+     * 才是补丁包的全部素材来源。放在它之前，默认路径导出的包会是空的——而"平台给的"是这条路上唯一的东西。</p>
+     * <p><b>默认值只在 {@code application.yml} 一处定义</b>（{@code codegen.platform-push-enabled}），
+     * 这里的 {@code :false} 只是「配置项缺失」时的兜底、与该值同义。
+     * ⚠️ 改默认请改 yml——变异验证时踩过：只把这里的 {@code :false} 改成 {@code :true}，
+     * 因为 yml 里有显式配置项（配置项优先于注解默认），<b>行为一点没变、用例全绿</b>。
+     * 同一个默认值写两处，就一定会有人在改错的那一处上「验证」通过。</p>
+     */
+    @Value("${app.codegen.platform-push-enabled:false}")
+    private boolean platformPushEnabled = false;
+
     /** 改动计划（P0-1）：一个任务一份，靠 {@code (task_id)} 唯一约束兜住。 */
     private final CodeGenChangePlanRepository changePlanRepository;
     private final CodeGenChangePlanItemRepository changePlanItemRepository;
@@ -503,7 +525,27 @@ public class PlatformGenCoordinator {
         // 为什么在这里而不是 push 之后：路径C 下 push 根本不会发生（身份/凭据 fail-closed 直接阻断），
         // 而"人在本地提交"恰恰需要这些内容。写在 push 之后，最需要素材的那条路径反而是空的。
         // 失败会抛（DB 写不进去就没法保证"平台给的"与"人提交的"可比），由外层统一收口。
+
         generatedFileStore.saveForTask(task.getId(), artifacts);
+
+        // ③.6 【平台代推送开关】默认关闭：生成完就停，产物已落库，人在本地提交。
+        //
+        // 为什么短路点刻意选在"落库之后、任何 Git 调用之前"：
+        //   ① 往前一步（落库前）→ 补丁包没有素材，默认路径导出的包是空的；
+        //   ② 往后一步（身份解析之后）→ 未绑个人凭据的人会被 fail-closed 挡住，
+        //      而这条路上根本不需要凭据——他压根不推。挡住他等于用一个不存在的风险拒绝一次生成。
+        // 因此这里 return 出去的形态是「已生成、无分支、无 sha」，这是<正常终态>，不是失败。
+        if (!platformPushEnabled) {
+            auditLogService.log(requirement.getId(), operatorId, operatorName,
+                    "CODEGEN_PUSH_SKIPPED", CodeGenStatus.GENERATED.name(), CodeGenStatus.GENERATED.name(),
+                    Map.of("repoId", String.valueOf(repoId),
+                            "fileCount", String.valueOf(artifacts.size()),
+                            "reason", "平台代推送已关闭（app.codegen.platform-push-enabled=false）",
+                            "next", "导出补丁包 → 本机提交推送 → 回平台核对提交"));
+            log.info("平台代推送已关闭，停在已生成：taskId={} repoId={} files={}",
+                    task.getId(), repoId, artifacts.size());
+            return task;
+        }
 
         // ④ 建分支 → 提交产物 → 建 MR
         // T10 关键接线 + P0 修复：模式A 提交前先解析该仓库牵头人提交身份（3 级取值）

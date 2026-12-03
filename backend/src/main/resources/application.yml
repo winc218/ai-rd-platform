@@ -255,6 +255,12 @@ app:
     max-concurrency: ${CODEGEN_MAX_CONCURRENCY:4}
     queue-capacity: ${CODEGEN_QUEUE_CAPACITY:100}
     lock-ttl-seconds: ${CODEGEN_LOCK_TTL_SECONDS:1800}
+    # 【2026-12-03 用户决策】平台是否代开发推送代码。**默认 false**。
+    # false = 只生成代码与补丁包（产物落 code_gen_file），不建分支/不提交/不建 MR；
+    #         任务停在「已生成」，人在本机 apply + commit + push，再回平台「核对提交」。
+    # true  = 保留路径A 原行为（用牵头人本人凭据建分支、提交、建 MR）。
+    # 打开它只为兼容既有部署，不是推荐配置：平台不写分支，就不会覆盖别人的产物。
+    platform-push-enabled: ${CODEGEN_PLATFORM_PUSH_ENABLED:false}
     # 提交身份路径（v10.0 默认路径A：牵头人本人凭据 push）
     identity-path: ${CODEGEN_IDENTITY_PATH:AUTO_PATH_A}
     # 60-3：默认不允许服务账号 push author 非本人（须安全特例授权）
