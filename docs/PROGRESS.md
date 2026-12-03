@@ -3,6 +3,18 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-03 22:20 校准（决策转向 + 代码产物按人隔离，基线 `ee176ec`）**
+> - **决策（用户定，2026-12-03）**：**平台不再推送代码**。只生成代码与补丁包，开发下载到本地改、本地推，再回平台核对。代码产物**按人隔离**；需规/故事/验收共享；收敛方式是"各提各的 patch，GitLab 自然合并"。
+> - **这条决策让三件难事直接消失**：不需要「产物第 n 版」语义、不需要推送带 `last_commit_id` 防覆盖、不需要 MR 级锁/任务乐观锁——平台不写分支，就不会覆盖别人。
+> - **「平台不推送」不是新建**：路径C 三环节本已存在（`POST /code-gen/tasks/{id}/patch-bundle` 导出、人工提交、核对提交回平台），`CodeGenController:253` 明写"路径C 下平台不 push 是设计不是缺陷"。要做的是切默认、保留路径A 作为显式开关。
+> - **后端全量**：**`Tests run: 1731, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 A7 的 1723 **+8**（`CodeGenIsolationApiTest`）。
+> - **Flyway 当前是 V52**（`code_gen_task` 加 `owner_id`/`owner_name` + 权限点 `codegen:view-all`，只授管理员）。
+> - **前端契约脚本 28 个**，新增 `codegen-isolation-contract.test.mjs` **12 条**；`tsc` 0 错误。
+> - **隔离落在三层，缺一层等于没做**：数据（V52 两列，历史按 `claimed_by`→`leader_id` 回填）/ 视图（列表默认 mine，要全部须 `scope=all` + 权限）/ 动作（**导出补丁包与详情都判归属**——原先 `PatchBundleService.export` 收了 actor 只写审计，知道 taskId 就能拿走别人的完整源码）。
+> - ⚠️ **隔离后最危险的地方**：8 处 `findByRequirementId` 都在假定「一个需求+一个仓库=一个任务」，普遍写法是 `filter(repoId).max(id)` 取最新。已修其中最明确的一处：`markTaskFailed` 会取「该仓库最新任务」标失败，隔离后会把**别人的**任务标成 FAILED（不报错、不告警）。**仍未处理**：`CrossRepoCoordinator`（发布就绪判定）与 `EvidenceFactsCollector`（证据收集）仍按"最新任务"取——多份产物时"谁的算就绪/算证据"需要重新定义基准（改按"已核对的提交"判定），已列为下一轮。
+> - **真机对照（8080，8/8 步）**：造两条不同归属任务 → 管理员 `scope=all` 见 2 条、默认只见 1 条；开发默认 1 条、`scope=all` **403**；开发看**别人的**详情 **403**（文案点名"这是 安平台 发起的产物"）；开发导出**别人的**补丁包 **403**；看自己的 **200** 且返回体带 `ownerId/ownerName`。验完数据已清理（`code_gen_task` 归零）。
+> - **变异验证 4/4 命中**：列表不过滤 → 2 红；详情不校验 → 403 变 200；导出不校验 → **403 变 409**（进到业务逻辑了，防线确实失效）；`scope=all` 不校验权限 → 403 变 200。
+>
 > **2026-12-02 21:55 校准（A7 版本运维闭环落地，基线 `f2a5544`）**
 > - **后端全量**：**`Tests run: 1723, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较同日 P0-2b 的 1694 **+29**（版本运维 23 + 追加版本 6）。
 > - **Flyway 当前是 V51**（`V51__skill_version_ops_permission.sql`，权限点 `skill:version-ops`，只授管理员）。
