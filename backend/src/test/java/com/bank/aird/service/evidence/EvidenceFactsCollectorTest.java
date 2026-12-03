@@ -92,8 +92,27 @@ class EvidenceFactsCollectorTest {
         return codeGenTaskRepository.saveAndFlush(t);
     }
 
-    private CodeGenVerifyRecord verifyRecord(CodeGenTask task, Integer changedFileCount, boolean passed) {
-        CodeGenVerifyRecord r = new CodeGenVerifyRecord();
+    /**
+     * 造一条路径C 形态的任务：平台生成产物、<b>不代推送</b>，终态可以是 {@code FAILED}。
+     *
+     * <p>用它与 {@link #task} 区分开：那个造的是模式B（LOCAL + VERIFIED），
+     * 靠「回查通过状态」就能被选中，测不到「已核对提交」这一档。</p>
+     */
+    private CodeGenTask platformTask(Requirement req, Long repoId, String commitSha, CodeGenStatus status) {
+        CodeGenTask t = new CodeGenTask();
+        t.setId(idGenerator.nextId());
+        t.setRequirementId(req.getId());
+        t.setMode(CodeGenMode.PLATFORM);
+        t.setStatus(status);
+        t.setRepoId(repoId);
+        t.setBranchName("feature/" + req.getCode());
+        t.setCommitSha(commitSha);
+        t.setCreatedAt(Instant.now());
+        t.setUpdatedAt(Instant.now());
+        return codeGenTaskRepository.saveAndFlush(t);
+    }
+
+    private CodeGenVerifyRecord verifyRecord(CodeGenTask task, Integer changedFileCount, boolean passed) {        CodeGenVerifyRecord r = new CodeGenVerifyRecord();
         r.setId(idGenerator.nextId());
         r.setCodeGenTaskId(task.getId());
         r.setRepoId(task.getRepoId());
@@ -151,6 +170,30 @@ class EvidenceFactsCollectorTest {
         EvidenceAssessment codeGen = collector.collectAll(req.getId()).get(MergedStageEnum.CODE_GEN_REVIEW);
         assertEquals(EvidenceLevel.E1, codeGen.level());
         assertEquals("E2_UNKNOWN_CHANGED_COUNT", codeGen.nextLevelBlockerCode());
+    }
+
+    @Test
+    @DisplayName("隔离后多产物：证据挂「已核对通过」那份，不挂 id 更大的空任务")
+    void evidenceFollowsVerifiedCommitNotNewestTask() {
+        Requirement req = requirement();
+        // A：路径C 形态——平台侧终态 FAILED（不代推送），人已提交并回查通过。
+        //    **刻意不用 task() 那个 helper**：它造的是 LOCAL + VERIFIED，
+        //    那样 A 靠着「模式B 回查通过」也能被选中，这条用例就测不到「已核对提交」这一档了
+        //    （变异验证：把 VERIFIED_COMMIT 判据整段关掉，用例仍然绿）。
+        CodeGenTask verified = platformTask(req, 1L, "oldsha1111", CodeGenStatus.FAILED);
+        verifyRecord(verified, 6, true);
+        // B：同仓库后来另一个人又发起一次，id 更大，**也填了提交 sha**，但平台从未核对过。
+        //    必须让它也有 sha：否则 A 靠「有提交」这一档就能赢，测不到「核对过」这一档
+        //    （变异验证：关掉 VERIFIED_COMMIT 判据后，B 无 sha 时用例仍然绿）。
+        platformTask(req, 1L, "newsha2222", CodeGenStatus.FAILED);
+
+        EvidenceAssessment codeGen = collector.collectAll(req.getId()).get(MergedStageEnum.CODE_GEN_REVIEW);
+
+        // ★ 改动前这里取 id 最大的那条（B），于是 codeCommit 变成空、等级从 E2 掉到 E0，
+        //   而界面上没有任何一处会说「你看错人了」。
+        assertEquals("oldsha1111", codeGen.facts().get("codeCommit"),
+                "证据链必须挂已核对那份的提交：" + codeGen.facts());
+        assertEquals(EvidenceLevel.E2, codeGen.level(), codeGen.nextLevelBlockerText());
     }
 
     @Test

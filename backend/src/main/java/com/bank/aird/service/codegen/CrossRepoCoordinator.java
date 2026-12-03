@@ -8,15 +8,16 @@ import com.bank.aird.dto.codegen.RepoDependencyCreateRequest;
 import com.bank.aird.dto.codegen.RepoDependencyVO;
 import com.bank.aird.dto.codegen.RepoReleaseGateVO;
 import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CodeGenVerifyRecord;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.RepoChangeDependency;
 import com.bank.aird.entity.Requirement;
 import com.bank.aird.enums.CodeGenMode;
-import com.bank.aird.enums.CodeGenStatus;
 import com.bank.aird.enums.DependencyType;
 import com.bank.aird.enums.DepStatus;
 import com.bank.aird.repository.CodeGenTaskRepository;
+import com.bank.aird.repository.CodeGenVerifyRecordRepository;
 import com.bank.aird.repository.ReqRepoLinkRepository;
 import com.bank.aird.repository.RepoChangeDependencyRepository;
 import com.bank.aird.repository.RepoRepository;
@@ -31,11 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -51,9 +51,16 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li><b>变更依赖联动</b>：统一提交完成后更新 {@link RepoChangeDependency#getStatus()} = {@code SYNCED}。</li>
  *   <li><b>放行门槛</b>（PRD §4K.2 / §4N.1 #34=C / §4N.2 #59=A）：策略由
  *       {@code app.codegen.multi-repo-strategy} 控制，<b>{@code STRICT} 默认</b>（所有涉及仓库就绪才统一放行）/
- *       {@code INDEPENDENT}（各仓库独立）；<b>就绪定义</b> = 模式A 任务 {@code MR_CREATED}（或已进入
- *       {@code REVIEWING}）/ 模式B 任务 {@code VERIFIED}；需求级可覆盖；STRICT 下未全就绪 → 阻断并给出未就绪清单。</li>
+ *       {@code INDEPENDENT}（各仓库独立）；<b>就绪定义见 {@link DeliveryBasisSelector}</b>——
+ *       已核对提交 / 平台已建 MR / 模式B 回查通过，三者任一即可；需求级可覆盖；
+ *       STRICT 下未全就绪 → 阻断并给出未就绪清单。</li>
  * </ol>
+ *
+ * <p><b>为什么就绪定义不在本类里写</b>：这一口径有两个使用方（本类与
+ * {@code EvidenceFactsCollector}）。V52 之前两边各自写「按 id 取最新任务」，
+ * 单产物时碰巧都对；多产物时会静默各取一个不同的人，门禁说就绪、证据挂别人 sha，
+ * 且两处都不报错。口径收敛到 {@link DeliveryBasisSelector} 之后，
+ * 「改判据」这件事只需要改一处，也只需要测一处。</p>
  *
  * <p><b>边界（T05）</b>：本类只做「就绪判定与阻断清单」，<b>不推进</b>需求进入 ⑦；
  * 牵头人 approve 认领卡点（{@code ClaimGate}）属 T08。需求状态在所有模式下仍停留 ⑤ {@code CODE_GEN_REVIEWING}。</p>
@@ -75,6 +82,7 @@ public class CrossRepoCoordinator {
     private final RepoRepository repoRepository;
     private final RepoChangeDependencyRepository repoChangeDependencyRepository;
     private final CodeGenTaskRepository codeGenTaskRepository;
+    private final CodeGenVerifyRecordRepository codeGenVerifyRecordRepository;
     private final PlatformGenCoordinator platformGenCoordinator;
     private final LocalAgentGenCoordinator localAgentGenCoordinator;
     private final GitLabSyncService gitLabSyncService;
@@ -94,6 +102,7 @@ public class CrossRepoCoordinator {
                                 RepoRepository repoRepository,
                                 RepoChangeDependencyRepository repoChangeDependencyRepository,
                                 CodeGenTaskRepository codeGenTaskRepository,
+                                CodeGenVerifyRecordRepository codeGenVerifyRecordRepository,
                                 PlatformGenCoordinator platformGenCoordinator,
                                 LocalAgentGenCoordinator localAgentGenCoordinator,
                                 GitLabSyncService gitLabSyncService,
@@ -105,6 +114,7 @@ public class CrossRepoCoordinator {
         this.repoRepository = repoRepository;
         this.repoChangeDependencyRepository = repoChangeDependencyRepository;
         this.codeGenTaskRepository = codeGenTaskRepository;
+        this.codeGenVerifyRecordRepository = codeGenVerifyRecordRepository;
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.gitLabSyncService = gitLabSyncService;
@@ -208,6 +218,11 @@ public class CrossRepoCoordinator {
      * <p>{@code STRICT}：本需求<b>所有涉及仓库</b>任务就绪才放行，否则阻断并给出未就绪清单；
      * {@code INDEPENDENT}：各仓库独立，恒放行（仅返回明细）。</p>
      *
+     * <p><b>就绪取自哪一份产物</b>：同一 (需求, 仓库) 可能有多份产物（代码产物按人隔离，V52）。
+     * 这里<b>不限归属人</b>——门槛问的是「这个需求在这个仓库有没有可交付的改动」，
+     * 不是「某个人的任务成没成」。多份并存时取依据最强的一份（见 {@link DeliveryBasisSelector}），
+     * 并把总份数摊在 {@code artifactCount} 上，让人看得见「这个仓库不止一份产物」。</p>
+     *
      * @param strategyOverride 需求级策略覆盖（可空）
      */
     public RepoReleaseGateVO checkReleaseGate(Long requirementId, String strategyOverride) {
@@ -217,18 +232,36 @@ public class CrossRepoCoordinator {
         String strategy = resolveStrategy(requirementId, strategyOverride);
         List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(requirementId);
 
+        // 一次取回查记录（每任务最新一条）。**必须批取**：逐任务查会在多仓库多产物时变成 N+1，
+        // 而门槛是每次打开详情都会调的读路径。
+        Map<Long, CodeGenVerifyRecord> latestRecordOf = DeliveryBasisSelector.latestByTask(
+                tasks.isEmpty() ? List.of()
+                        : codeGenVerifyRecordRepository.findByCodeGenTaskIdInOrderByVerifyTimeDesc(
+                        tasks.stream().map(CodeGenTask::getId).filter(Objects::nonNull).toList()));
+
         List<RepoReleaseGateVO.RepoReadinessItem> details = new ArrayList<>();
         List<String> notReady = new ArrayList<>();
+        int multiArtifactRepos = 0;
         for (Long repoId : involved) {
             Repo repo = repoRepository.findById(repoId).orElse(null);
-            CodeGenTask task = latestTaskOf(tasks, repoId);
-            boolean ready = isReady(task);
+            List<CodeGenTask> ofRepo = tasks.stream()
+                    .filter(t -> t != null && Objects.equals(repoId, t.getRepoId()))
+                    .toList();
+            DeliveryBasisSelector.Pick pick = DeliveryBasisSelector.select(ofRepo, latestRecordOf);
+            CodeGenTask task = pick.task();
+            boolean ready = pick.basis().releasable();
+            if (pick.alternativeCount() > 1) {
+                multiArtifactRepos++;
+            }
             details.add(new RepoReleaseGateVO.RepoReadinessItem(
                     repoId, repo == null ? null : repo.getRepoKey(), repo == null ? null : repo.getName(),
                     task == null || task.getMode() == null ? null : task.getMode().name(),
                     task == null || task.getStatus() == null ? null : task.getStatus().name(),
                     task == null || task.getStatus() == null ? "未发起" : task.getStatus().getLabel(),
-                    ready));
+                    ready,
+                    pick.basis().name(),
+                    pick.label(),
+                    pick.alternativeCount()));
             if (!ready) {
                 notReady.add(repo == null ? String.valueOf(repoId) : repo.getRepoKey());
             }
@@ -244,37 +277,25 @@ public class CrossRepoCoordinator {
             message = "严格模式（STRICT）：全部 " + involved.size() + " 个涉及仓库均就绪，可统一放行";
         } else {
             pass = false;
-            message = "严格模式（STRICT）阻断：以下仓库未就绪 " + notReady + "（就绪定义：模式A MR_CREATED/REVIEWING、模式B VERIFIED）";
+            message = "严格模式（STRICT）阻断：以下仓库未就绪 " + notReady + "（" + READY_DEFINITION_TEXT + "）";
+        }
+        // 多份产物并存要如实说出来：否则「就绪」看起来像这个仓库只有一份产物、且它就成了。
+        // 这句话只描述事实，不改判定——多份里最强的那份已核对，就够放行。
+        if (multiArtifactRepos > 0) {
+            message = message + "；其中 " + multiArtifactRepos + " 个仓库存在多份产物并存，"
+                    + "结论取自依据最强的一份（明细见 artifactCount）";
         }
         return new RepoReleaseGateVO(pass, strategy, notReady, details, message);
     }
 
-    /** 就绪定义：模式A → {@code MR_CREATED}/{@code REVIEWING}；模式B → {@code VERIFIED}。 */
-    private boolean isReady(CodeGenTask task) {
-        if (task == null || task.getStatus() == null) {
-            return false;
-        }
-        if (task.getMode() == CodeGenMode.LOCAL) {
-            return task.getStatus() == CodeGenStatus.VERIFIED;
-        }
-        Set<CodeGenStatus> readyStatuses = EnumSet.of(
-                CodeGenStatus.MR_CREATED, CodeGenStatus.REVIEWING, CodeGenStatus.WAIT_APPROVE,
-                CodeGenStatus.CLAIMED);
-        return readyStatuses.contains(task.getStatus());
-    }
-
-    /** 取该仓库最近一次任务（按 id 递增近似时序）。 */
-    private CodeGenTask latestTaskOf(List<CodeGenTask> tasks, Long repoId) {
-        CodeGenTask latest = null;
-        for (CodeGenTask t : tasks) {
-            if (repoId != null && repoId.equals(t.getRepoId())) {
-                if (latest == null || (t.getId() != null && (latest.getId() == null || t.getId() > latest.getId()))) {
-                    latest = t;
-                }
-            }
-        }
-        return latest;
-    }
+    /**
+     * 门槛说明里复述的就绪定义，<b>必须与 {@link DeliveryBasisSelector.Basis#releasable()} 同义</b>。
+     *
+     * <p>把它抽成常量不是洁癖：这段话会出现在阻断提示里，人照着它去补动作。
+     * 判据改了而文案没改，人就会去补一件已经不算数的事（或者以为某件事不算数而白白等着）。</p>
+     */
+    static final String READY_DEFINITION_TEXT =
+            "就绪定义：人已提交且平台核对通过、平台已建 MR、或模式B 回查通过，三者任一";
 
     // ==================== MR 互带回填（07 §8.1 / §8.2） ====================
 

@@ -7,6 +7,8 @@ import com.bank.aird.dto.codegen.RepoDependencyCreateRequest;
 import com.bank.aird.dto.codegen.RepoDependencyVO;
 import com.bank.aird.dto.codegen.RepoReleaseGateVO;
 import com.bank.aird.dto.repo.RepoCreateRequest;
+import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.entity.CodeGenVerifyRecord;
 import com.bank.aird.entity.ReqRepoLink;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.Requirement;
@@ -21,6 +23,8 @@ import com.bank.aird.enums.LinkSource;
 import com.bank.aird.enums.RepoType;
 import com.bank.aird.enums.RequirementStatus;
 import com.bank.aird.infra.GitLabApiClient;
+import com.bank.aird.repository.CodeGenTaskRepository;
+import com.bank.aird.repository.CodeGenVerifyRecordRepository;
 import com.bank.aird.repository.ReqRepoLinkRepository;
 import com.bank.aird.repository.RequirementRepository;
 import com.bank.aird.repository.UserRepository;
@@ -28,6 +32,7 @@ import com.bank.aird.repository.UserStoryRepository;
 import com.bank.aird.service.identity.GitCredentialService;
 import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,6 +64,10 @@ class CrossRepoCoordinatorTest {
     private RequirementRepository requirementRepository;
     @Autowired
     private ReqRepoLinkRepository reqRepoLinkRepository;
+    @Autowired
+    private CodeGenTaskRepository codeGenTaskRepository;
+    @Autowired
+    private CodeGenVerifyRecordRepository codeGenVerifyRecordRepository;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -293,5 +302,94 @@ class CrossRepoCoordinatorTest {
             assertEquals(CodeGenStatus.BLOCKED.name(), item.status());
         }
         assertFalse(resp.releaseGate().pass(), "模式B 未 VERIFIED，STRICT 应阻断");
+    }
+
+    // ==================== 代码产物按人隔离（V52）之后的多产物口径 ====================
+
+    /**
+     * 造一条「产物归属明确」的任务行。
+     *
+     * <p>不复用 {@code submitCrossRepo}：那条路会真的调模型与建 MR，而这里要测的是
+     * <b>读侧口径</b>——两份已经存在的产物，门槛认哪一份。</p>
+     */
+    private CodeGenTask artifact(Requirement req, Repo repo, User owner,
+                                 CodeGenStatus status, String commitSha) {
+        CodeGenTask t = new CodeGenTask();
+        t.setId(idGenerator.nextId());
+        t.setRequirementId(req.getId());
+        t.setRepoId(repo.getId());
+        t.setMode(CodeGenMode.PLATFORM);
+        t.setStatus(status);
+        t.setBranchName("feature/" + req.getCode());
+        t.setCommitSha(commitSha);
+        t.setOwnerId(owner.getId());
+        t.setOwnerName(owner.getName());
+        t.setCreatedAt(Instant.now());
+        t.setUpdatedAt(Instant.now());
+        return codeGenTaskRepository.saveAndFlush(t);
+    }
+
+    private void verifiedCommit(CodeGenTask task) {
+        CodeGenVerifyRecord r = new CodeGenVerifyRecord();
+        r.setId(idGenerator.nextId());
+        r.setCodeGenTaskId(task.getId());
+        r.setRepoId(task.getRepoId());
+        r.setBranchName(task.getBranchName());
+        r.setBranchExists(true);
+        r.setCommitExists(true);
+        r.setHeadCommit(task.getCommitSha());
+        r.setChangedFileCount(3);
+        r.setPassed(true);
+        r.setAuthorEmail("xrepo-leader@abc-bank.com");
+        r.setIdentityMatched(Boolean.TRUE);
+        r.setVerifyTime(Instant.now());
+        codeGenVerifyRecordRepository.saveAndFlush(r);
+    }
+
+    @Test
+    @DisplayName("隔离后多产物：别人的新任务不许把「已核对提交」顶掉，且门槛要说出有几份")
+    void multiOwnerArtifactsJudgeByStrongestBasis() {
+        Repo r1 = repo("xr-multi");
+        Requirement req = requirement();
+        link(req.getId(), r1.getId());
+        User dev = dev();
+        User admin = userRepository.findByUsername("admin").orElseThrow();
+
+        // dev 的产物：已提交、已核对通过，平台侧终态 FAILED（路径C：平台不推送）
+        CodeGenTask devTask = artifact(req, r1, dev, CodeGenStatus.FAILED, "aaaaaaa1111");
+        verifiedCommit(devTask);
+        // admin 后来也在这个仓库发起了一次，id 更大，但什么都没提交
+        artifact(req, r1, admin, CodeGenStatus.GENERATING, null);
+
+        RepoReleaseGateVO gate = coordinator.checkReleaseGate(req.getId(), null);
+
+        // ★ 改动前这里会取 id 最大的那条（admin 的 GENERATING）→ 判未就绪 → 阻断。
+        //   隔离之后「最新」不再等于「本次交付」，这正是本用例要钉住的东西。
+        assertTrue(gate.pass(), "已核对提交的那份产物应让仓库判就绪：" + gate.message());
+        RepoReleaseGateVO.RepoReadinessItem item = gate.details().get(0);
+        assertTrue(item.ready());
+        assertEquals("VERIFIED_COMMIT", item.basis(), "就绪依据要说清是哪一档：" + item.basisLabel());
+        assertTrue(item.basisLabel().contains("aaaaaaa1"), "依据里要带提交短 sha：" + item.basisLabel());
+        assertEquals(2, item.artifactCount(), "两份产物并存要如实摊出来");
+        assertTrue(gate.message().contains("多份产物"),
+                "多份并存时结论页必须说出来，否则「就绪」看起来像只有一份：" + gate.message());
+    }
+
+    @Test
+    @DisplayName("多产物但一份都没核对 → 阻断，不许拿「有提交 sha」当放行依据")
+    void multiArtifactsWithoutVerificationStillBlock() {
+        Repo r1 = repo("xr-multi2");
+        Requirement req = requirement();
+        link(req.getId(), r1.getId());
+
+        // 只是声明了提交，没有任何核对结论
+        artifact(req, r1, dev(), CodeGenStatus.FAILED, "bbbbbbb2222");
+
+        RepoReleaseGateVO gate = coordinator.checkReleaseGate(req.getId(), null);
+
+        assertFalse(gate.pass(), "「人说提交了」不等于「平台查过」：" + gate.message());
+        assertEquals("COMMIT_DECLARED", gate.details().get(0).basis());
+        assertTrue(gate.message().contains("就绪定义"),
+                "阻断文案要把当前口径复述出来，人才知道该去补什么：" + gate.message());
     }
 }

@@ -27,7 +27,13 @@ public record RepoReleaseGateVO(
      * @param mode        任务模式
      * @param taskStatus  任务状态
      * @param taskStatusLabel 任务状态标签
-     * @param ready       是否就绪（模式A：{@code MR_CREATED}/{@code REVIEWING}；模式B：{@code VERIFIED}）
+     * @param ready       是否就绪（依据见 {@code basis}）
+     * @param basis       就绪依据枚举名：{@code VERIFIED_COMMIT} / {@code MR_OPENED} /
+     *                    {@code LOCAL_VERIFIED} / {@code COMMIT_DECLARED} / {@code NONE}
+     * @param basisLabel  依据的完整说法（含提交短 sha 或 MR 号）——<b>前端直接展示，不要自己拼</b>。
+     *                    判定口径在 {@code DeliveryBasisSelector}，前端再拼一份迟早与后端不一致
+     * @param artifactCount 该需求在该仓库的产物<b>总份数</b>。&gt;1 表示有多人/多次产物并存，
+     *                    就绪结论取自其中依据最强的一份——界面上要说出来，不能让人以为只有一份
      */
     public record RepoReadinessItem(
             Long repoId,
@@ -36,6 +42,9 @@ public record RepoReleaseGateVO(
             String mode,
             String taskStatus,
             String taskStatusLabel,
-            boolean ready) {
+            boolean ready,
+            String basis,
+            String basisLabel,
+            int artifactCount) {
     }
 }

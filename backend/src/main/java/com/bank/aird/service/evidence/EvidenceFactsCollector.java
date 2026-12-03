@@ -20,12 +20,14 @@ import com.bank.aird.repository.SpecDocumentRepository;
 import com.bank.aird.repository.StageApprovalRepository;
 import com.bank.aird.repository.TestReportIngestRepository;
 import com.bank.aird.repository.UserStoryRepository;
+import com.bank.aird.service.codegen.DeliveryBasisSelector;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -38,9 +40,15 @@ import java.util.Optional;
  *
  * <p><b>不写库</b>：全部走 {@code find...} 查询。等级是派生量，不落表、不写 audit_log。</p>
  *
- * <p><b>多任务取哪一条</b>：一个需求可能对应多仓库多任务。这里取 <b>id 最大</b>（= 最近登记）且
- * {@code commit_sha} 非空的任务；没有带 commit 的任务时取 id 最大的任务。规则写死是为了让同一份数据
- * 每次得到同一个结论——「随便挑一条」会让等级在两次刷新之间跳变。</p>
+ * <p><b>多任务取哪一条</b>：一个需求可能对应多仓库多任务，代码产物按人隔离（V52）后
+ * 同一仓库还可能有<b>多个人的</b>任务。取值口径统一由
+ * {@link com.bank.aird.service.codegen.DeliveryBasisSelector} 定：<b>已核对提交 &gt; 平台已建 MR &gt;
+ * 模式B 回查通过 &gt; 仅声明提交 &gt; 什么都没</b>，同档取 id 最大。规则写死是为了让同一份数据
+ * 每次得到同一个结论——「随便挑一条」会让证据等级在两次刷新之间跳变。</p>
+ *
+ * <p>⚠️ <b>这里不许再自己写「取最新」</b>：那份实现（本类曾有的 {@code pickTask}）在多产物时会把
+ * 别人刚发起、还没提交的任务选成基准，于是 A 已核对通过的提交在证据链里被 B 的空任务顶掉——
+ * 等级从 E1 掉到 E0，而界面上没有任何一处会说「你看错人了」。</p>
  */
 @Component
 public class EvidenceFactsCollector {
@@ -140,33 +148,22 @@ public class EvidenceFactsCollector {
 
     private Base loadBase(Requirement requirement) {
         Long rid = requirement.getId();
-        CodeGenTask task = pickTask(rid);
-        CodeGenVerifyRecord verifyRecord = task == null ? null
-                : verifyRecordRepository.findByCodeGenTaskIdOrderByVerifyTimeDesc(task.getId()).stream()
-                .findFirst().orElse(null);
+        // 任务与回查记录<b>一次取回、一次选择</b>：口径在 DeliveryBasisSelector，
+        // 本类只负责把选中的那条摊成 EvidenceFacts。逐任务查记录会变成 N+1，
+        // 而这个方法在详情页每次刷新都会走。
+        List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(rid);
+        Map<Long, CodeGenVerifyRecord> latestRecordOf = DeliveryBasisSelector.latestByTask(
+                tasks.isEmpty() ? List.of()
+                        : verifyRecordRepository.findByCodeGenTaskIdInOrderByVerifyTimeDesc(
+                        tasks.stream().map(CodeGenTask::getId).filter(Objects::nonNull).toList()));
+        DeliveryBasisSelector.Pick pick = DeliveryBasisSelector.select(tasks, latestRecordOf);
+        CodeGenTask task = pick.task();
+        CodeGenVerifyRecord verifyRecord = pick.record();
         Repo repo = task == null || task.getRepoId() == null ? null
                 : repoRepository.findById(task.getRepoId()).orElse(null);
         List<TestReportIngest> ingests = ingestRepository.findByRequirementIdOrderByIngestedAtDescIdDesc(rid);
         List<StageApproval> approvals = stageApprovalRepository.findByRequirementIdOrderByOperateTimeAsc(rid);
         return new Base(requirement, task, verifyRecord, repo, ingests, approvals);
-    }
-
-    /** 取「最近登记且带 commit」的任务；没有则取最近登记的任务。 */
-    private CodeGenTask pickTask(Long requirementId) {
-        List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(requirementId);
-        CodeGenTask withCommit = null;
-        CodeGenTask latest = null;
-        for (CodeGenTask task : tasks) {
-            if (latest == null || (task.getId() != null && latest.getId() != null && task.getId() > latest.getId())) {
-                latest = task;
-            }
-            boolean hasCommit = task.getCommitSha() != null && !task.getCommitSha().isBlank();
-            if (hasCommit && (withCommit == null || (task.getId() != null && withCommit.getId() != null
-                    && task.getId() > withCommit.getId()))) {
-                withCommit = task;
-            }
-        }
-        return withCommit != null ? withCommit : latest;
     }
 
     // ---------- 事实组装 ----------
