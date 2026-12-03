@@ -5,6 +5,7 @@ import com.bank.aird.dto.codegen.CrossRepoSubmitRequest;
 import com.bank.aird.dto.codegen.CrossRepoSubmitResponse;
 import com.bank.aird.dto.codegen.RepoDependencyCreateRequest;
 import com.bank.aird.dto.codegen.RepoDependencyVO;
+import com.bank.aird.dto.codegen.RepoReleaseGateVO;
 import com.bank.aird.dto.codegen.UpdateDependencyStatusRequest;
 import com.bank.aird.entity.User;
 import com.bank.aird.service.codegen.CrossRepoCoordinator;
@@ -71,5 +72,24 @@ public class CrossRepoController extends BaseController {
                 request == null ? null : request.strategy(),
                 user.getId(), user.getName());
         return ApiResponse.ok(response);
+    }
+
+    /**
+     * 43b. 放行门槛只读检查。
+     *
+     * <p><b>为什么单独开一个端点</b>：门槛原本只作为「统一提交」的响应字段返回，
+     * 于是「我只想看一眼各仓库就绪没有」必须先真的发起一次生成与建 MR——一次读操作被绑上了
+     * 生成、推送、建 MR 三件写动作。隔离之后这个问题更明显：多份产物时到底算哪一份就绪，
+     * 正是最需要先看清的东西。</p>
+     *
+     * <p><b>刻意不接收 {@code strategy} 参数</b>：{@code checkReleaseGate(id, strategy)} 里的
+     * 覆盖会写进进程内需求级配置（见 {@code resolveStrategy}），GET 带参数就会变成
+     * 「读一次顺手改了下次的判定口径」。要看别的策略请走提交接口显式指定。</p>
+     *
+     * <p>权限与其它只读端点一致（登录即可）：就绪清单不含源码，只有仓库键与状态。</p>
+     */
+    @GetMapping("/requirements/{id}/code-gen/release-gate")
+    public ApiResponse<RepoReleaseGateVO> releaseGate(@PathVariable Long id) {
+        return ApiResponse.ok(crossRepoCoordinator.checkReleaseGate(id));
     }
 }
