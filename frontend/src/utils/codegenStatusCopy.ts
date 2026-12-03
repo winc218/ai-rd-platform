@@ -261,8 +261,11 @@ export function codegenStatusCopy(input: CodegenCopyInput): CodegenCopy {
       };
     }
     return {
-      title: '代码已生成，尚未提交到仓库。',
-      detail: '',
+      // 2026-12-03 起这是**正常终态**而不是中间态：平台默认不代推送（platform-push-enabled=false），
+      // 生成完就停在这里。所以这句不能说「尚未提交到仓库」——那读起来像「还差一步没做完、
+      // 等平台继续」，而实际上是「轮到你动手了」。两步动作写清楚，人不用去猜下一步是什么。
+      title: '代码已生成。平台不代推送，请导出补丁包在本机提交。',
+      detail: '导出补丁包 → 本机 apply / commit / push → 回平台「核对提交」。',
       badge,
       tone: 'neutral',
       showSuccessVisual: false,

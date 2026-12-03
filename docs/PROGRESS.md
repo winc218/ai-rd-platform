@@ -3,6 +3,17 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-03 23:20 校准（路径A 切默认关闭：平台只生成，不代推送）**
+> - **兑现用户决策的第三条**：`app.codegen.platform-push-enabled` **默认 `false`**（`application.yml`，环境变量 `CODEGEN_PLATFORM_PUSH_ENABLED`）。默认形态＝生成 → 产物落 `code_gen_file` → **到此为止**：不解析 Git 身份、不建分支、不提交、不 open outbox、不建 MR。人要的是导出补丁包 → 本机 apply/commit/push → 回平台核对。
+> - ⚠️ **短路点的位置是这件事的全部**：必须在 `generatedFileStore.saveForTask(...)` **之后**。往前一步，默认路径导出的补丁包是**空包**，页面照样显示「已生成」、所有路径A 用例照样全绿——这个缺陷不会自己暴露。已用变异钉住（把落库挪到短路之后 → `PlatformPushDisabledTest` 立刻红在「必须有产物」那句上）。
+> - **顺带解决了「未绑凭据被误挡」**：路径A 在生成后会解析提交身份并 fail-closed，默认路径压根不 push，用不着身份。短路点在身份解析之前，所以未绑个人凭据的开发**能正常生成**（`PlatformPushDisabledTest#unboundCredentialDoesNotBlockGeneration` 钉住；若短路点被挪到身份解析之后，这条会以 `IdentityUnresolvedException` 红）。
+> - **后端全量**：**`Tests run: 1750, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较本轮上一步 1748 **+2**（`PlatformPushDisabledTest`）；**不是 +39**——39 条路径A 用例是「显式声明」而非删除，见下条。
+> - **39 条红了怎么办：显式声明，不是改回默认**。12 个测试类（`PlatformGenCoordinatorTest` / `T10EndToEndIntegrationTest` / `CodeGenClaimServiceTest` / `PublishOutboxTransactionBoundaryTest` 等）加 `@TestPropertySource(properties = PlatformPush.ENABLED)`。理由写在该常量类的 javadoc 里：**那些能力没有消失，只是不再默认开启**；把默认值改回去会让「默认不推送」这条新产品行为永远没有回归。⚠️ 不要拿这个注解「让测试变绿」——测「只生成」的用例必须**不加**，两种形态各有一批，才是完整覆盖。
+> - **变异验证 2/2 命中，其中一次是假变异教训**：① 把注解上的 `:false` 改成 `:true` → **全绿**。原因：`application.yml` 里有显式配置项，配置项优先于注解默认值。**同一个默认值写两处，就一定会有人在改错的那一处上「验证」通过**。改成 yml 的 `false`→`true` 才真红（2 条 Error）。② 把 `saveForTask` 挪到短路之后 → 红在「必须有产物」。已在注解注释里写明「改默认只改 yml」。
+> - **真机对照（8080，新 jar）**：`POST /code-gen/tasks`（需求带着 1 条已确认故事、仓库已 link）→ `status=GENERATED`、`commitSha=null`、`mrIid=null`；`GET .../files` 返回 **3 个产物**；库里 `codegen_publish_outbox` 归零（**没有留下任何推送开单**，这是「真的没推」的结构性证据）；审计有 `CODEGEN_PUSH_SKIPPED`。补丁包导出在本机返回 502（**读不到基线**：本机没有真实 GitLab），该路径由 `PlatformPushDisabledTest` 用 mock 基线覆盖（`fileCount>0`、zip 非空）。验完数据已清（`code_gen_task`/`code_gen_file`/`outbox` 均归零），8080 恢复常驻。
+> - **前端一句文案跟着改**（`codegenStatusCopy.ts`）：`GENERATED` 且无 sha 的那条从「代码已生成，尚未提交到仓库。」改成「代码已生成。平台不代推送，请导出补丁包在本机提交。」+ 三步指引。原因是**语义变了**：它原本是「还差一步、等平台继续」的中间态，现在是**正常终态**，读起来必须是「轮到你动手」。`tsc` 0 错误，26 个契约脚本全绿。
+> - **仍未做**：`ClaimGate`「所有任务都要认领」（需产品定口径，见上一条校准）；`RepoReleaseGateVO` 新字段的前端展示（现在只有接口，页面还没用 `basis`/`artifactCount` 渲染）。
+>
 > **2026-12-03 22:55 校准（隔离后「按最新任务取」两处收口，基线 `828572a`）**
 > - **修的是上一条登记的那个 P0 偏差**：`CrossRepoCoordinator.checkReleaseGate`（⑥ 放不放行）与 `EvidenceFactsCollector.pickTask`（证据挂谁的提交）各自写着「`filter(repoId).max(id)`」。单产物时碰巧对，多产物时两处会**静默各取一个不同的人**——门禁说就绪、证据挂别人 sha，都不报错。
 > - **收口形态**：新增 `DeliveryBasisSelector`（`service/codegen/`，**纯函数、不注入仓储**），五档从硬到软：`VERIFIED_COMMIT`（人已提交且核对通过）/ `MR_OPENED`（平台已建 MR，路径A 保留）/ `LOCAL_VERIFIED`（模式B 回查通过）/ `COMMIT_DECLARED`（有 sha 无结论）/ `NONE`。**可放行的恰好前三档**（`Basis.releasable()`），第四档只让证据排序靠前、不放行。两处调用方一次取回候选任务与回查记录，交给它排序——**改判据只需要改一处，也只需要测一处**。
