@@ -26,7 +26,9 @@ import com.bank.aird.service.identity.IdentityUnresolvedException;
 import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -42,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>P0 修复：未绑定个人凭据 → <b>fail-closed 阻断</b>（不建 MR / 不产生提交），绝不回退服务账号代 push（60-3）。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 @Transactional
 class PlatformGenCoordinatorTest {

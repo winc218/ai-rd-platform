@@ -30,7 +30,9 @@ import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 
 import java.time.Instant;
@@ -60,6 +62,8 @@ import static org.mockito.Mockito.doThrow;
  * 只需要替换「提交这一步的返回」，其余建分支/建 MR/身份解析都要走真实实现——若整体 mock，
  * 测出来的就不是协调器的真实行为了。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 class PlatformGenCommitGuardTest {
 

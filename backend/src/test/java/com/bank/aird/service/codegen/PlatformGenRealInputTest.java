@@ -36,7 +36,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 
@@ -78,6 +80,8 @@ import static org.mockito.Mockito.when;
  * <p><b>为什么不带 {@code @Transactional}</b>：协调器用 {@code REQUIRES_NEW} 写失败留痕与 outbox，
  * 外层事务回滚会让那些行消失，断言就成了假绿。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 class PlatformGenRealInputTest {
 

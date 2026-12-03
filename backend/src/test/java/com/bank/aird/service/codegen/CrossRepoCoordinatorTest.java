@@ -35,7 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -52,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 统一提交组（{@code xrepoGroupId} 一致）/ MR 互带（第二次回填生效）/ 变更依赖联动（SYNCED）/
  * 放行门槛（STRICT 阻断 + 未就绪清单；全部就绪放行；INDEPENDENT 独立）/ 同需求重入 409。
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 @Transactional
 class CrossRepoCoordinatorTest {

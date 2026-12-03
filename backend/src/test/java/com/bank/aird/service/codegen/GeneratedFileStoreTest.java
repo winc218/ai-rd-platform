@@ -31,7 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.test.mock.mockito.MockBean;
 
 import java.nio.charset.StandardCharsets;
@@ -68,6 +70,8 @@ import static org.mockito.Mockito.when;
  * 内容必须在这条路径上就有；如果只在 push 成功后写，最需要素材的那条路径反而是空的。
  * 同时它不需要任何网络（身份解析在提交之前就 fail-closed），断言因此是确定的。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 class GeneratedFileStoreTest {
 

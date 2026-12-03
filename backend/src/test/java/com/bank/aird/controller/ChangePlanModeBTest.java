@@ -335,9 +335,12 @@ class ChangePlanModeBTest {
 
         ResponseEntity<byte[]> confirm = post("/api/v1/code-gen/change-plans/" + planId + "/confirm",
                 login("admin"), Map.of("paths", List.of(PLAN_PATH)));
-        // 演示夹具没有绑定 Git 凭据 → 生成后会在提交身份那一步 fail-closed。
-        // 本用例关心的不是它成不成功，而是"落库前发生了什么"。
-        assertTrue(confirm.getStatusCode().value() >= 400, body(confirm));
+        // 2026-12-03 起平台默认不代推送（platform-push-enabled=false）：这条链路不再因为
+        // "演示夹具没绑 Git 凭据"在提交身份那一步 fail-closed，它会正常走到「已生成」并返回 200。
+        // 所以这里不能再要求 4xx 才算跑通——**"跑到了落库"这件事由下面两条断言证明**，
+        // 不是由状态码证明。这里只要求它没有炸成 5xx（那说明是服务端崩了，不是业务结论）。
+        assertTrue(confirm.getStatusCode().value() < 500,
+                "确认计划不该 5xx（服务端崩溃）：" + confirm.getStatusCode().value() + " " + body(confirm));
 
         // ★ 产物只有被保留的那一个
         List<String> persisted = jdbcTemplate.queryForList(

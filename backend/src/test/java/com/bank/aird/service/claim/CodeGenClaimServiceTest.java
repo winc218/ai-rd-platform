@@ -32,7 +32,9 @@ import com.bank.aird.service.identity.GitCredentialService;
 import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -48,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>模式下模式A 与模式B 共用同一套卡点（此处以模式A 全链路驱动）。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 @Transactional
 class CodeGenClaimServiceTest {

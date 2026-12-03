@@ -44,7 +44,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -62,6 +64,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * T10 集成联调（Mock GitLab，收口）：模式A 路径A 全链路（提交身份注入 + 快照 + 认领门禁 + 放行）
  * / 路径B 阻断 / 多仓库门槛（#59=A）/ 模式B author 一致性 / 催办幂等 / 一致性巡检 / AI 解析链。
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 @Transactional
 class T10EndToEndIntegrationTest {

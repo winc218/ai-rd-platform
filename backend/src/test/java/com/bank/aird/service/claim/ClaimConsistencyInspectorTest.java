@@ -24,7 +24,9 @@ import com.bank.aird.service.identity.GitCredentialService;
 import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -36,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 认领一致性巡检（T08，§18.8.2）：不一致告警留痕 + 「未认领却已合并」绕过检测。
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 @Transactional
 class ClaimConsistencyInspectorTest {

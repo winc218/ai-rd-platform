@@ -29,7 +29,9 @@ import com.bank.aird.service.repo.RepoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bank.aird.support.PlatformPush;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 
 import java.time.Instant;
@@ -61,6 +63,8 @@ import static org.mockito.Mockito.doThrow;
  * 仍可能带着事务（它会连带做依赖联动、MR 互带、放行门槛校验）。只有独立事务写下的状态与审计，
  * 才不会被调用方后续的失败一起回滚掉。</p>
  */
+// 路径A 声明：本类断言的是「平台建分支/提交/建 MR」，能力保留、默认已关（见 PlatformPush）。
+@TestPropertySource(properties = PlatformPush.ENABLED)
 @SpringBootTest
 class PlatformGenFailureTraceTest {
 
