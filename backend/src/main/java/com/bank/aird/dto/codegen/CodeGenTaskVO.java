@@ -35,6 +35,15 @@ public record CodeGenTaskVO(
         String claimStatus,
         boolean claimed,
         Long claimedBy,
+        /**
+         * 这份产物的归属人（V52）。
+         *
+         * <p>必须暴露出来：管理员 {@code scope=all} 时看到的是多个人的产物，
+         * 没有这一列就分不清哪份是谁的；普通用户也要能确认"这是我那份"。
+         * 历史任务可能为 {@code null}（V52 回填也补不上的极少数）。</p>
+         */
+        Long ownerId,
+        String ownerName,
         Instant approvedAt,
         Instant approveWaitingSince,
         Long identitySnapshotId,
@@ -158,7 +167,9 @@ public record CodeGenTaskVO(
                 t.getRetryRound() == null ? 0 : t.getRetryRound(),
                 t.getLeaderId(),
                 t.getClaimStatus() == null ? null : t.getClaimStatus().name(),
-                Boolean.TRUE.equals(t.getClaimed()), t.getClaimedBy(), t.getApprovedAt(),
+                Boolean.TRUE.equals(t.getClaimed()), t.getClaimedBy(),
+                t.getOwnerId(), t.getOwnerName(),
+                t.getApprovedAt(),
                 t.getApproveWaitingSince(), t.getIdentitySnapshotId(),
                 t.getErrorMessage(), t.getSkillRunId(),
                 t.getStageGateBypassed(), t.getStageGateBypassFrom(),
