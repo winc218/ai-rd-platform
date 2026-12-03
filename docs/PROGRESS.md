@@ -3,6 +3,20 @@
 > 最后更新：2026-11-14（v1.2 真实 AI 接入交付）
 > 本文件面向「换平台协作」场景：让新的协作者（人或 AI）在 5 分钟内知道项目做到哪、哪里有问题、下一步该干什么。
 >
+> **2026-12-03 22:55 校准（隔离后「按最新任务取」两处收口，基线 `828572a`）**
+> - **修的是上一条登记的那个 P0 偏差**：`CrossRepoCoordinator.checkReleaseGate`（⑥ 放不放行）与 `EvidenceFactsCollector.pickTask`（证据挂谁的提交）各自写着「`filter(repoId).max(id)`」。单产物时碰巧对，多产物时两处会**静默各取一个不同的人**——门禁说就绪、证据挂别人 sha，都不报错。
+> - **收口形态**：新增 `DeliveryBasisSelector`（`service/codegen/`，**纯函数、不注入仓储**），五档从硬到软：`VERIFIED_COMMIT`（人已提交且核对通过）/ `MR_OPENED`（平台已建 MR，路径A 保留）/ `LOCAL_VERIFIED`（模式B 回查通过）/ `COMMIT_DECLARED`（有 sha 无结论）/ `NONE`。**可放行的恰好前三档**（`Basis.releasable()`），第四档只让证据排序靠前、不放行。两处调用方一次取回候选任务与回查记录，交给它排序——**改判据只需要改一处，也只需要测一处**。
+> - ⚠️ **顺带修掉一个与新决策正面冲突的真缺陷**：按「任务状态」判就绪时，**路径C 的产物永远不就绪**——平台不代 push，它的终态就是 `FAILED`，而 `isReady` 的模式A 白名单里没有 `FAILED`。也就是说「平台不推送」一旦成为默认，⑥ 的 STRICT 门槛会把每一份已交付的产物挡在外面。这是本次改动**唯一的行为变化**，不是重构副作用。
+> - **后端全量**：**`Tests run: 1748, Failures: 0, Errors: 0, Skipped: 5` + BUILD SUCCESS**。较 V52 的 1731 **+17**（`DeliveryBasisSelectorTest` 12 + `CrossRepoCoordinatorTest` 2 + `EvidenceFactsCollectorTest` 1 + `ReleaseGateEndpointTest` 2）。
+> - **顺带补了一个只读端点 `GET /requirements/{id}/code-gen/release-gate`**：门槛原本只作为「统一提交」的响应字段返回，于是「只想看一眼各仓库就绪没有」必须先真的发起一次生成与建 MR——一次读操作被绑上三件写动作。隔离之后这个问题更尖锐：多份产物时到底算哪一份，正是最该先看清的东西。**刻意不接收 `strategy` 参数**——`checkReleaseGate(id, strategy)` 的覆盖会写进进程内需求级配置，GET 带参数就等于「读一次顺手改了下次的判定口径」。
+> - **真机对照（8080，同一份数据只动一处）**：造 `credit-loan-backend` 两份产物（A：`FAILED` + 已提交 + 已核对；B：id 更新 + `GENERATING` + 无提交）与 `mb-app` 一份 `MR_CREATED`。→ ① 全就绪：`pass=true`，A 那行 `taskStatus=FAILED` 却 `ready=true`、`basis=VERIFIED_COMMIT`、`basisLabel=已核对提交 aaaaaaa1`、`artifactCount=2`；② **只删掉那条回查记录**（别的都没动）：`pass` 翻 `false`、`basis` 翻 `COMMIT_DECLARED`、文案变「已声明提交 aaaaaaa1，未核对」、`notReadyRepos` 点名 `credit-loan-backend`；③ 记录插回 → 回到 `true`/`VERIFIED_COMMIT`。**判据读的是「核对结论」而不是「有没有 sha」，这一组三次查询就是证据。**验完数据已清（`code_gen_task`、`code_gen_verify_record` 均归零），8080 恢复常驻。
+> - **界面上要能看出「这个仓库不止一份产物」**：`RepoReleaseGateVO.RepoReadinessItem` 新增 `basis` / `basisLabel` / `artifactCount`。`basisLabel` 由后端给整句（`已核对提交 aaaaaaa1`），**前端不许自己拼**——判定口径在 selector 里，前端再拼一份必然分叉。`artifactCount>1` 时 `message` 追加一句「存在多份产物并存，结论取自依据最强的一份」。
+> - **一条声明了却从来没人用的查询被接上**：`CodeGenVerifyRecordRepository.findByCodeGenTaskIdInOrderByVerifyTimeDesc` 的注释写着「依据选择器用：按需求的所有任务一次取回，避免逐任务查询」，但选择器一直不存在（`grep` 只有声明本身）。现在它是两处调用方唯一的批量入口，**且必须批取**——门槛是每次打开详情都会调的读路径，逐任务查就是 N+1。
+> - **变异验证 3/3 命中**：关掉 `VERIFIED_COMMIT` 判据 → **3 红**（selector 2 + 门禁 1）；`releasable()` 放宽到 `COMMIT_DECLARED` → **3 红**（selector 2 + 门禁 1）；`select()` 退回「一律取 id 最大」 → **3 红**（selector 1 + 证据 1 + 门禁 1）。
+> - ⚠️ **第一版证据用例是假绿，这里记一次方法论**：它用 `task()`（LOCAL + VERIFIED）造 A、用「完全没有 sha」造 B。关掉 `VERIFIED_COMMIT` 后，A 靠 `LOCAL_VERIFIED` 仍然赢、B 靠 `NONE` 仍然输，**用例照样全绿**。两处一起改才真红：A 改 `PLATFORM + FAILED`（路径C 形态，只剩 `VERIFIED_COMMIT` 一条路可赢），B 也填一个**从未核对过**的 sha（让它落在 `COMMIT_DECLARED` 同档，只能靠「核对与否」区分）。失败信息随后如实点名「挂上了 `newsha2222`」——那句就是缺陷本身。**"用例跑绿"与"用例能红"是两件事**，与 §六 第 8 条同源。
+> - **仍未处理（照实登记）**：`ClaimGate.assertClaimable` 要求**该需求下所有任务都被认领**。隔离后 B 的产物若没人认领，会挡住整个需求进 ⑥——而 B 可能已经离开、产物根本不该被采纳。这里需要产品先定口径（「每份产物都要认领」还是「每个仓库有一份被认领即可」），不是能顺手改的判据，故本轮不动。
+> - **环境口径（本轮踩过两次，换机必读）**：① **JDK 不能放在含中文的路径下**——本轮先指到 `AI需求工作台\toolchain\jdk-17.0.2`，`java.home` 被解析成 `AI?求工作台`，mvn 直接 `UnsatisfiedLinkError: no jimage in system library path`，**连 `mvn -v` 都挂**，看起来像 Maven 坏了。环境自带 `tools\jdk-17.0.13+11`（无中文路径），用它。② **全量必须在 PATH 含 `git` 的 shell 里跑**——否则 `PatchBundleServiceTest` 有 2 条以 `Cannot run program "git"` 报错，那是环境缺口不是回归（带上 git 后该类 10/10 绿；可用 `C:\Program Files\WorkBuddy\resources\vendor\PortableGit\mingw64\bin`）。③ surefire fork 的 JVM 不继承 `MAVEN_OPTS` 的 `java.io.tmpdir`，要显式传 `-DargLine=-Djava.io.tmpdir=...`，否则满屏 MockMaker 假错误。
+>
 > **2026-12-03 22:20 校准（决策转向 + 代码产物按人隔离，基线 `ee176ec`）**
 > - **决策（用户定，2026-12-03）**：**平台不再推送代码**。只生成代码与补丁包，开发下载到本地改、本地推，再回平台核对。代码产物**按人隔离**；需规/故事/验收共享；收敛方式是"各提各的 patch，GitLab 自然合并"。
 > - **这条决策让三件难事直接消失**：不需要「产物第 n 版」语义、不需要推送带 `last_commit_id` 防覆盖、不需要 MR 级锁/任务乐观锁——平台不写分支，就不会覆盖别人。
@@ -11,7 +25,7 @@
 > - **Flyway 当前是 V52**（`code_gen_task` 加 `owner_id`/`owner_name` + 权限点 `codegen:view-all`，只授管理员）。
 > - **前端契约脚本 28 个**，新增 `codegen-isolation-contract.test.mjs` **12 条**；`tsc` 0 错误。
 > - **隔离落在三层，缺一层等于没做**：数据（V52 两列，历史按 `claimed_by`→`leader_id` 回填）/ 视图（列表默认 mine，要全部须 `scope=all` + 权限）/ 动作（**导出补丁包与详情都判归属**——原先 `PatchBundleService.export` 收了 actor 只写审计，知道 taskId 就能拿走别人的完整源码）。
-> - ⚠️ **隔离后最危险的地方**：8 处 `findByRequirementId` 都在假定「一个需求+一个仓库=一个任务」，普遍写法是 `filter(repoId).max(id)` 取最新。已修其中最明确的一处：`markTaskFailed` 会取「该仓库最新任务」标失败，隔离后会把**别人的**任务标成 FAILED（不报错、不告警）。**仍未处理**：`CrossRepoCoordinator`（发布就绪判定）与 `EvidenceFactsCollector`（证据收集）仍按"最新任务"取——多份产物时"谁的算就绪/算证据"需要重新定义基准（改按"已核对的提交"判定），已列为下一轮。
+> - ⚠️ **隔离后最危险的地方**：8 处 `findByRequirementId` 都在假定「一个需求+一个仓库=一个任务」，普遍写法是 `filter(repoId).max(id)` 取最新。已修其中最明确的一处：`markTaskFailed` 会取「该仓库最新任务」标失败，隔离后会把**别人的**任务标成 FAILED（不报错、不告警）。**仍未处理**：`CrossRepoCoordinator`（发布就绪判定）与 `EvidenceFactsCollector`（证据收集）仍按"最新任务"取——多份产物时"谁的算就绪/算证据"需要重新定义基准（改按"已核对的提交"判定），已列为下一轮。**→ 已于 22:55 收口（见上一条校准，`DeliveryBasisSelector`）；剩下的 `ClaimGate`「所有任务都要认领」仍挂着。**
 > - **真机对照（8080，8/8 步）**：造两条不同归属任务 → 管理员 `scope=all` 见 2 条、默认只见 1 条；开发默认 1 条、`scope=all` **403**；开发看**别人的**详情 **403**（文案点名"这是 安平台 发起的产物"）；开发导出**别人的**补丁包 **403**；看自己的 **200** 且返回体带 `ownerId/ownerName`。验完数据已清理（`code_gen_task` 归零）。
 > - **变异验证 4/4 命中**：列表不过滤 → 2 红；详情不校验 → 403 变 200；导出不校验 → **403 变 409**（进到业务逻辑了，防线确实失效）；`scope=all` 不校验权限 → 403 变 200。
 >
