@@ -365,7 +365,9 @@ class RetryGateRejectsTerminalTest {
                         // P0-1 起 controller 多了一个改动计划的入口；本用例只测 toVO，用 mock 够了。
                         org.mockito.Mockito.mock(ChangePlanService.class),
                         // P0-3 起多了一个 MR 评审意见的入口（两个只读端点）；本例只断言 retryableState。
-                        org.mockito.Mockito.mock(com.bank.aird.service.MrReviewNoteService.class));
+                        org.mockito.Mockito.mock(com.bank.aird.service.MrReviewNoteService.class),
+                        // V52 起多了一个产物归属校验用的 RbacService；本例只断言 retryableState。
+                        org.mockito.Mockito.mock(com.bank.aird.service.RbacService.class));
         java.lang.reflect.Method toVo = com.bank.aird.controller.CodeGenController.class
                 .getDeclaredMethod("toVO", CodeGenTask.class);
         toVo.setAccessible(true);

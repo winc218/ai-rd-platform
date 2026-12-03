@@ -324,6 +324,10 @@ public class PlatformGenCoordinator {
             CodeGenTask failed = failureTx.execute(status -> {
                 CodeGenTask latest = codeGenTaskRepository.findByRequirementId(requirementId).stream()
                         .filter(t -> repoId.equals(t.getRepoId()))
+                        // V52：必须限定"本次发起人的任务"。原先按「该仓库最新一条」取，
+                        // 一旦同一需求下有两个人的产物，甲生成失败会把<b>乙</b>的任务标成 FAILED——
+                        // 不报错、不告警，乙只会看到自己的任务莫名失败，然后去重试一个本该好的东西。
+                        .filter(t -> operatorId != null && operatorId.equals(t.getOwnerId()))
                         .max((a, b) -> a.getId().compareTo(b.getId()))
                         .orElse(null);
                 if (latest == null) {
@@ -392,6 +396,11 @@ public class PlatformGenCoordinator {
         task.setXrepoGroupId(xrepoGroupId);
         task.setRetryRound(0);
         task.setGitlabVerified(false);
+        // 产物归属（V52）：同需求同仓库可以有多份产物，各属于发起人。
+        // 不写这一列，后面"只看自己的产物"就无从判定，而 8 处 findByRequirementId
+        // 会取到别人的任务（标失败、算就绪、收证据）。
+        task.setOwnerId(operatorId);
+        task.setOwnerName(operatorName);
         // 【V37】与模式B 同口径记基线：回查判「相对基线有没有交付」。取不到则 baseSha 为空，
         // 回查退化并如实说明（不让一次网络抖动把任务创建打挂）。
         GitLabSyncService.Baseline baseline = gitLabSyncService.resolveBaseline(repoId, operatorId);

@@ -235,6 +235,23 @@ public class CodeGenTask {
     /** 认领人（=牵头人）。 */
     private Long claimedBy;
 
+    // ---------- 产物归属（V52：代码产物按个人隔离） ----------
+
+    /**
+     * 这次生成是谁发起的。
+     *
+     * <p>与 {@link #leaderId}（仓库牵头人）、{@link #claimedBy}（MR 认领人）<b>都不是一回事</b>：
+     * 前两个分别是"仓库属性"和"流程节点"的产物，而这个是操作事实，一定有值。
+     * 它只有一个用途——决定<b>谁能看到、谁能拿走、谁能核对</b>这份产物。</p>
+     *
+     * <p>为什么不能复用 claimedBy：认领发生在 MR 之后，生成发生在之前。同一件事用
+     * 不同阶段的字段表达，会让"谁该看到这份产物"随时间给出不同答案，那正是本字段要消灭的歧义。</p>
+     */
+    private Long ownerId;
+
+    /** 发起人昵称。冗余存一份：列表要显示，且"当时是谁做的"比"现在叫什么"对审计更准。 */
+    private String ownerName;
+
     /** approve 时间。 */
     private Instant approvedAt;
 

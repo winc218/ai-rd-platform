@@ -152,6 +152,9 @@ public class LocalAgentGenCoordinator {
             task.setStatus(CodeGenStatus.BLOCKED);
             task.setGitlabVerified(false);
             task.setRetryRound(0);
+            // 产物归属（V52）：与模式A 同口径，谁发起归谁
+            task.setOwnerId(operatorId);
+            task.setOwnerName(operatorName);
             // 「本次跳过了 ④ 确认」落到任务行上，与模式A 保持一致
             if (stageEntry.bypassed()) {
                 task.setStageGateBypassed(Boolean.TRUE);

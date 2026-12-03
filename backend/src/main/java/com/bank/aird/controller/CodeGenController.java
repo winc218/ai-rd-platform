@@ -19,6 +19,7 @@ import com.bank.aird.dto.codegen.TerminateRequest;
 import com.bank.aird.dto.codegen.VerifyRecordVO;
 import com.bank.aird.dto.gitlab.BranchVerifyVO;
 import com.bank.aird.entity.CodeGenTask;
+import com.bank.aird.common.BusinessException;
 import com.bank.aird.entity.CodegenPublishOutbox;
 import com.bank.aird.entity.Repo;
 import com.bank.aird.entity.User;
@@ -27,6 +28,7 @@ import com.bank.aird.repository.CodeGenTaskRepository;
 import com.bank.aird.repository.RepoRepository;
 import com.bank.aird.service.GitLabSyncService;
 import com.bank.aird.service.MrReviewNoteService;
+import com.bank.aird.service.RbacService;
 import com.bank.aird.service.codegen.ArtifactRejectionService;
 import com.bank.aird.service.codegen.CodeGenModeResolver;
 import com.bank.aird.service.codegen.CodeGenRetryability;
@@ -75,6 +77,8 @@ public class CodeGenController extends BaseController {
     private final ChangePlanService changePlanService;
     /** P0-3 MR 评审意见：读列表 / 手工同步一次（只读镜像，不写 GitLab、不改任务状态）。 */
     private final MrReviewNoteService mrReviewNoteService;
+    /** V52 产物按人隔离：判断"能否看全部"（权限点 codegen:view-all）。 */
+    private final RbacService rbacService;
 
     public CodeGenController(PlatformGenCoordinator platformGenCoordinator,
                              LocalAgentGenCoordinator localAgentGenCoordinator,
@@ -87,7 +91,8 @@ public class CodeGenController extends BaseController {
                              PatchBundleService patchBundleService,
                              FileLevelRetryService fileLevelRetryService,
                              ChangePlanService changePlanService,
-                             MrReviewNoteService mrReviewNoteService) {
+                             MrReviewNoteService mrReviewNoteService,
+                             RbacService rbacService) {
         this.platformGenCoordinator = platformGenCoordinator;
         this.localAgentGenCoordinator = localAgentGenCoordinator;
         this.modeResolver = modeResolver;
@@ -100,6 +105,7 @@ public class CodeGenController extends BaseController {
         this.fileLevelRetryService = fileLevelRetryService;
         this.changePlanService = changePlanService;
         this.mrReviewNoteService = mrReviewNoteService;
+        this.rbacService = rbacService;
     }
 
     /** 31. 创建任务（模式A 全链路 / 模式B 阻断登记）。 */
@@ -117,17 +123,73 @@ public class CodeGenController extends BaseController {
         return ApiResponse.ok(tasks.stream().map(this::toVO).toList());
     }
 
-    /** 32. 任务详情。 */
+    /**
+     * 32. 任务详情。
+     *
+     * <p>V52：详情暴露的是"谁生成的、改了哪些文件、产物路径"，对别人就是可复用的情报，
+     * 所以与导出口径一致——非本人且无 {@code codegen:view-all} 一律 403。</p>
+     */
     @GetMapping("/code-gen/tasks/{id}")
     public ApiResponse<CodeGenTaskVO> detail(@PathVariable Long id) {
-        return ApiResponse.ok(toVO(localAgentGenCoordinator.getOrThrow(id)));
+        CodeGenTask task = localAgentGenCoordinator.getOrThrow(id);
+        assertTaskAccessible(task, currentUser());
+        return ApiResponse.ok(toVO(task));
     }
 
-    /** 33. 需求下全部代码生成任务（按仓库）。 */
+    /**
+     * 33. 需求下的代码生成任务。
+     *
+     * <p><b>V52 起默认只看自己的</b>：同需求同仓库可以有多个人的产物，列表若不过滤，
+     * 甲会看到乙的任务并以为是自己的——上一轮的并发担心正是这么来的。</p>
+     *
+     * <p><b>为什么要有 {@code scope} 这个显式参数，而不是"管理员自动看全部"</b>：
+     * 悄悄放开等于没隔离。要看得多说 {@code scope=all}，并且必须有
+     * {@code codegen:view-all}——这样"谁看了全部"在权限管理页里查得到。</p>
+     */
     @GetMapping("/requirements/{id}/code-gen/tasks")
-    public ApiResponse<List<CodeGenTaskVO>> tasksOfRequirement(@PathVariable Long id) {
-        return ApiResponse.ok(codeGenTaskRepository.findByRequirementId(id).stream()
-                .map(this::toVO).toList());
+    public ApiResponse<List<CodeGenTaskVO>> tasksOfRequirement(
+            @PathVariable Long id,
+            @RequestParam(required = false, defaultValue = "mine") String scope) {
+        User user = currentUser();
+        List<CodeGenTask> tasks = codeGenTaskRepository.findByRequirementId(id);
+        if ("all".equalsIgnoreCase(scope)) {
+            if (!rbacService.hasPermission(user.getId(), "codegen:view-all")) {
+                throw new BusinessException(403, "查看全部代码产物需要权限 codegen:view-all（仅平台管理员）；"
+                        + "默认只显示你自己发起的产物");
+            }
+        } else {
+            tasks = tasks.stream().filter(t -> isTaskVisibleTo(t, user.getId())).toList();
+        }
+        return ApiResponse.ok(tasks.stream().map(this::toVO).toList());
+    }
+
+    /**
+     * 产物是否对这个人可见。
+     *
+     * <p>{@code ownerId == null} 时放行：那是 V52 之前的历史任务（回填也补不上的极少数）。
+     * 对它们"藏起来"比"放出来"更糟——藏起来等于凭空少了一批产物，而没有任何地方能解释它去哪了。</p>
+     */
+    private boolean isTaskVisibleTo(CodeGenTask task, Long userId) {
+        return task.getOwnerId() == null || task.getOwnerId().equals(userId);
+    }
+
+    /**
+     * 动作层归属校验（V52）。
+     *
+     * <p><b>为什么列表过滤之外还要在每个动作上判一次</b>：列表只管"看不看得到列表"，
+     * 拿到 taskId 照样能调导出接口。而补丁包里是<b>完整源码</b>，这不叫"多看一眼"，
+     * 叫"能拿走"。所以凡是要内容的地方都必须自己判一次归属。</p>
+     */
+    private void assertTaskAccessible(CodeGenTask task, User user) {
+        if (isTaskVisibleTo(task, user.getId())) {
+            return;
+        }
+        if (rbacService.hasPermission(user.getId(), "codegen:view-all")) {
+            return;
+        }
+        String who = task.getOwnerName() == null ? "其他成员" : task.getOwnerName();
+        throw new BusinessException(403, "这是 " + who + " 发起的代码生成产物，你看不到也导不出。"
+                + "如需查看全部产物，请联系管理员授予 codegen:view-all");
     }
 
     /** 34. 模式B 登记分支（→ WAIT_MANUAL_CONFIRM）。 */
@@ -273,6 +335,11 @@ public class CodeGenController extends BaseController {
     @PostMapping("/code-gen/tasks/{id}/patch-bundle")
     public ResponseEntity<byte[]> patchBundle(@PathVariable Long id) {
         User user = currentUser();
+        // V52：补丁包里是完整源码，导出前必须判归属。只在列表过滤是不够的——
+        // 知道 taskId 就能直接调这个接口，那不叫"看见"，叫"拿走"。
+        CodeGenTask task = codeGenTaskRepository.findById(id)
+                .orElseThrow(() -> BusinessException.notFound("代码生成任务不存在: " + id));
+        assertTaskAccessible(task, user);
         PatchBundleService.Bundle bundle = patchBundleService.export(id, user.getId(), user.getName());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + bundle.fileName())
