@@ -258,8 +258,11 @@ export const codeGenApi = {
    * <p>排序放在接口层，让三个消费点（`CodeGenModePanel` / `CodeGenStagePanel` /
    * `DeliverySetting`）看到同一语义，不靠各页面自己记得排。</p>
    */
-  tasksOfRequirement: (reqId: number) =>
-    client.get(`/requirements/${reqId}/code-gen/tasks`).then((resp) => {
+  tasksOfRequirement: (reqId: number, scope: 'mine' | 'all' = 'mine') =>
+    // V52：默认只取自己的产物。同需求同仓库现在可以有多份（每人一份），
+    // 不传 scope 会拿到别人的任务——那正是"两个人看到同一个任务"的来源。
+    // scope=all 需要后端权限 codegen:view-all，无权限时后端 403（不静默降级）。
+    client.get(`/requirements/${reqId}/code-gen/tasks`, { params: { scope } }).then((resp) => {
       resp.data = applyTaskOrder(resp.data);
       return resp;
     }),

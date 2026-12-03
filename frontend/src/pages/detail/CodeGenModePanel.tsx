@@ -46,12 +46,20 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
   const [links, setLinks] = useState<any[]>([]);
   const [scope, setScope] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  /**
+   * V52：代码产物按人隔离，默认只看自己那份。
+   *
+   * <p>加这个开关而不是"管理员自动看全部"：悄悄放开等于没隔离，
+   * 而且"谁看了全部产物"应该留痕（后端 scope=all 要求 codegen:view-all）。</p>
+   */
+  const [viewAll, setViewAll] = useState(false);
+  const canViewAll = usePermission('codegen:view-all');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [t, l, s] = await Promise.all([
-        codeGenApi.tasksOfRequirement(reqId).catch(() => null),
+        codeGenApi.tasksOfRequirement(reqId, viewAll ? 'all' : 'mine').catch(() => null),
         repoLinkApi.listReq(reqId).catch(() => null),
         repoScopeApi.get(reqId).catch(() => null),
       ]);
@@ -61,7 +69,7 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
     } finally {
       setLoading(false);
     }
-  }, [reqId]);
+  }, [reqId, viewAll]);
 
   useEffect(() => {
     load();
@@ -297,6 +305,23 @@ export default function CodeGenModePanel({ ctx, stageCompleted = false }: { ctx:
       {stageDoneNoLinkNote}
 
       {pendingNote}
+
+      {/* 产物隔离（V52）：默认只显示自己发起的。这句必须写在页面上——
+          否则"任务变少了"会被当成数据丢失；管理员要审计时才有必要显式切换。 */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0 8px', fontSize: 12, color: '#8a9bb0' }}>
+        <span>{viewAll ? '当前显示：所有人的代码产物' : '当前只显示：你自己发起的代码产物'}</span>
+        {canViewAll && (
+          <Button
+            size="small"
+            type="link"
+            style={{ padding: 0 }}
+            onClick={() => setViewAll((v) => !v)}
+            data-testid="codegen-view-all-toggle"
+          >
+            {viewAll ? '只看我的' : '查看全部产物'}
+          </Button>
+        )}
+      </div>
 
       {/* 提交结果状态卡：只在「需要用户看一眼」的状态下渲染（见组件内的 interesting 白名单）。
           红线：commitSha 为空时这里不会出现任何成功视觉——判定全在 utils/codegenStatusCopy.ts。 */}
